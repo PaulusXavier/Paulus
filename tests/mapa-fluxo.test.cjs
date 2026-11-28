@@ -46,7 +46,7 @@ const pedidos = [];
 async function fetchFalso(url) {
   pedidos.push(String(url));
   if (/nominatim/.test(url)) { const q = new URL(url).searchParams.get('q') || ''; if (/Inexistente/.test(q)) return { ok: true, status: 200, json: async () => [] }; return { ok: true, status: 200, json: async () => [{ lat: (2.8 + ([...q].reduce((a, c) => a + c.charCodeAt(0), 0) % 25) * 0.004).toFixed(4), lon: '-60.67', display_name: q, address: { road: q } }] }; }
-  if (falharPrincipal && /routing\.openstreetmap\.de/.test(url)) { usouReserva.n++; return { ok: false, status: 503, json: async () => null }; }
+  if (falharPrincipal && /routing\.openstreetmap\.de/.test(url)) { usouReserva.n++; return { ok: false, status: statusFalha, json: async () => null }; }
   if (/router\.project-osrm\.org/.test(url)) usouReserva.reserva = true;
   const pts = String(url).split('/route/v1/driving/')[1].split('?')[0].split(';');
   const pernas = pts.slice(1).map((_, i) => ({ distance: 1000, duration: 300, steps: [{ maneuver: { type: 'depart', location: [-60.67, 2.8] }, name: 'Rua X', distance: 1000 }, { maneuver: { type: 'arrive', location: [-60.67, 2.81] }, name: '', distance: 0 }] }));
@@ -54,8 +54,8 @@ async function fetchFalso(url) {
   return { ok: true, status: 200, json: async () => ({ code: 'Ok', routes: [{ distance: 1000 * pernas.length, duration: 300 * pernas.length, geometry: { type: 'LineString', coordinates: coordenadas }, legs: pernas }] }) };
 }
 
-let falharPrincipal = false; const usouReserva = { n: 0, reserva: false};
-let copiado = '', watch = null; const falas = [], abertos = [];
+let falharPrincipal = false, statusFalha = 503; const usouReserva = { n: 0, reserva: false};
+let clearWatchChamado = 0; let copiado = '', watch = null; const falas = [], abertos = [];
 const win = {
   document: null, L, PaulusMapaUtil: U, PaulusMapaOffline: null, lucide: null, devicePixelRatio: 1,
   matchMedia: () => ({ matches: false }), addEventListener() {}, requestIdleCallback: (f) => f(),
@@ -66,8 +66,8 @@ const win = {
 const secao = get('mapaRotas');
 const lista = []; secao._qa = (q) => (q === '#mapaParadas .mp-parada-info' ? lista : []);
 secao.querySelector = (q) => (q === '.mp-mais' || q === '.mp-topo' || q === '.mp-base' ? get('x' + q) : el('q'));
-win.document = { getElementById: get, createElement: (t) => { const e = el(t); if (t === 'small' || t === 'span' || t === 'b' || t === 'p') { /* texto */ } return e; }, createTextNode: (t) => ({ nodeTipo: 'texto', textContent: t }), addEventListener() {}, documentElement: { classList: { add() {}, remove() {} } }, head: { appendChild() {} }, fullscreenElement: null, visibilityState: 'visible' };
-const contexto = vm.createContext(Object.assign({ window: win, navigator: { onLine: true, geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 2.80, longitude: -60.67, accuracy: 10 } }), watchPosition: (f) => { watch = f; return 1; }, clearWatch() {} }, clipboard: { writeText: async (t) => { copiado = t; } }, storage: null }, history: { state: null, pushState() {} }, fetch: fetchFalso, setTimeout, clearTimeout, AbortController, URL, URLSearchParams, console, Date, Math, JSON, Promise, Array, Object, Map, Set, Number, String, isFinite, parseFloat }, win));
+win.document = { getElementById: get, createElement: (t) => { const e = el(t); if (t === 'small' || t === 'span' || t === 'b' || t === 'p') { /* texto */ } return e; }, createTextNode: (t) => ({ nodeTipo: 'texto', textContent: t }), addEventListener() {}, documentElement: { classList: { add() {}, remove() {} } }, head: { appendChild() {} }, fullscreenElement: null, activeElement: null, querySelector: () => null, visibilityState: 'visible' };   // querySelector: o mapa procura o cabeçalho da janela (faltava aqui e o teste quebrava)
+const contexto = vm.createContext(Object.assign({ window: win, navigator: { onLine: true, geolocation: { getCurrentPosition: (ok) => ok({ coords: { latitude: 2.80, longitude: -60.67, accuracy: 10 } }), watchPosition: (f) => { watch = f; return 1; }, clearWatch() { clearWatchChamado++; } }, clipboard: { writeText: async (t) => { copiado = t; } }, storage: null }, history: { state: null, pushState() {} }, fetch: fetchFalso, setTimeout, clearTimeout, AbortController, URL, URLSearchParams, console, Date, Math, JSON, Promise, Array, Object, Map, Set, Number, String, isFinite, parseFloat }, win));
 win.window = win;
 // as marcações de lista de paradas: o código cria <small class="mp-parada-info"> a cada renderParadas
 const criar = win.document.createElement;
@@ -190,6 +190,11 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'console', 'mapa-rota
   await busca('Rua Delta, Centenário');
   assert(usouReserva.reserva && /Chegada por volta/.test(get('mapaChegada').textContent), 'rota pelo servidor reserva');
   falharPrincipal = false;
+  // 11d) 429 (limite de pedidos) também aciona o servidor reserva
+  await get('mapaLimpar').dispara('click'); falharPrincipal = true; statusFalha = 429; usouReserva.reserva = false;
+  await busca('Rua Epsilon, Centenário');
+  assert(usouReserva.reserva && /Chegada por volta/.test(get('mapaChegada').textContent), 'HTTP 429 aciona o plano B');
+  falharPrincipal = false; statusFalha = 503;
   // 12) recentes e endereço repetido
   assert(!get('mapaRecentes').classList.contains('hidden'), 'recentes aparecem depois de buscar');
   await get('mapaLimpar').dispara('click'); await busca('Rua Alfa, Centenário');
@@ -233,5 +238,23 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'console', 'mapa-rota
   await get('mapaFolhasLimpar').dispara('click');
   assert.strictEqual(get('mapaLista').value, '', 'caixa de endereços esvaziada');
   assert(get('mapaFolhasLimpar').disabled, 'Limpar lista apagado sem endereços');
+  // 16) link curto do Google Maps: explica em vez de "não encontrei" e não gasta pedido de busca
+  await get('mapaLimpar').dispara('click');
+  const nomi = pedidos.length;
+  await busca('Casa da Maria\nhttps://maps.app.goo.gl/AbC123');
+  assert(/link curto/.test(get('mapaStatus').textContent) && pedidos.length === nomi, 'link curto: ' + get('mapaStatus').textContent);
+  await busca('geo:2.8235,-60.6758');   // formato do compartilhar do Android: vira destino direto
+  assert(/Chegada por volta/.test(get('mapaChegada').textContent), 'geo: vira rota');
+  await busca('2°49\'24.6"N 60°40\'32.9"W');
+  assert(/Chegada por volta/.test(get('mapaChegada').textContent), 'graus, minutos e segundos viram rota');
+  // 17) fechar a janela com o Acompanhar ligado desliga tudo (GPS, voz, rolagem travada)
+  await get('mapaSeguir').dispara('click');
+  assert(secao.classList.contains('is-seguindo'), 'acompanhando');
+  await get('mp-dialog').dispara('close');
+  assert(!secao.classList.contains('is-seguindo'), 'fechar a janela para o Acompanhar');
+  assert(clearWatchChamado > 0, 'GPS desligado ao fechar a janela');
+  // 18) "Limpar" também zera a lista colada e a fila de grupos das folhas
+  get('mapaLista').value = 'Rua Um, 1'; await get('mapaLimpar').dispara('click');
+  assert.strictEqual(get('mapaLista').value, '', 'Limpar esvazia a lista colada');
   console.log('mapa-fluxo.test.js: tudo certo');
 })().catch(e => { console.error(e); process.exit(1); });

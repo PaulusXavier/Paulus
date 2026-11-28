@@ -11,6 +11,23 @@ assert.strictEqual(U.lerCoordenadas('Rua 7 de Setembro, 245'), null);
 assert.strictEqual(U.lerCoordenadas('Rua Santo Agostinho 193'), null);
 assert.strictEqual(U.lerCoordenadas('95.1234, -60.1234'), null, 'latitude fora do intervalo');
 assert.strictEqual(U.lerCoordenadas(''), null);
+// formatos novos: graus-minutos-segundos, geo:, OpenStreetMap, /place/lat,lng
+const quase = (a, b) => Math.abs(a - b) < 1e-4;
+let g = U.lerCoordenadas('2°49\'24.6"N 60°40\'32.9"W'); assert.ok(g && quase(g.lat, 2.8235) && quase(g.lng, -60.6758), 'GMS');
+g = U.lerCoordenadas("2°49'24.6\"N, 60°40'32.9\"O"); assert.ok(g && g.lng < 0, 'GMS com O de oeste');
+assert.deepStrictEqual(U.lerCoordenadas('geo:2.8235,-60.6758?q=2.8235,-60.6758(Casa)'), { lat: 2.8235, lng: -60.6758 });
+assert.deepStrictEqual(U.lerCoordenadas('https://www.openstreetmap.org/?mlat=2.8235&mlon=-60.6758#map=17/2.82/-60.67'), { lat: 2.8235, lng: -60.6758 });
+assert.deepStrictEqual(U.lerCoordenadas('https://www.openstreetmap.org/#map=17/2.8235/-60.6758'), { lat: 2.8235, lng: -60.6758 });
+assert.deepStrictEqual(U.lerCoordenadas('https://www.google.com/maps/search/?api=1&query=2.8235%2C-60.6758'), { lat: 2.8235, lng: -60.6758 });
+assert.deepStrictEqual(U.lerCoordenadas('https://www.google.com/maps/place/2.8235,-60.6758'), { lat: 2.8235, lng: -60.6758 });
+assert.strictEqual(U.lerCoordenadas('Rua 7 de Setembro, 245, Centenário'), null);
+assert.strictEqual(U.lerCoordenadas("95°10'00\"N 60°10'00\"W"), null, 'latitude impossível');
+// link curto e links em geral
+assert.ok(U.ehLinkCurto('https://maps.app.goo.gl/AbC123') && U.ehLinkCurto('Casa da Maria\nhttps://maps.app.goo.gl/AbC123') && U.ehLinkCurto('goo.gl/maps/xyz'));
+assert.ok(!U.ehLinkCurto('Rua Goiás, 12') && !U.ehLink('Rua 7 de Setembro, 245') && U.ehLink('https://exemplo.com/a'));
+// distância: 996 m não vira "1000 m"
+assert.strictEqual(U.fmtDist(996), '1,0 km'); assert.strictEqual(U.fmtDist(994), '990 m'); assert.strictEqual(U.fmtDist(430), '430 m'); assert.strictEqual(U.fmtDist(12500), '13 km');
+assert.strictEqual(U.distFala(980), '1 quilômetro'); assert.strictEqual(U.distFala(400), '400 metros'); assert.strictEqual(U.distFala(1520), '1,5 quilômetros');
 
 // tirar o número da casa só quando ele é mesmo o número
 assert.deepStrictEqual(U.semNumero('Rua Santo Agostinho, 193, Centenário'), { texto: 'Rua Santo Agostinho, Centenário', numero: '193' });
