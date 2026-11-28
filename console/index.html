@@ -558,7 +558,7 @@ body[data-estado=busy] .qw{background-color:var(--panel)}
 .fc.doc{border-color:var(--ok)}
 /* anotações de agenda e lista de compras no Firebase */
 /* anotações: agenda e tarefas em tela cheia */
-#np{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;padding:var(--sat) 0 var(--sab);color:var(--t);font:15px/1.45 var(--hud);background:radial-gradient(120% 70% at 85% -10%,#37e6ff1a,transparent 60%),var(--bg);animation:np-entra .18s ease-out both}
+#np{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;padding:var(--sat) env(safe-area-inset-right,0px) var(--sab) env(safe-area-inset-left,0px);overscroll-behavior:none;color:var(--t);font:15px/1.45 var(--hud);background:radial-gradient(120% 70% at 85% -10%,#37e6ff1a,transparent 60%),var(--bg);animation:np-entra .18s ease-out both}
 #np[hidden]{display:none}
 @keyframes np-entra{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
 #np .np-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px clamp(14px,3vw,32px);border-bottom:1px solid var(--bd);background:linear-gradient(180deg,var(--panel2),var(--panel))}
@@ -616,18 +616,79 @@ body[data-estado=busy] .qw{background-color:var(--panel)}
 #np .np-rodape{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0 14px;border-top:1px solid var(--bd)}
 #np .ns{flex:1 1 220px;min-height:20px;margin:0;font-size:13px;color:var(--mut)}#np .ns.erro{color:#ff8a80}
 #np .ns .nd{min-height:32px;padding:0 12px;margin-left:8px}
-@media(max-width:860px){
-  #np .np-corpo{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px;padding-top:10px}
-  #np .np-lado{gap:8px}
-  #np .np-tabs{flex-direction:row}
-  #np .np-tab{flex:1;min-width:0;min-height:46px;padding:0 10px;gap:6px;font-size:13px}
-  #np .np-tab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #np .np-dica{display:none}
-  #np .np-pt{margin-top:4px}
-  #np .np-add .nd span{display:none}
-  #np .np-add .nd{min-width:52px;padding:0}
-  #np .nb{padding:0 16px}
+/* ---- celular (Android): polegar primeiro. Entrada embaixo, alvos de 44–56 px, deslize para concluir/apagar, aviso flutuante ---- */
+#np .nl{overflow-x:hidden}
+#np .ni-l{transition:transform .18s ease,background .15s}
+#np .ni-l.arrastando{transition:none}
+#np .ni-l::before,#np .ni-l::after{position:absolute;top:0;bottom:0;width:100%;display:none;align-items:center;font:700 14px var(--hud);letter-spacing:.02em;pointer-events:none}
+#np .ni-l.sw-ok::before{content:"✓  Concluir";display:flex;right:100%;justify-content:flex-end;padding-right:20px;background:#6ee7a855;color:var(--ok)}
+#np .ni-l.feito.sw-ok::before{content:"↺  Reabrir"}
+#np .ni-l.sw-del::after{content:"Apagar  ✕";display:flex;left:100%;padding-left:20px;background:#ff6b5e55;color:#ff9a90}
+#np .ni-l.sw-pronto.sw-ok::before{background:var(--ok);color:#02121a}
+#np .ni-l.sw-pronto.sw-del::after{background:var(--red);color:#fff}
+@media(pointer:coarse){
+  #np .ni-l{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+  #np .ni-l:active{background:#37e6ff12}
+  #np button:active{transform:scale(.97)}
+  #np .np-ic[data-a=fs]{display:none}
 }
+@media(max-width:860px){
+  #np .np-top{padding:8px 12px;gap:8px}
+  #np .np-h{font-size:19px}
+  #np .np-sub{margin:0;font-size:12px}
+  #np .np-corpo{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:6px;padding:10px 12px 0}
+  #np .np-lado{gap:8px}
+  #np .np-tabs{flex-direction:row;gap:4px;padding:4px;border-radius:16px;background:var(--panel);border:1px solid var(--bd)}
+  #np .np-tab{flex:1;min-width:0;min-height:44px;padding:0 10px;gap:6px;font-size:14px;border-color:transparent;border-radius:12px}
+  #np .np-tab span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #np .np-tab[aria-pressed=true]{border-color:var(--c)}
+  #np .np-dica{display:none}
+  #np .np-prog{display:flex;align-items:center;gap:10px;padding:0 2px}
+  #np .np-barra{flex:1;height:6px}
+  #np .np-pt{margin:0;font-size:12px;white-space:nowrap}
+  #np:has(.ni:focus) .np-prog,#np:has(.ni:focus) .np-rodape .nd{display:none}   /* teclado aberto: sobra espaço para a lista */
+  #np .np-main{position:relative}
+  /* ordem na tela: filtros, aviso de lista vazia, lista, ações, campo de digitar (ao alcance do polegar) */
+  #np .np-filtros{order:1;flex-wrap:nowrap;gap:8px;margin:2px 0 4px}
+  #np .np-chips{flex:1;gap:6px}
+  #np .np-chip{flex:1;min-height:40px;padding:0 6px;font-size:14px}
+  #np .np-busca{order:2;flex:1 1 100%;min-height:40px;font-size:16px}
+  #np .np-filtros:has(.np-busca:not([hidden])){flex-wrap:wrap}
+  #np .nv{order:2;margin:14px 4px;font-size:16px;line-height:1.5}
+  #np .nl{order:3;padding-bottom:8px}
+  #np .np-rodape{order:4;flex:none;gap:8px;padding:8px 0 0;border-top:1px solid var(--bd)}
+  #np .np-rodape .nd{flex:1;min-height:44px;font-size:14px;padding:0 10px}
+  #np .np-add{order:5;gap:8px;padding:8px 0 10px}
+  #np .ni{min-height:54px;font-size:17px}
+  #np .nb{min-height:54px;padding:0 18px;font-size:16px}
+  #np .np-add .nd{min-height:54px;min-width:54px;padding:0}
+  #np .np-add .nd span{display:none}
+  #np .ni-l{min-height:60px;gap:2px}
+  #np .np-box{width:50px;height:56px}
+  #np .np-box::before{width:28px;height:28px;border-radius:9px}
+  #np .nt{padding:15px 4px;font-size:17px;line-height:1.35}
+  #np .ne,#np .nx{width:44px;height:44px;min-width:44px;min-height:44px}
+  #np .ne svg,#np .nx svg{width:20px;height:20px}
+  #np .ne-in{min-height:46px;font-size:17px}
+  /* aviso (desfazer, erros): barra flutuante acima do campo, em vez de uma linha de 13 px escondida no rodapé */
+  #np .ns{position:absolute;left:0;right:0;bottom:84px;z-index:3;flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:10px 14px;border-radius:14px;background:var(--panel2);border:1px solid var(--bd2);box-shadow:0 10px 28px #000a;font-size:14px;line-height:1.35;color:var(--t)}
+  #np .ns:empty{display:none}
+  #np .ns.erro{border-color:var(--red);color:#ffb3ab}
+  #np .ns .nd{flex:none;min-height:40px;padding:0 16px;margin:0;font-size:14px}
+  #nt-aviso{left:12px;right:12px;width:auto}
+  #nt-aviso .nt-abrir,#nt-aviso .nt-fechar{min-height:44px}
+}
+@media(max-width:860px) and (max-height:480px){   /* celular deitado */
+  #np .np-top{padding:4px 12px}
+  #np .np-sub,#np .np-prog{display:none}
+  #np .np-corpo{padding-top:6px}
+  #np .ni,#np .nb,#np .np-add .nd{min-height:46px}
+  #np .ni-l{min-height:52px}
+  #np .np-box{height:48px}
+  #np .nt{padding:11px 4px}
+  #np .ns{bottom:68px}
+}
+@media(prefers-reduced-motion:reduce){#np,#np .ni-l,#np .np-barra i{animation:none;transition:none}}
 body.claro:not(.lock) #np .nb,body.claro:not(.lock) #np .np-tab[aria-pressed=true] b{color:#fff}
 body.claro:not(.lock) #np .nk:checked+.np-box::before{background-color:var(--ok);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
 #nt-aviso{position:fixed;top:calc(var(--hh) + var(--sat) + 8px);right:12px;z-index:7;width:min(360px,calc(100vw - 24px));padding:14px 16px;border:1px solid var(--a);border-left-width:4px;border-radius:12px;background:var(--panel);box-shadow:0 14px 36px #0009;color:var(--t);font:14px/1.45 var(--hud);animation:nt-aparece .24s ease-out both}
