@@ -1400,7 +1400,23 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   const abrirPelaBusca = () => { if (!cheia && MOBILE()) { entrarCheia(); setTimeout(() => $('mapaBusca').focus(), 0); } };
   $('mapaBusca').addEventListener('focus', abrirPelaBusca);
   $('mapaBusca').addEventListener('click', abrirPelaBusca);   // o campo pode já estar focado ao voltar da tela cheia
-  const ajuda = $('mapaAjuda'); if (ajuda && !MOBILE()) ajuda.open = true;
+  // "Tela cheia" fica no cabeçalho, ao lado do X (alinhado e sempre à vista)
+  { const cab = document.querySelector('#mp-dialog .mp-head'), x = $('mp-fechar'), b = $('mapaTelaCheia'); if (cab && x && b) cab.insertBefore(b, x); }
+  // guia: só abre sozinho na primeira vez (no computador); depois lembra se a pessoa deixou aberto ou fechado
+  const ajuda = $('mapaAjuda');
+  if (ajuda) {
+    let visto = null; try { visto = localStorage.getItem('paulus.mapa.ajuda'); } catch (e) { /* sem armazenamento */ }
+    if (visto === null) { if (!MOBILE()) ajuda.open = true; } else ajuda.open = visto === '1' && !MOBILE();
+    ajuda.addEventListener('toggle', () => { try { localStorage.setItem('paulus.mapa.ajuda', ajuda.open ? '1' : '0'); } catch (e) { /* ok */ } });
+  }
+  // atalhos no computador: "/" vai para a busca, "F" alterna a tela cheia (fora de campos de texto)
+  document.addEventListener('keydown', (e) => {
+    const dlg = document.getElementById('mp-dialog'); if (!dlg || !dlg.open || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target, digitando = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    if (digitando) return;
+    if (e.key === '/') { e.preventDefault(); const b = $('mapaBusca'); if (b) { b.focus(); b.select && b.select(); } }
+    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); cheia ? sairCheia() : entrarCheia(); }
+  });
   const envio = $('mapaEnvio'); if (envio && !MOBILE()) envio.open = true;   // no computador os botões de enviar já vêm à mostra
   // alça do painel de rota: toque alterna o passo a passo; deslizar para cima abre e para baixo fecha
   const alternarPassos = (abrir) => {
