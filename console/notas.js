@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var FS = 'https://firestore.googleapis.com/v1/projects/';
-  var cfg = {}, itens = [], carregado = false, carregando = null, ultimaCarga = 0, emVoo = 0, painel = null, P = {}, aberto = false, lista = 'tarefas', filtro = 'todas', busca = '', linhas = new Map(), agendado = false, ultimoNovo = null, focoAntes = null, avisoPendencias = null, avisoDispensado = false, assinaturaAviso = '', listaAvisoDestino = 'tarefas';
+  var cfg = {}, itens = [], carregado = false, carregando = null, ultimaCarga = 0, emVoo = 0, painel = null, P = {}, aberto = false, lista = 'tarefas', filtro = 'todas', busca = '', linhas = new Map(), agendado = false, ultimoNovo = null, focoAntes = null, avisoPendencias = null, avisoDispensado = false, assinaturaAviso = '', listaAvisoDestino = 'tarefas', histMarcado = false, ultimoDeslize = 0;
 
   // ---------------------------------------------------------------- texto
   // troca letras acentuadas por letras simples SEM mudar o tamanho do texto (os índices continuam valendo)
@@ -321,9 +321,59 @@
   function fsSair() { try { if (fsAtivo()) { var f = document.exitFullscreen || document.webkitExitFullscreen, r = f && f.call(document); if (r && r.catch) r.catch(function () { /* ok */ }); } } catch (_) { /* ok */ } fsProprio = false; }
   function instalado() { try { return !!(window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches)); } catch (_) { return false; } }
   function celular() { try { return window.matchMedia('(pointer:coarse)').matches || window.innerWidth < 700; } catch (_) { return false; } }
+  function vibrar(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) { /* sem vibração: tudo bem */ } }
+  // dica de gestos: aparece uma única vez no celular, quando já há algo para deslizar
+  function dicaToque() {
+    if (!celular() || !itens.length) return;
+    try { if (localStorage.getItem('paulus.notas.dica')) return; localStorage.setItem('paulus.notas.dica', '1'); } catch (_) { return; }
+    status('Dica: deslize um item para a direita para concluir ou para a esquerda para apagar.');
+  }
   function prefFs() { try { return localStorage.getItem('paulus.notas.fs') !== '0'; } catch (_) { return true; } }
   function salvarPrefFs(v) { try { localStorage.setItem('paulus.notas.fs', v ? '1' : '0'); } catch (_) { /* sem armazenamento: tudo bem */ } }
   function marcarFs() { if (!P.fs) return; var a = fsAtivo(); if (!a) fsProprio = false; P.fs.setAttribute('aria-pressed', String(a)); P.fs.innerHTML = icone(a ? 'reduzir' : 'expandir'); P.fs.title = a ? 'Sair da tela cheia do navegador' : 'Tela cheia do navegador'; }
+
+  function marcarLinha(r, feito) {   // checkbox, toque no texto e deslize passam por aqui
+    r._f = feito; r._c.checked = feito; r.classList.toggle('feito', feito); vibrar(8);
+    return alternar(r._it, feito).then(ok, erro);
+  }
+  // Deslizar a linha: para a direita conclui (ou reabre), para a esquerda apaga (com Desfazer). Só dedo; a rolagem vertical segue normal.
+  function ligarDeslize() {
+    var L = P.nl, r0 = null, x0 = 0, y0 = 0, dx = 0, ativo = false, id = null, larg = 0, passou = 0;
+    function limite() { return Math.min(112, Math.max(76, larg * 0.3)); }
+    function limpar(r) { r.classList.remove('arrastando', 'sw-ok', 'sw-del', 'sw-pronto'); r.style.transform = ''; }
+    L.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'touch' || !e.isPrimary) return;
+      var r = e.target.closest && e.target.closest('.ni-l');
+      if (!r || r.classList.contains('editando') || e.target.closest('.ne-in')) return;
+      r0 = r; x0 = e.clientX; y0 = e.clientY; dx = 0; ativo = false; id = e.pointerId; larg = r.offsetWidth || 320; passou = 0;
+    });
+    L.addEventListener('pointermove', function (e) {
+      if (!r0 || e.pointerId !== id) return;
+      var mx = e.clientX - x0, my = e.clientY - y0;
+      if (!ativo) {
+        if (Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) { r0 = null; return; }   // era rolagem vertical
+        if (Math.abs(mx) < 14 || Math.abs(mx) < Math.abs(my) * 1.5) return;
+        ativo = true; r0.classList.add('arrastando'); try { r0.setPointerCapture(id); } catch (_) { /* ok */ }
+      }
+      dx = Math.max(-larg * 0.7, Math.min(larg * 0.7, mx));
+      r0.style.transform = 'translateX(' + Math.round(dx) + 'px)';
+      var lim = limite(), pass = dx >= lim ? 1 : dx <= -lim ? -1 : 0;
+      r0.classList.toggle('sw-ok', dx > 6); r0.classList.toggle('sw-del', dx < -6); r0.classList.toggle('sw-pronto', !!pass);
+      if (pass !== passou) { passou = pass; if (pass) vibrar(12); }
+    });
+    function fim(e) {
+      if (!r0 || e.pointerId !== id) return;
+      var r = r0, d = dx, era = ativo, lim = limite(), cancelado = e.type === 'pointercancel';
+      r0 = null; ativo = false;
+      if (!era) return;
+      ultimoDeslize = Date.now(); limpar(r);
+      if (cancelado || !r._it || !r.parentNode) return;
+      if (d >= lim) marcarLinha(r, !r._it.feito);
+      else if (d <= -lim) { vibrar(15); apagarComRecibo([r._it], 'Item apagado').then(function (rec) { okDesfazer(rec, 'Apagado.'); }, erro); }
+    }
+    L.addEventListener('pointerup', fim); L.addEventListener('pointercancel', fim);
+    L.addEventListener('click', function (e) { if (Date.now() - ultimoDeslize < 400) { e.preventDefault(); e.stopPropagation(); } }, true);   // o dedo que desliza não "clica" no texto
+  }
 
   function criarLinha(it) {
     var r = el('div', { class: 'ni-l', role: 'listitem' });
@@ -358,12 +408,13 @@
     }
     var visiveis = pend.concat(conc), pendTotal = total - feitos, pct = total ? feitos / total : 0, ehTarefa = lista === 'tarefas';
     P.visiveis = visiveis;
+    if (P.busca) { var vb = !celular() || total >= 8 || !!busca; if (P.busca.hidden === vb) P.busca.hidden = !vb; }   // no celular a busca só ocupa espaço quando a lista é longa
     txt(P.h, ehTarefa ? 'Agenda e tarefas' : 'Lista de compras');
     txt(P.sub, plural(pendTotal, 'pendente', 'pendentes') + ' · ' + plural(feitos, 'concluída', 'concluídas'));
     P.tabs.forEach(function (t) { var sel = t.getAttribute('data-lista') === lista; if (t.getAttribute('aria-pressed') !== String(sel)) t.setAttribute('aria-pressed', String(sel)); txt(t.lastChild, String(cont[t.getAttribute('data-lista')])); });
     P.barra.firstChild.style.transform = 'scaleX(' + pct.toFixed(3) + ')'; P.barra.setAttribute('aria-valuenow', String(Math.round(pct * 100)));
     txt(P.pt, total ? feitos + ' de ' + total + ' concluídas (' + Math.round(pct * 100) + '%)' : 'Nada anotado ainda');
-    var ph = ehTarefa ? 'Nova tarefa — ex.: preparar a reunião' : 'Novo item — ex.: leite, pão e ovos';
+    var ph = celular() ? (ehTarefa ? 'Nova tarefa…' : 'Novo item…') : ehTarefa ? 'Nova tarefa — ex.: preparar a reunião' : 'Novo item — ex.: leite, pão e ovos';
     if (P.ni.placeholder !== ph) P.ni.placeholder = ph;
     P.chips.forEach(function (c) { var on = c.getAttribute('data-f') === filtro; if (c.getAttribute('aria-pressed') !== String(on)) c.setAttribute('aria-pressed', String(on)); });
     var pv = 0; pend.forEach(function (x) { if (!x.feito) pv++; });
@@ -388,6 +439,7 @@
   function adicionarDoPainel() {
     var t = separar(P.ni.value, lista === 'tarefas'); if (!t.length) return;
     P.ni.value = '';
+    if (celular() && (document.activeElement === P.ni || (document.activeElement && document.activeElement.classList.contains('nb')))) P.ni.focus();   // adicionar vários seguidos sem fechar o teclado
     carregar().then(function () {
       var novos = ineditos(t, lista);
       if (!novos.length) { status('Já está na lista: ' + t.join(', ') + '.'); return; }
@@ -417,10 +469,10 @@
       '<div class="np-tabs" role="group" aria-label="Tipo de anotação"><button type="button" class="np-tab" data-lista="tarefas" aria-pressed="true"><span>Agenda e tarefas</span><b>0</b></button><button type="button" class="np-tab" data-lista="compras" aria-pressed="false"><span>Lista de compras</span><b>0</b></button></div>' +
       '<div class="np-prog"><div class="np-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Progresso das concluídas"><i></i></div><p class="np-pt"></p></div>' +
       '<p class="np-dica">Enter adiciona · em tarefas, separe várias com ponto e vírgula (;) · clique no texto para concluir · Esc fecha</p></div>' +
-      '<div class="np-main"><form class="np-add" autocomplete="off"><input type="text" class="ni" maxlength="400" enterkeyhint="done" aria-label="Nova tarefa ou item de compras"><button type="submit" class="nb">Adicionar</button>' +
+      '<div class="np-main"><form class="np-add" autocomplete="off"><input type="text" class="ni" maxlength="400" enterkeyhint="send" autocapitalize="sentences" autocomplete="off" aria-label="Nova tarefa ou item de compras"><button type="submit" class="nb">Adicionar</button>' +
       '<button type="button" class="nd" data-a="ditar" title="Dite uma tarefa ou um item da categoria selecionada">' + icone('mic') + '<span>Ditar</span></button></form>' +
       '<div class="np-filtros"><div class="np-chips" role="group" aria-label="Filtrar"><button type="button" class="np-chip" data-f="todas" aria-pressed="true">Todas</button><button type="button" class="np-chip" data-f="pendentes" aria-pressed="false">Pendentes</button><button type="button" class="np-chip" data-f="concluidas" aria-pressed="false">Concluídas</button></div>' +
-      '<input type="search" class="np-busca" maxlength="60" placeholder="Buscar…" aria-label="Buscar nas anotações"></div>' +
+      '<input type="search" class="np-busca" maxlength="60" placeholder="Buscar…" aria-label="Buscar nas anotações" enterkeyhint="search"></div>' +
       '<div class="nl" role="list"></div><p class="nv" hidden></p>' +
       '<div class="np-rodape"><button type="button" class="nd" data-a="todas">' + '</button><button type="button" class="nd" data-a="limpar">Apagar concluídas</button><p class="ns" role="status" aria-live="polite"></p></div></div></div>';
     var q = function (s) { return painel.querySelector(s); };
@@ -443,10 +495,12 @@
         marcarVarios(alvo, true).then(function (m) { if (m.length) status(plural(m.length, 'item concluído.', 'itens concluídos.'), false, { rotulo: 'Desfazer', fazer: function () { return marcarVarios(m, false).then(function () { return 'Reabertos.'; }); } }); }, erro);
       }
     });
-    painel.addEventListener('change', function (e) { var c = e.target; if (!c.classList || !c.classList.contains('nk')) return; var r = c.closest('.ni-l'); if (!r) return; r._f = c.checked; r.classList.toggle('feito', c.checked); alternar(r._it, c.checked).then(ok, erro); });   // o risco no texto aparece no mesmo instante do clique
+    painel.addEventListener('change', function (e) { var c = e.target; if (!c.classList || !c.classList.contains('nk')) return; var r = c.closest('.ni-l'); if (!r) return; marcarLinha(r, c.checked); });   // o risco no texto aparece no mesmo instante do clique
+    ligarDeslize();
     P.busca.addEventListener('input', function () { busca = simples(P.busca.value.trim()); agendar(); });
     painel.querySelector('.np-add').addEventListener('submit', function (e) { e.preventDefault(); adicionarDoPainel(); });
     document.body.appendChild(painel);
+    window.addEventListener('popstate', function () { if (aberto && histMarcado) { histMarcado = false; mostrar(false); } });   // botão/gesto Voltar do Android fecha o painel em vez de sair do app
     document.addEventListener('fullscreenchange', marcarFs); document.addEventListener('webkitfullscreenchange', marcarFs);
     document.addEventListener('keydown', function (e) {
       if (!aberto) return;
@@ -470,13 +524,15 @@
     var abrir = typeof v === 'boolean' ? v : !aberto;
     if (abrir === aberto) { if (abrir && P.ni && !celular()) P.ni.focus(); return; }
     aberto = abrir; painel.hidden = !aberto;
+    if (aberto && celular() && !histMarcado) { try { history.pushState({ paulusNotas: 1 }, ''); histMarcado = true; } catch (_) { /* sem histórico: o X fecha */ } }
+    else if (!aberto && histMarcado) { histMarcado = false; try { if (history.state && history.state.paulusNotas) history.back(); } catch (_) { /* ok */ } }
     var b = document.getElementById('nt'); if (b) { b.setAttribute('aria-expanded', String(aberto)); b.classList.toggle('on', aberto); }
     if (aberto) {
       focoAntes = document.activeElement;
       if (avisoPendencias) avisoPendencias.hidden = true;
       if (!celular() && prefFs() && !fsAtivo() && !instalado()) fsEntrar();
       desenhar();
-      if (!carregado) carregar().then(ok, erro); else if (Date.now() - ultimaCarga > 45000) recarregar();
+      if (!carregado) carregar().then(function () { ok(); dicaToque(); }, erro); else { if (Date.now() - ultimaCarga > 45000) recarregar(); dicaToque(); }
       if (!celular()) P.ni.focus();   // no celular, não abre o teclado sozinho
     } else {
       if (fsProprio) fsSair();
