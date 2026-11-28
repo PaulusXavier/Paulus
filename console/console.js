@@ -111,7 +111,8 @@
   }
   function status(t) { if (st) st.textContent = t; var kn = $('kn'); if (kn) kn.textContent = t.replace('…', ''); }
   function estadoUI(e) {
-    estadoAtual = e; document.body.setAttribute('data-estado', e);
+    var antes = estadoAtual; estadoAtual = e; document.body.setAttribute('data-estado', e);
+    if (antes !== e) { try { if (navigator.vibrate) { if (e === 'listen') navigator.vibrate(18); else if (e === 'erro') navigator.vibrate([25, 50, 25]); } } catch (_) { /* ok */ } }   // celular: toque leve ao começar a ouvir e ao falhar
     status(TEXTO_ESTADO[e] || TEXTO_ESTADO.idle);
     var kn = $('kn'); if (kn) kn.className = e === 'idle' ? 'ok' : e === 'erro' ? 'er' : 'av';
     if (nucleo) nucleo.estado(e);
@@ -2034,7 +2035,7 @@
   // ------------------------------------------------------------ núcleo (reator em arco no cabeçalho)
   // Estados: idle (respira), busy (âmbar, gira rápido, varredura), listen (verde, barras), speak (barras de voz), erro (vermelho, treme).
   function criarNucleo(cv) {
-    var ctx = cv.getContext('2d'), W = 0, H = 0, est = 'idle', estT = 0, amp = 0.05, imp = 0, px = 0, py = 0, ax = 0, ay = 0, img = new Image(), imgOk = false, i, hov = 0, hovAlvo = 0, giro = 0, giroVel = 0, ondas = [], arrasta = false, ultX = 0, incl = 0, dig = 0, wink = 0;
+    var ctx = cv.getContext('2d'), W = 0, H = 0, est = 'idle', estT = 0, amp = 0.05, imp = 0, px = 0, py = 0, ax = 0, ay = 0, img = new Image(), imgOk = false, i, hov = 0, hovAlvo = 0, giro = 0, giroVel = 0, ondas = [], arrasta = false, ultX = 0, incl = 0, dig = 0, wink = 0, sono = 0, ultAtiv = 0, ultPonteiro = 0, ultQ = 0, custo = 0, baixa = false, dprMax = 2, capa = null;
     var COR = { idle: [55, 230, 255], busy: [255, 179, 71], listen: [110, 231, 168], speak: [143, 244, 255], erro: [255, 107, 94] };
     var AMP = { idle: 0.05, busy: 0.3, listen: 0.62, speak: 0.8, erro: 0.1 }, VEL = { idle: 1, busy: 3.4, listen: 1.7, speak: 2, erro: 0.4 };
     var cur = COR.idle.slice();
@@ -2052,7 +2053,7 @@
       c = document.createElement('canvas'); c.width = c.height = w; x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, w);
       mip = c; mipW = w; return c;
     }
-    function tam() { var r = cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, 2); W = r.width; H = r.height; dprQ = d; cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
+    function tam() { var r = cv.getBoundingClientRect(), d = Math.min(window.devicePixelRatio || 1, dprMax); W = r.width; H = r.height; dprQ = d; cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
     function rgb(a) { return Math.round(cur[0]) + ',' + Math.round(cur[1]) + ',' + Math.round(cur[2]) + ',' + a; }
     function arco(cx, cy, r, ini, tm, lw, al, dash, cap) {
       ctx.beginPath(); ctx.setLineDash(dash || []); ctx.lineCap = cap || 'butt'; ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(' + rgb(al) + ')'; ctx.arc(cx, cy, r, ini, ini + tm); ctx.stroke(); ctx.setLineDash([]);
@@ -2163,6 +2164,8 @@
       var t = reduzido ? 2 : now / 1000, R = Math.min(W, H) / 2 - 1, cx = W / 2, cy = H / 2, alvo = COR[est] || COR.idle, vel = VEL[est] || 1;
       for (i = 0; i < 3; i++) cur[i] += (alvo[i] - cur[i]) * 0.12;
       amp += ((AMP[est] || 0.05) - amp) * 0.1; imp *= 0.94;
+      if (!ultAtiv) ultAtiv = now;
+      sono += ((!reduzido && est === 'idle' && now - ultAtiv > 45000 ? 0.62 : 0) - sono) * 0.02;   // parado há 45 s: cochila (pálpebras pesadas); qualquer toque acorda
       var tr = est === 'erro' ? Math.sin((now - estT) / 28) * Math.max(0, 1 - (now - estT) / 600) * R * 0.05 : 0;
       cx += tr;
       var pulso = 0.5 + 0.5 * Math.sin(t * (est === 'busy' ? 8 : 2)), Ri = R * 0.56 * (1 + 0.02 * pulso + imp * 0.06 + hov * 0.07); px += (ax - px) * 0.12; py += (ay - py) * 0.12; hov += (hovAlvo - hov) * 0.12; giro += giroVel; giroVel *= 0.96;
@@ -2211,10 +2214,11 @@
       if (imgOk) {
         var ts = Ri * 2.04 * (1 + hov * 0.07 + 0.008 * Math.sin(t * 1.6)), k = ts / 512, pisca = piscar(now), spk = est === 'speak' && !reduzido, lendo = !reduzido && now - dig < 1600, wk = wink ? (now - wink) / 650 : 2;
         if (wk >= 0 && wk < 1) pisca = Math.max(pisca, Math.sin(wk * 3.1416)); else if (wk >= 1) wink = 0;
+        if (sono > 0.03) pisca = Math.max(pisca, sono + 0.04 * Math.sin(t * 0.9));
         // olhar: segue o ponteiro; pensando, olha para cima e para o lado; pequenos movimentos rápidos (sacadas) dão vida
         if (!reduzido && now > proxSac) { sacX = (Math.random() - 0.5) * 0.5; sacY = (Math.random() - 0.5) * 0.35; proxSac = now + 700 + Math.random() * 1900; }
         // digitando: o olhar desce até a caixa de texto e vai e volta, como quem lê o que você escreve
-        var alvoGx = est === 'busy' ? 0.75 : est === 'erro' ? 0 : lendo ? Math.sin(t * 2.4) * 0.45 : Math.max(-1, Math.min(1, ax * 2.6)) + sacX * 0.4, alvoGy = est === 'busy' ? -0.8 : est === 'erro' ? 0.3 : lendo ? 0.85 : Math.max(-1, Math.min(1, ay * 2.6)) + sacY * 0.4;
+        var alvoGx = sono > 0.1 ? 0 : est === 'busy' ? 0.75 : est === 'erro' ? 0 : lendo ? Math.sin(t * 2.4) * 0.45 : Math.max(-1, Math.min(1, ax * 2.6)) + sacX * 0.4, alvoGy = sono > 0.1 ? 0.5 : est === 'busy' ? -0.8 : est === 'erro' ? 0.3 : lendo ? 0.85 : Math.max(-1, Math.min(1, ay * 2.6)) + sacY * 0.4;
         gazeX += (Math.max(-1, Math.min(1, alvoGx)) - gazeX) * 0.2; gazeY += (Math.max(-1, Math.min(1, alvoGy)) - gazeY) * 0.2;
         // boca: ao falar a mandíbula acompanha a sílaba; cada fronteira de palavra da voz (impulso) abre um pouco mais
         var alvoBoca = spk ? (0.25 + 0.75 * Math.abs(Math.sin(t * 9.2) * (0.6 + 0.4 * Math.sin(t * 3.1 + 1)))) * 6.5 * (0.6 + amp * 0.5) : 0;
@@ -2246,11 +2250,24 @@
       ctx.restore();
       ctx.beginPath(); ctx.arc(cx, cy, Ri, 0, 6.2832); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(' + rgb(0.85) + ')'; ctx.stroke();
     }
-    function laco(now) { quadro(now); requestAnimationFrame(laco); }
+    // Laço econômico (bateria do celular): não desenha com a aba escondida nem com o painel de anotações por cima;
+    // parado (sem toque, sem fala) usa 30 quadros/s; se o aparelho for lento, baixa a nitidez e fica em 30 quadros/s.
+    function laco(now) {
+      requestAnimationFrame(laco);
+      if (document.hidden) return;
+      if (!capa) capa = document.getElementById('np');
+      if (capa && !capa.hidden) return;
+      var parado = est === 'idle' && hov < 0.02 && imp < 0.02 && !ondas.length && Math.abs(giroVel) < 0.002;
+      if ((parado || baixa) && now - ultQ < 30) return;
+      ultQ = now;
+      var t0 = performance.now(); quadro(now); custo += (performance.now() - t0 - custo) * 0.05;
+      if (!baixa && custo > 11 && now > 4000) { baixa = true; dprMax = 1; tam(); }   // quadro caro demais: nitidez 1x
+    }
     tam(); window.addEventListener('resize', function () { tam(); if (reduzido) quadro(performance.now()); });
     if (typeof ResizeObserver !== 'undefined') { try { new ResizeObserver(function () { tam(); if (reduzido) quadro(performance.now()); }).observe(cv); } catch (e) { /* segue */ } }
     if (reduzido) quadro(performance.now()); else requestAnimationFrame(laco);
-    return { estado: function (e) { est = e; estT = performance.now(); if (reduzido) quadro(estT); }, impulso: function () { imp = 1; ondas.push(performance.now()); }, hover: function (v) { hovAlvo = v ? 1 : 0; }, girar: function (dv) { giroVel = Math.max(-0.5, Math.min(0.5, giroVel + dv)); }, digitando: function () { dig = performance.now(); }, piscadela: function () { if (!reduzido) wink = performance.now(); }, olhar: function (x, y) { ax = Math.max(-1, Math.min(1, x)); ay = Math.max(-1, Math.min(1, y)); } };
+    return { estado: function (e) { est = e; estT = performance.now(); if (reduzido) quadro(estT); }, impulso: function () { imp = 1; ultAtiv = performance.now(); ondas.push(performance.now()); }, hover: function (v) { hovAlvo = v ? 1 : 0; }, girar: function (dv) { giroVel = Math.max(-0.5, Math.min(0.5, giroVel + dv)); }, digitando: function () { dig = ultAtiv = performance.now(); }, dormindo: function () { return sono > 0.25; },
+      inclinar: function (x, y) { if (performance.now() - ultPonteiro > 3000) { ax = Math.max(-1, Math.min(1, x)); ay = Math.max(-1, Math.min(1, y)); } }, piscadela: function () { if (!reduzido) wink = performance.now(); }, olhar: function (x, y) { ultPonteiro = performance.now(); ax = Math.max(-1, Math.min(1, x)); ay = Math.max(-1, Math.min(1, y)); } };
   }
   var cvCore = $('core');
   if (cvCore && cvCore.getContext) {
@@ -2263,7 +2280,22 @@
       clearTimeout(tfala); tfala = setTimeout(function () { bolha.classList.remove('on'); }, 2400);
     }
     cvCore.setAttribute('role', 'button'); cvCore.setAttribute('tabindex', '0'); cvCore.setAttribute('aria-label', 'Paulus: toque para cumprimentar');
-    function tocar() { nucleo.impulso(); nucleo.piscadela(); bip(660, 990, 0.1, 0.04); falar(FALAS[ifala++ % FALAS.length]); }
+    function saudacao() { var h = new Date().getHours(); return (h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + '. Pois não?'; }
+    function vibra(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (_) { /* sem vibração */ } }
+    var primeiraFala = true;
+    function tocar() {
+      var dormia = nucleo.dormindo && nucleo.dormindo();
+      nucleo.impulso(); nucleo.piscadela(); bip(660, 990, 0.1, 0.04); vibra(10);
+      falar(dormia ? 'Ah! Estava cochilando. Pois não?' : primeiraFala ? saudacao() : FALAS[ifala++ % FALAS.length]); primeiraFala = false;
+    }
+    // inclinar o celular move o olhar do mascote (Android; no iPhone exigiria permissão, então fica de fora). O ponteiro/dedo tem prioridade.
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission !== 'function' && !reduzido) {
+      var ultTilt = 0;
+      window.addEventListener('deviceorientation', function (e) {
+        var n = performance.now(); if (n - ultTilt < 90 || e.gamma == null || e.beta == null) return; ultTilt = n;
+        nucleo.inclinar(Math.max(-1, Math.min(1, e.gamma / 40)) * 0.45, Math.max(-1, Math.min(1, (e.beta - 55) / 40)) * 0.35);
+      }, { passive: true });
+    }
     cvCore.addEventListener('pointerenter', function () { nucleo.hover(true); });
     cvCore.addEventListener('pointerleave', function () { nucleo.hover(false); arrastando = false; });
     cvCore.addEventListener('focus', function () { nucleo.hover(true); }); cvCore.addEventListener('blur', function () { nucleo.hover(false); });
