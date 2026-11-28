@@ -7,6 +7,7 @@
  * falha, ou sempre, se o usuário marcar "Usar sempre o mapa offline".
  * Funções puras (coordenadas coladas, distância ao traçado, posição dos passos…) ficam em mapa-util.js (testes: tests/mapa-util.test.js).
  * Rotas salvas: "Salvar rota" guarda nome, partida fixa, paradas, destino e horários na conta (Firestore: users/{uid}/rotas/{id}, via window.__paulusRotas do index.html) e a lista aparece em todos os aparelhos.
+ * Android: o painel de busca só se encolhe/expande quando um CAMPO DE TEXTO tem foco (classe is-digitando, via JS) — o foco de botões não mexe no layout, senão o toque se perdia.
  * Também: voz de navegação (speechSynthesis do aparelho), "faltam…" ao acompanhar, "Cheguei" na parada, lista de endereços colada,
  * "Voltar à partida", horário limite do expediente, atalhos Waze/WhatsApp e camada de satélite (Esri). */
 (function () {
@@ -59,6 +60,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   let vozNav = lerPref('paulusMapaVozNav', '1') === '1';                               // avisos falados no modo Acompanhar
   const cacheBusca = new Map();  // só na memória desta sessão: repete a mesma busca sem gastar internet
   const PARTIDA_CHAVE = 'paulusMapaPartida';
+  const MSG_LINK_CURTO = 'Esse é um link curto do Google Maps (maps.app.goo.gl): o navegador não deixa o app abri-lo. Abra o link, copie o endereço (ou as coordenadas) e cole aqui; ou, no Google Maps, toque e segure no ponto e copie os números que aparecem no alto.';
   const usarOffline = () => !!motor && (sempreOffline || navigator.onLine === false);
   const DICA_OFFLINE = ' Dica: baixe o mapa offline (em "Partida, posição e mapa offline") para usar sem internet.';
 
@@ -223,24 +225,29 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
 
   // ---------- origem ----------
   function msgGeo(e) {
-    return e && e.code === 1 ? 'A localização foi negada. Permita o acesso à localização no navegador (ícone de cadeado, ao lado do endereço) ou escolha outro ponto de partida.'
+    return e && e.code === 1 ? 'A localização foi negada. Permita o acesso à localização no navegador (ícone de cadeado, ao lado do endereço; no Android, também em Configurações › Apps › Localização) ou escolha outro ponto de partida.'
       : e && e.code === 3 ? 'Não consegui obter sua posição a tempo. Vá para um local aberto e tente de novo.'
+      : e && e.code === 2 ? 'A posição não está disponível. Ligue a localização (GPS) do aparelho e tente de novo, ou escolha outro ponto de partida.'
       : 'Não consegui obter sua posição agora.';
   }
   function lerPosicao() {
     return new Promise((ok, falha) => {
       if (!navigator.geolocation) return falha(new Error('Este aparelho/navegador não informa a localização.'));
-      navigator.geolocation.getCurrentPosition(
-        (p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy || 0, quando: Date.now() }),
-        (e) => falha(new Error(msgGeo(e))),
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+      const pos = (p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy || 0, quando: Date.now() });
+      // 1º GPS preciso; se não pegar (dentro de prédio, GPS frio), 2º posição aproximada por rede/Wi-Fi — melhor que nenhuma. Permissão negada não tem plano B.
+      const tentar = (preciso) => navigator.geolocation.getCurrentPosition(pos,
+        (e) => { if (preciso && !(e && e.code === 1)) { tentar(false); return; } falha(new Error(msgGeo(e))); },
+        preciso ? { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 } : { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+      tentar(true);
     });
   }
 
   async function mostrarPosicao(p) {
     await garantirMapa();
+    const raio = Math.min(p.precisao || 0, 2000);
+    if (circPos && mPos) { circPos.setLatLng([p.lat, p.lng]); circPos.setRadius(raio); mPos.setLatLng([p.lat, p.lng]); return; }   // só move: no Acompanhar chega uma leitura por segundo
     if (mPos) mapa.removeLayer(mPos); if (circPos) mapa.removeLayer(circPos);
-    circPos = L.circle([p.lat, p.lng], { radius: Math.min(p.precisao || 0, 2000), color: '#1a73e8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(mapa);
+    circPos = L.circle([p.lat, p.lng], { radius: raio, color: '#1a73e8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(mapa);
     mPos = L.marker([p.lat, p.lng], { icon: icone('mp-pino-pos', 18), keyboard: false, interactive: false }).addTo(mapa);
   }
 
@@ -371,7 +378,8 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     clearTimeout(tSug);
     const q = ($('mapaBusca').value || '').trim();
     if (q.length < 3) { status('Digite o endereço (rua, número, bairro) para buscar.', 'erro'); return; }
-    const c = U.lerCoordenadas(q);                  // coordenadas ou link do Google Maps colados no campo
+    const c = U.lerCoordenadas(q);                  // coordenadas ou link (Google Maps, OpenStreetMap, geo:…) colados no campo
+    if (!c && U.ehLink(q)) { fecharResultados(); status(U.ehLinkCurto(q) ? MSG_LINK_CURTO : 'Esse link não traz um ponto do mapa. Cole o endereço, as coordenadas ou um link completo do Google Maps (com “@2.82,-60.67”).', 'erro'); return; }
     if (c) {
       fecharResultados(); ocupado(true);
       try { await garantirMapa(); mapa.setView([c.lat, c.lng], 17); await escolherNoMapa(c.lat, c.lng); } catch (e) { mostrarErro(e); }
@@ -429,9 +437,9 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
       try {
         const r = await fetch(url, { signal: ctl.signal });
-        if (r.status >= 500 && tent < 1) { await esperar(1500); continue; }
+        if ((r.status >= 500 || r.status === 429) && tent < 1) { await esperar(r.status === 429 ? 2500 : 1500); continue; }
         const dados = await r.json().catch(() => null);
-        if (!r.ok && !(dados && dados.code)) { const er = new Error('O serviço de rotas respondeu com erro (' + r.status + ').'); er.rede = r.status >= 500; throw er; }
+        if (!r.ok && !(dados && dados.code)) { const er = new Error('O serviço de rotas respondeu com erro (' + r.status + ').'); er.rede = r.status >= 500 || r.status === 429 || r.status === 408; throw er; }
         return dados;
       } catch (e) {
         const rede = e && (e.name === 'AbortError' || e instanceof TypeError);
@@ -656,14 +664,40 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   }
 
   // ---------- acompanhar (GPS ligado): destaca o passo atual e recalcula se sair da rota ----------
-  async function pedirTelaLigada() { try { if (navigator.wakeLock) travaTela = await navigator.wakeLock.request('screen'); } catch (e) { /* a tela pode apagar: o app continua */ } }
+  // O Android solta a trava sozinho ao trocar de app/apagar a tela: o evento "release" zera a variável e visibilitychange pede de novo.
+  async function pedirTelaLigada() {
+    try {
+      if (!navigator.wakeLock || !seguindo || (travaTela && !travaTela.released)) return;
+      const t = await navigator.wakeLock.request('screen');
+      if (!seguindo) { try { t.release(); } catch (e) { /* ok */ } return; }
+      travaTela = t;
+      if (t.addEventListener) t.addEventListener('release', () => { if (travaTela === t) travaTela = null; });
+    } catch (e) { /* a tela pode apagar: o app continua */ }
+  }
   function soltarTela() { try { if (travaTela) travaTela.release(); } catch (e) { /* já solta */ } travaTela = null; }
   // voz de navegação: usa a voz do próprio aparelho (nada sai dele); só fala com o modo Acompanhar ligado e a voz ativada
+  // Chrome do Android engole a fala se cancel() e speak() vêm juntos e solta o objeto da fala antes do fim: por isso há uma pausa depois do cancel e uma referência guardada.
+  let falaAtual = null, tFala = null;
+  function vozPtBr() {
+    try { const vs = window.speechSynthesis.getVoices() || []; return vs.find((v) => /^pt[-_]BR$/i.test(v.lang || '')) || vs.find((v) => /^pt/i.test(v.lang || '')) || null; } catch (e) { return null; }
+  }
   function falar(txt) {
     if (!vozNav || !txt || !temVoz()) return;
-    try { const ss = window.speechSynthesis; ss.cancel(); const u = new window.SpeechSynthesisUtterance(txt); u.lang = 'pt-BR'; u.rate = 1; ss.speak(u); } catch (e) { /* sem voz: o texto na tela continua */ }
+    try {
+      const ss = window.speechSynthesis; clearTimeout(tFala);
+      const dizer = () => {
+        try {
+          const u = new window.SpeechSynthesisUtterance(txt); u.lang = 'pt-BR'; u.rate = 1;
+          const v = vozPtBr(); if (v) u.voice = v;
+          falaAtual = u; u.onend = u.onerror = () => { if (falaAtual === u) falaAtual = null; };
+          if (ss.paused && ss.resume) ss.resume();
+          ss.speak(u);
+        } catch (e) { /* sem voz: o texto na tela continua */ }
+      };
+      if (ss.speaking || ss.pending) { ss.cancel(); tFala = setTimeout(dizer, 150); } else dizer();
+    } catch (e) { /* sem voz: o texto na tela continua */ }
   }
-  const calar = () => { try { if (temVoz()) window.speechSynthesis.cancel(); } catch (e) { /* já calado */ } };
+  const calar = () => { clearTimeout(tFala); falaAtual = null; try { if (temVoz()) window.speechSynthesis.cancel(); } catch (e) { /* já calado */ } };
   const minusc = (t) => t.charAt(0).toLowerCase() + t.slice(1), maiusc = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   function avisarVoz(i, prox, loc, pr) {
     if (!vozNav || !prox || !loc) return;
@@ -935,6 +969,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
         const q = itens[k], c = U.lerCoordenadas(q);
         let pt = null;
         if (c) pt = { lat: c.lat, lng: c.lng, rotulo: q };
+        else if (U.ehLink(q)) { /* link sem ponto (ex.: curto): não adianta procurar como endereço */ }
         else {
           const rs = await buscarEndereco(q);
           if (minha !== senha) return;
@@ -1083,13 +1118,28 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     catch (e) { status('Não consegui copiar. Use "Abrir no Google Maps" e compartilhe de lá.', 'erro'); }
   }
   // Roteiro em PDF (A4): partida, cada parada com horário, visita e trecho, totais e aviso de dados pessoais
-  function baixarPdf() {
+  let promessaJsPdf = null;
+  function carregarJsPdf() {     // a biblioteca é local (jspdf.umd.min.js) e só é carregada quando o PDF é pedido: antes ela nunca vinha e o botão falhava num app recém-aberto
+    if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+    if (promessaJsPdf) return promessaJsPdf;
+    promessaJsPdf = new Promise((ok, falha) => {
+      const sc = document.createElement('script'); sc.src = new URL('jspdf.umd.min.js', document.baseURI).href;
+      sc.onload = () => (window.jspdf && window.jspdf.jsPDF) ? ok(window.jspdf.jsPDF) : (promessaJsPdf = null, falha(new Error('A biblioteca de PDF não iniciou. Recarregue o app e tente de novo.')));
+      sc.onerror = () => { promessaJsPdf = null; falha(new Error('Não consegui carregar a biblioteca de PDF do app. Recarregue a página (uma vez com internet) e tente de novo.')); };
+      document.head.appendChild(sc);
+    });
+    return promessaJsPdf;
+  }
+  const dataLocal = (ms) => { const d = new Date(ms), z = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };   // o dia do aparelho (toISOString dá o dia em UTC: depois das 20h em Roraima saía o dia seguinte)
+  const soLatin = (t) => String(t == null ? '' : t).replace(/[^\x20-\x7E -ÿ–—‘’“”•…]/g, '');   // a fonte padrão do PDF só tem Latin-1
+  async function baixarPdf() {
     if (!destino || !rotas.length || !origemAtual) return;
     try {
-      if (!window.jspdf) throw new Error('A biblioteca de PDF ainda não carregou. Confira a internet e tente de novo.');
+      status('Gerando o PDF…'); ocupado(true);
+      const JsPDF = await carregarJsPdf();
       const cr = cronogramaAtual(), nomes = { carro: 'carro/moto', pe: 'a pé', bike: 'bicicleta' };
       const plan = /^\d{1,2}:\d{2}$/.test($('mapaSaida').value), ini = U.inicioDe($('mapaSaida').value);
-      const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, M = 14, F = 'helvetica';
+      const doc = new JsPDF({ unit: 'mm', format: 'a4' }), W = 210, M = 14, F = 'helvetica', X = M + 22, LARG = W - M - X;
       let y = 0, pag = 1;
       const rodape = () => { doc.setFont(F, 'normal'); doc.setFontSize(7.5); doc.setTextColor(110); doc.text('Contém endereços: guarde com cuidado (LGPD). Não inclui nomes de pessoas.', M, 288); doc.text('Página ' + pag, W - M, 288, { align: 'right' }); };
       const nova = () => { rodape(); doc.addPage(); pag++; y = 18; };
@@ -1098,15 +1148,18 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       doc.setFont(F, 'normal'); doc.setFontSize(9);
       doc.text(new Date(ini).toLocaleDateString('pt-BR') + ' · saída ' + (plan ? 'às ' + U.fmtHora(ini) : 'agora (' + U.fmtHora(ini) + ')') + ' · ' + (nomes[modo] || modo), M, 19);
       y = 33; doc.setTextColor(30);
-      const linha = (rot, txt, extra, cor) => {
-        const ls = doc.splitTextToSize(txt, 112), h = Math.max(1, ls.length) * 4.6 + 5;
+      // o endereço (pode ser longo) ocupa a largura toda; horário, visita e trecho vão numa 2ª linha embaixo dele — antes ficavam à direita e se sobrepunham ao endereço
+      const linha = (rot, txt, extra) => {
+        doc.setFont(F, 'normal'); doc.setFontSize(9);
+        const ls = doc.splitTextToSize(soLatin(txt), LARG), h = Math.max(1, ls.length) * 4.6 + (extra ? 4.6 : 0) + 4;
         if (y + h > 280) nova();
-        doc.setFont(F, 'bold'); doc.setFontSize(9); doc.setTextColor(cor || 20, cor ? 0 : 107, cor ? 0 : 71); doc.text(rot, M, y);
-        doc.setTextColor(30); doc.setFont(F, 'normal'); doc.text(ls, M + 22, y);
-        if (extra) { doc.setFontSize(8.5); doc.setTextColor(70); doc.text(extra, W - M, y, { align: 'right' }); }
+        doc.setFont(F, 'bold'); doc.setFontSize(9); doc.setTextColor(20, 107, 71); doc.text(rot, M, y);
+        doc.setTextColor(30); doc.setFont(F, 'normal'); doc.text(ls, X, y);
+        let yy = y + Math.max(1, ls.length) * 4.6;
+        if (extra) { doc.setFontSize(8.5); doc.setTextColor(80); doc.text(soLatin(extra), X, yy - 0.4); }
         y += h; doc.setDrawColor(225); doc.line(M, y - 3.2, W - M, y - 3.2);
       };
-      linha('Partida', origemAtual.rotulo, plan ? U.fmtHora(ini) : '');
+      linha('Partida', origemAtual.rotulo, plan ? 'saída ' + U.fmtHora(ini) : '');
       const pts = paradas.concat([destino]);
       pts.forEach((q, i) => {
         const e = cr && cr.etapas[i], ultimo = i === pts.length - 1, fica = e && !ultimo ? Math.round((e.saida - e.chegada) / 60000) : 0;
@@ -1114,13 +1167,15 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       });
       y += 2; if (y > 270) nova();
       doc.setFont(F, 'bold'); doc.setFontSize(10); doc.setTextColor(20);
-      doc.text(cr ? 'Deslocamento ' + fmtDist(cr.dist) + ' · ' + fmtTempo(cr.dur) + (cr.parado ? ' + ' + fmtTempo(cr.parado) + ' de visitas' : '') + ' · fim previsto ' + U.fmtHora(cr.fim) : 'Total ' + fmtDist(rotas[rotaSel].distance) + ' · ' + fmtTempo(rotas[rotaSel].duration), M, y);
-      y += 6; doc.setFont(F, 'normal'); doc.setFontSize(8); doc.setTextColor(90);
+      const tot = cr ? 'Deslocamento ' + fmtDist(cr.dist) + ' · ' + fmtTempo(cr.dur) + (cr.parado ? ' + ' + fmtTempo(cr.parado) + ' de visitas' : '') + ' · fim previsto ' + U.fmtHora(cr.fim) : 'Total ' + fmtDist(rotas[rotaSel].distance) + ' · ' + fmtTempo(rotas[rotaSel].duration);
+      const lt = doc.splitTextToSize(soLatin(tot), W - 2 * M); doc.text(lt, M, y); y += lt.length * 4.8 + 1;
+      doc.setFont(F, 'normal'); doc.setFontSize(8); doc.setTextColor(90);
       doc.text('Tempos estimados sem trânsito. Mapa: OpenStreetMap; rotas: OSRM.', M, y);
       rodape();
-      doc.save('roteiro-' + new Date(ini).toISOString().slice(0, 10) + '.pdf');
+      doc.save('roteiro-' + dataLocal(ini) + '.pdf');
       status('Roteiro em PDF baixado.', 'ok');
     } catch (e) { status((e && e.message) || 'Não consegui gerar o PDF.', 'erro'); }
+    finally { ocupado(false); }
   }
   function enviarWhats() {     // abre o WhatsApp com o roteiro pronto; a pessoa escolhe para quem enviar
     if (!destino || !rotas.length || !origemAtual) return;
@@ -1140,6 +1195,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     senha++;
     seguir(false);
     destino = null; origemOutro = null; paradas = []; feitas = []; mostrarDesfazer(null);
+    filaFolhas = []; { const tl = $('mapaLista'); if (tl) tl.value = ''; } mostrarProximas();
     if (mapa) { if (mDestino) { mapa.removeLayer(mDestino); mDestino = null; } limparRota(); }
     $('mapaBusca').value = ''; $('mapaResultados').classList.add('hidden'); $('mapaDestinoBox').classList.add('hidden');
     renderParadas(); status(''); ocupado(false);
@@ -1355,6 +1411,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   // ---------- tela cheia (CSS + API de tela cheia do navegador; o botão Voltar do Android também sai) ----------
   let cheia = false, viaApi = false, saindo = false;
   const MOBILE = () => window.matchMedia('(max-width: 1023px)').matches;
+  const TOQUE = () => { try { return !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches); } catch (e) { return false; } };
   const ajustarMapa = () => { if (mapa) setTimeout(() => { mapa.invalidateSize(); }, 80); };
   function recolherMais(sim) { const m = sec.querySelector('.mp-mais'); m.classList.toggle('is-recolhido', !!sim); $('mapaMais').setAttribute('aria-expanded', sim ? 'false' : 'true'); }
   function margens() {
@@ -1371,13 +1428,14 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     recolherMais(MOBILE()); $('mapaMais').classList.remove('hidden');
     $('mapaResumo').classList.add('is-passos-fechados'); $('mapaPassosBtn').setAttribute('aria-expanded', 'false');
     try { history.pushState({ paulusMapaCheia: 1 }, ''); } catch (e) { /* sem histórico: o botão Sair continua funcionando */ }
-    try { if (sec.requestFullscreen) sec.requestFullscreen({ navigationUI: 'hide' }).then(() => { viaApi = true; }).catch(() => {}); } catch (e) { /* só a versão em CSS */ }
+    // API de tela cheia só no computador: no celular o teclado do Android faz o navegador sair dela e a busca "fechava sozinha"; ali basta a tela cheia em CSS.
+    try { if (!TOQUE() && sec.requestFullscreen) sec.requestFullscreen({ navigationUI: 'hide' }).then(() => { viaApi = true; }).catch(() => {}); } catch (e) { /* só a versão em CSS */ }
     garantirMapa().then(ajustarMapa).catch(() => {}); ajustarMapa();
   }
   function fecharCheia() {
     if (!cheia) return;
     cheia = false; saindo = false;
-    sec.classList.remove('is-tela-cheia'); document.documentElement.classList.remove('mp-sem-rolagem');
+    sec.classList.remove('is-tela-cheia', 'is-digitando'); document.documentElement.classList.remove('mp-sem-rolagem');
     $('mapaTelaCheia').setAttribute('aria-pressed', 'false'); $('mapaSairCheia').classList.add('hidden'); $('mapaMais').classList.add('hidden');
     sec.querySelector('.mp-mais').classList.remove('is-recolhido');
     if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) { /* já saiu */ } }
@@ -1395,6 +1453,25 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   $('mapaSairCheia').addEventListener('click', sairCheia);
   $('mapaMais').addEventListener('click', () => recolherMais(!sec.querySelector('.mp-mais').classList.contains('is-recolhido')));
   $('mapaPassosBtn').addEventListener('click', () => { const f = $('mapaResumo').classList.toggle('is-passos-fechados'); $('mapaPassosBtn').setAttribute('aria-expanded', f ? 'false' : 'true'); });
+  // "digitando": só um campo de TEXTO do painel de cima com foco (e não qualquer botão, como fazia :focus-within) encolhe o painel de rota e esconde os botões do mapa
+  const campoDeTexto = (t) => !!t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && /^(text|search|url|tel|email|number)$/i.test(t.type || 'text'))) && !!(t.closest && t.closest('.mp-topo'));
+  sec.addEventListener('focusin', (e) => { if (cheia && campoDeTexto(e.target)) sec.classList.add('is-digitando'); });
+  sec.addEventListener('focusout', () => setTimeout(() => { if (!campoDeTexto(document.activeElement)) sec.classList.remove('is-digitando'); }, 60));   // pequena pausa: ao passar de um campo a outro o painel não pisca
+  // fechar a janela (X, Esc, Voltar) com o mapa em tela cheia ou em Acompanhar: desliga GPS, voz e tela acesa e devolve a rolagem do console
+  const dlg = document.getElementById('mp-dialog');
+  function aoFecharJanela() {
+    seguir(false); calar();
+    if (cheia) { cheia = false; saindo = false; sec.classList.remove('is-tela-cheia'); $('mapaTelaCheia').setAttribute('aria-pressed', 'false'); $('mapaSairCheia').classList.add('hidden'); $('mapaMais').classList.add('hidden'); sec.querySelector('.mp-mais').classList.remove('is-recolhido'); }
+    sec.classList.remove('is-digitando'); document.documentElement.classList.remove('mp-sem-rolagem');
+    if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) { /* já saiu */ } }
+    viaApi = false;
+    if (history.state && history.state.paulusMapaCheia) { try { history.back(); } catch (e) { /* ok */ } }
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* ok */ }
+  }
+  if (dlg) {
+    dlg.addEventListener('close', aoFecharJanela);
+    dlg.addEventListener('cancel', (e) => { if (cheia) { e.preventDefault(); sairCheia(); } });   // Esc/Voltar: 1º sai da tela cheia, 2º fecha a janela
+  }
   // celular, fora da tela cheia: o mapa pequeno prendia a rolagem da página — tocar nele (ou na busca) abre a tela cheia
   $('mapaToqueAbrir').addEventListener('click', () => { if (!cheia) entrarCheia(); });
   const abrirPelaBusca = () => { if (!cheia && MOBILE()) { entrarCheia(); setTimeout(() => $('mapaBusca').focus(), 0); } };
@@ -1406,7 +1483,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   const ajuda = $('mapaAjuda');
   if (ajuda) {
     let visto = null; try { visto = localStorage.getItem('paulus.mapa.ajuda'); } catch (e) { /* sem armazenamento */ }
-    if (visto === null) { if (!MOBILE()) ajuda.open = true; } else ajuda.open = visto === '1' && !MOBILE();
+    ajuda.open = visto === '1';   // fechado por padrão: o mapa fica logo à vista; quem deixou aberto, encontra aberto
     ajuda.addEventListener('toggle', () => { try { localStorage.setItem('paulus.mapa.ajuda', ajuda.open ? '1' : '0'); } catch (e) { /* ok */ } });
   }
   // atalhos no computador: "/" vai para a busca, "F" alterna a tela cheia (fora de campos de texto)
@@ -1469,7 +1546,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     let rec = null, ativo = false;
     btn.addEventListener('click', () => {
       if (ativo && rec) { try { rec.stop(); } catch (e) { /* já parou */ } return; }
-      let final = '', erro = '';
+      let final = '', parcial = '', erro = '';
       try {
         rec = new Reconhecimento();
         rec.lang = 'pt-BR'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
@@ -1478,13 +1555,14 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       rec.onresult = (e) => {
         let txt = '', ok = false;
         for (let i = 0; i < e.results.length; i++) { txt += e.results[i][0].transcript; if (e.results[i].isFinal) ok = true; }
-        input.value = txt;
+        input.value = txt; parcial = txt;
         if (ok) final = limparFala(txt) || txt.trim();
       };
       rec.onerror = (e) => { erro = ERROS_VOZ[e && e.error] || (e && e.error === 'aborted' ? '' : 'Não consegui entender. Tente de novo ou digite o endereço.'); };
       rec.onend = () => {
         ativo = false; btn.setAttribute('aria-pressed', 'false'); btn.classList.remove('is-ouvindo');
         if (erro) { status(erro, 'erro'); return; }
+        if (!final && parcial.trim().length >= 3) final = limparFala(parcial) || parcial.trim();   // o Android às vezes encerra sem marcar o resultado como final
         if (final) { input.value = final; status(''); if (aoTerminar) aoTerminar(final); }
         else status('Não ouvi nenhum endereço. Toque no microfone e tente de novo.', 'erro');
       };
@@ -1553,14 +1631,14 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   if (Array.from($('mapaVisita').options).some((o) => o.value === visitaSalva)) $('mapaVisita').value = visitaSalva;
   $('mapaVisita').addEventListener('change', () => { gravarPref('paulusMapaVisita', $('mapaVisita').value); atualizarCronograma(); });
   $('mapaSaida').addEventListener('input', atualizarCronograma);
-  document.addEventListener('visibilitychange', () => { if (seguindo && document.visibilityState === 'visible' && !travaTela) pedirTelaLigada(); });
+  document.addEventListener('visibilitychange', () => { if (seguindo && document.visibilityState === 'visible' && (!travaTela || travaTela.released)) pedirTelaLigada(); });
 
   // sugestões enquanto digita: só com o mapa offline em uso (a busca online não pode ser disparada a cada letra)
   // chips "Buscar em": fixa a busca num dos bairros de foco (13 de Setembro / Araceli); tocar de novo solta
   function marcarEscopo() {
     sec.querySelectorAll('[data-foco]').forEach(b => b.setAttribute('aria-pressed', b.dataset.foco === escopo ? 'true' : 'false'));
     const f = FOCO && FOCO.porId(escopo);
-    $('mapaBusca').placeholder = f ? 'Rua e número' : 'Destino: digite ou fale o endereço';
+    $('mapaBusca').placeholder = f ? 'Rua e número' : 'Destino: digite ou fale';
   }
   sec.querySelectorAll('[data-foco]').forEach(b => b.addEventListener('click', () => {
     escopo = escopo === b.dataset.foco ? '' : b.dataset.foco; gravarPref('paulusMapaEscopo', escopo); marcarEscopo(); $('mapaBusca').focus();

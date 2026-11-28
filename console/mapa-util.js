@@ -13,17 +13,40 @@
     return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
   }
 
-  // "2.8235, -60.6758", "2,8235 -60,6758", ou um link do Google Maps (…/@2.8235,-60.6758,17z, ?q=…, destination=…) → { lat, lng } | null
+  // Graus, minutos e segundos (como o Google Maps mostra ao tocar e segurar): 2°49'24.6"N 60°40'32.9"W → { lat, lng } | null
+  function lerGMS(s) {
+    const t = String(s || '').replace(/[″”“]/g, '"').replace(/[′’‘]/g, "'").replace(/[º˚]/g, '°').replace(/''/g, '"');
+    const re = /(\d{1,3})\s*°\s*(?:(\d{1,2})\s*'\s*)?(?:(\d{1,2}(?:[.,]\d+)?)\s*"\s*)?([NSLEWO])\b/gi;
+    const v = []; let m;
+    while ((m = re.exec(t)) && v.length < 2) {
+      const g = +m[1] + (m[2] ? +m[2] / 60 : 0) + (m[3] ? parseFloat(String(m[3]).replace(',', '.')) / 3600 : 0), h = m[4].toUpperCase();
+      v.push({ h, n: (h === 'S' || h === 'W' || h === 'O') ? -g : g });
+    }
+    if (v.length !== 2) return null;
+    const ns = v.find((x) => x.h === 'N' || x.h === 'S'), lo = v.find((x) => x.h === 'E' || x.h === 'L' || x.h === 'W' || x.h === 'O');
+    return ns && lo ? { lat: ns.n, lng: lo.n } : null;
+  }
+  // Links curtos (maps.app.goo.gl/…, goo.gl/maps/…) escondem o ponto atrás de um redirecionamento que o navegador não deixa seguir daqui.
+  const ehLinkCurto = (txt) => /(?:https?:\/\/|^|\s)(?:maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs|share\.google|maps\.apple\.com\/p\/)/i.test(String(txt || ''));   // o Android costuma compartilhar "Nome do lugar\nhttps://maps.app.goo.gl/…"
+  const ehLink = (txt) => /(?:https?:\/\/|\bwww\.)\S+/i.test(String(txt || '')) || ehLinkCurto(txt);
+
+  // "2.8235, -60.6758", "2,8235 -60,6758", graus-minutos-segundos, "geo:2.8,-60.6", ou um link (Google Maps, OpenStreetMap, Apple, Waze…) → { lat, lng } | null
   function lerCoordenadas(txt) {
-    const s = String(txt || '').trim();
-    if (!s) return null;
+    const s0 = String(txt || '').trim();
+    if (!s0) return null;
+    let s = s0; try { if (/%[0-9a-f]{2}/i.test(s)) s = decodeURIComponent(s); } catch (e) { s = s0; }
     const num = (x) => parseFloat(String(x).replace(',', '.'));
+    const ok = (lat, lng) => isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+    const gms = lerGMS(s); if (gms) return ok(gms.lat, gms.lng);
+    const ge = /^geo:\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/i.exec(s);                       // geo:lat,lng (compartilhar do Android)
+    if (ge) return ok(num(ge[1]), num(ge[2]));
+    const osm = /[?&#](?:mlat=(-?\d{1,2}(?:\.\d+)?)&(?:amp;)?mlon=(-?\d{1,3}(?:\.\d+)?)|map=\d{1,2}\/(-?\d{1,2}(?:\.\d+)?)\/(-?\d{1,3}(?:\.\d+)?))/i.exec(s);   // OpenStreetMap
+    if (osm) return osm[1] !== undefined ? ok(num(osm[1]), num(osm[2])) : ok(num(osm[3]), num(osm[4]));
     let m = /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/.exec(s) || /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/.exec(s)
-      || /[?&](?:q|query|ll|destination|daddr)=(-?\d{1,2}\.\d+)(?:,|%2C)\s*(-?\d{1,3}\.\d+)/i.exec(s);
+      || /[?&](?:q|query|ll|sll|destination|daddr|center|viewpoint)=(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/i.exec(s)
+      || /\/(?:place|search|dir)\/(-?\d{1,2}\.\d{3,}),\+?(-?\d{1,3}\.\d{3,})(?:[/?@]|$)/i.exec(s);
     if (!m) m = /^\(?\s*(-?\d{1,2}[.,]\d{3,})\s*(?:[;,]\s*|\s+)(-?\d{1,3}[.,]\d{3,})\s*\)?$/.exec(s);
-    if (!m) return null;
-    const lat = num(m[1]), lng = num(m[2]);
-    return isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+    return m ? ok(num(m[1]), num(m[2])) : null;
   }
 
   // "Rua Santo Agostinho, 193, Centenário" → { texto: "Rua Santo Agostinho, Centenário", numero: "193" }; sem número solto → null.
@@ -105,7 +128,7 @@
     return i;
   }
 
-  const fmtDist = (m) => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', ',') + ' km';
+  const fmtDist = (m) => { m = Math.max(0, +m || 0); const r = Math.round(m / 10) * 10; return r < 1000 ? r + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', ',') + ' km'; };   // 996 m → "1,0 km" (e não "1000 m")
   function fmtTempo(s) {
     const min = Math.max(1, Math.round(s / 60));
     return min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + String(min % 60).padStart(2, '0') + ' min' : '');
@@ -233,7 +256,8 @@
   // distância para falar em voz alta: "400 metros", "1 quilômetro", "2,5 quilômetros" (o leitor de voz lê "400 m" mal)
   function distFala(m) {
     m = Math.max(0, +m || 0);
-    if (m < 1000) { const n = Math.max(10, Math.round(m / 50) * 50 || 10); return n + ' metros'; }
+    const n = Math.max(10, Math.round(m / 50) * 50 || 10);
+    if (n < 1000) return n + ' metros';
     const k = Math.round(m / 100) / 10;
     return (k === 1 ? '1 quilômetro' : String(k).replace('.', ',') + ' quilômetros');
   }
@@ -328,7 +352,7 @@
     } catch (e) { return null; }
   }
 
-  const api = { codificarRota, decodificarRota, linkDoApp, PREFIXO_ROTA, comprimento, distFala, estagioAviso, restante, listaDeEnderecos, folga, linkWaze, linksGoogle, linkWhats, fmtHora, inicioDe, cronograma, alcancouParada, roteiroTexto, ordenarParadas, agruparPorProximidade, distM, lerCoordenadas, semNumero, acumulado, projetar, pontoNoTraco, localizarPassos, passoAtual, fmtDist, fmtTempo, horaChegada, seta };
+  const api = { codificarRota, decodificarRota, linkDoApp, PREFIXO_ROTA, comprimento, distFala, estagioAviso, restante, listaDeEnderecos, folga, linkWaze, linksGoogle, linkWhats, fmtHora, inicioDe, cronograma, alcancouParada, roteiroTexto, ordenarParadas, agruparPorProximidade, distM, lerCoordenadas, lerGMS, ehLinkCurto, ehLink, semNumero, acumulado, projetar, pontoNoTraco, localizarPassos, passoAtual, fmtDist, fmtTempo, horaChegada, seta };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.PaulusMapaUtil = api;
 })(typeof window !== 'undefined' ? window : this);

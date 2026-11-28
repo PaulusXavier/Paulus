@@ -1807,15 +1807,16 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
       <button type="button" id="mapaTelaCheia" class="mp-btn mp-btn-sec mp-btn-peq" aria-pressed="false" aria-label="Tela cheia" title="Tela cheia (tecla F)" aria-keyshortcuts="F"><span aria-hidden="true">⛶</span> <span class="mp-cheia-txt">Tela cheia</span></button>
     </div>
     <details class="mp-ajuda mb-3" id="mapaAjuda"><summary>Como usar o mapa e as rotas</summary>
-      <ul class="mp-intro mp-guia">
-        <li><strong>Buscar:</strong> digite ou fale o endereço, toque no mapa, ou cole coordenadas / um link do Google Maps. Arraste o pino para acertar o ponto e escolha entre as rotas alternativas.</li>
-        <li><strong>Várias visitas:</strong> toque em <strong>+</strong> para guardar o endereço como parada e buscar o próximo — ou cole uma <strong>lista de endereços</strong> (um por linha) e o app monta a rota. Também dá para <strong>importar as folhas resumo (PDF)</strong>: o app lê só o endereço de cada folha e monta a rota (até 31 endereços por rota: 30 paradas mais o destino; acima disso, divide em grupos). <strong>Melhor ordem</strong> reorganiza as paradas (acima de 10 pontos, em trechos de 9 paradas por proximidade: o 1º trecho é a vizinhança mais perto da partida, o 2º a mais perto de onde o 1º termina, e assim por diante — cada trecho vira um link do Google Maps) e <strong>Voltar à partida</strong> fecha o circuito.</li>
-        <li><strong>Horários:</strong> informe a hora de saída, o tempo de visita (o mesmo para todas as paradas ou um por parada) e o horário limite do expediente: o app mostra a chegada em cada parada e avisa se a rota passar do horário.</li>
-        <li><strong>Na rua:</strong> <strong>Acompanhar</strong> destaca cada passo, fala as curvas (voz do aparelho), mostra quanto falta e recalcula se você sair da rota. <strong>Concluir parada</strong> (visita feita) e <strong>Pular parada</strong> (fica para depois) avançam para o próximo endereço sem esperar o GPS; cada parada da lista também tem ✓ Concluir e Pular, e as já resolvidas ficam abaixo com Desfazer/Retomar. No celular, <strong>Tela cheia</strong> deixa o mapa maior.</li>
-        <li><strong>Enviar aos meus aparelhos:</strong> com a rota montada, abra <em>Enviar ou salvar a rota</em> e toque em <strong>Enviar aos meus aparelhos</strong>: nos outros aparelhos em que você entrou na sua conta aparece “Rota recebida — Abrir”. <strong>Rotas salvas:</strong> em <em>Rotas salvas</em>, dê um nome (ex.: “Terça — Araceli”) e toque em <strong>Salvar rota</strong>. A rota — partida, paradas, destino, horários e tempo de visita — fica na sua conta e aparece em todos os seus aparelhos; toque no nome para abri-la de novo. Salvar com o mesmo nome atualiza a rota.</li>
-        <li><strong>Enviar:</strong> Google Maps, Waze, WhatsApp ou <strong>Copiar roteiro</strong> ou baixar o <strong>Roteiro em PDF</strong> (A4, com horários). O botão <strong>Satélite</strong> mostra a imagem aérea onde o mapa de ruas não tem a casa.</li>
-        <li><strong>Sem internet?</strong> Baixe o mapa offline uma vez (em <em>Partida, posição e mapa offline</em>) e a busca, o mapa e as rotas funcionam sem conexão.</li>
-      </ul>
+      <div class="mp-intro mp-cartoes">
+        <section><h4>Buscar</h4><p>Digite ou fale o endereço, toque no mapa ou cole coordenadas / link do Google Maps. Arraste o pino para ajustar.</p></section>
+        <section><h4>Várias visitas</h4><p>Toque em <b>Parada</b> para guardar o endereço e buscar o próximo, ou cole uma lista (um por linha). Também lê <b>folhas resumo em PDF</b> (só o endereço). Até 31 endereços por rota; acima disso, divide em grupos.</p></section>
+        <section><h4>Melhor ordem</h4><p>Reorganiza as paradas por proximidade. <b>Voltar</b> fecha o circuito na partida.</p></section>
+        <section><h4>Horários</h4><p>Informe a saída, o tempo de visita e o horário limite: o app mostra a chegada em cada parada e avisa se passar do expediente.</p></section>
+        <section><h4>Na rua</h4><p><b>Acompanhar</b> fala as curvas, mostra quanto falta e recalcula se você sair da rota. <b>Concluir</b> ou <b>Pular</b> a parada avançam sem esperar o GPS; dá para <b>Desfazer</b>.</p></section>
+        <section><h4>Enviar e salvar</h4><p>Em <em>Enviar ou salvar a rota</em>: Google Maps, Waze, WhatsApp, PDF, ou <b>Enviar aos meus aparelhos</b>. Em <em>Rotas salvas</em>, dê um nome e toque em <b>Salvar rota</b>.</p></section>
+        <section><h4>Satélite</h4><p>Mostra a imagem aérea onde o mapa de ruas não tem a casa.</p></section>
+        <section><h4>Sem internet</h4><p>Baixe o mapa offline uma vez (em <em>Partida, posição e mapa offline</em>): busca, mapa e rotas funcionam sem conexão.</p></section>
+      </div>
     </details>
     <div class="mp-grid">
       <div class="mp-painel">
@@ -1825,7 +1826,7 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
             <label for="mapaBusca" class="sr-only">Endereço de destino</label>
             <input id="mapaBusca" type="search" class="access-input" placeholder="Destino: digite ou fale" aria-keyshortcuts="/" title="Tecla / vai direto para a busca" autocomplete="off" enterkeyhint="search" inputmode="search" autocapitalize="words" spellcheck="false">
             <button type="button" id="mapaVoz" class="mp-voz" aria-label="Falar o endereço de destino" aria-pressed="false" title="Falar o endereço">🎤</button>
-            <button type="submit" class="mp-btn" id="mapaBuscar"><span class="mp-txt-busca">Buscar</span></button>
+            <button type="submit" class="mp-btn" id="mapaBuscar" aria-label="Buscar"><svg class="mp-ic-busca" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><span class="mp-txt-busca">Buscar</span></button>
           </form>
           <div class="mp-focos" role="group" aria-label="Buscar só num bairro">
             <span class="mp-focos-t">Buscar em:</span>
@@ -1909,9 +1910,9 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
           <p id="mapaStatus" class="mp-status hidden" role="status" aria-live="polite"></p>
           <div id="mapaDestinoBox" class="mp-destino hidden">
             <div class="mp-destino-txt"><b>Destino:</b> <span id="mapaDestinoTexto"></span><small>Arraste o pino vermelho para ajustar o ponto.</small><small id="mapaDestinoEta" class="mp-eta hidden"></small></div>
-            <button type="button" id="mapaAddParada" class="mp-mini" aria-label="Adicionar este endereço como parada e buscar outro" title="Adicionar como parada e buscar outro endereço"><i data-lucide="plus" class="w-4 h-4">+</i></button>
-            <button type="button" id="mapaVoltar" class="mp-mini" aria-label="Voltar à partida no fim: o destino vira parada e a partida vira o destino final" title="Voltar à partida no fim"><i data-lucide="undo-2" class="w-4 h-4">↩</i></button>
-            <button type="button" id="mapaInverter" class="mp-mini" aria-label="Inverter partida e destino" title="Inverter partida e destino"><i data-lucide="arrow-up-down" class="w-4 h-4">⇅</i></button>
+            <button type="button" id="mapaAddParada" class="mp-mini mp-mini-rot" aria-label="Adicionar este endereço como parada e buscar outro" title="Adicionar como parada e buscar outro endereço"><i data-lucide="plus" class="w-4 h-4">+</i><span>Parada</span></button>
+            <button type="button" id="mapaVoltar" class="mp-mini mp-mini-rot" aria-label="Voltar à partida no fim: o destino vira parada e a partida vira o destino final" title="Voltar à partida no fim"><i data-lucide="undo-2" class="w-4 h-4">↩</i><span>Voltar</span></button>
+            <button type="button" id="mapaInverter" class="mp-mini mp-mini-rot" aria-label="Inverter partida e destino" title="Inverter partida e destino"><i data-lucide="arrow-up-down" class="w-4 h-4">⇅</i><span>Inverter</span></button>
           </div>
           <div id="mapaParadasBox" class="mp-paradas hidden">
             <div class="mp-paradas-cab"><b>Paradas no caminho</b> <button type="button" id="mapaOtimizar" class="mp-btn mp-btn-sec mp-btn-peq hidden">Melhor ordem</button></div>
