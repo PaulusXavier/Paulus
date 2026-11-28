@@ -1804,7 +1804,7 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
   <section id="mapaRotas" aria-labelledby="mapaTitulo">
     <div class="mp-cab">
       <h3 id="mapaTitulo" class="sr-only">Mapa e rotas</h3>
-      <button type="button" id="mapaTelaCheia" class="mp-btn mp-btn-sec mp-btn-peq" aria-pressed="false">⛶ Tela cheia</button>
+      <button type="button" id="mapaTelaCheia" class="mp-btn mp-btn-sec mp-btn-peq" aria-pressed="false" aria-label="Tela cheia" title="Tela cheia (tecla F)" aria-keyshortcuts="F"><span aria-hidden="true">⛶</span> <span class="mp-cheia-txt">Tela cheia</span></button>
     </div>
     <details class="mp-ajuda mb-3" id="mapaAjuda"><summary>Como usar o mapa e as rotas</summary>
       <ul class="mp-intro mp-guia">
@@ -1823,7 +1823,7 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
           <form id="mapaForm" class="mp-busca" role="search">
             <button type="button" id="mapaSairCheia" class="mp-voz mp-sair hidden" aria-label="Sair da tela cheia" title="Sair da tela cheia">←</button>
             <label for="mapaBusca" class="sr-only">Endereço de destino</label>
-            <input id="mapaBusca" type="search" class="access-input" placeholder="Destino: digite ou fale" autocomplete="off" enterkeyhint="search" inputmode="search" autocapitalize="words" spellcheck="false">
+            <input id="mapaBusca" type="search" class="access-input" placeholder="Destino: digite ou fale" aria-keyshortcuts="/" title="Tecla / vai direto para a busca" autocomplete="off" enterkeyhint="search" inputmode="search" autocapitalize="words" spellcheck="false">
             <button type="button" id="mapaVoz" class="mp-voz" aria-label="Falar o endereço de destino" aria-pressed="false" title="Falar o endereço">🎤</button>
             <button type="submit" class="mp-btn" id="mapaBuscar"><span class="mp-txt-busca">Buscar</span></button>
           </form>
