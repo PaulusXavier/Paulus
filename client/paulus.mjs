@@ -35,6 +35,7 @@ import { respostaDeMatematicaLocal } from '../shared/matematica-local.mjs';
 import { psiLerTabela, psiRespostaDoPedido, psiSemBase } from '../shared/psicometria.mjs';
 import { graficoResponder, graficoSVG } from '../shared/grafico.mjs';
 import { agruparResponder } from '../shared/tabela-agrupar.mjs';
+import { graficoMaisResponder, graficoMaisSVG } from '../shared/grafico-mais.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
 import { spssRespostaDoPedido } from '../shared/est-spss.mjs';
@@ -1284,7 +1285,8 @@ async function perguntarFluxo(texto, opcoes) {
   // Gráficos: cálculo e desenho locais, antes do filtro e da IA; a tabela nunca sai do aparelho.
   if (!comImagem) {
     const tabelaGrafico = o.documento && typeof o.documento.texto === 'string' ? o.documento.texto : '';
-    const grafico = graficoResponder(t, tabelaGrafico);
+    // gráficos extras (empilhadas, áreas, rosca, Pareto, mapa de calor, boxplot, correlação, filtros, datas e faixas) vêm primeiro; o simples cuida do resto
+    const grafico = graficoMaisResponder(t, tabelaGrafico) || graficoResponder(t, tabelaGrafico);
     if (grafico) return grafico;
     // Tabela agrupada (contagem/soma/média por coluna, tabela cruzada, faixas, datas, filtros, top N, CSV): no aparelho, sem IA.
     const agrupada = agruparResponder(t, tabelaGrafico);
@@ -1594,7 +1596,7 @@ const Paulus = { init, perguntar,
   // Psicometria/estatística no aparelho, sem IA: ler(csv) -> tabela ou null; responder(texto, tabela) -> { texto, analise, avisos } ou null
   psicometria: { ler: psiLerTabela, responder: function (t, tb) { return spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
-  grafico: { responder: graficoResponder, svg: graficoSVG },
+  grafico: { responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG },
   consulta: { responder: consultaResponder },
   // Tabela agrupada no aparelho: agrupar(texto, csv) -> { tipo:'tabela', texto, csv, csvNome, tabela } ou null
   tabela: { agrupar: agruparResponder },
