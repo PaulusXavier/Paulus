@@ -11,6 +11,7 @@
 
 import { formatarNumero, arredondarCasas, calcularExpressao, contasConfiaveis, respostaDeConta } from './calculo.mjs';
 import { resolverDatas } from './datas.mjs';
+import { resolverAvancado } from './calculo-avancado.mjs';
 
 const CMX_NUM = '\\d[\\d.]*(?:,\\d+)?';
 const CMX_PI = Math.PI;
@@ -1211,6 +1212,10 @@ const CMX_REGRAS = [cmxBijecoes, cmxLogaritmos, cmxExtenso, cmxJurosMais, cmxSuc
 export function resolverEspecial(texto) {
   const n = cmxSemAcentos(String(texto == null ? '' : texto).slice(0, 500)).toLowerCase().replace(/r\$\s*/g, ' ').replace(/\s+/g, ' ').trim();
   if (!n || !/\d|hexadecimal|binario|octal|romano|numero|decimal|metade|dobro|triplo/.test(n)) return null;
+  // Cálculos avançados (distribuições, testes, epidemiologia, psicometria, finanças, séries, vetores): regras de gatilho estrito, tentadas antes.
+  let av = null;
+  try { av = resolverAvancado(texto); } catch (e) { av = null; }
+  if (av) return av;
   for (let i = 0; i < CMX_REGRAS.length; i++) {
     let r = null;
     try { r = CMX_REGRAS[i](n); } catch (e) { r = null; }
