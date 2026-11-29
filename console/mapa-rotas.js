@@ -96,6 +96,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     if (mapa) return mapa;
     mapa = L.map('mapaCanvas', { zoomControl: false }).setView(CENTRO, 13);
     L.control.zoom({ position: 'bottomright', zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(mapa);
+    try { L.control.scale({ imperial: false, position: 'bottomleft', maxWidth: 110 }).addTo(mapa); } catch (e) { /* escala é só um extra */ }
     mapa.createPane('vetor').style.zIndex = 150;     // abaixo dos blocos do mapa: aparece quando os blocos não carregam (sem internet)
     camadaTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
@@ -1799,7 +1800,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     if (!offBox) return;
     const info = motor ? motor.info() : null, ocup = !!baixando;
     let t;
-    if (ocup) t = baixando.texto || 'Baixando…';
+    if (ocup) t = (baixando.texto || 'Baixando…') + (baixando.pct > 0 ? ' · ' + baixando.pct + '%' : '');
     else if (info) {
       const d = new Date(info.quando), data = isNaN(d) ? '' : d.toLocaleDateString('pt-BR');
       t = 'Mapa offline pronto' + (data ? ' (baixado em ' + data + ')' : '') + ' · ' + info.ruas.toLocaleString('pt-BR') + ' ruas, ' + info.bairros + ' bairros, ' + info.locais.toLocaleString('pt-BR') + ' locais' + (info.ampliada ? ', com a zona rural do entorno' : '') + ' (' + Math.max(1, Math.round((info.bytes || 0) / 1048576)) + ' MB no aparelho).' + (Date.now() - info.quando > 90 * 86400000 ? ' O mapa tem mais de 3 meses: vale atualizar para incluir ruas novas.' : '') + (vetorAuto && !sempreOffline ? ' Sem internet agora: usando o mapa offline.' : '');
@@ -1812,7 +1813,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     $('mapaOffCancelar').classList.toggle('hidden', !ocup);
     $('mapaOffApagar').classList.toggle('hidden', ocup || !info);
     $('mapaOffSempreBox').classList.toggle('hidden', !info);
-    const pr = $('mapaOffProg'); pr.classList.toggle('hidden', !ocup); if (ocup) pr.value = baixando.pct || 0;
+    const pr = $('mapaOffProg'); pr.classList.toggle('hidden', !ocup); if (ocup) { if (baixando.pct > 0) pr.value = baixando.pct; else pr.removeAttribute('value'); }   // sem percentual ainda: barra animada (indeterminada), não vazia
     $('mapaOffSempre').checked = sempreOffline;
   }
 
