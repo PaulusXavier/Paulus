@@ -123,3 +123,50 @@ test('o gráfico continua funcionando com a mesma tabela', () => {
   const g = graficoResponder('gráfico de barras de renda por bairro', csv);
   assert.equal(g.tipo, 'grafico');
 });
+
+// ---------------------------------------------------------------- CPF e NIS (v0.43.0)
+const csvId = [
+  'nome;cpf;nis;telefone;bairro',
+  'Maria Souza;12345678909;12345678900;95991110001;Centro',
+  'João Lima;111.444.777-35;170.00000.01-3;95991110002;Caimbé'
+].join('\n');
+
+test('acha a pessoa pelo CPF mesmo com máscara diferente da tabela', () => {
+  const r = consultaResponder('dados do CPF 123.456.789-09', csvId);
+  assert.equal(r.tipo, 'consulta'); assert.equal(r.sensivel, true);
+  assert.equal(r.linha, 1);
+  assert.match(r.texto, /nome: Maria Souza/);
+  const r2 = consultaResponder('qual o telefone do cpf 11144477735', csvId);
+  assert.equal(r2.linha, 2); assert.match(r2.texto, /telefone: 95991110002/);
+  assert.ok(!/- cpf:/i.test(r2.texto)); // a coluna usada como chave não é repetida como "dado pedido"
+});
+
+test('acha a pessoa pelo NIS (com ou sem máscara) e devolve só o dado pedido', () => {
+  const r = consultaResponder('qual o nome do NIS 123.45678.90-0?', csvId);
+  assert.equal(r.linha, 1); assert.match(r.texto, /nome: Maria Souza/);
+  const r2 = consultaResponder('bairro do nis 17000000013', csvId);
+  assert.equal(r2.linha, 2); assert.match(r2.texto, /bairro: Caimbé/);
+});
+
+test('NIS ou CPF que não está na tabela não inventa linha', () => {
+  assert.equal(consultaResponder('dados do NIS 999.99999.99-9', csvId), null);
+});
+
+// ---------------------------------------------------------------- planilha com título acima do cabeçalho (v0.43.0)
+const csvTitulo = [
+  'Base de Dados de Teste - Cadastro de Nomes', 'Tabela fictícia gerada para testes.', '',
+  'ID\tNome Completo\tTelefone\tDepartamento\tSalário (R$)',
+  '1\tAna Clara Silva\t(11) 98765-4321\tTecnologia\t6800',
+  '2\tBruno Souza\t(21) 99123-4567\tVendas\t5400',
+  '3\tCarla Dias\t(31) 98234-5678\tVendas\t4000'
+].join('\n');
+
+test('pula título e linhas em branco acima do cabeçalho', () => {
+  assert.match(consultaResponder('qual o telefone de Ana Clara Silva?', csvTitulo).texto, /Telefone: \(11\) 98765-4321/);
+  assert.equal(consultaLerTabela(csvTitulo).n, 3);
+});
+
+test('coluna com unidade entre parênteses responde pelo nome simples, e coluna citada também filtra', () => {
+  assert.match(consultaResponder('qual o salário de Bruno Souza', csvTitulo).texto, /Salário \(R\$\): 5400/);
+  assert.match(consultaResponder('quantos são do departamento Vendas', csvTitulo).texto, /^2 linha/);
+});
