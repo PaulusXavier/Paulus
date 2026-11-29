@@ -9,6 +9,19 @@ No console, o clipe aceita **PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, TXT, MD, CSV,
 ## Tabelas e gráficos no aparelho
 Anexe um arquivo **CSV, TSV, XLSX ou ODS** e peça, por exemplo, "gráfico de barras de atendimentos por mês", "gráfico de linhas de visitas por mês", "pizza por situação", "histograma de idade" ou "dispersão de renda e frequência". Barras, linhas, pizza, histograma e dispersão são calculados e desenhados no navegador; o console mostra o gráfico e permite descarregar o SVG. **A tabela e o resultado não são enviados à IA nem à rede, não são gravados e não gastam cota.** O separador CSV/TSV é detectado automaticamente. Para XLSX/ODS, só a primeira folha é lida; fórmulas usam o valor guardado no ficheiro, datas podem aparecer como números ou texto e macros não são executadas. O leitor aceita até 25 MB de ficheiro e limita o texto extraído a 600 mil caracteres. Colunas com títulos identificadores reconhecidos (por exemplo, nome, CPF, NIS e telefone) são excluídas; mesmo assim, evite informação pessoal em títulos ou categorias e confira os dados antes de usar o gráfico. Estatísticas por categoria usam a média por omissão; escreva "soma" ou "mediana" para alterar. Linhas seguem a ordem em que as categorias aparecem na planilha.
 
+## Consultar um dado da tabela
+Anexe um arquivo **CSV, TSV, XLSX ou ODS** e peça o dado em linguagem comum. O Paulus lê a tabela inteira no navegador e responde direto dela, sem IA, sem rede e sem gastar cota. Exemplos (use os títulos reais das colunas):
+- **Um dado de uma linha:** "qual o telefone de Maria Souza", "renda do João Lima", "situação de Ana Costa". Se o valor se repete (por exemplo, um bairro), lista as linhas encontradas (até 15).
+- **Ficha completa:** "mostre os dados de Ana Costa" (sem indicar coluna).
+- **Por número da linha:** "mostre a linha 5", "qual o bairro da linha 12". A contagem não inclui o cabeçalho.
+- **Contar e somar com filtro:** "quantos moram no Centro", "quantos com situação aberto no Centro", "soma da renda no Centro", "média da renda de quem está aberto".
+- **Maior e menor:** "qual a maior renda", "menor idade em Caimbé" (mostra a linha inteira).
+- **Estrutura:** "quais as colunas da tabela", "quantas linhas tem a tabela".
+
+Regras: acentos e maiúsculas não importam; vários valores em colunas diferentes valem em conjunto (E), e na mesma coluna valem como alternativa (OU). Números aceitam vírgula decimal, ponto de milhar e "R$". Colunas com zero à esquerda ou 9 dígitos ou mais (CPF, NIS, telefone) são tratadas como texto. Para Excel/ODS só a primeira folha é lida; com mais de um arquivo anexado, a consulta usa o primeiro. Pedidos de gráfico e análises estatísticas (média sem filtro, correlação, testes) seguem pelos caminhos próprios.
+
+**Privacidade:** diferente dos gráficos, a consulta **mantém todas as colunas, inclusive nome, CPF e NIS**, porque só assim dá para achar uma pessoa na tabela. Por isso a resposta nunca vai à IA ou à rede, não entra no histórico da conversa e fica só na tela. Como em qualquer resposta com dado de pessoa, não copie o resultado para a conversa com a IA. Código: `shared/consulta-tabela.mjs`; testes: `tests/consulta-tabela.test.mjs`.
+
 ## Como funciona (e a privacidade)
 - O arquivo é lido **no aparelho**; ele não é enviado inteiro.
 - Para cada pergunta, o Paulus escolhe até ~12 mil caracteres: os trechos que mais combinam com a pergunta (e o começo).
