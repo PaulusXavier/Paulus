@@ -316,7 +316,7 @@ function agrAjuda(esp) {
     (ex.length ? '\nExemplos: ' + ex.join(', ') + '.' : '');
 }
 
-function agrInterpretar(texto, tabela, direto) {
+function agrInterpretar(texto, tabela, direto, forcar) {
   const cols = tabela.colunas.filter((c) => !c.pii && !c.id);
   if (!cols.length) return null;
   const dataCols = cols.filter(agrEhData);
@@ -404,6 +404,7 @@ function agrInterpretar(texto, tabela, direto) {
 
   const base = { cols: cols, filtros: filtros, avisos: avisos };
   if (!dims.length && !vals.length) {
+    if (forcar) return Object.assign({ semColunas: true }, base);
     return direto && /\b(agrup\w*|por|cruz\w*|tabela dinamica|crosstab|faixas?)\b/.test(n) ? Object.assign({ ajuda: true }, base) : null;
   }
   // dimensão numérica com muitos valores distintos vira faixas automáticas
@@ -498,6 +499,7 @@ function agrCalcular(tabela, spec, filtros) {
       vals.forEach((v) => { const x = agrAgg(f, agrValores(recs, v)); out.linhas.push([v.nome, agrFmt(x, f)]); out.csvLinhas.push([v.nome, agrNumCsv(x)]); });
       out.cab = ['Coluna', nomeFun]; out.titulo = nomeFun + ' de ' + vals.map((v) => v.nome).join(' e ');
     }
+    out.dados = { kind: '0d', rotulos: vals.map((v) => v.nome), brutos: vals.map((v) => agrValores(recs, v)) };
     return out;
   }
 
@@ -552,6 +554,12 @@ function agrCalcular(tabela, spec, filtros) {
       out.linhas.push(lt); out.csvLinhas.push(ct);
     }
     void totalGeral;
+    out.dados = {
+      kind: '1d', fun: f, aditivo: aditivo, valNome: val0 ? val0.nome : null, rotulos: lista.map((g) => g.r.l), primeira: lista.map((g) => (g.recs.length ? g.recs[0].i : Infinity)), natural: natural,
+      series: spec.resumo ? [{ nome: 'Média de ' + val0.nome, valores: lista.map((g) => g.v) }]
+        : (vals.length ? vals : [null]).map((c, j) => ({ nome: c ? (f === 'contagem' ? 'Contagem de ' : nomeFun + ' de ') + c.nome : 'Registros', valores: lista.map((g) => g.vs[j]) })),
+      brutos: val0 ? lista.map((g) => agrValores(g.recs, val0)) : null
+    };
     return out;
   }
 
@@ -581,8 +589,9 @@ function agrCalcular(tabela, spec, filtros) {
   out.csvCab = [rotuloDims[0] + ' \\ ' + rotuloDims[1]].concat(todasColunas.map((c) => c.r.l), ['Total']);
   if (pct) out.nota2d = pct === 'linha' ? 'Percentual sobre o total de cada linha.' : pct === 'coluna' ? 'Percentual sobre o total de cada coluna.' : 'Percentual sobre o total geral.';
   const cel = (x, base) => agrFmt(x, f) + (pct && agrFin(x) ? ' (' + agrPct(x, base) + ')' : '');
+  const vlDe = (g, c) => { const rs = (g.cel.get(c.r.k) || { recs: [] }).recs; return rs.length || !val0 ? (aditivo || rs.length ? valorDe(rs) : NaN) : NaN; };
   linhas.forEach((g) => {
-    const vl = (c) => { const rs = (g.cel.get(c.r.k) || { recs: [] }).recs; return rs.length || !val0 ? (aditivo || rs.length ? valorDe(rs) : NaN) : NaN; };
+    const vl = (c) => vlDe(g, c);
     const l = [agrCelula(g.r.l)], cs = [g.r.l];
     colunas.forEach((c) => { const x = vl(c), base = pct === 'linha' ? g.v : pct === 'coluna' ? colTotais.get(c.r.k) : totalGeral2; l.push(cel(x, base)); });
     todasColunas.forEach((c) => cs.push(agrNumCsv(vl(c))));
@@ -591,6 +600,7 @@ function agrCalcular(tabela, spec, filtros) {
   });
   const lt = ['**Total**'].concat(colunas.map((c) => agrFmt(colTotais.get(c.r.k), f)), [agrFmt(totalGeral2, f)]);
   out.linhas.push(lt); out.csvLinhas.push(['Total'].concat(todasColunas.map((c) => agrNumCsv(colTotais.get(c.r.k))), [agrNumCsv(totalGeral2)]));
+  out.dados = { kind: '2d', fun: f, aditivo: aditivo, linhas: linhas.map((g) => g.r.l), primeira: linhas.map((g) => (g.recs.length ? g.recs[0].i : Infinity)), naturalL: naturalL, colunas: todasColunas.map((c) => c.r.l), grade: linhas.map((g) => todasColunas.map((c) => { const x = vlDe(g, c); return agrFin(x) ? x : null; })), valNome: val0 ? val0.nome : null };
   return out;
 }
 
@@ -603,6 +613,23 @@ function agrTextoTabela(cab, linhas) {
   const alinhar = cab.map((_, i) => (i === 0 ? '---' : '---:'));
   const mostrar = linhas.length > AGR_MAX_LINHAS + 1 ? linhas.slice(0, AGR_MAX_LINHAS).concat([linhas[linhas.length - 1]]) : linhas;
   return '| ' + cab.map(agrCelula).join(' | ') + ' |\n| ' + alinhar.join(' | ') + ' |\n' + mostrar.map((l) => '| ' + l.map(agrCelula).join(' | ') + ' |').join('\n');
+}
+
+function agrCsv(r) { return '\ufeff' + [r.csvCab].concat(r.csvLinhas).map((l) => l.map(agrCsvCel).join(';')).join('\r\n') + '\r\n'; }
+
+// Para os gráficos (grafico-mais.mjs): mesma leitura de pedido, filtros, datas e faixas, devolvendo os números em vez do texto.
+//   -> null | { erro } | { semColunas, esp } | { esp, spec, r, csv, filtroTxt }   (r.dados traz rótulos, séries, grade ou valores brutos)
+export function agruparDados(texto, tabela) {
+  const esp = agrInterpretar(texto, tabela, true, true);
+  if (!esp) return null;
+  if (esp.erro) return { erro: esp.erro };
+  if (esp.ajuda || esp.semColunas) return { semColunas: true, esp: esp };
+  const r = agrCalcular(tabela, esp.spec, esp.filtros);
+  return { esp: esp, spec: esp.spec, r: r, csv: r.vazio ? '' : agrCsv(r), filtroTxt: esp.filtros.length ? esp.filtros.map((x) => x.texto).join(' e ') : '' };
+}
+export function agruparIndices(esp, n) {
+  const idx = []; for (let i = 0; i < n; i++) if (esp.filtros.every((f) => f.fn(i))) idx.push(i);
+  return idx;
 }
 
 export function agruparResponder(texto, conteudoTabela) {
@@ -625,7 +652,7 @@ export function agruparResponder(texto, conteudoTabela) {
   const notas = r.notas.slice(); if (cortou) notas.push('Mostrando as ' + AGR_MAX_LINHAS + ' primeiras linhas de ' + nLinhas + '; o CSV tem todas.');
   const usadosTxt = r.usados + ' de ' + r.total + ' registros usados' + (r.usados < r.total ? ' (o resto ficou de fora por filtro ou por valor ausente)' : '') + '.';
   const partes = ['### ' + r.titulo, r.nota2d ? '_' + r.nota2d + '_' : '', agrTextoTabela(r.cab, r.linhas), filtroTxt + usadosTxt + (notas.length ? ' ' + notas.join(' ') : '') + (esp.avisos.length ? ' ' + esp.avisos.join(' ') : ''), 'Calculado neste aparelho; a tabela não foi enviada à IA nem à rede e não consumiu cota.'];
-  const csv = '\ufeff' + [r.csvCab].concat(r.csvLinhas).map((l) => l.map(agrCsvCel).join(';')).join('\r\n') + '\r\n';
+  const csv = agrCsv(r);
   return agrResp(partes.filter(Boolean).join('\n\n'), {
     analise: 'agrupamento', tabela: { titulo: r.titulo, cabecalho: r.csvCab, linhas: r.csvLinhas },
     csv: csv, csvNome: 'tabela-' + agrSlug(r.titulo) + '.csv', usados: r.usados, registros: r.total
