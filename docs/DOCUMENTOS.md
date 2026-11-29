@@ -11,6 +11,17 @@ No console, o clipe aceita **PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, TXT, MD, CSV,
 ## Tabelas e gráficos no aparelho
 Anexe um arquivo **CSV, TSV, XLSX ou ODS** e peça, por exemplo, "gráfico de barras de atendimentos por mês", "gráfico de linhas de visitas por mês", "pizza por situação", "histograma de idade" ou "dispersão de renda e frequência". Barras, linhas, pizza, histograma e dispersão são calculados e desenhados no navegador; o console mostra o gráfico e permite descarregar o SVG. **A tabela e o resultado não são enviados à IA nem à rede, não são gravados e não gastam cota.** O separador CSV/TSV é detectado automaticamente. Para XLSX/ODS, só a primeira folha é lida; fórmulas usam o valor guardado no ficheiro, datas podem aparecer como números ou texto e macros não são executadas. O leitor aceita até 25 MB de ficheiro e limita o texto extraído a 600 mil caracteres. Colunas com títulos identificadores reconhecidos (por exemplo, nome, CPF, NIS e telefone) são excluídas; mesmo assim, evite informação pessoal em títulos ou categorias e confira os dados antes de usar o gráfico. Estatísticas por categoria usam a média por omissão; escreva "soma" ou "mediana" para alterar. Linhas seguem a ordem em que as categorias aparecem na planilha.
 
+## Tabelas agrupadas (tabela dinâmica) no aparelho
+
+Com CSV, TSV ou Excel anexado, o Paulus agrupa e resume a tabela sem IA e sem rede. A resposta vem como tabela e com botão **Baixar CSV** (separador `;`, decimal com vírgula, abre direto no Excel).
+
+- **Agrupar:** “contagem por bairro”, “média de valor por sexo”, “soma de valor por bairro e sexo”, “tabela cruzada de bairro por sexo”. Funções: contagem, soma, média, mediana, mínimo, máximo e “resumo” (n, média, DP, mínimo, mediana, máximo).
+- **Datas** (colunas dd/mm/aaaa ou aaaa-mm-dd): “por dia”, “por semana” (começa na segunda), “por mês”, “por trimestre”, “por semestre”, “por ano” ou “por dia da semana”. Períodos sem registro aparecem com zero em contagens e somas.
+- **Faixas:** “faixas de 10”, “5 faixas” ou “faixa etária” (0–5, 6–11, 12–17, 18–29, 30–59, 60+). O limite inferior entra na faixa.
+- **Filtros:** “onde idade >= 60”, “onde idade entre 20 e 40 e sexo = F”, “em março de 2026”, “onde data >= 01/06/2026”.
+- **Ordem e recorte:** “top 5”, “3 menores”, “em ordem alfabética”, “com percentual” (do total; na tabela cruzada, “da linha” ou “da coluna”).
+- **Limites:** a tela mostra até 60 linhas e 15 colunas; o CSV leva tudo. Valores ausentes ficam fora e a resposta diz quantos registros foram usados. Colunas que identificam pessoas (nome, CPF, NIS…) não entram no agrupamento. Pedidos de teste estatístico, gráfico ou explicação seguem para as outras ferramentas.
+
 ## Consultar um dado da tabela
 Anexe um arquivo **CSV, TSV, XLSX ou ODS** e peça o dado em linguagem comum. O Paulus lê a tabela inteira no navegador e responde direto dela, sem IA, sem rede e sem gastar cota. Exemplos (use os títulos reais das colunas):
 - **Um dado de uma linha:** "qual o telefone de Maria Souza", "renda do João Lima", "situação de Ana Costa". Se o valor se repete (por exemplo, um bairro), lista as linhas encontradas (até 15).
