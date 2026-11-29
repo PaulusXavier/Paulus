@@ -4,6 +4,8 @@
 
 No console, o clipe aceita **PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, TXT, MD, CSV, TSV, JSON, XML, HTML/HTM e RTF**, além de imagens **JPG/JPEG, PNG, WebP, GIF, BMP, AVIF e HEIC/HEIF** (estas últimas dependem do navegador). Depois é só perguntar, por exemplo, "resuma este documento". O texto dos documentos é extraído localmente; fotos e páginas escaneadas seguem as regras de visão abaixo. O documento fica "em uso" (chip verde acima do campo) nas próximas perguntas até você clicar no ✕ ou abrir uma nova conversa.
 
+**Qualquer formato (v13):** o botão de anexo aceita arquivo de qualquer tipo. Texto puro de qualquer extensão (.py, .log, .yml, .sql, .ini…) é reconhecido e lido; ZIP tem a lista de itens mostrada; o resto (áudio, vídeo, DOC/XLS/PPT antigos, executáveis, fontes etc.) é identificado no aparelho e só nome, tipo e tamanho vão para a conversa. O conteúdo nunca sobe.
+
 **Limites de formato:** apresentações PPTX/ODP são lidas como texto por slide (não como imagem); XLSX/ODS usam apenas a primeira folha. Arquivos antigos binários **DOC, XLS e PPT**, áudio/vídeo e formatos de imagem que o navegador não consiga decodificar ainda não são lidos. Salve Office antigo em DOCX/XLSX/PPTX antes de anexar. Para imagens HEIC/HEIF, se o aparelho não abrir o formato, converta/compartilhe como JPG.
 
 ## Tabelas e gráficos no aparelho
