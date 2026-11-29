@@ -987,13 +987,14 @@
   }
   function adicionar(lista) {
     Array.prototype.forEach.call(lista || [], function (f) {
-      var D = window.PaulusDocs, foto = !!(D && D.ehImagem && D.ehImagem(f)), documento = !!(D && D.legivel && D.legivel(f));
-      if (foto || documento) {
+      var D = window.PaulusDocs, foto = !!(D && D.ehImagem && D.ehImagem(f)), documento = !!(D && D.legivel && D.legivel(f)), qualquer = !!(D && D.aceita && D.aceita(f));
+      if (foto || documento || qualquer) {
         if (f.size > 30 * 1024 * 1024) { aviso(f.name + ': maior que 30 MB.'); return; }
         if (anexos.length < 10) anexos.push(f);
         if (foto) aviso('A imagem é reduzida neste aparelho e enviada à IA para leitura. Não anexe imagem com rosto, nome ou documento de pessoa atendida.');
         else if (/\.pdf$/i.test(f.name)) aviso('PDF fica no aparelho durante proteção por senha. Só pedidos de leitura de PDF escaneado podem enviar páginas à IA, após confirmação.');
-      } else aviso(f.name + ': formato não suportado. Use PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, TXT, MD, CSV, TSV, JSON, XML, HTML, RTF ou imagens comuns.');
+        else if (!documento) aviso(f.name + ': anexado. Se não for um formato que o Paulus lê, só nome, tipo e tamanho vão para a conversa; o conteúdo fica neste aparelho.');
+      }
     });
     renderAnexos();
   }

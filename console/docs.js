@@ -198,11 +198,59 @@
       return prox();
     });
   }
+  // ---- qualquer outro formato: identificado NO APARELHO (nome, tipo, tamanho); o conteúdo nunca sobe -----------------------------------
+  var ASSINATURAS = [
+    ['%PDF', 'PDF'], ['\x89PNG', 'imagem PNG'], ['GIF8', 'imagem GIF'], ['\xff\xd8\xff', 'imagem JPEG'], ['RIFF', 'RIFF (WAV, WebP ou AVI)'], ['OggS', 'áudio/vídeo Ogg'], ['fLaC', 'áudio FLAC'], ['ID3', 'áudio MP3'],
+    ['\x1aE\xdf\xa3', 'vídeo Matroska/WebM'], ['\xd0\xcf\x11\xe0', 'Office antigo (DOC, XLS, PPT) ou instalador MSI'], ['7z\xbc\xaf', 'arquivo compactado 7-Zip'], ['Rar!', 'arquivo compactado RAR'], ['\x1f\x8b', 'arquivo compactado GZIP'],
+    ['MZ', 'programa executável do Windows'], ['\x7fELF', 'programa executável Linux'], ['SQLite format 3', 'banco de dados SQLite'], ['wOFF', 'fonte WOFF'], ['wOF2', 'fonte WOFF2'], ['\x00\x01\x00\x00', 'fonte TrueType']
+  ];
+  function tipoPorAssinatura(b) {
+    var cab = ''; for (var i = 0; i < Math.min(16, b.length); i++) cab += String.fromCharCode(b[i]);
+    if (cab.slice(4, 8) === 'ftyp') return 'vídeo/áudio MP4 ou MOV';
+    for (var k = 0; k < ASSINATURAS.length; k++) if (cab.indexOf(ASSINATURAS[k][0]) === 0) return ASSINATURAS[k][1];
+    if (b.length > 1 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return 'áudio MP3';
+    return '';
+  }
+  function tamanhoLegivel(n) { return n < 1024 ? n + ' bytes' : n < 1048576 ? (n / 1024).toFixed(1).replace('.', ',') + ' KB' : (n / 1048576).toFixed(1).replace('.', ',') + ' MB'; }
+  // Parece texto? (UTF-8 válido, sem bytes de controle). Serve para .py, .log, .yml, .sql, .ini, código-fonte etc.
+  function pareceTexto(b) {
+    if (!b.length) return false;
+    var n = Math.min(b.length, 65536), ruim = 0, i;
+    for (i = 0; i < n; i++) { var c = b[i]; if (c === 0) return false; if (c < 9 || (c > 13 && c < 32 && c !== 27)) ruim++; }
+    if (ruim / n > 0.02) return false;
+    try { new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(0, n > 3 ? n - 3 : n)); return true; } catch (e) { return false; }
+  }
+  function listaZip(buf) {
+    var ler = abrirZip(buf), nomes = ler.listar('');
+    return Promise.resolve(nomes);
+  }
+  function outro(f) {
+    var e = ext(f), base = f.name + (e ? '' : ' (sem extensão)'), tipo = f.type || '';
+    return (f.slice ? f.slice(0, 2097152) : f).arrayBuffer().then(function (buf) {
+      var b = new Uint8Array(buf), ident = tipoPorAssinatura(b);
+      if (b.length > 3 && b[0] === 0x50 && b[1] === 0x4b && (b[2] === 3 || b[2] === 5)) {
+        if (f.size > MAX_BYTES) return 'Arquivo compactado ou pacote (ZIP): ' + base + ', ' + tamanhoLegivel(f.size) + '. É grande demais para listar o conteúdo.';
+        return f.arrayBuffer().then(listaZip).then(function (nomes) {
+          var lista = nomes.slice(0, 200).join('\n');
+          return 'Arquivo compactado ou pacote (ZIP): ' + base + ', ' + tamanhoLegivel(f.size) + '. Contém ' + nomes.length + ' item(ns):\n' + lista + (nomes.length > 200 ? '\n… e mais ' + (nomes.length - 200) : '');
+        }).catch(function () { return 'Arquivo compactado (ZIP): ' + base + ', ' + tamanhoLegivel(f.size) + '. Não consegui listar o conteúdo.'; });
+      }
+      if (!ident && pareceTexto(b)) {
+        return (f.size > 2097152 && f.slice ? f.slice(0, 2097152) : f).text().then(function (t) {
+          return textoOutro(t, 'txt').slice(0, MAX_CHARS) + (f.size > 2097152 ? '\n[… arquivo de texto cortado nos primeiros 2 MB]' : '');
+        });
+      }
+      var m = /^(audio|video|image|font|application|text)\//.exec(tipo);
+      var que = ident || (m ? { audio: 'áudio', video: 'vídeo', image: 'imagem', font: 'fonte', application: 'arquivo de aplicativo', text: 'texto' }[m[1]] : 'arquivo binário');
+      return 'Arquivo anexado: ' + base + '. Tipo: ' + que + (tipo ? ' (' + tipo + ')' : '') + '. Tamanho: ' + tamanhoLegivel(f.size) + '. O conteúdo não é lido como texto; ele fica neste aparelho e só nome, tipo e tamanho estão disponíveis para a conversa.';
+    });
+  }
+  function aceita(f) { return !!f && typeof f.name === 'string'; }
   function uma(f) {
     if (cache && cache.has(f)) return cache.get(f);
     var e = ext(f), p;
     if (ehImagem(f)) p = Promise.resolve({ erro: f.name + ': imagem anexada; use uma pergunta visual. Imagens não são lidas como texto.' });
-    else if (!legivel(f)) p = Promise.resolve({ erro: f.name + ': formato não suportado. Use PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, TXT, MD, CSV, TSV, JSON, XML, HTML ou RTF.' });
+    else if (!legivel(f)) { p = outro(f).then(function (t) { return { nome: f.name, texto: String(t).replace(/\u0000/g, '').trim() || f.name }; }).catch(function () { return { erro: f.name + ': não consegui abrir este arquivo.' }; }); if (cache) cache.set(f, p); return p; }
     else if (f.size > MAX_BYTES) p = Promise.resolve({ erro: f.name + ': maior que 25 MB.' });
     else p = (TEXTO[e] ? f.text().then(function (s) { return textoOutro(s, e); }) : f.arrayBuffer().then(function (b) {
       if (e === 'docx') return docx(b); if (e === 'xlsx') return xlsx(b); if (e === 'pptx') return pptx(b);
@@ -268,5 +316,5 @@
       return { erro: f.name + ': este formato de imagem não abriu no navegador. Tente converter para JPG, PNG ou WebP.' };
     });
   }
-  window.PaulusDocs = { ler: ler, legivel: legivel, ehImagem: ehImagem, imagem: imagem };
+  window.PaulusDocs = { ler: ler, legivel: legivel, aceita: aceita, ehImagem: ehImagem, imagem: imagem };
 })();
