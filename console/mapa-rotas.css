@@ -551,10 +551,6 @@ html.mp-aberto, html.mp-aberto body{ overscroll-behavior-y:none; }
 /* Meio de transporte: controle segmentado com ícones */
 #mapaRotas .mp-modos{ padding:.25rem; border:1px solid var(--bd); border-radius:.85rem; background:var(--card); gap:.25rem; }
 #mapaRotas .mp-modos button{ border:0; background:transparent; min-height:2.6rem; border-radius:.65rem; flex-direction:column; gap:.1rem; font-size:.72rem; transition:background .15s,color .15s; }
-#mapaRotas .mp-modos button::before{ font-size:1.05rem; line-height:1; }
-#mapaRotas .mp-modos button[data-modo="carro"]::before{ content:"🚗"; }
-#mapaRotas .mp-modos button[data-modo="pe"]::before{ content:"🚶"; }
-#mapaRotas .mp-modos button[data-modo="bike"]::before{ content:"🚲"; }
 #mapaRotas .mp-modos button:hover{ background:var(--verde-soft); }
 #mapaRotas .mp-modos button[aria-pressed="true"]{ background:var(--verde); color:#fff; box-shadow:0 2px 6px rgba(20,107,71,.35); }
 /* Partida, posição e mapa offline */
@@ -594,3 +590,40 @@ html.mp-aberto, html.mp-aberto body{ overscroll-behavior-y:none; }
 #mapaRotas .mp-envio[open] > summary::after{ transform:rotate(180deg); }
 #mapaRotas .mp-alt[aria-pressed="true"]{ background:var(--verde); color:#fff; border-color:var(--verde); }
 #mapaRotas .mp-proximo:not(.hidden){ border-radius:.7rem; }
+
+/* ===== Mapa e rotas: acabamento (v7) — ícones, avisos à vista, mapa offline com andamento claro ===== */
+/* Ícones de traço (SVG no HTML): herdam a cor do texto e ficam alinhados com o rótulo, sem depender de emoji do sistema */
+#mapaRotas .mp-ic{ flex:0 0 auto; width:1.05em; height:1.05em; min-width:1em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+#mapaRotas .mp-modos button .mp-ic{ width:1.3rem; height:1.3rem; }
+#mapaRotas .mp-lista > summary .mp-ic{ color:var(--verde); width:1.15rem; height:1.15rem; }
+/* Aviso/erro logo abaixo da busca (antes ficava no fim do painel, fora da vista): acompanha a rolagem do painel */
+#mapaRotas .mp-status{ position:sticky; top:0; z-index:5; display:block; line-height:1.4; border:1px solid transparent; box-shadow:0 2px 8px rgba(13,46,99,.10); overflow-wrap:anywhere; }
+#mapaRotas .mp-status.is-erro{ border-color:#B3261E55; border-left:4px solid var(--red); }
+#mapaRotas .mp-status.is-ok{ border-color:#146B4744; border-left:4px solid var(--verde); }
+#mapaRotas .mp-status:not(.is-erro):not(.is-ok){ border-color:var(--bd); border-left:4px solid var(--a); background:#FFF8E6; color:var(--ink); }
+#mapaRotas.is-tela-cheia .mp-status{ position:static; box-shadow:none; }
+/* Título de seção do painel */
+#mapaRotas .mp-secao{ margin:.35rem 0 -.15rem; font-size:.68rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--mut); }
+#mapaRotas.is-tela-cheia .mp-secao{ display:none; }
+/* "Ler também o nome": caixa alinhada ao texto, com a explicação em letra menor (antes era uma frase única de 3 linhas) */
+#mapaRotas .mp-folhas-nomes{ align-items:flex-start; gap:.55rem; line-height:1.3; cursor:pointer; }
+#mapaRotas .mp-folhas-nomes input{ flex:0 0 auto; width:1.15rem; height:1.15rem; margin:.1rem 0 0; accent-color:var(--verde); }
+#mapaRotas .mp-folhas-nomes small{ display:block; margin-top:.1rem; font-size:.68rem; font-weight:400; color:var(--mut); }
+#mapaRotas .mp-folhas-acoes .mp-btn{ flex:1 1 11rem; }
+/* Botões do painel com ícone: texto sempre separado do ícone */
+#mapaRotas .mp-mais-corpo .mp-acoes .mp-btn, #mapaRotas .mp-folhas-acoes .mp-btn{ gap:.45rem; }
+/* Mapa offline: cartão que muda de cor conforme o estado (vazio, baixando, pronto, interrompido) */
+#mapaRotas .mp-off{ border-left:4px solid var(--bd2); }
+#mapaRotas .mp-off[data-estado="pronto"]{ border-style:solid; border-color:#146B4766; border-left-color:var(--verde); background:#F1F8F3; }
+#mapaRotas .mp-off[data-estado="baixando"]{ border-style:solid; border-color:#D89B3288; border-left-color:var(--a); background:#FFF8E6; }
+#mapaRotas .mp-off[data-estado="parcial"]{ border-left-color:var(--a); }
+#mapaRotas .mp-off[data-estado="pronto"] .mp-off-texto::before{ content:"✓ "; font-weight:800; color:var(--verde); }
+#mapaRotas .mp-off-andamento{ display:flex; flex-direction:column; gap:.3rem; }
+#mapaRotas .mp-off-andamento.hidden{ display:none !important; }
+#mapaRotas .mp-off-linha{ display:flex; align-items:baseline; gap:.6rem; }
+#mapaRotas .mp-off-linha strong{ font-size:1.5rem; line-height:1; font-variant-numeric:tabular-nums; color:var(--verde); min-width:3.2ch; }
+#mapaRotas .mp-off-linha span{ font-size:.74rem; font-weight:700; color:var(--t); }
+#mapaRotas .mp-off-aviso{ font-size:.66rem; line-height:1.35; color:var(--mut); }
+#mapaRotas .mp-off-prog{ height:.8rem; }
+/* tela cheia no celular: o cartão do download não pode empurrar o mapa para fora */
+@media (max-width:1023px){ #mapaRotas.is-tela-cheia .mp-off-aviso{ display:none; } }

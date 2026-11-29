@@ -1835,15 +1835,17 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
           </div>
           <div id="mapaRecentes" class="mp-focos mp-recentes hidden" role="group" aria-label="Destinos recentes desta sessão"></div>
           <ul id="mapaResultados" class="mp-resultados hidden"></ul>
-          <div class="mp-acoes mp-folhas-acoes">
-            <label class="mp-btn mp-btn-arq" for="mapaFolhasArq">📎 Anexar folhas resumo (PDF ou foto)</label>
+          <p id="mapaStatus" class="mp-status hidden" role="status" aria-live="polite"></p>
+          <p class="mp-secao" id="mapaSecaoVarias">Várias visitas de uma vez</p>
+          <div class="mp-acoes mp-folhas-acoes" role="group" aria-labelledby="mapaSecaoVarias">
+            <label class="mp-btn mp-btn-arq" for="mapaFolhasArq"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 12-9.2 9.2a5.5 5.5 0 0 1-7.8-7.8l9.2-9.2a3.7 3.7 0 0 1 5.2 5.2l-9.2 9.2a1.8 1.8 0 0 1-2.6-2.6l8.5-8.5"/></svg>Anexar folhas resumo (PDF ou foto)</label>
             <input type="file" id="mapaFolhasArq" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp" multiple class="sr-only">
             <button type="button" id="mapaFolhasProx" class="mp-btn hidden"></button>
-            <button type="button" id="mapaFolhasLimpar" class="mp-btn mp-btn-sec" disabled>🗑 Limpar lista</button>
+            <button type="button" id="mapaFolhasLimpar" class="mp-btn mp-btn-sec" disabled><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 11v5m4-5v5"/></svg>Limpar lista</button>
           </div>
-          <label class="mp-folhas-nomes" for="mapaFolhasNomes"><input type="checkbox" id="mapaFolhasNomes" checked> Ler também o nome do responsável (só aparece na tela: não é salvo, compartilhado nem enviado; em folha escaneada o OCR fica mais lento)</label>
+          <label class="mp-folhas-nomes" for="mapaFolhasNomes"><input type="checkbox" id="mapaFolhasNomes" checked><span>Ler também o nome do responsável<small>Só aparece na tela: não é salvo, compartilhado nem enviado. Em folha escaneada, a leitura fica mais lenta.</small></span></label>
           <details class="mp-lista" id="mapaListaBox">
-            <summary>☰ Colar lista de endereços</summary>
+            <summary><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Colar lista de endereços</summary>
             <label for="mapaLista" class="sr-only">Endereços, um por linha</label>
             <textarea id="mapaLista" class="access-input" rows="4" placeholder="Um endereço por linha (até 31):&#10;Rua Santo Agostinho, 193, Centenário&#10;Av. Ville Roy, 1200, Centro&#10;…" autocomplete="off" spellcheck="false"></textarea>
             <label class="mp-off-sempre"><input type="checkbox" id="mapaListaOrdem" checked> Escolher a melhor ordem (o último vira o destino)</label>
@@ -1870,9 +1872,9 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
           </details>
 
           <div class="mp-modos" role="group" aria-label="Meio de transporte">
-            <button type="button" data-modo="carro" aria-pressed="true">Carro/moto</button>
-            <button type="button" data-modo="pe" aria-pressed="false">A pé</button>
-            <button type="button" data-modo="bike" aria-pressed="false">Bicicleta</button>
+            <button type="button" data-modo="carro" aria-pressed="true"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H3v-5l2-5h14l2 5v5h-2M5 17a2 2 0 1 0 4 0m6 0a2 2 0 1 0 4 0M9 17h6M3 12h18"/></svg><span>Carro/moto</span></button>
+            <button type="button" data-modo="pe" aria-pressed="false"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4.5" r="1.8"/><path d="m9 21 2.5-6-2.5-2 1.5-5 3.5 2 2.5 3m-5.5 4 3 2v4M7 12l1-3.5"/></svg><span>A pé</span></button>
+            <button type="button" data-modo="bike" aria-pressed="false"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16 9.5 8H14l4 8M9.5 8 12 16h-6m8.5-8L13 5h-2.5"/></svg><span>Bicicleta</span></button>
           </div>
 
           <div class="mp-mais">
@@ -1891,12 +1893,16 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
                 <button type="button" id="mapaVozOrigem" class="mp-voz" aria-label="Falar o endereço de partida" aria-pressed="false" title="Falar o endereço">🎤</button>
               </div>
               <div class="mp-acoes">
-                <button type="button" id="mapaMinhaPos" class="mp-btn mp-btn-sec">◎Usar minha posição</button>
-                <button type="button" id="mapaLimpar" class="mp-btn mp-btn-sec">✕Limpar</button>
+                <button type="button" id="mapaMinhaPos" class="mp-btn mp-btn-sec"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>Usar minha posição</button>
+                <button type="button" id="mapaLimpar" class="mp-btn mp-btn-sec" title="Limpa destino, paradas e rota"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>Limpar</button>
               </div>
               <div id="mapaOffBox" class="mp-off" role="group" aria-label="Mapa offline">
                 <p id="mapaOffTexto" class="mp-off-texto">Verificando o mapa offline…</p>
-                <progress id="mapaOffProg" class="mp-off-prog hidden" max="100" value="0" aria-label="Andamento do download do mapa offline"></progress>
+                <div id="mapaOffAndamento" class="mp-off-andamento hidden">
+                  <div class="mp-off-linha"><strong id="mapaOffPct" aria-hidden="true">0%</strong><span id="mapaOffEtapa"></span></div>
+                  <progress id="mapaOffProg" class="mp-off-prog" max="100" value="0" aria-label="Andamento do download do mapa offline"></progress>
+                  <small class="mp-off-aviso">Pode usar o app enquanto baixa, mas não feche esta aba. Se a conexão cair, o download continua de onde parou.</small>
+                </div>
                 <div class="mp-acoes">
                   <button type="button" id="mapaOffBaixar" class="mp-btn mp-btn-sec">Baixar mapa offline</button>
                   <button type="button" id="mapaOffCancelar" class="mp-btn mp-btn-sec hidden">Cancelar download</button>
@@ -1908,7 +1914,6 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
             </div>
           </div>
 
-          <p id="mapaStatus" class="mp-status hidden" role="status" aria-live="polite"></p>
           <div id="mapaDestinoBox" class="mp-destino hidden">
             <div class="mp-destino-txt"><b>Destino:</b> <span id="mapaDestinoTexto"></span><small>Arraste o pino vermelho para ajustar o ponto.</small><small id="mapaDestinoEta" class="mp-eta hidden"></small></div>
             <button type="button" id="mapaAddParada" class="mp-mini mp-mini-rot" aria-label="Adicionar este endereço como parada e buscar outro" title="Adicionar como parada e buscar outro endereço"><i data-lucide="plus" class="w-4 h-4">+</i><span>Parada</span></button>

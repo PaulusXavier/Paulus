@@ -71,6 +71,10 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     const el = $('mapaStatus'); if (!el) return;
     el.textContent = msg || '';
     el.className = 'mp-status' + (tipo ? ' is-' + tipo : '') + (msg ? '' : ' hidden');
+    el.setAttribute('role', tipo === 'erro' ? 'alert' : 'status');                    // erro é anunciado na hora por leitores de tela
+    el.setAttribute('aria-live', tipo === 'erro' ? 'assertive' : 'polite');
+    // o painel do computador rola sozinho: leva a mensagem de erro à vista, perto de onde a pessoa agiu
+    if (msg && tipo === 'erro') { try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* sem rolagem suave */ } }
   }
   const ocupado = (sim) => { sec.classList.toggle('is-busy', !!sim); sec.setAttribute('aria-busy', sim ? 'true' : 'false'); };
   const iconesRefresh = () => { try { if (window.lucide) window.lucide.createIcons(); } catch (e) { /* ícones são só enfeite */ } };
@@ -1018,7 +1022,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   // CPF, NIS e código da família não são lidos. O nome do responsável (opcional, caixa "Ler também o nome") só aparece na tela,
   // fica na memória e nunca é salvo na conta, compartilhado em link nem enviado a serviço nenhum.
   const POR_VEZ = MAX_PARADAS + 1;          // máximo de endereços por rota (limite das paradas do app)
-  let filaFolhas = [], tamGrupo = POR_VEZ, promessaPdfJs = null;
+  let filaFolhas = [], tamGrupo = POR_VEZ, promessaPdfJs = null, ocrPuladas = 0;   // ocrPuladas: páginas/imagens que precisavam de OCR e não puderam ser lidas
   const nomesPorEndereco = new Map();     // chave do endereço → nome do responsável (só desta tela; some ao recarregar ou limpar)
   const querNomes = () => { const c = $('mapaFolhasNomes'); return !!(c && c.checked); };
   function carregarPdfJs() {
@@ -1030,26 +1034,38 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     return promessaPdfJs;
   }
   // OCR local (tesseract.js, pasta tesseract/ do app): só para folha que veio como imagem (PDF "impresso como foto", print, JPG).
-  let promessaOcr = null;
+  let promessaOcr = null, ocrFalha = null;        // ocrFalha: erro do OCR nesta leitura (evita repetir 4 downloads falhos a cada página)
+  // Procura o idioma (português primeiro, depois inglês), compactado (.gz) ou não. Devolve { lang, gzip }.
+  // Português é melhor para acentos, mas inglês basta para achar "ENDEREÇO DA FAMÍLIA" (o programa aceita C/Ç e I/Í).
   async function idiomaOcr(base) {
     const relato = [];
     for (const lang of ['por', 'eng']) {
-      const url = base + 'lang/' + lang + '.traineddata.gz';
-      try {
-        const r = await fetch(url, { cache: 'no-store' });     // GET (não HEAD): alguns servidores não informam o tamanho no HEAD
-        const tam = r.ok ? (await r.arrayBuffer()).byteLength : 0;
-        if (r.ok && tam > 100000) return lang;
-        relato.push(lang + '.traineddata.gz: ' + (r.ok ? 'arquivo vazio/incompleto (' + tam + ' bytes)' : 'HTTP ' + r.status));
-      } catch (e) { relato.push(lang + '.traineddata.gz: sem resposta'); }
+      for (const gzip of [true, false]) {
+        const arq = lang + '.traineddata' + (gzip ? '.gz' : '');
+        try {
+          const r = await fetch(base + 'lang/' + arq, { cache: 'no-store' });     // GET (não HEAD): alguns servidores não informam o tamanho no HEAD
+          const tam = r.ok ? (await r.arrayBuffer()).byteLength : 0;
+          if (r.ok && tam > 100000) return { lang, gzip };
+          relato.push(arq + ': ' + (r.ok ? 'vazio/incompleto (' + tam + ' bytes)' : 'HTTP ' + r.status));
+        } catch (e) { relato.push(arq + ': sem resposta'); }
+      }
     }
-    throw new Error('Faltam os dados de idioma do OCR no site publicado (' + relato.join('; ') + '). Confira se vendor/tesseract/lang/eng.traineddata.gz foi enviado ao GitHub e se o deploy terminou; depois recarregue o app.');
+    throw erroOcr('Faltam os dados de idioma do OCR (' + relato.join('; ') + ')');
+  }
+  // Erro de OCR: o texto técnico vai só para o console; a pessoa lê uma orientação curta e o que dá para fazer.
+  function erroOcr(detalhe) {
+    try { console.warn('[Paulus] OCR indisponível: ' + detalhe); } catch (e) { /* sem console */ }
+    const er = new Error('Não consegui ler folha em imagem (PDF escaneado, foto ou print): o leitor de imagem (OCR) não está disponível neste app agora. PDF com texto continua funcionando. Para esta folha, digite ou cole o endereço em “Colar lista de endereços”.');
+    er.ocr = true; er.detalhe = detalhe;
+    return er;
   }
   function carregarOcr() {
     if (promessaOcr) return promessaOcr;
     promessaOcr = (async () => {
-      if (!window.Tesseract) await new Promise((ok, falha) => { const sc = document.createElement('script'); sc.src = new URL('tesseract/tesseract.min.js', document.baseURI).href; sc.onload = ok; sc.onerror = () => falha(new Error('Leitor de imagem (OCR) indisponível: falta a pasta tesseract no app.')); document.head.appendChild(sc); });
+      if (!window.Tesseract) await new Promise((ok, falha) => { const sc = document.createElement('script'); sc.src = new URL('tesseract/tesseract.min.js', document.baseURI).href; sc.onload = ok; sc.onerror = () => falha(erroOcr('tesseract/tesseract.min.js não carregou')); document.head.appendChild(sc); });
       const base = new URL('tesseract/', document.baseURI).href;
-      const w = await window.Tesseract.createWorker(await idiomaOcr(base), 1, { workerPath: base + 'worker.min.js', corePath: base + 'core', langPath: base + 'lang', workerBlobURL: false, gzip: true });
+      const { lang, gzip } = await idiomaOcr(base);
+      const w = await window.Tesseract.createWorker(lang, 1, { workerPath: base + 'worker.min.js', corePath: base + 'core', langPath: base + 'lang', workerBlobURL: false, gzip });
       await w.setParameters({ tessedit_pageseg_mode: '6' });
       return w;
     })();
@@ -1058,7 +1074,10 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   }
   // Lê só a faixa do quadro "II - Endereço da família" (topo da folha); se não achar, tenta a página inteira. Nomes e CPF ficam fora da faixa.
   async function ocrFolha(cheio, comNomes) {
-    const w = await Promise.race([carregarOcr(), new Promise((_, rej) => setTimeout(() => rej(new Error('O OCR demorou demais para iniciar.')), 120000))]);
+    if (ocrFalha) { ocrPuladas++; return []; }      // já falhou nesta leitura: não tenta de novo a cada página (a mensagem sai uma vez, no fim)
+    let w;
+    try { w = await Promise.race([carregarOcr(), new Promise((_, rej) => setTimeout(() => rej(erroOcr('o OCR demorou mais de 2 min para iniciar')), 120000))]); }
+    catch (e) { if (e && e.ocr) { ocrFalha = e; ocrPuladas++; return []; } throw e; }
     for (const [de, ate] of [[0.06, 0.36], [0, 1]]) {
       const h = Math.max(1, Math.round(cheio.height * (ate - de))), c = document.createElement('canvas');
       c.width = cheio.width; c.height = h;
@@ -1141,6 +1160,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       ocupado(true); status('Lendo ' + (arqs.length > 1 ? arqs.length + ' arquivos' : 'o arquivo') + ' neste aparelho…');
       if (!window.PaulusRotaFolhas || !window.PaulusRotaFolhas.enderecosDeFolhas) throw new Error('O leitor de folhas não carregou. Recarregue a página.');
       let paginas = [], ignorados = 0;
+      ocrFalha = null; ocrPuladas = 0;     // cada leitura tenta o OCR de novo (a pessoa pode ter corrigido o app e recarregado)
       const comNomes = querNomes();
       for (const f of arqs) {
         const ehPdf = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name), ehImg = /^image\//i.test(f.type) || /\.(jpe?g|png|webp|bmp)$/i.test(f.name);
@@ -1148,13 +1168,14 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
         paginas = paginas.concat(ehPdf ? await lerPaginasPdf(f, status, comNomes) : await lerPaginasImagem(f, status, comNomes));
       }
       const r = window.PaulusRotaFolhas.enderecosDeFolhas(paginas, { nomes: comNomes });
+      if (!r.enderecos.length && ocrFalha) throw ocrFalha;      // o motivo real: a folha era imagem e o OCR não está disponível
       if (!r.enderecos.length) { status('Não achei endereço ' + (arqs.length > 1 ? 'nesses arquivos' : 'nesse arquivo') + '. Ele precisa ser a Folha Resumo (quadro “Endereço da família”) em PDF ou imagem nítida, ou o roteiro do PDF unificado.' + (ignorados ? ' ' + ignorados + ' arquivo(s) de tipo não aceito (use PDF, JPG ou PNG).' : ''), 'erro'); return; }
       unicos = window.PaulusRotaFolhas.enderecosUnicos(r.enderecos);
       nomesPorEndereco.clear();
       let comNome = 0;
       (r.itens || []).forEach((it) => { const k = window.PaulusRotaFolhas.chaveEndereco(it.texto); if (it.nome && !nomesPorEndereco.has(k)) { nomesPorEndereco.set(k, it.nome); comNome++; } });
       const rep = r.enderecos.length - unicos.length;
-      lido = 'Li ' + r.enderecos.length + ' endereço(s) de ' + (r.via === 'folhas' ? r.folhas + ' folha(s)' : 'roteiro do PDF') + (rep ? ' (' + rep + ' repetido(s), contei uma vez)' : '') + '.' + (comNomes ? (comNome ? ' Nome do responsável lido em ' + comNome + ' de ' + unicos.length + '.' : ' Não achei o nome do responsável nessas folhas.') : '') + (ignorados ? ' ' + ignorados + ' arquivo(s) ignorado(s) (tipo não aceito).' : '');
+      lido = 'Li ' + r.enderecos.length + ' endereço(s) de ' + (r.via === 'folhas' ? r.folhas + ' folha(s)' : 'roteiro do PDF') + (rep ? ' (' + rep + ' repetido(s), contei uma vez)' : '') + '.' + (comNomes ? (comNome ? ' Nome do responsável lido em ' + comNome + ' de ' + unicos.length + '.' : ' Não achei o nome do responsável nessas folhas.') : '') + (ignorados ? ' ' + ignorados + ' arquivo(s) ignorado(s) (tipo não aceito).' : '') + (ocrPuladas ? ' Atenção: ' + ocrPuladas + ' folha(s) em imagem ficaram de fora porque o leitor de imagem (OCR) não está disponível; cole esses endereços na lista.' : '');
     } catch (e) { mostrarErro(e); return; }
     finally { ocupado(false); try { inp.value = ''; } catch (e) { /* ok */ } }
     if (unicos.length === 1) {     // um só endereço: vira o destino, saindo da partida escolhida (ex.: Minha posição)
@@ -1812,6 +1833,12 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
         for (let r = 5; r >= 0; r--) if (caminhos[r]) { ctx.strokeStyle = COR[r]; ctx.lineWidth = larg(r); ctx.stroke(caminhos[r]); }               // miolo
 
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        // Todos os rótulos (ruas, locais, números, bairros) dividem a mesma lista de caixas ocupadas: nenhum texto é desenhado por cima de outro.
+        const ocupadas = [];
+        const livre = (x, y, hw, hh) => { for (let i = 0; i < ocupadas.length; i++) { const o = ocupadas[i]; if (Math.abs(o.x - x) < o.hw + hw && Math.abs(o.y - y) < o.hh + hh) return false; } return true; };
+        const reservar = (x, y, hw, hh) => { ocupadas.push({ x, y, hw, hh }); };
+        const medir = (t) => { const k = ctx.font + '|' + t; let m = this._med.get(k); if (m === undefined) { m = ctx.measureText(t).width; if (this._med.size > 4000) this._med.clear(); this._med.set(k, m); } return m; };
+        const halo = (t, x, y, larg, cor) => { ctx.lineWidth = larg; ctx.strokeStyle = cor; ctx.strokeText(t, x, y); };
         if (z >= 15) {                      // nomes das ruas, na direção da rua, sem se sobrepor
           const cand = [];
           for (let r = 0; r <= 5; r++) {
@@ -1819,23 +1846,23 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
             for (const s of porRank[r]) {
               const nome = D.ways[D.sw[s]].n; if (!nome) continue;
               const x1 = X(D.nlng[D.sa[s]]), y1 = Y(D.nlat[D.sa[s]]), x2 = X(D.nlng[D.sb[s]]), y2 = Y(D.nlat[D.sb[s]]), len = Math.hypot(x2 - x1, y2 - y1);
-              if (len >= 40) cand.push({ nome, x1, y1, x2, y2, len });
+              if (len >= 40) cand.push({ nome, x1, y1, x2, y2, len, r });
             }
           }
-          cand.sort((a, d) => d.len - a.len);
+          cand.sort((a, d) => (a.r - d.r) || (d.len - a.len));     // vias principais primeiro, depois as mais longas
           ctx.font = '600 11px ' + FONTE;
-          const ocupadas = [], contagem = new Map(); let feitos = 0;
+          const contagem = new Map(); let feitos = 0;
           for (let i = 0; i < cand.length && i < 700 && feitos < 160; i++) {
             const cd = cand[i]; if ((contagem.get(cd.nome) || 0) >= 2) continue;
-            let tw = this._med.get(cd.nome); if (tw === undefined) { tw = ctx.measureText(cd.nome).width; this._med.set(cd.nome, tw); }
+            const tw = medir(cd.nome);
             if (cd.len < tw + 12) continue;
             const mx = (cd.x1 + cd.x2) / 2, my = (cd.y1 + cd.y2) / 2; if (mx < -20 || my < -20 || mx > w + 20 || my > h + 20) continue;
             let ang = Math.atan2(cd.y2 - cd.y1, cd.x2 - cd.x1); if (ang > Math.PI / 2 || ang < -Math.PI / 2) ang += Math.PI;
             const hw = Math.abs(Math.cos(ang)) * tw / 2 + Math.abs(Math.sin(ang)) * 7 + 3, hh = Math.abs(Math.sin(ang)) * tw / 2 + Math.abs(Math.cos(ang)) * 7 + 3;
-            if (ocupadas.some(o => Math.abs(o.x - mx) < o.hw + hw && Math.abs(o.y - my) < o.hh + hh)) continue;
-            ocupadas.push({ x: mx, y: my, hw, hh }); contagem.set(cd.nome, (contagem.get(cd.nome) || 0) + 1); feitos++;
+            if (!livre(mx, my, hw, hh)) continue;
+            reservar(mx, my, hw, hh); contagem.set(cd.nome, (contagem.get(cd.nome) || 0) + 1); feitos++;
             ctx.save(); ctx.translate(mx, my); ctx.rotate(ang);
-            ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.strokeText(cd.nome, 0, 0); ctx.fillStyle = '#3b3b3b'; ctx.fillText(cd.nome, 0, 0);
+            halo(cd.nome, 0, 0, 3, 'rgba(255,255,255,.92)'); ctx.fillStyle = '#3b3b3b'; ctx.fillText(cd.nome, 0, 0);
             ctx.restore();
           }
         }
@@ -1847,21 +1874,39 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
             const x = X(l.lng), y = Y(l.lat), cor = COR_LOCAL[l.k] || COR_LOCAL.o;
             ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fillStyle = cor; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke();
             ctx.fillStyle = '#fff'; ctx.fillText(SIGLA[l.k] || SIGLA.o, x, y + 0.5);
-            if (z >= 17) { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.strokeText(l.n, x, y + 16); ctx.fillStyle = '#2d2d2d'; ctx.fillText(l.n, x, y + 16); }
+            reservar(x, y, 8, 8);
+            if (z >= 17) {
+              const tw = medir(l.n), hw = tw / 2 + 3;
+              if (livre(x, y + 16, hw, 7)) { reservar(x, y + 16, hw, 7); halo(l.n, x, y + 16, 3, 'rgba(255,255,255,.92)'); ctx.fillStyle = '#2d2d2d'; ctx.fillText(l.n, x, y + 16); }
+            }
           }
           if (z >= 18) {
             ctx.font = '600 10px ' + FONTE;
             for (const a of motor.enderecosNaCaixa(b.getSouth(), b.getWest(), b.getNorth(), b.getEast(), 150)) {
-              const x = X(a.lng), y = Y(a.lat); ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.strokeText(a.n, x, y); ctx.fillStyle = '#7a5c2e'; ctx.fillText(a.n, x, y);
+              const x = X(a.lng), y = Y(a.lat), hw = medir(String(a.n)) / 2 + 2;
+              if (!livre(x, y, hw, 6)) continue;
+              reservar(x, y, hw, 6); halo(a.n, x, y, 2.5, 'rgba(255,255,255,.9)'); ctx.fillStyle = '#7a5c2e'; ctx.fillText(a.n, x, y);
             }
           }
         }
-        if (z >= 12 && z <= 15) {           // nomes dos bairros
+        if (z >= 12 && z <= 15) {           // nomes dos bairros: os mais "principais" primeiro; o que bater em outro nome é omitido; abreviado de longe
           ctx.font = '700 ' + (z <= 13 ? 11 : 12) + 'px ' + FONTE;
+          const perto = z >= 15, PESO = /^(LOTEAMENTO|CONJUNTO|RESIDENCIAL|CONDOM[IÍ]NIO|VILA|CH[AÁ]CARAS?|PARQUE|JARDIM|SITIO|S[IÍ]TIO)\b/;
+          const abrevia = (t) => perto ? t : t.replace(/^LOTEAMENTO\s+/, 'LOT. ').replace(/^CONJUNTO HABITACIONAL\s+/, 'CJ. HAB. ').replace(/^CONJUNTO\s+/, 'CJ. ').replace(/^RESIDENCIAL\s+/, 'RES. ').replace(/^CONDOM[IÍ]NIO\s+/, 'COND. ');
+          const bs = [], vistos = new Set();
           for (const q of D.lugares) {
             if (!b.contains([q.lat, q.lng])) continue;
-            const x = X(q.lng), y = Y(q.lat), t = String(q.n).toUpperCase();
-            ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(242,239,233,.95)'; ctx.strokeText(t, x, y); ctx.fillStyle = 'rgba(95,84,62,.85)'; ctx.fillText(t, x, y);
+            const cheio = String(q.n).toUpperCase().trim(); if (!cheio || vistos.has(cheio)) continue; vistos.add(cheio);
+            bs.push({ x: X(q.lng), y: Y(q.lat), t: abrevia(cheio), p: (PESO.test(cheio) ? 1000 : 0) + cheio.length });
+          }
+          bs.sort((u, v) => u.p - v.p);
+          let n = 0;
+          for (const q of bs) {
+            if (n >= 70) break;
+            const hw = medir(q.t) / 2 + 4, hh = 8;
+            if (q.x < -hw || q.y < -hh || q.x > w + hw || q.y > h + hh || !livre(q.x, q.y, hw, hh)) continue;
+            reservar(q.x, q.y, hw, hh); n++;
+            halo(q.t, q.x, q.y, 3, 'rgba(242,239,233,.95)'); ctx.fillStyle = 'rgba(95,84,62,.9)'; ctx.fillText(q.t, q.x, q.y);
           }
         }
       }
@@ -1896,38 +1941,72 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     if (!offBox) return;
     const info = motor ? motor.info() : null, ocup = !!baixando;
     let t;
-    if (ocup) t = (baixando.texto || 'Baixando…') + (baixando.pct > 0 ? ' · ' + baixando.pct + '%' : '');
+    if (ocup) t = baixando.texto || 'Baixando…';
     else if (info) {
       const d = new Date(info.quando), data = isNaN(d) ? '' : d.toLocaleDateString('pt-BR');
       t = 'Mapa offline pronto' + (data ? ' (baixado em ' + data + ')' : '') + ' · ' + info.ruas.toLocaleString('pt-BR') + ' ruas, ' + info.bairros + ' bairros, ' + info.locais.toLocaleString('pt-BR') + ' locais' + (info.ampliada ? ', com a zona rural do entorno' : '') + ' (' + Math.max(1, Math.round((info.bytes || 0) / 1048576)) + ' MB no aparelho).' + (Date.now() - info.quando > 90 * 86400000 ? ' O mapa tem mais de 3 meses: vale atualizar para incluir ruas novas.' : '') + (vetorAuto && !sempreOffline ? ' Sem internet agora: usando o mapa offline.' : '');
     } else t = parciaisN ? 'Um download do mapa offline foi interrompido: ' + parciaisN + ' pedaço(s) já estão guardados. Toque em "Continuar download" para terminar sem baixar tudo de novo.' : 'Mapa offline: ainda não baixado. Baixe uma vez (de preferência no Wi-Fi) para buscar endereços, ver o mapa e traçar rotas sem internet.';
     if (!ocup && parciaisN && info) t += ' Há também um download interrompido: toque em "Continuar download".';
     $('mapaOffTexto').textContent = t;
+    offBox.dataset.estado = ocup ? 'baixando' : info ? 'pronto' : parciaisN ? 'parcial' : 'vazio';   // o CSS colore o cartão conforme o estado
     $('mapaOffBaixar').textContent = parciaisN ? 'Continuar download' : info ? 'Atualizar mapa offline' : 'Baixar mapa offline';
     const ab = $('mapaOffAmpBox'); if (ab) { ab.classList.toggle('hidden', ocup); $('mapaOffAmp').checked = ampliadaPref; }
     $('mapaOffBaixar').classList.toggle('hidden', ocup);
     $('mapaOffCancelar').classList.toggle('hidden', !ocup);
     $('mapaOffApagar').classList.toggle('hidden', ocup || !info);
     $('mapaOffSempreBox').classList.toggle('hidden', !info);
-    const pr = $('mapaOffProg'); pr.classList.toggle('hidden', !ocup); if (ocup) { if (baixando.pct > 0) pr.value = baixando.pct; else pr.removeAttribute('value'); }   // sem percentual ainda: barra animada (indeterminada), não vazia
+    const and = $('mapaOffAndamento'), pr = $('mapaOffProg'); if (and) and.classList.toggle('hidden', !ocup);
+    if (ocup) {
+      if (baixando.pct > 0) pr.value = baixando.pct; else pr.removeAttribute('value');   // sem percentual ainda: barra animada (indeterminada), não vazia
+      const pc = $('mapaOffPct'), et = $('mapaOffEtapa');
+      if (pc) pc.textContent = baixando.pct > 0 ? baixando.pct + '%' : '…';
+      const resto = restanteDownload();
+      const etapa = baixando.total ? 'Etapa ' + Math.min(baixando.feito + 1, baixando.total) + ' de ' + baixando.total + (resto ? ' · ' + resto : '') : '';
+      if (et) et.textContent = etapa;
+      pr.setAttribute('aria-valuetext', (baixando.pct > 0 ? baixando.pct + '%' : 'iniciando') + (etapa ? ', ' + etapa : ''));
+    }
     $('mapaOffSempre').checked = sempreOffline;
+  }
+
+  // "cerca de 3 min restantes": média das etapas que de fato foram baixadas (as retomadas do disco não contam), só depois de 2 etapas para não chutar cedo demais
+  function restanteDownload() {
+    const b = baixando; if (!b || !b.total) return '';
+    const reais = b.feito - (b.retomadas || 0);
+    if (reais < 2) return '';
+    const seg = Math.round(((Date.now() - b.t0) / reais) * (b.total - b.feito) / 1000);
+    if (!isFinite(seg) || seg < 0) return '';
+    return seg < 45 ? 'menos de 1 min restante' : 'cerca de ' + Math.max(1, Math.round(seg / 60)) + ' min restantes';
+  }
+  // Mantém a tela acesa durante o download (no celular, a tela apagada pausa a rede) e avisa antes de fechar a aba.
+  let travaDownload = null;
+  const avisoSair = (ev) => { ev.preventDefault(); ev.returnValue = ''; return ''; };
+  async function protegerDownload(sim) {
+    try {
+      if (sim) {
+        window.addEventListener('beforeunload', avisoSair);
+        if (navigator.wakeLock && !travaDownload) travaDownload = await navigator.wakeLock.request('screen');
+      } else {
+        window.removeEventListener('beforeunload', avisoSair);
+        if (travaDownload) { await travaDownload.release(); travaDownload = null; }
+      }
+    } catch (e) { travaDownload = null; /* sem trava de tela: o download segue do mesmo jeito */ }
   }
 
   async function baixarOffline() {
     if (!AMO || baixando) return;
     const amp = ampliadaPref;
     if (!parciaisN && !window.confirm('Baixar o mapa de Boa Vista' + (amp ? ' e das estradas do entorno (zona rural)' : '') + ' para usar sem internet?\n\nDemora alguns minutos e usa ' + (amp ? 'cerca de cem MB' : 'algumas dezenas de MB') + ' de internet — de preferência no Wi-Fi. Se a conexão cair, o download continua de onde parou. Depois fica guardado no aparelho.')) return;
-    const ctl = new AbortController(); baixando = { ctl, texto: 'Iniciando o download…', pct: 0 }; ofertaUI(); status('');
+    const ctl = new AbortController(); baixando = { ctl, texto: 'Iniciando o download…', pct: 0, feito: 0, total: 0, retomadas: 0, t0: Date.now() }; ofertaUI(); status(''); protegerDownload(true);
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* o navegador decide sozinho */ }
     try {
-      const r = await AMO.baixar({ sinal: ctl.signal, ampliada: amp, onProgresso: (p) => { baixando.texto = p.texto; baixando.pct = Math.round(p.feito / p.total * 100); ofertaUI(); } });
+      const r = await AMO.baixar({ sinal: ctl.signal, ampliada: amp, onProgresso: (p) => { if (!baixando) return; baixando.texto = p.texto; baixando.feito = p.feito; baixando.total = p.total; baixando.retomadas = p.retomadas || 0; baixando.pct = Math.round(p.feito / p.total * 100); ofertaUI(); } });
       parciaisN = 0;
       motor = AMO.criarMotor(r.pacote); vetorAuto = false; errosTile = 0;
       if (r.erroGuardar) status('O mapa foi baixado e já funciona agora, mas NÃO ficou guardado no aparelho (vale só até fechar o app). ' + r.erroGuardar.message, 'erro');
       else status('Mapa offline pronto: a busca, o mapa e as rotas já funcionam sem internet.', 'ok');
       aplicarModoMapa();
     } catch (e) { status((e && e.message) || 'Não consegui baixar o mapa offline.', 'erro'); }
-    finally { baixando = null; if (AMO.parciais) { try { parciaisN = await AMO.parciais(); } catch (e) { parciaisN = 0; } } ofertaUI(); }
+    finally { baixando = null; protegerDownload(false); if (AMO.parciais) { try { parciaisN = await AMO.parciais(); } catch (e) { parciaisN = 0; } } ofertaUI(); }
   }
 
   if (offBox && !AMO) offBox.classList.add('hidden');
