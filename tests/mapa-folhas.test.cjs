@@ -78,3 +78,17 @@ console.log('rota.test.js: tudo certo');
   eq(R.tamanhoDoGrupo(31, 31), 31); eq(R.tamanhoDoGrupo(32, 31), 16); eq(R.tamanhoDoGrupo(62, 31), 31); eq(R.tamanhoDoGrupo(40), 20);
   console.log('rota.test.js: PDF unificado ok');
 }
+
+// Nome do responsável: só quando pedido (opts.nomes); CPF/NIS nunca entram; vale a 1ª pessoa dos componentes
+{
+  const folha = ['FOLHA RESUMO CADASTRO ÚNICO', 'II - ENDEREÇO DA FAMÍLIA', '1.12 - Tipo: RUA 1.13 - Título:', '1.14 - Nome: ANTONIO CABRAL', '1.15 - Número: 809', 'III - COMPONENTES DA FAMÍLIA', '4.02 - Nome Completo: FULANA DE TAL', '5.02 - CPF: 711.218.672-27', '4.02 - Nome Completo: BELTRANO DE TAL'];
+  const com = R.enderecosDeFolhas([folha], { nomes: true });
+  eq(com.itens[0].nome, 'Fulana de Tal');
+  assert(!/711|BELTRANO|Beltrano/.test(JSON.stringify(com)), 'CPF e outros componentes não entram');
+  eq(R.enderecosDeFolhas([folha]).itens[0].nome, '');
+  const ocr = ['FOLHA RESUMO', 'ENDEREÇO DA FAMÍLIA', 'Endereço: Rua Sete, 245']; ocr.paginaInteira = folha;
+  eq(R.enderecosDeFolhas([ocr], { nomes: true }).itens[0].nome, 'Fulana de Tal');
+  eq(R.extrairNome(['Nome do Responsável Familiar: ANA PAULA CORDEIRO NIS: 123']), 'Ana Paula Cordeiro');
+  eq(R.chaveEndereco('Rua Santo Agostinho, 193 — Centenário'), 'rua santo agostinho 193 centenario');
+  console.log('mapa-folhas.test.cjs: nome do responsável ok');
+}
