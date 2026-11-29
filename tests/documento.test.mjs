@@ -94,3 +94,24 @@ test('lê a primeira folha ODS e interpreta JSON, HTML e RTF como texto local', 
   assert.doesNotMatch((await d.ler([arquivo('pagina.html', '<html><script>ignorar isto</script><p>Conteúdo visível da página com extensão suficiente para leitura local.</p></html>')])).texto, /ignorar isto/);
   assert.match((await d.ler([arquivo('nota.rtf', '{\\rtf1 Texto formatado com tamanho suficiente para passar no limite de leitura.\\par Segunda linha de teste.}')])).texto, /Texto formatado/);
 });
+
+function arq(nome, bytes, type) {
+  const u = bytes instanceof Uint8Array ? bytes : new TextEncoder().encode(bytes);
+  const fatia = (a, b) => arq(nome, u.slice(a, b), type);
+  return { name: nome, size: u.length, type: type || '', slice: fatia, arrayBuffer: async () => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength), text: async () => new TextDecoder().decode(u) };
+}
+
+test('aceita qualquer formato: texto sem extensão conhecida é lido, binário é identificado sem subir conteúdo', async () => {
+  const w = {};
+  vm.runInNewContext(readFileSync('console/docs.js', 'utf8'), { window: w, WeakMap, TextDecoder, DecompressionStream, Response, Uint8Array, Promise, Math, String, Array, Error, document: {}, URL, Number, Object, RegExp });
+  const D = w.PaulusDocs;
+  assert.equal(D.aceita({ name: 'qualquer.xyz' }), true);
+  const py = await D.ler([arq('script.py', 'def somar(a, b):\n    return a + b  # função de soma simples para o teste\n')]);
+  assert.match(py.texto, /def somar/);
+  const png = await D.ler([arq('dado.bin', new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0, 255, 255, 0, 0]), 'application/octet-stream')]);
+  assert.match(png.texto, /executável do Windows/);
+  assert.match(png.texto, /Tamanho: 16 bytes/);
+  const mp3 = await D.ler([arq('voz.mp3', new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0xff, 0xfb, 0x90, 0, 0, 0]), 'audio/mpeg')]);
+  assert.match(mp3.texto, /áudio MP3/);
+  assert.doesNotMatch(mp3.texto, /\u0000/);
+});
