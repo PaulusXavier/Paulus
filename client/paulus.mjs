@@ -34,6 +34,7 @@ import { respostaDeContagem, respostaDeFatoBoaVista, respostaDePolitica, respost
 import { respostaDeMatematicaLocal } from '../shared/matematica-local.mjs';
 import { psiLerTabela, psiRespostaDoPedido, psiSemBase } from '../shared/psicometria.mjs';
 import { graficoResponder, graficoSVG } from '../shared/grafico.mjs';
+import { agruparResponder } from '../shared/tabela-agrupar.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
 import { spssRespostaDoPedido } from '../shared/est-spss.mjs';
@@ -1285,6 +1286,9 @@ async function perguntarFluxo(texto, opcoes) {
     const tabelaGrafico = o.documento && typeof o.documento.texto === 'string' ? o.documento.texto : '';
     const grafico = graficoResponder(t, tabelaGrafico);
     if (grafico) return grafico;
+    // Tabela agrupada (contagem/soma/média por coluna, tabela cruzada, faixas, datas, filtros, top N, CSV): no aparelho, sem IA.
+    const agrupada = agruparResponder(t, tabelaGrafico);
+    if (agrupada) return agrupada;
     // Consulta de um dado da tabela anexada ("telefone da Maria", "linha 5", "quantos em Centro"): no aparelho, antes do filtro, sem IA.
     const consulta = consultaResponder(t, tabelaGrafico);
     if (consulta) return consulta;
@@ -1592,6 +1596,8 @@ const Paulus = { init, perguntar,
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
   grafico: { responder: graficoResponder, svg: graficoSVG },
   consulta: { responder: consultaResponder },
+  // Tabela agrupada no aparelho: agrupar(texto, csv) -> { tipo:'tabela', texto, csv, csvNome, tabela } ou null
+  tabela: { agrupar: agruparResponder },
   // Modelos 3D didáticos (v0.20.0; mapa de Roraima v0.21.0): ler(texto) -> pedido ou null; responder(texto) -> resultado ou null; catalogo; url(modelo); baixar(modelo)
   modelos: { ler: lerPedidoDeModelo, responder: respostaDeModelo, catalogo: MODELOS_3D, url: function (m) { return urlDoModelo(m, cfg.modelosUrl); }, baixar: modeloBaixar },
   qr: { ler: lerPedidoDeQr, responder: respostaDeQr, links: qrExtrairLinks, gerar: qrGerar, arquivo: qrArquivo, capacidade: function (n, v) { return qrCapacidadeBytes(n || 'M', v); } },
