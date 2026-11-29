@@ -1,0 +1,11 @@
+Dados de idioma do OCR (tesseract.js) usados para ler folhas resumo escaneadas.
+
+O app procura, nesta ordem: por.traineddata.gz (português) e eng.traineddata.gz (inglês).
+Basta UM dos dois. Hoje está aqui o eng.traineddata.gz (tessdata_fast), suficiente para ler o quadro "Endereço da família".
+
+Para ler melhor os acentos, adicione também por.traineddata.gz:
+  1. baixe https://github.com/tesseract-ocr/tessdata_fast/raw/main/por.traineddata
+  2. comprima: gzip -9 -n por.traineddata   (gera por.traineddata.gz)
+  3. coloque o .gz nesta pasta e envie ao GitHub.
+
+Atenção: o nome tem de ser exatamente <idioma>.traineddata.gz (não uma pasta com esse nome).
