@@ -619,7 +619,9 @@
       var figura = h('img', { class: 'grafico-local', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg), alt: r.grafico && r.grafico.titulo ? 'Gráfico: ' + r.grafico.titulo : 'Gráfico gerado localmente', loading: 'lazy' });
       figura.style.cssText = 'display:block;width:100%;height:auto;background:#fff;border-radius:8px;margin:12px 0;'; corpo.appendChild(figura);
       var nomeSvg = String(r.grafico && r.grafico.titulo || 'grafico').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'grafico';
-      x.m.appendChild(h('div', { class: 'ac' }, [btn('Baixar SVG', function () { baixarTexto(nomeSvg + '.svg', r.svg, 'image/svg+xml;charset=utf-8'); })]));
+      var acG = [btn('Baixar SVG', function () { baixarTexto(nomeSvg + '.svg', r.svg, 'image/svg+xml;charset=utf-8'); })];
+      if (r.csv) acG.push(btn('Baixar CSV', function () { baixarTexto(r.csvNome || (nomeSvg + '.csv'), r.csv, 'text/csv;charset=utf-8'); }));
+      x.m.appendChild(h('div', { class: 'ac' }, acG));
     }
     if (r.tipo === 'tabela' && r.csv) x.m.appendChild(h('div', { class: 'ac' }, [btn('Baixar CSV', function () { baixarTexto(r.csvNome || 'tabela.csv', r.csv, 'text/csv;charset=utf-8'); })]));
     if (r.tipo === 'crise') {
