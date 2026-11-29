@@ -1835,19 +1835,19 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
           </div>
           <div id="mapaRecentes" class="mp-focos mp-recentes hidden" role="group" aria-label="Destinos recentes desta sessão"></div>
           <ul id="mapaResultados" class="mp-resultados hidden"></ul>
+          <div class="mp-acoes mp-folhas-acoes">
+            <label class="mp-btn mp-btn-arq" for="mapaFolhasArq">📎 Anexar folhas resumo (PDF ou foto)</label>
+            <input type="file" id="mapaFolhasArq" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp" multiple class="sr-only">
+            <button type="button" id="mapaFolhasProx" class="mp-btn hidden"></button>
+            <button type="button" id="mapaFolhasLimpar" class="mp-btn mp-btn-sec" disabled>🗑 Limpar lista</button>
+          </div>
           <details class="mp-lista" id="mapaListaBox">
             <summary>☰ Colar lista de endereços</summary>
             <label for="mapaLista" class="sr-only">Endereços, um por linha</label>
             <textarea id="mapaLista" class="access-input" rows="4" placeholder="Um endereço por linha (até 31):&#10;Rua Santo Agostinho, 193, Centenário&#10;Av. Ville Roy, 1200, Centro&#10;…" autocomplete="off" spellcheck="false"></textarea>
             <label class="mp-off-sempre"><input type="checkbox" id="mapaListaOrdem" checked> Escolher a melhor ordem (o último vira o destino)</label>
             <div class="mp-acoes"><button type="button" id="mapaListaMontar" class="mp-btn">Montar rota com a lista</button></div>
-            <div class="mp-acoes">
-              <label class="mp-btn mp-btn-arq" for="mapaFolhasArq">Importar folhas resumo (PDF)</label>
-              <input type="file" id="mapaFolhasArq" accept="application/pdf,.pdf" class="sr-only">
-              <button type="button" id="mapaFolhasProx" class="mp-btn hidden"></button>
-              <button type="button" id="mapaFolhasLimpar" class="mp-btn mp-btn-sec" disabled>🗑 Limpar lista</button>
-            </div>
-            <small class="mp-lista-dica">Só o endereço — nada de nome de pessoa, NIS ou CPF. No PDF, o app lê só o quadro “Endereço da família”.</small>
+            <small class="mp-lista-dica">Só o endereço — nada de nome de pessoa, NIS ou CPF. Nas folhas resumo (PDF ou foto), o app lê só o quadro “Endereço da família”; folha em imagem é lida por OCR no aparelho.</small>
           </details>
 
           <div id="mapaRecebida" class="mp-recebida hidden" role="status" aria-live="polite">
