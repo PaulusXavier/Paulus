@@ -21,16 +21,22 @@ export function consultaLerTabela(conteudo) {
     const partes = texto.split(/^=== .* ===\s*$/m).map((p) => p.trim()).filter(Boolean);
     texto = partes[0] || '';
   }
-  const linhas = texto.split(/\r?\n/).filter((l) => l.trim() !== '');
-  if (linhas.length < 2) return null;
-  const amostra = linhas.slice(0, 12);
-  let d = null, melhor = 0;
-  ['\t', ';', ',', '|'].forEach((c) => {
-    const cs = amostra.map((l) => psiDividirLinha(l, c).length);
-    const moda = cs[0]; if (moda < 2) return;
-    const ok = cs.filter((x) => x === moda).length;
-    if (ok >= Math.ceil(amostra.length * 0.8) && moda > melhor) { melhor = moda; d = c; }
-  });
+  const todas = texto.split(/\r?\n/).filter((l) => l.trim() !== '');
+  if (todas.length < 2) return null;
+  // Planilhas costumam ter título, descrição ou linhas em branco acima do cabeçalho: procura, nas primeiras linhas,
+  // onde começa o bloco com número de colunas constante (esse é o cabeçalho).
+  let linhas = todas, d = null;
+  for (let ini = 0; ini < Math.min(todas.length - 1, 15) && !d; ini++) {
+    const amostra = todas.slice(ini, ini + 12);
+    let melhor = 0;
+    ['\t', ';', ',', '|'].forEach((c) => {
+      const cs = amostra.map((l) => psiDividirLinha(l, c).length);
+      const moda = cs[0]; if (moda < 2) return;
+      const ok = cs.filter((x) => x === moda).length;
+      if (ok >= Math.ceil(amostra.length * 0.8) && moda > melhor) { melhor = moda; d = c; }
+    });
+    if (d) linhas = todas.slice(ini);
+  }
   if (!d) return null;
   const cels = linhas.map((l) => psiDividirLinha(l, d));
   const k = cels[0].length;
@@ -48,7 +54,8 @@ export function consultaLerTabela(conteudo) {
     // zeros à esquerda (CPF, NIS, telefone) indicam texto, não número
     const identificador = cheios.some((c) => /^0\d+$/.test(c)) || cheios.some((c) => /^\d{9,}$/.test(c));
     return {
-      nome, norm: ctNorm(nome), indice: j,
+      // "Salário (R$)" também responde por "salário": a unidade entre parênteses não entra no nome usado na busca
+      nome, norm: ctNorm(String(nome).replace(/\([^)]*\)/g, ' ')) || ctNorm(nome), indice: j,
       tipo: numerica && !identificador ? 'num' : 'cat',
       numeros: numerica && !identificador ? brutos.map((c) => AUS.test(c) ? NaN : psiNumero(limpa(c), virgula)) : null
     };
@@ -93,7 +100,7 @@ function ctValores(qn, tabela, ignorar) {
     const vistos = new Map(), originais = new Map();
     tabela.linhas.forEach((r, i) => {
       const v = ctNorm(r[c.indice]);
-      if (v.length < 2 || v.length > 80) return;
+      if (v.length < 2 || v.length > 80 || v === c.norm) return;
       if (c.tipo === 'num' && v.length < 3) return;
       if (!vistos.has(v)) { vistos.set(v, []); originais.set(v, r[c.indice]); }
       vistos.get(v).push(i);
@@ -111,6 +118,31 @@ function ctValores(qn, tabela, ignorar) {
     aceitos.push(x);
   });
   return aceitos.sort((a, b) => a.pos - b.pos);
+}
+// CPF, NIS e outros números de 9+ dígitos citados no pedido casam com a célula MESMO com máscara diferente
+// ("123.456.789-09" no pedido acha "12345678909" na tabela e vice-versa). Só vale célula que é número puro com separadores.
+function ctSoDigitos(s) { return String(s == null ? '' : s).replace(/\D/g, ''); }
+function ctIdentificadores(texto, tabela) {
+  const citados = (String(texto).match(/\d[\d.\-\s]{7,}\d/g) || []).map(ctSoDigitos).filter((d) => d.length >= 9 && d.length <= 14);
+  if (!citados.length) return [];
+  const achados = [];
+  tabela.colunas.forEach((c) => {
+    const porNumero = new Map();
+    tabela.linhas.forEach((r, i) => {
+      const cel = String(r[c.indice] == null ? '' : r[c.indice]).trim();
+      if (!/^\d[\d.\-\/\s]*\d$/.test(cel)) return;
+      const d = ctSoDigitos(cel);
+      if (d.length < 9 || d.length > 14) return;
+      if (!porNumero.has(d)) porNumero.set(d, []);
+      porNumero.get(d).push(i);
+    });
+    citados.forEach((d, k) => {
+      if (!porNumero.has(d) || achados.some((a) => a.c === c && a.v === d)) return;
+      // posições negativas e únicas: não colidem com as posições dos valores achados no texto normalizado
+      achados.push({ c, v: d, orig: String(tabela.linhas[porNumero.get(d)[0]][c.indice]).trim(), pos: -1000 - k * 20, fim: -990 - k * 20, linhas: porNumero.get(d), ident: true });
+    });
+  });
+  return achados;
 }
 function ctFiltrar(tabela, valores) {
   const porColuna = new Map();
@@ -172,7 +204,10 @@ export function consultaResponder(texto, conteudoTabela) {
 
   // 2) linha por número
   const mLinha = /\b(linha|registro|ficha)\s*(?:n|no|numero)?\s*(\d{1,6})\b/.exec(qn);
-  const citadas = ctColunas(qn, tabela);
+  const idents = ctIdentificadores(texto, tabela);
+  // a coluna usada como chave (CPF, NIS...) não é "o dado pedido": "dados do CPF 123..." devolve a ficha, não a coluna CPF
+  const colunasChave = new Set(idents.map((x) => x.c));
+  const citadas = ctColunas(qn, tabela).filter((c) => !colunasChave.has(c));
   if (mLinha) {
     const i = Number(mLinha[2]) - 1;
     if (i < 0 || i >= tabela.n) return ctResp(`A tabela só tem ${ctFmt(tabela.n)} linha(s) de dados (o cabeçalho não conta). Peça uma linha entre 1 e ${ctFmt(tabela.n)}.`);
@@ -180,7 +215,8 @@ export function consultaResponder(texto, conteudoTabela) {
     return ctResp(`Linha ${i + 1}:\n${ctFicha(tabela, i)}`, { linha: i + 1 });
   }
 
-  const valores = ctValores(qn, tabela, new Set(citadas));
+  // coluna citada também pode trazer o valor ("quantos do departamento Vendas"); só a coluna usada como chave de CPF/NIS fica de fora
+  const valores = ctValores(qn, tabela, colunasChave).concat(idents);
   const numericas = citadas.filter((c) => c.tipo === 'num');
   const agrupa = /\b(por|segundo|agrupad[oa]s? por)\s+\S+/.test(qn) && citadas.length >= 2;
   if (agrupa && !valores.length) return null; // "soma de renda por bairro" é caso de gráfico/estatística
@@ -221,7 +257,7 @@ export function consultaResponder(texto, conteudoTabela) {
   }
 
   // 5) um dado de uma linha: "telefone da Maria", "idade de João", "dados de Maria"
-  if (valores.length && (citadas.length || temVerbo)) {
+  if (valores.length && (citadas.length || temVerbo || idents.length)) {
     const idx = ctFiltrar(tabela, valores);
     if (!idx.length) {
       return ctResp(`Achei ${ctDesc(valores)} separadamente, mas nenhuma linha reúne tudo isso ao mesmo tempo.`);
