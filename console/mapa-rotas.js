@@ -1028,10 +1028,17 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   // OCR local (tesseract.js, pasta tesseract/ do app): só para folha que veio como imagem (PDF "impresso como foto", print, JPG).
   let promessaOcr = null;
   async function idiomaOcr(base) {
+    const relato = [];
     for (const lang of ['por', 'eng']) {
-      try { const r = await fetch(base + 'lang/' + lang + '.traineddata.gz', { method: 'HEAD' }); const n = +(r.headers.get('content-length') || 0); if (r.ok && (!n || n > 100000)) return lang; } catch (e) { /* tenta o próximo */ }
+      const url = base + 'lang/' + lang + '.traineddata.gz';
+      try {
+        const r = await fetch(url, { cache: 'no-store' });     // GET (não HEAD): alguns servidores não informam o tamanho no HEAD
+        const tam = r.ok ? (await r.arrayBuffer()).byteLength : 0;
+        if (r.ok && tam > 100000) return lang;
+        relato.push(lang + '.traineddata.gz: ' + (r.ok ? 'arquivo vazio/incompleto (' + tam + ' bytes)' : 'HTTP ' + r.status));
+      } catch (e) { relato.push(lang + '.traineddata.gz: sem resposta'); }
     }
-    throw new Error('Faltam os dados de idioma do OCR (tesseract/lang/por.traineddata.gz ou eng.traineddata.gz).');
+    throw new Error('Faltam os dados de idioma do OCR no site publicado (' + relato.join('; ') + '). Confira se vendor/tesseract/lang/eng.traineddata.gz foi enviado ao GitHub e se o deploy terminou; depois recarregue o app.');
   }
   function carregarOcr() {
     if (promessaOcr) return promessaOcr;
