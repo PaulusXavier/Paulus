@@ -1472,8 +1472,23 @@
       aviso('Fechando…');
       setTimeout(function () {
         try { window.close(); } catch (e) { /* o navegador decide */ }
-        // abas comuns só fecham se foram abertas por script; o app instalado fecha
-        setTimeout(function () { if (!document.hidden) aviso('O navegador não deixa fechar esta aba por comando. Feche pela aba ou pelo X da janela (no app instalado, isso funciona).'); }, 500);
+        // Navegador e app instalado do celular quase sempre recusam window.close(). Então: sai da tela cheia, tenta voltar até o começo
+        // do histórico (no Android isso sai do app) e, se nada disso fechar, mostra uma tela de encerramento com instrução clara.
+        setTimeout(function () {
+          if (document.hidden) return;
+          try { var fx = document.exitFullscreen || document.webkitExitFullscreen; if ((document.fullscreenElement || document.webkitFullscreenElement) && fx) fx.call(document); } catch (e) { /* ok */ }
+          try { if (history.length > 1) history.go(-(history.length - 1)); } catch (e) { /* ok */ }
+          setTimeout(function () {
+            if (document.hidden || document.getElementById('pa-encerrado')) return;
+            var d = document.createElement('div'); d.id = 'pa-encerrado'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+            d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#02090f;color:#d7f3fb;font:600 16px system-ui,sans-serif';
+            d.innerHTML = '<div style="font-size:20px">Paulus encerrado</div><div style="max-width:320px;font-weight:400;font-size:14px;line-height:1.5;opacity:.85">O celular não deixa um aplicativo se fechar sozinho. Deslize para cima (ou use o botão de apps recentes) e feche o Paulus, ou toque em Reabrir para continuar.</div>';
+            var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Reabrir';
+            b.style.cssText = 'min-height:48px;padding:0 28px;border-radius:12px;border:1px solid #37e6ff;background:#0b2d3d;color:#d7f3fb;font:600 16px system-ui,sans-serif';
+            b.onclick = function () { d.remove(); };
+            d.appendChild(b); document.body.appendChild(d); try { b.focus(); } catch (e) { /* ok */ }
+          }, 500);
+        }, 400);
       }, 350);
     } });
     function clicar(id) { return function () { var b = $(id); if (b) b.click(); }; }
