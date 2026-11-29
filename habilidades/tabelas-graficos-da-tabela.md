@@ -12,4 +12,4 @@ texto: sim
 - Duas escalas no mesmo gráfico confundem; evite.
 - Cores: poucas, com contraste, e compreensíveis para daltônicos.
 - Ao ler um gráfico alheio: eixos, unidade, período, escala, de onde vem o dado.
-- Se pedirem o gráfico, descreva as colunas e o tipo; o aparelho desenha.
+- Se pedirem o gráfico, descreva as colunas e o tipo; o aparelho desenha. Além de barras, linhas, pizza, histograma e dispersão, o aparelho faz colunas empilhadas (também 100%), áreas, rosca, Pareto, mapa de calor, boxplot e matriz de correlação, com filtros (“onde idade >= 60”), datas por mês e faixas; é só pedir pelo nome do gráfico e das colunas.
