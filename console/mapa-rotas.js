@@ -641,6 +641,17 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     pintarRotas(); preencherResumo(); atualizarBotaoCheguei();
     if (cheia && MOBILE()) recolherMais(true);
     if (!seguindo) mapa.fitBounds(L.latLngBounds(trilha.pontos), margens());
+    mostrarResumoNoPainel();
+  }
+  // Computador: o painel de controles rola sozinho; ao calcular a rota, leva o resultado (tempo, distância, passos) à vista, sem precisar rolar.
+  function mostrarResumoNoPainel() {
+    try {
+      if (cheia || !window.matchMedia || !window.matchMedia('(min-width:1024px)').matches) return;
+      const r = $('mapaResumo'), pn = r && r.closest('.mp-painel'); if (!r || !pn || r.classList.contains('hidden') || !pn.scrollTo) return;
+      const calmo = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+      // rola só o painel (não a janela inteira)
+      requestAnimationFrame(() => { try { pn.scrollTo({ top: pn.scrollTop + r.getBoundingClientRect().top - pn.getBoundingClientRect().top - 6, behavior: calmo ? 'auto' : 'smooth' }); } catch (e) { /* sem rolagem */ } });
+    } catch (e) { /* só conforto */ }
   }
   function selecionarRota(i) {
     if (!rotas[i] || i === rotaSel) return;
