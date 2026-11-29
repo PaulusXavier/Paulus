@@ -1025,18 +1025,68 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     });
     return promessaPdfJs;
   }
-  async function lerPaginasPdf(file) {
+  // OCR local (tesseract.js, pasta tesseract/ do app): só para folha que veio como imagem (PDF "impresso como foto", print, JPG).
+  let promessaOcr = null;
+  async function idiomaOcr(base) {
+    for (const lang of ['por', 'eng']) {
+      try { const r = await fetch(base + 'lang/' + lang + '.traineddata.gz', { method: 'HEAD' }); const n = +(r.headers.get('content-length') || 0); if (r.ok && (!n || n > 100000)) return lang; } catch (e) { /* tenta o próximo */ }
+    }
+    throw new Error('Faltam os dados de idioma do OCR (tesseract/lang/por.traineddata.gz ou eng.traineddata.gz).');
+  }
+  function carregarOcr() {
+    if (promessaOcr) return promessaOcr;
+    promessaOcr = (async () => {
+      if (!window.Tesseract) await new Promise((ok, falha) => { const sc = document.createElement('script'); sc.src = new URL('tesseract/tesseract.min.js', document.baseURI).href; sc.onload = ok; sc.onerror = () => falha(new Error('Leitor de imagem (OCR) indisponível: falta a pasta tesseract no app.')); document.head.appendChild(sc); });
+      const base = new URL('tesseract/', document.baseURI).href;
+      const w = await window.Tesseract.createWorker(await idiomaOcr(base), 1, { workerPath: base + 'worker.min.js', corePath: base + 'core', langPath: base + 'lang', workerBlobURL: false, gzip: true });
+      await w.setParameters({ tessedit_pageseg_mode: '6' });
+      return w;
+    })();
+    promessaOcr.catch(() => { promessaOcr = null; });
+    return promessaOcr;
+  }
+  // Lê só a faixa do quadro "II - Endereço da família" (topo da folha); se não achar, tenta a página inteira. Nomes e CPF ficam fora da faixa.
+  async function ocrFolha(cheio) {
+    const w = await Promise.race([carregarOcr(), new Promise((_, rej) => setTimeout(() => rej(new Error('O OCR demorou demais para iniciar.')), 120000))]);
+    for (const [de, ate] of [[0.06, 0.36], [0, 1]]) {
+      const h = Math.max(1, Math.round(cheio.height * (ate - de))), c = document.createElement('canvas');
+      c.width = cheio.width; c.height = h;
+      c.getContext('2d').drawImage(cheio, 0, Math.round(cheio.height * de), cheio.width, h, 0, 0, cheio.width, h);
+      const { data } = await w.recognize(c);
+      const linhas = String((data && data.text) || '').split('\n').map((l) => l.trim()).filter(Boolean)
+        .map((l) => l.replace(/ENDERE.{1,2}O\s+DA\s+FAM.LIA/i, 'ENDEREÇO DA FAMÍLIA'));
+      if (linhas.some((l) => /ENDERE[ÇC]O\s+DA\s+FAM[ÍI]LIA/.test(l))) return ['FOLHA RESUMO'].concat(linhas);
+    }
+    return [];
+  }
+  async function lerPaginasPdf(file, aviso) {
     const pdfjs = await carregarPdfJs();
     const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, enableXfa: false }).promise;
     try {
       const paginas = [];
       for (let n = 1; n <= doc.numPages; n++) {
         const pg = await doc.getPage(n);
-        const conteudo = await pg.getTextContent();
-        paginas.push(window.PaulusRotaFolhas.linhasDeItens(conteudo.items));
+        let linhas = window.PaulusRotaFolhas.linhasDeItens((await pg.getTextContent()).items);
+        if (!linhas.length) {     // sem texto no PDF = folha em imagem: lê por OCR
+          if (aviso) aviso('Folha em imagem: lendo o endereço por OCR (página ' + n + ' de ' + doc.numPages + ')… pode levar alguns segundos.');
+          const vp = pg.getViewport({ scale: 2.5 }), cv = document.createElement('canvas');
+          cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+          await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+          linhas = await ocrFolha(cv);
+        }
+        paginas.push(linhas);
       }
       return paginas;
     } finally { try { doc.destroy(); } catch (e) { /* ok */ } }
+  }
+  async function lerPaginasImagem(file, aviso) {
+    if (aviso) aviso('Foto/print da folha: lendo o endereço por OCR… pode levar alguns segundos.');
+    const bmp = await createImageBitmap(file), cv = document.createElement('canvas');
+    const f = bmp.width < 1400 ? 1400 / bmp.width : 1;     // imagem pequena: amplia para o OCR enxergar melhor
+    cv.width = Math.round(bmp.width * f); cv.height = Math.round(bmp.height * f);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    try { bmp.close(); } catch (e) { /* ok */ }
+    return [await ocrFolha(cv)];
   }
   // "Limpar lista": esvazia a caixa de endereços e as próximas paradas que ainda faltam montar (a rota já traçada não muda).
   function atualizarLimparLista() {
@@ -1064,20 +1114,31 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     status([atual, aviso, filaFolhas.length ? 'Faltam ' + filaFolhas.length + ' endereço(s): use “Montar as próximas paradas”.' : ''].filter(Boolean).join(' '), erro ? 'erro' : 'ok');
   }
   async function importarFolhas() {
-    const inp = $('mapaFolhasArq'), file = inp && inp.files && inp.files[0];
-    if (!file) return;
+    const inp = $('mapaFolhasArq'), arqs = inp && inp.files ? Array.from(inp.files) : [];
+    if (!arqs.length) return;
     let unicos = [], lido = '';
     try {
-      ocupado(true); status('Lendo o PDF neste aparelho…');
+      ocupado(true); status('Lendo ' + (arqs.length > 1 ? arqs.length + ' arquivos' : 'o arquivo') + ' neste aparelho…');
       if (!window.PaulusRotaFolhas || !window.PaulusRotaFolhas.enderecosDeFolhas) throw new Error('O leitor de folhas não carregou. Recarregue a página.');
-      const r = window.PaulusRotaFolhas.enderecosDeFolhas(await lerPaginasPdf(file));
-      if (!r.enderecos.length) { status('Não achei endereço nesse PDF. Ele precisa ter folhas resumo (quadro “Endereço da família”) ou o roteiro do PDF unificado.', 'erro'); return; }
+      let paginas = [], ignorados = 0;
+      for (const f of arqs) {
+        const ehPdf = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name), ehImg = /^image\//i.test(f.type) || /\.(jpe?g|png|webp|bmp)$/i.test(f.name);
+        if (!ehPdf && !ehImg) { ignorados++; continue; }
+        paginas = paginas.concat(ehPdf ? await lerPaginasPdf(f, status) : await lerPaginasImagem(f, status));
+      }
+      const r = window.PaulusRotaFolhas.enderecosDeFolhas(paginas);
+      if (!r.enderecos.length) { status('Não achei endereço ' + (arqs.length > 1 ? 'nesses arquivos' : 'nesse arquivo') + '. Ele precisa ser a Folha Resumo (quadro “Endereço da família”) em PDF ou imagem nítida, ou o roteiro do PDF unificado.' + (ignorados ? ' ' + ignorados + ' arquivo(s) de tipo não aceito (use PDF, JPG ou PNG).' : ''), 'erro'); return; }
       unicos = window.PaulusRotaFolhas.enderecosUnicos(r.enderecos);
       const rep = r.enderecos.length - unicos.length;
-      lido = 'Li ' + r.enderecos.length + ' endereço(s) de ' + (r.via === 'folhas' ? r.folhas + ' folha(s)' : 'roteiro do PDF') + (rep ? ' (' + rep + ' repetido(s), contei uma vez)' : '') + '.';
+      lido = 'Li ' + r.enderecos.length + ' endereço(s) de ' + (r.via === 'folhas' ? r.folhas + ' folha(s)' : 'roteiro do PDF') + (rep ? ' (' + rep + ' repetido(s), contei uma vez)' : '') + '.' + (ignorados ? ' ' + ignorados + ' arquivo(s) ignorado(s) (tipo não aceito).' : '');
     } catch (e) { mostrarErro(e); return; }
     finally { ocupado(false); try { inp.value = ''; } catch (e) { /* ok */ } }
-    if (unicos.length < 2) { status(lido + ' Preciso de pelo menos 2 endereços diferentes para montar uma rota.', 'erro'); return; }
+    if (unicos.length === 1) {     // um só endereço: vira o destino, saindo da partida escolhida (ex.: Minha posição)
+      $('mapaBusca').value = unicos[0].replace(/\s+[—–]\s+/g, ', ');
+      status(lido + ' Buscando o endereço…', 'ok');
+      const fm = $('mapaForm'); if (fm && fm.requestSubmit) fm.requestSubmit(); else if (fm) fm.dispatchEvent(new Event('submit', { cancelable: true }));
+      return;
+    }
     tamGrupo = window.PaulusRotaFolhas.tamanhoDoGrupo(unicos.length, POR_VEZ);
     filaFolhas = unicos.slice(tamGrupo);
     await montarGrupoFolhas(unicos.slice(0, tamGrupo), lido + (filaFolhas.length ? ' Como passa de ' + POR_VEZ + ', dividi em grupos: este é o 1º, com ' + tamGrupo + ' paradas.' : ''));
