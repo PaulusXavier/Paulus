@@ -36,6 +36,7 @@ import { psiLerTabela, psiRespostaDoPedido, psiSemBase } from '../shared/psicome
 import { graficoResponder, graficoSVG } from '../shared/grafico.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
+import { spssRespostaDoPedido } from '../shared/est-spss.mjs';
 import { respostaDeRota, lerPedidoDeRota } from '../shared/rota.mjs';
 import { respostaDeModelo, lerPedidoDeModelo, urlDoModelo, MODELOS_3D } from '../shared/modelos.mjs';
 import { lerPedidoDeQr, respostaDeQr, qrExtrairLinks, qrGerar, qrArquivo, qrCapacidadeBytes } from '../shared/qrcode.mjs';
@@ -1189,6 +1190,8 @@ async function tratarGeo(t, o, tipo) {
 function respostaDePsicometria(t, o) {
   const doc = o.documento && typeof o.documento.texto === 'string' ? o.documento : null;
   if (!doc) {
+    const rot = spssRespostaDoPedido(t, null);
+    if (rot) return { tipo: 'psicometria', analise: rot.analise, texto: rot.texto, sensivel: false, fontes: [], avisos: rot.avisos, pergunta: '', docs: [] };
     const guia = (!o.arquivos || !o.arquivos.length) ? psiSemBase(t) : null;
     return guia ? { tipo: 'psicometria', texto: guia, sensivel: true, fontes: [], avisos: ['Resposta feita neste aparelho, sem IA e sem gastar cota.'], pergunta: '', docs: [] } : null;
   }
@@ -1196,7 +1199,7 @@ function respostaDePsicometria(t, o) {
   if (estado.psi.chave !== chave) { let tb = null; try { tb = psiLerTabela(doc.texto); } catch (e) { tb = null; } estado.psi = { chave: chave, tabela: tb }; }
   if (!estado.psi.tabela) return null;
   let r = null;
-  try { r = estRespostaDoPedido(t, estado.psi.tabela) || psiRespostaDoPedido(t, estado.psi.tabela); } catch (e) { r = null; }
+  try { r = spssRespostaDoPedido(t, estado.psi.tabela) || estRespostaDoPedido(t, estado.psi.tabela) || psiRespostaDoPedido(t, estado.psi.tabela); } catch (e) { r = null; }
   if (!r) return null;
   const avisos = r.avisos.slice();
   if (doc.texto.length >= 599000) avisos.push('O arquivo é muito grande e foi lido só até o limite do aplicativo: as últimas linhas podem ter ficado de fora.');
@@ -1585,7 +1588,7 @@ const Paulus = { init, perguntar,
   // Matemática no aparelho, sem IA (v0.28.0): resolver(texto) -> { texto, itens, resolvida, parcial, topicos, avisos } ou null
   matematica: { responder: respostaDeMatematicaLocal },
   // Psicometria/estatística no aparelho, sem IA: ler(csv) -> tabela ou null; responder(texto, tabela) -> { texto, analise, avisos } ou null
-  psicometria: { ler: psiLerTabela, responder: function (t, tb) { return estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
+  psicometria: { ler: psiLerTabela, responder: function (t, tb) { return spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
   grafico: { responder: graficoResponder, svg: graficoSVG },
   consulta: { responder: consultaResponder },
