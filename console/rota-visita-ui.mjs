@@ -80,7 +80,13 @@ import { resumoVizinhanca } from './visitas.mjs';
         await promessaOcrLib;
       }
       const base = new URL('./tesseract/', import.meta.url).href; // tudo local: nenhum CDN, nada sai do aparelho
-      const w = await window.Tesseract.createWorker('por', 1, { workerPath: base + 'worker.min.js', corePath: base + 'core', langPath: base + 'lang', workerBlobURL: false, gzip: true });
+      // Usa 'por' se o arquivo existir e estiver completo; senão cai para 'eng' (lê bem endereço, só perde acentos).
+      let lang = 'eng';
+      try {
+        const r = await fetch(base + 'lang/por.traineddata.gz', { cache: 'no-store' });
+        if (r.ok && (await r.arrayBuffer()).byteLength > 100000) lang = 'por';
+      } catch (e) { /* sem por: segue com eng */ }
+      const w = await window.Tesseract.createWorker(lang, 1, { workerPath: base + 'worker.min.js', corePath: base + 'core', langPath: base + 'lang', workerBlobURL: false, gzip: true });
       await w.setParameters({ tessedit_pageseg_mode: '6' }); // bloco único de texto: o quadro "Endereço da família"
       return w;
     })();
