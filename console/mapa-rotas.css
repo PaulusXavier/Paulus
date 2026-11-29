@@ -157,6 +157,8 @@ html.mp-sem-rolagem, html.mp-sem-rolagem body{ overflow:hidden !important; overs
 #mapaRotas .mp-plano label{ display:inline-flex; align-items:center; gap:.4rem; }
 #mapaRotas .mp-plano .mp-select{ flex:0 0 auto; width:auto; padding:.3rem .4rem; }
 #mapaRotas .mp-plano small{ flex:1 1 100%; font-weight:400; font-size:.66rem; color:var(--mut); }
+#mapaRotas .mp-parada-t small.mp-parada-nome{ display:block; margin-top:.1rem; font-size:.74rem; font-weight:700; }
+#mapaRotas .mp-folhas-nomes{ display:flex; align-items:center; gap:.4rem; font-size:.78rem; margin:.3rem 0 0; }
 #mapaRotas .mp-parada-t small.mp-parada-info{ display:block; margin-top:.1rem; font-size:.66rem; color:var(--mut); font-weight:600; }
 #mapaRotas .mp-eta{ color:var(--c); font-weight:700; }
 #mapaRotas .mp-pop{ display:flex; flex-direction:column; gap:.35rem; font-size:.78rem; min-width:9rem; }

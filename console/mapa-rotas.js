@@ -304,7 +304,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     if (mDestino) mapa.removeLayer(mDestino);
     mDestino = L.marker([d.lat, d.lng], { icon: icone('mp-pino-dest', 26), title: d.rotulo + ' — arraste para ajustar', draggable: true, keyboard: false }).addTo(mapa);
     mDestino.on('dragend', () => { const ll = mDestino.getLatLng(); escolherNoMapa(ll.lat, ll.lng); });
-    $('mapaDestinoTexto').textContent = d.rotulo;
+    $('mapaDestinoTexto').textContent = d.rotulo + (d.nome ? ' — ' + d.nome : '');
     $('mapaDestinoBox').classList.remove('hidden');
     atualizarSalvar();
   }
@@ -865,6 +865,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       t.setAttribute('role', 'button'); t.setAttribute('tabindex', '0'); t.title = 'Mostrar no mapa';
       const ver = () => { if (mapa) mapa.setView([q.lat, q.lng], Math.max(mapa.getZoom(), 16)); };
       t.addEventListener('click', ver); t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ver(); } });
+      if (q.nome) { const nm = document.createElement('small'); nm.className = 'mp-parada-nome'; nm.textContent = q.nome; t.appendChild(nm); }
       const inf = document.createElement('small'); inf.className = 'mp-parada-info'; t.appendChild(inf);
       li.append(n, t);
       const sv = document.createElement('select'); sv.className = 'mp-select mp-visita-sel'; sv.setAttribute('aria-label', 'Tempo de visita na parada ' + (i + 1));
@@ -987,7 +988,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
           if (minha !== senha) return;
           if (rs.length) { pt = { lat: +rs[0].lat, lng: +rs[0].lon, rotulo: rotuloCurto(rs[0]) || q }; if (rs[0]._aviso) aprox.push(q); }
         }
-        if (pt) achados.push(pt); else faltou.push(q);
+        if (pt) { const nm = nomesPorEndereco.get(window.PaulusRotaFolhas ? window.PaulusRotaFolhas.chaveEndereco(q) : ''); if (nm) pt.nome = nm; achados.push(pt); } else faltou.push(q);
       }
       if (minha !== senha) return;
       for (let a = achados.length - 1; a > 0; a--) if (achados.slice(0, a).some((q) => U.distM(q, achados[a]) < 30)) { repetidos.push(achados[a].rotulo); achados.splice(a, 1); }
@@ -1014,9 +1015,12 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
 
   // ---------- folhas resumo (PDF) → lista de endereços → rota ----------
   // O PDF é lido aqui no aparelho (pdf.js do próprio app). Só o quadro "Endereço da família" de cada folha vira texto (PaulusRotaFolhas.enderecosDeFolhas):
-  // nome, CPF e código da família não entram na lista, não são mostrados e não vão a serviço nenhum.
+  // CPF, NIS e código da família não são lidos. O nome do responsável (opcional, caixa "Ler também o nome") só aparece na tela,
+  // fica na memória e nunca é salvo na conta, compartilhado em link nem enviado a serviço nenhum.
   const POR_VEZ = MAX_PARADAS + 1;          // máximo de endereços por rota (limite das paradas do app)
   let filaFolhas = [], tamGrupo = POR_VEZ, promessaPdfJs = null;
+  const nomesPorEndereco = new Map();     // chave do endereço → nome do responsável (só desta tela; some ao recarregar ou limpar)
+  const querNomes = () => { const c = $('mapaFolhasNomes'); return !!(c && c.checked); };
   function carregarPdfJs() {
     if (promessaPdfJs) return promessaPdfJs;
     promessaPdfJs = new Promise((ok, falha) => {
@@ -1053,7 +1057,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     return promessaOcr;
   }
   // Lê só a faixa do quadro "II - Endereço da família" (topo da folha); se não achar, tenta a página inteira. Nomes e CPF ficam fora da faixa.
-  async function ocrFolha(cheio) {
+  async function ocrFolha(cheio, comNomes) {
     const w = await Promise.race([carregarOcr(), new Promise((_, rej) => setTimeout(() => rej(new Error('O OCR demorou demais para iniciar.')), 120000))]);
     for (const [de, ate] of [[0.06, 0.36], [0, 1]]) {
       const h = Math.max(1, Math.round(cheio.height * (ate - de))), c = document.createElement('canvas');
@@ -1062,11 +1066,20 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       const { data } = await w.recognize(c);
       const linhas = String((data && data.text) || '').split('\n').map((l) => l.trim()).filter(Boolean)
         .map((l) => l.replace(/ENDERE.{1,2}O\s+DA\s+FAM.LIA/i, 'ENDEREÇO DA FAMÍLIA'));
-      if (linhas.some((l) => /ENDERE[ÇC]O\s+DA\s+FAM[ÍI]LIA/.test(l))) return ['FOLHA RESUMO'].concat(linhas);
+      if (linhas.some((l) => /ENDERE[ÇC]O\s+DA\s+FAM[ÍI]LIA/.test(l))) {
+        const saida = ['FOLHA RESUMO'].concat(linhas);
+        if (comNomes && de > 0) {   // o nome está fora da faixa do endereço: lê a página inteira (mais lento) só para procurá-lo
+          try {
+            const { data: tudo } = await w.recognize(cheio);
+            saida.paginaInteira = String((tudo && tudo.text) || '').split('\n').map((l) => l.trim()).filter(Boolean);
+          } catch (e) { /* sem nome: o endereço continua valendo */ }
+        }
+        return saida;
+      }
     }
     return [];
   }
-  async function lerPaginasPdf(file, aviso) {
+  async function lerPaginasPdf(file, aviso, comNomes) {
     const pdfjs = await carregarPdfJs();
     const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, enableXfa: false }).promise;
     try {
@@ -1079,21 +1092,21 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
           const vp = pg.getViewport({ scale: 2.5 }), cv = document.createElement('canvas');
           cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
           await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
-          linhas = await ocrFolha(cv);
+          linhas = await ocrFolha(cv, comNomes);
         }
         paginas.push(linhas);
       }
       return paginas;
     } finally { try { doc.destroy(); } catch (e) { /* ok */ } }
   }
-  async function lerPaginasImagem(file, aviso) {
+  async function lerPaginasImagem(file, aviso, comNomes) {
     if (aviso) aviso('Foto/print da folha: lendo o endereço por OCR… pode levar alguns segundos.');
     const bmp = await createImageBitmap(file), cv = document.createElement('canvas');
     const f = bmp.width < 1400 ? 1400 / bmp.width : 1;     // imagem pequena: amplia para o OCR enxergar melhor
     cv.width = Math.round(bmp.width * f); cv.height = Math.round(bmp.height * f);
     cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
     try { bmp.close(); } catch (e) { /* ok */ }
-    return [await ocrFolha(cv)];
+    return [await ocrFolha(cv, comNomes)];
   }
   // "Limpar lista": esvazia a caixa de endereços e as próximas paradas que ainda faltam montar (a rota já traçada não muda).
   function atualizarLimparLista() {
@@ -1101,7 +1114,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     if (l) l.disabled = !(filaFolhas.length || (t && String(t.value || '').trim()));
   }
   function limparLista() {
-    filaFolhas = [];
+    filaFolhas = []; nomesPorEndereco.clear();
     const t = $('mapaLista'); if (t) t.value = '';
     mostrarProximas();
     status('Lista de endereços limpa.', 'ok');
@@ -1128,16 +1141,20 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       ocupado(true); status('Lendo ' + (arqs.length > 1 ? arqs.length + ' arquivos' : 'o arquivo') + ' neste aparelho…');
       if (!window.PaulusRotaFolhas || !window.PaulusRotaFolhas.enderecosDeFolhas) throw new Error('O leitor de folhas não carregou. Recarregue a página.');
       let paginas = [], ignorados = 0;
+      const comNomes = querNomes();
       for (const f of arqs) {
         const ehPdf = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name), ehImg = /^image\//i.test(f.type) || /\.(jpe?g|png|webp|bmp)$/i.test(f.name);
         if (!ehPdf && !ehImg) { ignorados++; continue; }
-        paginas = paginas.concat(ehPdf ? await lerPaginasPdf(f, status) : await lerPaginasImagem(f, status));
+        paginas = paginas.concat(ehPdf ? await lerPaginasPdf(f, status, comNomes) : await lerPaginasImagem(f, status, comNomes));
       }
-      const r = window.PaulusRotaFolhas.enderecosDeFolhas(paginas);
+      const r = window.PaulusRotaFolhas.enderecosDeFolhas(paginas, { nomes: comNomes });
       if (!r.enderecos.length) { status('Não achei endereço ' + (arqs.length > 1 ? 'nesses arquivos' : 'nesse arquivo') + '. Ele precisa ser a Folha Resumo (quadro “Endereço da família”) em PDF ou imagem nítida, ou o roteiro do PDF unificado.' + (ignorados ? ' ' + ignorados + ' arquivo(s) de tipo não aceito (use PDF, JPG ou PNG).' : ''), 'erro'); return; }
       unicos = window.PaulusRotaFolhas.enderecosUnicos(r.enderecos);
+      nomesPorEndereco.clear();
+      let comNome = 0;
+      (r.itens || []).forEach((it) => { const k = window.PaulusRotaFolhas.chaveEndereco(it.texto); if (it.nome && !nomesPorEndereco.has(k)) { nomesPorEndereco.set(k, it.nome); comNome++; } });
       const rep = r.enderecos.length - unicos.length;
-      lido = 'Li ' + r.enderecos.length + ' endereço(s) de ' + (r.via === 'folhas' ? r.folhas + ' folha(s)' : 'roteiro do PDF') + (rep ? ' (' + rep + ' repetido(s), contei uma vez)' : '') + '.' + (ignorados ? ' ' + ignorados + ' arquivo(s) ignorado(s) (tipo não aceito).' : '');
+      lido = 'Li ' + r.enderecos.length + ' endereço(s) de ' + (r.via === 'folhas' ? r.folhas + ' folha(s)' : 'roteiro do PDF') + (rep ? ' (' + rep + ' repetido(s), contei uma vez)' : '') + '.' + (comNomes ? (comNome ? ' Nome do responsável lido em ' + comNome + ' de ' + unicos.length + '.' : ' Não achei o nome do responsável nessas folhas.') : '') + (ignorados ? ' ' + ignorados + ' arquivo(s) ignorado(s) (tipo não aceito).' : '');
     } catch (e) { mostrarErro(e); return; }
     finally { ocupado(false); try { inp.value = ''; } catch (e) { /* ok */ } }
     if (unicos.length === 1) {     // um só endereço: vira o destino, saindo da partida escolhida (ex.: Minha posição)

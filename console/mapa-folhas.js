@@ -2,7 +2,8 @@
  *
  * Funções puras (testáveis em Node: `node tests/rota.test.js`). Quem lê o PDF é o pdf.js, carregado sob demanda
  * pelo index.html; aqui só se transforma o texto lido em endereço e se ordena a rota.
- * Nada sai do aparelho: nome, NIS e CPF nem são lidos — só rua, número e bairro.
+ * Nada sai do aparelho. O endereço (rua, número e bairro) sempre é lido; o NOME do responsável só é lido quando
+ * pedido (opts.nomes) e fica apenas na memória da tela: NIS e CPF nunca são lidos.
  */
 (function (root) {
   'use strict';
@@ -123,6 +124,45 @@
     return null;
   }
 
+
+  /* ───────────── Nome do responsável (opcional; só na memória da tela) ───────────── */
+
+  // Corta o que vem depois do nome (CPF, NIS, datas, parentesco…) e confere se parece um nome de pessoa.
+  function limpaNome(s) {
+    let t = String(s || '').split(/\d/)[0];
+    t = t.split(/(?:^|\s)(?:cpf|nis|rg|data|nascimento|sexo|ra[çc]a|cor|parentesco|n[º°o])(?=\s|:|$)/i)[0];
+    t = limpa(t.replace(/[^\p{L}'’. -]/gu, ' '));
+    const p = t.split(' ').filter(Boolean);
+    if (p.length < 2 || p.length > 9 || p.some(x => x.length > 24)) return '';
+    return tituloCaso(t);
+  }
+
+  // Procura o nome do responsável familiar nas linhas da folha (já SEM o quadro do endereço):
+  // 1) "Nome do Responsável Familiar: …"  2) "Nome Completo: …"  3) primeira pessoa da tabela de componentes.
+  function extrairNome(linhas) {
+    const L = (linhas || []).map(l => String(l || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    for (const l of L) {
+      const m = /(?:nome\s+(?:do\s+)?respons[áa]vel(?:\s+familiar)?|respons[áa]vel\s+familiar)\s*:\s*(.+)/i.exec(l);
+      if (m) { const n = limpaNome(m[1]); if (n) return n; }
+    }
+    for (const l of L) {
+      const m = /nome\s+completo\s*:\s*(.+)/i.exec(l);
+      if (m) { const n = limpaNome(m[1]); if (n) return n; }
+    }
+    const i = L.findIndex(l => /COMPONENTES\s+DA\s+FAM[ÍI]LIA|^nome\s+completo\b/i.test(l));
+    if (i >= 0) {
+      for (const l of L.slice(i + 1, i + 8)) {
+        if (/^(?:nome\s+completo|cpf|nis|parentesco|data|sexo|ra[çc]a|n[º°o]\b)/i.test(l)) continue;
+        const n = limpaNome(l);
+        if (n) return n;
+      }
+    }
+    return '';
+  }
+
+  // Mesma chave para o endereço lido e para a linha da lista (acento, caixa e pontuação não contam).
+  function chaveEndereco(t) { return semAcento(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+
   /* ───────────── Várias folhas num PDF só → lista de endereços ───────────── */
 
   // paginas: [[linhas da página 1], [linhas da página 2], …] (saída de linhasDeItens, uma por página).
@@ -130,10 +170,12 @@
   // antes de qualquer interpretação. A capa e a página "Roteiro de visita" do PDF unificado não contam como folha.
   // Se o PDF não tiver folhas, mas tiver a lista "Roteiro de visita" (1. Rua X, 10 — Bairro · Folha Resumo - …), usa só a parte do endereço.
   // Devolve { enderecos: [texto…] (na ordem do PDF, com repetidos), via: 'folhas' | 'roteiro' | null, folhas: n }.
-  function enderecosDeFolhas(paginas) {
-    const enderecos = [];
+  function enderecosDeFolhas(paginas, opts) {
+    const comNomes = !!(opts && opts.nomes);
+    const enderecos = [], itens = [];
     let folhas = 0;
-    (paginas || []).forEach(linhas => {
+    (paginas || []).forEach(linhasOrig => {
+      let linhas = linhasOrig;
       // etiquetas de situação impressas na margem ("Alerta", "Bloqueio") podem cair na mesma linha do nome da rua
       linhas = (linhas || []).map(l => String(l).replace(/\s+(?:alerta|bloqueio|bloqueada?|cancelad[oa]|suspens[oa])\s*$/i, ''));
       const ini = linhas.findIndex(l => /ENDERE[ÇC]O\s+DA\s+FAM[ÍI]LIA/i.test(l));
@@ -142,14 +184,25 @@
       if (fim < 0) fim = linhas.length;
       folhas++;
       const e = extrairEndereco(linhas.slice(ini, fim));
-      if (e && e.rua) enderecos.push(e.texto);
+      if (e && e.rua) {
+        enderecos.push(e.texto);
+        let nome = '';
+        if (comNomes) {   // folha escaneada: a página inteira lida por OCR vem em .paginaInteira; senão, as próprias linhas
+          const base = (linhasOrig && linhasOrig.paginaInteira) || linhas;
+          const i2 = base.findIndex(l => /ENDERE[ÇC]O\s+DA\s+FAM[ÍI]LIA/i.test(l));
+          let f2 = i2 < 0 ? -1 : base.findIndex((l, k) => k > i2 && /COMPONENTES\s+DA\s+FAM[ÍI]LIA|Nome\s+Completo|\bCPF\b/i.test(l));
+          if (i2 >= 0 && f2 < 0) f2 = base.length;
+          nome = extrairNome(i2 < 0 ? base : base.slice(0, i2).concat(base.slice(f2)));
+        }
+        itens.push({ texto: e.texto, nome });
+      }
     });
-    if (enderecos.length) return { enderecos, via: 'folhas', folhas };
+    if (enderecos.length) return { enderecos, itens, via: 'folhas', folhas };
     (paginas || []).forEach(linhas => (linhas || []).forEach(l => {
       const m = /^\s*\d{1,3}\s*[.)]\s+(.+?)\s*[·•|]\s*Folha\b/i.exec(String(l));
       if (m && /\d/.test(m[1])) enderecos.push(limpa(m[1]));
     }));
-    return { enderecos, via: enderecos.length ? 'roteiro' : null, folhas };
+    return { enderecos, itens: enderecos.map(t => ({ texto: t, nome: '' })), via: enderecos.length ? 'roteiro' : null, folhas };
   }
 
   // Tira repetidos (mesma rua e número) mantendo a ordem do PDF.
@@ -210,6 +263,6 @@
     }).join('');
   }
 
-  root.PaulusRotaFolhas = { tituloCaso, linhasDeItens, extrairEndereco, parseEnderecoLivre, chaveRua, ordenarPorRota, textoSeguroPdf, enderecosDeFolhas, enderecosUnicos, tamanhoDoGrupo };
+  root.PaulusRotaFolhas = { tituloCaso, linhasDeItens, extrairEndereco, extrairNome, chaveEndereco, parseEnderecoLivre, chaveRua, ordenarPorRota, textoSeguroPdf, enderecosDeFolhas, enderecosUnicos, tamanhoDoGrupo };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.PaulusRotaFolhas;
 })(typeof window !== 'undefined' ? window : globalThis);
