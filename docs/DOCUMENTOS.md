@@ -20,7 +20,23 @@ Com CSV, TSV ou Excel anexado, o Paulus agrupa e resume a tabela sem IA e sem re
 - **Faixas:** “faixas de 10”, “5 faixas” ou “faixa etária” (0–5, 6–11, 12–17, 18–29, 30–59, 60+). O limite inferior entra na faixa.
 - **Filtros:** “onde idade >= 60”, “onde idade entre 20 e 40 e sexo = F”, “em março de 2026”, “onde data >= 01/06/2026”.
 - **Ordem e recorte:** “top 5”, “3 menores”, “em ordem alfabética”, “com percentual” (do total; na tabela cruzada, “da linha” ou “da coluna”).
-- **Limites:** a tela mostra até 60 linhas e 15 colunas; o CSV leva tudo. Valores ausentes ficam fora e a resposta diz quantos registros foram usados. Colunas que identificam pessoas (nome, CPF, NIS…) não entram no agrupamento. Pedidos de teste estatístico, gráfico ou explicação seguem para as outras ferramentas.
+- **Limites:** a tela mostra até 60 linhas e 15 colunas; o CSV leva tudo. Valores ausentes ficam fora e a resposta diz quantos registros foram usados. Colunas que identificam pessoas (nome, CPF, NIS…) não entram no agrupamento. Pedidos de teste estatístico, gráfico (veja “Gráficos extras” abaixo) ou explicação seguem para as outras ferramentas.
+
+## Gráficos extras no aparelho
+
+Além de barras, linhas, pizza, histograma e dispersão simples, o Paulus desenha, com a tabela anexada e sem IA nem rede, estes gráficos (SVG, com botão **Baixar SVG** e, quando há números agrupados, **Baixar CSV**):
+
+- **Colunas agrupadas, empilhadas e 100%:** “colunas de contagem por bairro e sexo”, “colunas empilhadas de bairro por sexo”, “colunas empilhadas de bairro por sexo com percentual da linha”. Até 8 séries (as maiores) e 60 categorias.
+- **Barras horizontais** (até 30 categorias, uma ou mais métricas): “barras de média de idade e valor por bairro”, “barras de soma de valor por bairro top 5”.
+- **Linhas e áreas** com datas por dia, semana, mês, trimestre, semestre, ano ou dia da semana: “linhas de contagem por mês e sexo”, “área empilhada de contagem por mês e sexo”. Sem “empilhada”, as áreas se sobrepõem (o gráfico avisa).
+- **Pizza e rosca** só para contagem ou soma (partes de um todo); acima de 8 fatias, as menores viram “Outros”.
+- **Pareto:** “pareto de motivo” ordena, acumula e destaca as categorias até 80% do total.
+- **Mapa de calor:** “mapa de calor de bairro por motivo” (duas colunas; até 25 linhas × 15 colunas).
+- **Boxplot:** “boxplot de idade por sexo” ou “boxplot de valor e renda”. Quartis por interpolação linear, bigodes até 1,5 × a amplitude interquartil, pontos fora deles como valores atípicos, ◆ = média, (n) = observações.
+- **Histograma com filtro ou faixas:** “histograma de idade onde sexo = F”, “histograma de idade em faixas de 10”.
+- **Matriz de correlação:** “matriz de correlação” (todas as colunas numéricas) ou “correlação de idade e valor”. Pearson com os pares completos de cada duas colunas; mostra associação, não causa.
+
+Valem os mesmos filtros (“onde idade >= 60”, “em março de 2026”), faixas, top N e percentual das tabelas agrupadas. Colunas que identificam pessoas não entram. A tela guarda no próprio SVG o título, a descrição e, ao passar o cursor, o valor de cada barra, ponto ou célula.
 
 ## Consultar um dado da tabela
 Anexe um arquivo **CSV, TSV, XLSX ou ODS** e peça o dado em linguagem comum. O Paulus lê a tabela inteira no navegador e responde direto dela, sem IA, sem rede e sem gastar cota. Exemplos (use os títulos reais das colunas):
