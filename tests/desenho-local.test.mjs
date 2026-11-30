@@ -15,7 +15,10 @@ const AMOSTRAS = {
   venn: { tipo: 'venn', conjuntos: ['A', 'B', 'C'], centro: 'comum' },
   piramide: { tipo: 'piramide', niveis: ['a', 'b', 'c'] },
   funil: { tipo: 'funil', niveis: ['a', 'b', 'c'] },
-  comparativo: { tipo: 'comparativo', colunas: [{ titulo: 'A', itens: ['x'] }, { titulo: 'B', itens: ['y'] }] }
+  comparativo: { tipo: 'comparativo', colunas: [{ titulo: 'A', itens: ['x'] }, { titulo: 'B', itens: ['y'] }] },
+  ecomapa: { tipo: 'ecomapa', centro: 'Família', conexoes: [{ texto: 'UBS', vinculo: 'forte', icone: 'saude' }, { texto: 'Escola', vinculo: 'fraco' }, { texto: 'Vizinhança', vinculo: 'conflito' }] },
+  infografico: { tipo: 'infografico', itens: [{ valor: '12', rotulo: 'Famílias', icone: 'grupo' }, { rotulo: 'Sem valor' }] },
+  cartaz: { tipo: 'cartaz', titulo: 'Grupo', pontos: [{ texto: 'a', icone: 'casa' }, 'b'], chamada: 'Venha!' }
 };
 
 test('desenho local: todos os tipos geram SVG válido, acessível e sem script', () => {
