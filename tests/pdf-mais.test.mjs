@@ -162,3 +162,111 @@ test('A4 e várias páginas por folha não quebram com página totalmente vazia 
   assert.equal(f4.ok, true, f4.texto);
   assert.equal((await PDFLib.PDFDocument.load(f4.arquivos[0].bytes)).getPageCount(), 1);
 });
+
+// ---------------------------------------------------------------- ferramentas novas (v2)
+import { lerPaginasComTexto, paginasPorTermo, intercalarFrenteVerso, removerAnotacoes, listarMarcadores, extrairImagensDoPdf, contarPalavras, inserirPaginasEmBranco, dividirNasBrancas } from '../shared/pdf-mais.mjs';
+import { lerPedidoDePdf } from '../shared/pdf.mjs';
+const JPG_24 = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAYABgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDCooorzj7EKKKKACiiigAooooA/9k=';
+const nPag = async (r, i = 0) => (await PDFLib.PDFDocument.load(r.arquivos[i].bytes)).getPageCount();
+
+test('v2: páginas por palavra — extrair e remover (sem acento/maiúscula), avisa quando nada acha', async () => {
+  const b = await fazer([['Relatório de visita'], ['Prazo de 10 dias'], ['Outra página'], ['PRAZO final']]);
+  const e = await paginasPorTermo(deps, b, ['prazo'], 'extrair', 'x.pdf');
+  assert.equal(e.ok, true); assert.equal(await nPag(e), 2);
+  const r = await paginasPorTermo(deps, b, ['prazo'], 'remover', 'x.pdf');
+  assert.equal(await nPag(r), 2);
+  const nada = await paginasPorTermo(deps, b, ['inexistente'], 'extrair', 'x.pdf');
+  assert.equal(nada.ok, true); assert.equal((nada.arquivos || []).length, 0);
+  const todas = await paginasPorTermo(deps, await fazer([['prazo'], ['prazo']]), ['prazo'], 'remover', 'x.pdf');
+  assert.equal(todas.ok, false);
+  assert.equal((await paginasPorTermo(deps, await fazer([[], []]), ['a'], 'extrair', 'x.pdf')).ok, false);
+});
+
+test('v2: intercalar frente e verso (normal e verso invertido) e recusa contagens diferentes', async () => {
+  const f = await fazer([['F1'], ['F2'], ['F3']]), v = await fazer([['V1'], ['V2'], ['V3']]);
+  const r = await intercalarFrenteVerso(deps, f, v, {}, 'x.pdf');
+  assert.equal(r.ok, true); assert.equal(await nPag(r), 6);
+  const ordem = async (res) => (await lerPaginasComTexto(deps, res.arquivos[0].bytes)).map(p => p.texto);
+  assert.deepEqual(await ordem(r), ['F1', 'V1', 'F2', 'V2', 'F3', 'V3']);
+  const inv = await intercalarFrenteVerso(deps, f, await fazer([['V3'], ['V2'], ['V1']]), { versoInvertido: true }, 'x.pdf');
+  assert.deepEqual(await ordem(inv), ['F1', 'V1', 'F2', 'V2', 'F3', 'V3']);
+  assert.equal((await intercalarFrenteVerso(deps, f, await fazer([['V1']]), {}, 'x.pdf')).ok, false);
+});
+
+test('v2: remover anotações tira comentário/destaque e mantém link e campo de formulário', async () => {
+  const d = await PDFLib.PDFDocument.create(), pg = d.addPage([300, 400]), ctx = d.context, N = PDFLib.PDFName, rect = ctx.obj([10, 10, 100, 40]);
+  const mk = (sub, extra) => ctx.register(ctx.obj(Object.assign({ Type: 'Annot', Subtype: sub, Rect: rect }, extra || {})));
+  pg.node.set(N.of('Annots'), ctx.obj([mk('Text', { Contents: PDFLib.PDFString.of('nota') }), mk('Highlight'), mk('Link'), mk('Widget')]));
+  const b = new Uint8Array(await d.save());
+  const r = await removerAnotacoes(deps, b, 'x.pdf');
+  assert.equal(r.ok, true); assert.match(r.texto, /2 anotação/);
+  const depois = (await PDFLib.PDFDocument.load(r.arquivos[0].bytes)).getPage(0).node.Annots();
+  assert.equal(depois.size(), 2);
+  const limpo = await removerAnotacoes(deps, await fazer([['a']]), 'x.pdf');
+  assert.equal((limpo.arquivos || []).length, 0);
+});
+
+test('v2: listar marcadores com página, e aviso quando não há', async () => {
+  const d = await PDFLib.PDFDocument.create(), ctx = d.context, N = PDFLib.PDFName;
+  const p1 = d.addPage([300, 400]), p2 = d.addPage([300, 400]);
+  const raiz = ctx.nextRef(), a = ctx.nextRef(), b = ctx.nextRef();
+  ctx.assign(a, ctx.obj({ Title: PDFLib.PDFHexString.fromText('Capítulo 1'), Parent: raiz, Next: b, Dest: [p1.ref, N.of('Fit')] }));
+  ctx.assign(b, ctx.obj({ Title: PDFLib.PDFHexString.fromText('Capítulo 2'), Parent: raiz, Prev: a, Dest: [p2.ref, N.of('Fit')] }));
+  ctx.assign(raiz, ctx.obj({ Type: 'Outlines', First: a, Last: b, Count: 2 }));
+  d.catalog.set(N.of('Outlines'), raiz);
+  const r = await listarMarcadores(deps, new Uint8Array(await d.save()));
+  assert.match(r.texto, /2 marcador/); assert.match(r.conteudo, /Capítulo 1 \(pág\. 1\)/); assert.match(r.conteudo, /Capítulo 2 \(pág\. 2\)/);
+  assert.match((await listarMarcadores(deps, await fazer([['a']]))).texto, /não tem marcadores/);
+});
+
+test('v2: extrair imagens JPEG do PDF (sem perda) e avisa quando não há imagem', async () => {
+  const d = await PDFLib.PDFDocument.create(), pg = d.addPage([300, 400]), jpg = Uint8Array.from(Buffer.from(JPG_24, 'base64'));
+  pg.drawImage(await d.embedJpg(jpg), { x: 20, y: 20, width: 50, height: 50 });
+  const r = await extrairImagensDoPdf(deps, new Uint8Array(await d.save()), 'x.pdf');
+  assert.equal(r.ok, true); assert.equal(r.arquivos.length, 1);
+  assert.equal(r.arquivos[0].tipo, 'image/jpeg'); assert.deepEqual(Array.from(r.arquivos[0].bytes), Array.from(jpg));
+  assert.match((await extrairImagensDoPdf(deps, await fazer([['só texto']]), 'x.pdf')).texto, /Não achei imagens/);
+});
+
+test('v2: contar palavras e recusar PDF sem texto', async () => {
+  const r = await contarPalavras(deps, await fazer([['um dois tres'], ['quatro cinco']]));
+  assert.equal(r.ok, true); assert.equal(r.palavras, 5); assert.equal(r.paginas, 2);
+  assert.equal((await contarPalavras(deps, await fazer([[]]))).ok, false);
+});
+
+test('v2: inserir página em branco (início, fim, antes, depois, várias) e página inexistente', async () => {
+  const b = await fazer([['A'], ['B'], ['C']]);
+  const txt = async (r) => (await lerPaginasComTexto(deps, r.arquivos[0].bytes)).map(p => p.texto);
+  assert.deepEqual(await txt(await inserirPaginasEmBranco(deps, b, { onde: 'depois', pagina: 1 }, 'x.pdf')), ['A', '', 'B', 'C']);
+  assert.deepEqual(await txt(await inserirPaginasEmBranco(deps, b, { onde: 'antes', pagina: 3 }, 'x.pdf')), ['A', 'B', '', 'C']);
+  assert.deepEqual(await txt(await inserirPaginasEmBranco(deps, b, { onde: 'inicio' }, 'x.pdf')), ['', 'A', 'B', 'C']);
+  assert.deepEqual(await txt(await inserirPaginasEmBranco(deps, b, { onde: 'fim', quantas: 2 }, 'x.pdf')), ['A', 'B', 'C', '', '']);
+  assert.equal((await inserirPaginasEmBranco(deps, b, { onde: 'depois', pagina: 9 }, 'x.pdf')).ok, false);
+});
+
+test('v2: dividir nas páginas em branco (separadoras não entram) e avisa quando não há', async () => {
+  const b = await fazer([['A1'], ['A2'], [], ['B1'], [], ['C1'], ['C2'], ['C3']]);
+  const r = await dividirNasBrancas(deps, b, 'pilha.pdf');
+  assert.equal(r.ok, true); assert.equal(r.arquivos.length, 3);
+  assert.deepEqual([await nPag(r, 0), await nPag(r, 1), await nPag(r, 2)], [2, 1, 3]);
+  assert.equal((await dividirNasBrancas(deps, await fazer([['a'], ['b']]), 'x.pdf')).arquivos.length, 0);
+});
+
+test('v2: leitor de pedidos entende os novos comandos e o pdf.mjs não os rouba', () => {
+  const c = { temArquivo: true };
+  const m = (t) => lerPedidoPdfMais(t, c);
+  assert.deepEqual(m('extrair as páginas que contêm "prazo"'), { op: 'paginasTermo', termos: ['prazo'], modo: 'extrair' });
+  assert.equal(m('remover as páginas que contêm "rascunho"').modo, 'remover');
+  assert.equal(m('intercalar frente e verso, verso invertido').versoInvertido, true);
+  assert.equal(m('remover os comentários do pdf').op, 'anotacoes');
+  assert.equal(m('listar os marcadores do pdf').op, 'marcadores');
+  assert.equal(m('extrair as imagens do pdf').op, 'imagensDentro');
+  assert.equal(m('contar as palavras do pdf').op, 'contar');
+  assert.equal(m('dividir o pdf nas páginas em branco').op, 'dividirBrancas');
+  assert.equal(m('remover páginas em branco').op, 'brancas');
+  assert.deepEqual(m('inserir 2 páginas em branco depois da página 3'), { op: 'inserirBranca', quantas: 2, onde: 'depois', pagina: 3 });
+  assert.equal(m('adicionar página em branco no início').onde, 'inicio');
+  for (const t of ['remover as páginas que contêm "rascunho"', 'dividir o pdf nas páginas em branco', 'extrair as imagens do pdf', 'inserir página em branco no fim']) {
+    const p = lerPedidoDePdf(t, c); assert.equal(!!(p && (p.operacoes || []).length), false, 'pdf.mjs não pode pegar: ' + t);
+  }
+});
