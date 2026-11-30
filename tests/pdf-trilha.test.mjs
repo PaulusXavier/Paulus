@@ -29,9 +29,9 @@ test('trilha de PDF: sem número de lei, telefone, e-mail ou CPF nos roteiros', 
   }
 });
 
-test('trilha de PDF: honestidade sobre limites (sem OCR, assinatura em imagem, tarja vira imagem)', () => {
+test('trilha de PDF: honestidade sobre limites (limites do OCR, assinatura em imagem, tarja vira imagem)', () => {
   const t = id => novas.find(h => h.id === id).instrucoes;
-  assert.match(t('pdf-escaneado-ocr'), /n[ãa]o h[áa] OCR/i);
+  assert.match(t('pdf-escaneado-ocr'), /30 p[áa]ginas por pedido/i);
   assert.match(t('pdf-assinatura-digital'), /N[ãa]o faço isso/);
   assert.match(t('pdf-tarja-segura'), /como imagem/);
   assert.match(t('pdf-arquivamento-preservacao'), /n[ãa]o geram PDF\/A/i);

@@ -182,9 +182,9 @@ test('pdf: AES-256 protege bytes no aparelho e Poppler abre a cópia somente com
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('pdf: recursos ainda não suportados são ditos com franqueza (tarja, texto existente, compressão)', async () => {
+test('pdf: o editor básico encaminha o que é da oficina (tarja, compressão, OCR) e diz com franqueza o que não faz (texto existente, assinatura digital)', async () => {
   const a = { nome: 'a.pdf', bytes: await pdfComPaginas(2) };
-  for (const [t, re] of [['tarjar o CPF do pdf', /não apaga o texto/], ['comprimir o pdf', /Comprimir/], ['mudar o texto do pdf', /texto que já está/], ['assinar digitalmente o pdf', /certificado/]]) {
+  for (const [t, re] of [['tarjar o CPF do pdf', /só esconde/], ['comprimir o pdf', /comprimir o pdf/], ['fazer ocr do pdf', /fazer OCR/], ['mudar o texto do pdf', /texto que já está/], ['assinar digitalmente o pdf', /certificado/]]) {
     const r = await R(t, [a]);
     assert.equal(r.ok, false, t); assert.match(r.texto, re, t); assert.equal(r.arquivos.length, 0);
   }
