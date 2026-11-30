@@ -231,7 +231,7 @@
   function baixarPng(d, uri) {
     var im = new Image();
     im.onload = function () {
-      var esc = Math.min(3, 1600 / d.w), cv = document.createElement('canvas'); cv.width = Math.round(d.w * esc); cv.height = Math.round(d.h * esc);
+      var esc = Math.min(4, Math.max(1, 2400 / d.w), 4096 / Math.max(d.w, d.h)), cv = document.createElement('canvas'); cv.width = Math.round(d.w * esc); cv.height = Math.round(d.h * esc);
       var c2 = cv.getContext('2d'); c2.fillStyle = '#fff'; c2.fillRect(0, 0, cv.width, cv.height); c2.drawImage(im, 0, 0, cv.width, cv.height);
       try {
         cv.toBlob(function (b) {
@@ -244,10 +244,20 @@
     im.onerror = function () { aviso('Não consegui gerar o PNG.'); };
     im.src = uri;
   }
+  function ampliarDesenho(uri, alt) {
+    var fundo = h('div', { class: 'dwm', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Desenho ampliado' });
+    function fechar() { document.removeEventListener('keydown', tecla); fundo.remove(); }
+    function tecla(e) { if (e.key === 'Escape') fechar(); }
+    var topo = h('div', { class: 'dwmt' }, [h('span', { class: 'cl', text: 'DESENHO' }), btn('Fechar', fechar, 'Fechar (Esc)')]);
+    var im = h('img', { src: uri, alt: alt || 'Desenho' }); im.style.cssText = 'width:min(1600px,200%);max-width:none;background:#fff';
+    var corpo = h('div', { class: 'dwmi' }, [im]);
+    fundo.appendChild(topo); fundo.appendChild(corpo); document.body.appendChild(fundo); document.addEventListener('keydown', tecla);
+  }
   function desenho(cod) {
     var d = svgSeguro(cod); if (!d) return null;
     var uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(d.svg);
-    var img = h('img', { src: uri, alt: 'Desenho feito pelo Paulus' });
+    var img = h('img', { src: uri, alt: 'Desenho feito pelo Paulus', title: 'Toque para ampliar' });
+    img.addEventListener('click', function () { ampliarDesenho(uri, img.alt); });
     var barra = h('div', { class: 'ac' }, [
       btn('⤓ SVG', function () { baixarTexto('desenho-paulus.svg', d.svg, 'image/svg+xml;charset=utf-8'); }, 'Baixar o desenho (SVG, serve para editar)'),
       btn('⤓ PNG', function () { baixarPng(d, uri); }, 'Baixar o desenho como imagem PNG'),
