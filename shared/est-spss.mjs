@@ -6,12 +6,12 @@ const CAB = 'Calculado neste aparelho, sem IA e sem rede: não gastou cota e a b
 
 // ------------------------------------------------------------------ roteiro (o que já existe e o que falta, para ir marcando aos poucos)
 export const SPSS_ROTEIRO = [
-  { grupo: 'Descritiva', itens: [['Frequências, descritivas, normalidade (Shapiro-Wilk)', true], ['Explorar (boxplot, outliers)', false], ['Tabelas cruzadas com Fisher exato', false]] },
+  { grupo: 'Descritiva', itens: [['Frequências, descritivas, normalidade (Shapiro-Wilk)', true], ['Explorar (quartis, limites do boxplot, valores atípicos)', true], ['Tabelas cruzadas com Fisher exato, razão de chances e risco relativo', true], ['Poder e tamanho de amostra (sem base de dados)', true]] },
   { grupo: 'Comparar médias', itens: [['t de uma amostra', true], ['t independentes e Mann-Whitney', true], ['t pareado e Wilcoxon', true], ['ANOVA de uma via, Kruskal-Wallis, post hoc (Tukey, Bonferroni, Games-Howell)', true], ['ANOVA fatorial / ANCOVA / MANOVA (roteiros explicativos; cálculo ainda não)', false], ['ANOVA de medidas repetidas (esfericidade, Greenhouse-Geisser)', false], ['Friedman', true]] },
-  { grupo: 'Associação', itens: [['Pearson e Spearman', true], ['Qui-quadrado e V de Cramér', true], ['Kappa de Cohen e McNemar', true], ['Correlação parcial', false], ['Tau de Kendall', false]] },
-  { grupo: 'Regressão', itens: [['Linear múltipla com VIF', true], ['Logística binária (Exp(B), Nagelkerke, classificação, Hosmer-Lemeshow)', true], ['Curva ROC e AUC', true], ['Logística multinomial / ordinal', false], ['Hierárquica (blocos, R² mudança)', false]] },
-  { grupo: 'Escalas e dimensão', itens: [['Alfa de Cronbach, ômega', true], ['Análise fatorial (PAF, varimax, KMO, Bartlett)', true], ['Análise de cluster (k-médias, hierárquica)', false], ['Análise discriminante', false]] },
-  { grupo: 'Dados', itens: [['Recodificar, calcular variável, selecionar casos, ponderar', false], ['Dados ausentes: padrão e imputação', false], ['Sobrevivência (Kaplan-Meier, Cox)', false]] }
+  { grupo: 'Associação', itens: [['Pearson e Spearman', true], ['Qui-quadrado e V de Cramér', true], ['Kappa de Cohen e McNemar', true], ['Correlação parcial', true], ['Tau-b de Kendall', true]] },
+  { grupo: 'Regressão', itens: [['Linear múltipla com VIF', true], ['Logística binária (Exp(B), Nagelkerke, classificação, Hosmer-Lemeshow)', true], ['Curva ROC e AUC', true], ['Logística multinomial / ordinal', false], ['Hierárquica (blocos, R² mudança)', true]] },
+  { grupo: 'Escalas e dimensão', itens: [['Alfa de Cronbach, ômega', true], ['Análise fatorial (PAF, varimax, KMO, Bartlett)', true], ['Análise de cluster: k-médias', true], ['Análise de cluster hierárquica', false], ['Análise discriminante', false]] },
+  { grupo: 'Dados', itens: [['Recodificar, calcular variável, selecionar casos, ponderar', false], ['Dados ausentes: padrão e pistas do mecanismo', true], ['Imputação múltipla (roteiro com código Python/R)', false], ['Sobrevivência (Kaplan-Meier, Cox)', false]] }
 ];
 
 export function spssRoteiroTexto() {
@@ -20,7 +20,7 @@ export function spssRoteiroTexto() {
   SPSS_ROTEIRO.forEach(function (g) {
     t += '**' + g.grupo + '**\n' + g.itens.map(function (i) { total++; if (i[1]) feitas++; return '- ' + (i[1] ? '✅ ' : '⬜ ') + i[0]; }).join('\n') + '\n\n';
   });
-  return t + feitas + ' de ' + total + ' itens prontos. Anexe um CSV e peça, por exemplo: "regressão logística de aprovado em função de idade e nota", "curva ROC de escore para doente", "kappa entre juiz1 e juiz2", "friedman entre t1, t2 e t3", "t de uma amostra de nota contra 6".';
+  return t + feitas + ' de ' + total + ' itens prontos. Anexe um CSV e peça, por exemplo: "regressão logística de aprovado em função de idade e nota", "fisher entre sexo e desfecho", "correlação parcial entre idade e escore controlando renda", "regressão hierárquica de nota: bloco 1 idade; bloco 2 renda", "cluster de idade, renda e escore em 3 grupos", "outliers de renda", "padrão dos dados ausentes", "tamanho da amostra para d = 0,5", "curva ROC de escore para doente", "kappa entre juiz1 e juiz2", "friedman entre t1, t2 e t3", "t de uma amostra de nota contra 6".';
 }
 
 // ------------------------------------------------------------------ utilidades
