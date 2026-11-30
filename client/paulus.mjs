@@ -54,6 +54,7 @@ import { revisarTexto, respostaDeRevisao } from '../shared/revisao-texto.mjs';
 import { ORT_EXTRA, ortPalavras, ortAgrupar, ortAplicar, ortEscolhasSeguras, ortResumo } from '../shared/ortografia.mjs';
 import { respostaDePdf, lerPedidoDePdf, editarPdf, protegerPdfLocal, listaPaginasPdf, resolverPaginasPdf } from '../shared/pdf.mjs';
 import { lerPedidoDeCentral, instrucaoDeCentral, textoDeCentral } from '../shared/pdf-central.mjs';
+import { lerPedidoPdfMais, executarPdfMais } from '../shared/pdf-mais.mjs';
 import { ordenarVisitas, analisarEnderecoVisita, EXPLICACAO_VISITAS, ordenarComSugestao, ruasDasVisitas, aprenderVizinhanca, vizinhancaVazia, resumoVizinhanca, explicacaoDaOrdem } from '../shared/visitas.mjs';
 import { compactarHistorico, sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, soPerguntou } from '../shared/conversa.mjs';
 import { separarControles, ocultarControles, RE_ID_ACAO } from '../shared/sugestoes.mjs';
@@ -74,6 +75,7 @@ const PADRAO = {
   maxPergunta: 1200,
   modelosUrl: '',          // pasta dos modelos 3D didáticos (padrão: modelos/, ao lado da página); o arquivo só é baixado quando a pessoa clica
   centralPdf: false,       // true no app que TEM a Central de PDF (Argo SUAS): o texto diz "faço pela Central"; nos outros, "no Argo SUAS peça..."
+  pdfJsUrl: '',            // onde está o pdf.min.mjs (padrão: na mesma pasta do paulus.v1.js); usado só nas ferramentas "mais" de PDF (ler texto, buscar, tarja real...)
   pdfLibUrl: '',           // onde está o pdf-lib.min.js (padrão: na mesma pasta do paulus.v1.js); carregado só no primeiro pedido de PDF
   pdfEncryptUrl: '',       // biblioteca local AES-256; carregada só para proteger PDFs
   pdfProtegerLocal: false, // exige interface local própria para senha; true apenas no console
@@ -977,7 +979,9 @@ const memoria = {
 // Endereço padrão do pdf-lib: a mesma pasta de onde veio este script (capturado na carga, quando document.currentScript existe).
 const PDF_URL_PADRAO = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*([?#].*)?$/, 'pdf-lib.min.js') : '';
 const PDF_ENCRYPT_URL_PADRAO = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*([?#].*)?$/, 'pdf-encrypt.umd.js') : '';
+const PDFJS_URL_PADRAO = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*([?#].*)?$/, 'pdf.min.mjs') : '';
 let pdfLibPromessa = null;
+let pdfJsPromessa = null;
 let pdfEncryptPromessa = null;
 
 function pdfCarregarLib() {
@@ -995,6 +999,67 @@ function pdfCarregarLib() {
     document.head.appendChild(s);
   }).catch(function (e) { pdfLibPromessa = null; throw e; });
   return pdfLibPromessa;
+}
+
+// pdf.js (leitor): ES module carregado só quando um pedido "mais" precisa ler texto ou desenhar a página.
+function pdfCarregarJs() {
+  if (pdfJsPromessa) return pdfJsPromessa;
+  const url = cfg.pdfJsUrl || PDFJS_URL_PADRAO;
+  if (!url || typeof document === 'undefined') return Promise.reject(new Error('pdf.js indisponível'));
+  pdfJsPromessa = import(url).then(function (m) {
+    if (m.GlobalWorkerOptions) m.GlobalWorkerOptions.workerSrc = url.replace(/[^\/]*([?#].*)?$/, 'pdf.worker.min.mjs');
+    return m;
+  }).catch(function (e) { pdfJsPromessa = null; throw e; });
+  return pdfJsPromessa;
+}
+
+// Desenha a página em canvas (para tarja real, comprimir por imagem e PDF→imagens). Tarjas vêm em coordenadas do PDF; o pdf.js converte (já considera rotação).
+function pdfRenderizador(pdfjs, bytes) {
+  let docP = null;
+  return async function (indice, op) {
+    if (!docP) docP = pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+    const doc = await docP, pg = await doc.getPage(indice + 1), vp = pg.getViewport({ scale: op.escala || 2 });
+    const c = document.createElement('canvas');
+    c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+    ctx.fillStyle = '#000';
+    (op.tarjas || []).forEach(function (t) {
+      const r = vp.convertToViewportRectangle([t.x, t.y, t.x + t.w, t.y + t.h]);
+      ctx.fillRect(Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.abs(r[2] - r[0]), Math.abs(r[3] - r[1]));
+    });
+    const png = op.formato === 'png';
+    const blob = await new Promise(function (r) { c.toBlob(r, png ? 'image/png' : 'image/jpeg', op.qualidade || 0.9); });
+    if (!blob) throw new Error('canvas vazio');
+    return new Uint8Array(await blob.arrayBuffer());
+  };
+}
+
+function pdfEhPdf(a) {
+  const b = a && a.bytes;
+  return !!(b && b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46);
+}
+
+// Ferramentas "mais" (ler texto, buscar, tarja real, destacar, comprimir, PDF→imagens, em branco, recorte, A4, várias por folha, comparar, links, tabela→CSV).
+// Só com PDF anexado; tudo no aparelho.
+async function tratarPdfMais(t, o, lidos) {
+  if (!lidos.some(pdfEhPdf)) return null;
+  const pedido = lerPedidoPdfMais(t, { temArquivo: true });
+  if (!pedido) return null;
+  const pdfs = lidos.filter(pdfEhPdf);
+  let PDFLib = null, pdfjs = null;
+  try { PDFLib = await pdfCarregarLib(); } catch (e) { PDFLib = null; }
+  try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; }
+  if (!PDFLib) return { tipo: 'pdf', ok: false, texto: 'O editor de PDF não carregou neste aparelho. Tente de novo com internet.', arquivos: [], precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] };
+  const deps = { PDFLib: PDFLib, pdfjs: pdfjs };
+  if (pdfjs && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, pdfs[0].bytes);
+  const r = await executarPdfMais(pedido, pdfs, deps);
+  if (!Array.isArray(o.historico)) {
+    estado.historico.push({ papel: 'usuario', texto: '[pedido de ferramenta de PDF, feito no aparelho]' }, { papel: 'paulus', texto: '[resposta sobre o PDF, feita no aparelho]' });
+    estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
+  }
+  return { tipo: 'pdf', ok: !!r.ok, texto: r.texto, arquivos: r.arquivos || [], conteudo: r.conteudo || '', achados: r.achados, precisaArquivo: false, campos: [], naoSuporta: [], avisos: r.arquivos && r.arquivos.length ? ['Feito neste aparelho: o PDF não foi enviado a nenhum servidor. Confira o arquivo novo antes de usar.'] : [], fontes: [], pergunta: '', docs: [] };
 }
 
 function pdfCarregarEncrypt() {
@@ -1046,7 +1111,7 @@ async function pdfEditarNoAparelho(operacoes, arquivos, opcoes) {
   return editarPdf(operacoes, lidos, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opcoes || {}));
 }
 
-function pdfBlob(arquivo) { return new Blob([arquivo.bytes], { type: 'application/pdf' }); }
+function pdfBlob(arquivo) { return new Blob([arquivo.bytes], { type: arquivo.tipo || 'application/pdf' }); }
 
 // Baixa o arquivo editado (o app pode preferir mostrar um botão e chamar isto no clique).
 function pdfBaixar(arquivo) {
@@ -1071,6 +1136,13 @@ async function tratarPdf(t, o) {
   const arquivos = Array.isArray(o.arquivos) ? o.arquivos : [];
   const temArq = arquivos.length > 0;
   const proprio = lerPedidoDePdf(t, { temArquivo: temArq });
+  // Ferramentas "mais" (tarja real, comprimir, texto...): com PDF anexado e sem operação de edição do pdf.mjs, o Paulus faz aqui mesmo.
+  if (temArq && !(proprio && (proprio.operacoes || []).length)) {
+    try {
+      const m = await tratarPdfMais(t, o, await pdfLerArquivos(arquivos));
+      if (m) return m;
+    } catch (e) { /* cai no comportamento anterior (Central de PDF) */ }
+  }
   // Reduzir, recortar, dados ocultos, texto, PDF ↔ Word/JPG, remover senha, tarja, assinatura...: quem faz é a Central de PDF do app (Argo SUAS).
   // O Paulus só entende o pedido e responde com o que a Central fará (ou aponta o caminho); o arquivo não é lido nem enviado.
   const central = lerPedidoDeCentral(t, { temArquivo: temArq });
@@ -1619,7 +1691,7 @@ const Paulus = { init, perguntar,
   equipeCras: { responder: respostaDeEquipeCras, dados: equipeCrasCristiana },
   geo: { responder: respostaDeGeo, tipo: geoTipoDePedido, coordenadas: geoLerCoordenadas, formatar: geoFormatarCoordenadas, endereco: geoNormalizarEndereco, montarEndereco: geoMontarEndereco, perto: function (centro, opcoes, o) { return geoPerto(centro, geoFontes(opcoes || {}), o); }, distanciaKm: geoDistanciaKm, links: geoLinksDeRota, gpx: geoParaGpx, kml: geoParaKml },
   // PDF no aparelho (v0.14.0): ler(texto, { temArquivo }) -> pedido ou null; responder(texto, arquivos) -> resultado; editar(operacoes, arquivos); baixar(arquivo)
-  pdf: { central: lerPedidoDeCentral, centralInstrucao: instrucaoDeCentral, centralTexto: textoDeCentral, ler: lerPedidoDePdf, responder: function (t, arquivos, opc) { return pdfLerArquivos(arquivos).then(function (l) { const pedido = lerPedidoDePdf(t, { temArquivo: l.length > 0 }); if (pedido && pedido.operacoes.some(function (op) { return op.op === 'proteger'; })) return respostaDePdf(t, l, Object.assign({ protegerLocal: cfg.pdfProtegerLocal }, opc || {})); return (l.length ? pdfCarregarLib() : Promise.resolve(null)).then(function (PDFLib) { return respostaDePdf(t, l, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opc || {})); }); }); }, editar: pdfEditarNoAparelho, proteger: pdfProteger, baixar: pdfBaixar, blob: pdfBlob, paginas: resolverPaginasPdf, lista: listaPaginasPdf }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, limpar, skin, iaLigada, voz: vozDoServidor,
+  pdf: { mais: { ler: lerPedidoPdfMais, executar: function (pedido, arquivos) { return pdfLerArquivos(arquivos).then(async function (l) { const PDFLib = await pdfCarregarLib(); let pdfjs = null; try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; } const deps = { PDFLib: PDFLib, pdfjs: pdfjs }; if (pdfjs && l[0] && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, l[0].bytes); return executarPdfMais(pedido, l, deps); }); } }, central: lerPedidoDeCentral, centralInstrucao: instrucaoDeCentral, centralTexto: textoDeCentral, ler: lerPedidoDePdf, responder: function (t, arquivos, opc) { return pdfLerArquivos(arquivos).then(function (l) { const pedido = lerPedidoDePdf(t, { temArquivo: l.length > 0 }); if (pedido && pedido.operacoes.some(function (op) { return op.op === 'proteger'; })) return respostaDePdf(t, l, Object.assign({ protegerLocal: cfg.pdfProtegerLocal }, opc || {})); return (l.length ? pdfCarregarLib() : Promise.resolve(null)).then(function (PDFLib) { return respostaDePdf(t, l, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opc || {})); }); }); }, editar: pdfEditarNoAparelho, proteger: pdfProteger, baixar: pdfBaixar, blob: pdfBlob, paginas: resolverPaginasPdf, lista: listaPaginasPdf }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, limpar, skin, iaLigada, voz: vozDoServidor,
   // Texto para a voz (v0.23.0): texto(bruto) limpa Markdown, fontes, links e símbolos; dividir(texto) -> trechos curtos; resumir(bruto) -> primeiras frases + "O restante está na tela."
   fala: { texto: falaTexto, dividir: falaDividir, resumir: falaResumir, trechos: falaTrechos, aprender: falaAprender, dicionario: falaDicionario },
   web: { pesquisar: pesquisarWeb, lerPagina: lerPaginaWeb, baixarPdf: baixarPdfPublico },
