@@ -55,7 +55,7 @@ import { revisarTexto, respostaDeRevisao } from '../shared/revisao-texto.mjs';
 import { ORT_EXTRA, ortPalavras, ortAgrupar, ortAplicar, ortEscolhasSeguras, ortResumo } from '../shared/ortografia.mjs';
 import { respostaDePdf, lerPedidoDePdf, editarPdf, protegerPdfLocal, listaPaginasPdf, resolverPaginasPdf } from '../shared/pdf.mjs';
 import { lerPedidoDeCentral, instrucaoDeCentral, textoDeCentral } from '../shared/pdf-central.mjs';
-import { lerPedidoPdfMais, executarPdfMais } from '../shared/pdf-mais.mjs';
+import { lerPedidoPdfMais, executarPdfMais, palavrasDoTesseract } from '../shared/pdf-mais.mjs';
 import { ordenarVisitas, analisarEnderecoVisita, EXPLICACAO_VISITAS, ordenarComSugestao, ruasDasVisitas, aprenderVizinhanca, vizinhancaVazia, resumoVizinhanca, explicacaoDaOrdem } from '../shared/visitas.mjs';
 import { compactarHistorico, sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, soPerguntou } from '../shared/conversa.mjs';
 import { separarControles, ocultarControles, RE_ID_ACAO } from '../shared/sugestoes.mjs';
@@ -77,6 +77,7 @@ const PADRAO = {
   modelosUrl: '',          // pasta dos modelos 3D didáticos (padrão: modelos/, ao lado da página); o arquivo só é baixado quando a pessoa clica
   centralPdf: false,       // true no app que TEM a Central de PDF (Argo SUAS): o texto diz "faço pela Central"; nos outros, "no Argo SUAS peça..."
   pdfJsUrl: '',            // onde está o pdf.min.mjs (padrão: na mesma pasta do paulus.v1.js); usado só nas ferramentas "mais" de PDF (ler texto, buscar, tarja real...)
+  ocrUrl: '',              // pasta do OCR local (tesseract.js + idioma; padrão: tesseract/, ao lado do paulus.v1.js); carregado só quando um PDF escaneado precisa ser lido
   pdfLibUrl: '',           // onde está o pdf-lib.min.js (padrão: na mesma pasta do paulus.v1.js); carregado só no primeiro pedido de PDF
   pdfEncryptUrl: '',       // biblioteca local AES-256; carregada só para proteger PDFs
   pdfProtegerLocal: false, // exige interface local própria para senha; true apenas no console
@@ -1014,6 +1015,52 @@ function pdfCarregarJs() {
   return pdfJsPromessa;
 }
 
+// OCR local (tesseract.js, pasta tesseract/ do app): lê o texto de página escaneada NO APARELHO. A imagem nunca sai daqui. Baixa uma vez e fica em cache (service worker).
+// Devolve async (bytesDaImagem) -> { largura, altura, palavras } ou rejeita se o leitor/idioma não estiverem disponíveis (o Paulus então diz que o OCR não está disponível).
+const OCR_BASE_PADRAO = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*([?#].*)?$/, 'tesseract/') : '';
+let ocrPromessa = null;
+
+async function ocrIdioma(base) {
+  for (const lang of ['por', 'eng']) {
+    for (const gzip of [true, false]) {
+      try {
+        const r = await fetch(base + 'lang/' + lang + '.traineddata' + (gzip ? '.gz' : ''), { cache: 'force-cache' });
+        if (r.ok && (await r.arrayBuffer()).byteLength > 100000) return { lang: lang, gzip: gzip };
+      } catch (e) { /* tenta o próximo */ }
+    }
+  }
+  throw new Error('idioma do OCR indisponível');
+}
+
+function pdfCarregarOcr() {
+  if (ocrPromessa) return ocrPromessa;
+  const base = cfg.ocrUrl || OCR_BASE_PADRAO || (typeof document !== 'undefined' ? new URL('tesseract/', document.baseURI).href : '');
+  if (!base || typeof document === 'undefined') return Promise.reject(new Error('OCR indisponível'));
+  ocrPromessa = (async function () {
+    const g = typeof globalThis !== 'undefined' ? globalThis : self;
+    if (!g.Tesseract) {
+      await new Promise(function (ok, falha) {
+        const sc = document.createElement('script');
+        sc.src = base + 'tesseract.min.js'; sc.async = true; sc.onload = ok; sc.onerror = function () { falha(new Error('tesseract não carregou')); };
+        document.head.appendChild(sc);
+      });
+    }
+    const idioma = await ocrIdioma(base);
+    const w = await g.Tesseract.createWorker(idioma.lang, 1, { workerPath: base + 'worker.min.js', corePath: base + 'core', langPath: base + 'lang', workerBlobURL: false, gzip: idioma.gzip });
+    await w.setParameters({ tessedit_pageseg_mode: '3', preserve_interword_spaces: '1' });
+    return async function (bytes) {
+      const blob = new Blob([bytes], { type: 'image/png' });
+      const bmp = await createImageBitmap(blob);
+      const r = await w.recognize(blob, {}, { blocks: true });
+      const res = { largura: bmp.width, altura: bmp.height, palavras: palavrasDoTesseract(r && r.data) };
+      if (bmp.close) bmp.close();
+      return res;
+    };
+  })();
+  ocrPromessa.catch(function () { ocrPromessa = null; });
+  return ocrPromessa;
+}
+
 // Desenha a página em canvas (para tarja real, comprimir por imagem e PDF→imagens). Tarjas vêm em coordenadas do PDF; o pdf.js converte (já considera rotação).
 function pdfRenderizador(pdfjs, bytes) {
   let docP = null;
@@ -1042,6 +1089,22 @@ function pdfEhPdf(a) {
   return !!(b && b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46);
 }
 
+// Liga o OCR só quando o pedido lê texto E o PDF tem página sem texto (PDF digitado nunca baixa o OCR). Se o OCR não carregar, segue sem ele e a resposta explica.
+const PDF_OPS_COM_TEXTO = { ocr: 1, texto: 1, buscar: 1, trechos: 1, resumo: 1, dados: 1, contar: 1, tabela: 1, tarjar: 1, destacar: 1, paginasTermo: 1, duplicadas: 1 };
+async function pdfLigarOcr(deps, bytes, pedido) {
+  if (!pedido || !PDF_OPS_COM_TEXTO[pedido.op] || !deps.pdfjs) return;
+  try {
+    const doc = await deps.pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+    let escaneada = false;
+    for (let i = 1; i <= doc.numPages && !escaneada; i++) {
+      const c = await (await doc.getPage(i)).getTextContent();
+      if (!c.items.some(function (it) { return typeof it.str === 'string' && it.str.trim(); })) escaneada = true;
+    }
+    if (!escaneada) return;
+    deps.ocr = await pdfCarregarOcr();
+  } catch (e) { delete deps.ocr; }
+}
+
 // Ferramentas "mais" (ler texto, buscar, tarja real, destacar, comprimir, PDF→imagens, em branco, recorte, A4, várias por folha, comparar, links, tabela→CSV).
 // Só com PDF anexado; tudo no aparelho.
 async function tratarPdfMais(t, o, lidos) {
@@ -1055,6 +1118,7 @@ async function tratarPdfMais(t, o, lidos) {
   if (!PDFLib) return { tipo: 'pdf', ok: false, texto: 'O editor de PDF não carregou neste aparelho. Tente de novo com internet.', arquivos: [], precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] };
   const deps = { PDFLib: PDFLib, pdfjs: pdfjs };
   if (pdfjs && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, pdfs[0].bytes);
+  if (deps.renderizar) await pdfLigarOcr(deps, pdfs[0].bytes, pedido);
   const r = await executarPdfMais(pedido, pdfs, deps);
   if (!Array.isArray(o.historico)) {
     estado.historico.push({ papel: 'usuario', texto: '[pedido de ferramenta de PDF, feito no aparelho]' }, { papel: 'paulus', texto: '[resposta sobre o PDF, feita no aparelho]' });
@@ -1716,7 +1780,7 @@ const Paulus = { init, perguntar,
   equipeCras: { responder: respostaDeEquipeCras, dados: equipeCrasCristiana },
   geo: { responder: respostaDeGeo, tipo: geoTipoDePedido, coordenadas: geoLerCoordenadas, formatar: geoFormatarCoordenadas, endereco: geoNormalizarEndereco, montarEndereco: geoMontarEndereco, perto: function (centro, opcoes, o) { return geoPerto(centro, geoFontes(opcoes || {}), o); }, distanciaKm: geoDistanciaKm, links: geoLinksDeRota, gpx: geoParaGpx, kml: geoParaKml },
   // PDF no aparelho (v0.14.0): ler(texto, { temArquivo }) -> pedido ou null; responder(texto, arquivos) -> resultado; editar(operacoes, arquivos); baixar(arquivo)
-  pdf: { mais: { ler: lerPedidoPdfMais, executar: function (pedido, arquivos) { return pdfLerArquivos(arquivos).then(async function (l) { const PDFLib = await pdfCarregarLib(); let pdfjs = null; try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; } const deps = { PDFLib: PDFLib, pdfjs: pdfjs }; if (pdfjs && l[0] && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, l[0].bytes); return executarPdfMais(pedido, l, deps); }); } }, central: lerPedidoDeCentral, centralInstrucao: instrucaoDeCentral, centralTexto: textoDeCentral, ler: lerPedidoDePdf, responder: function (t, arquivos, opc) { return pdfLerArquivos(arquivos).then(function (l) { const pedido = lerPedidoDePdf(t, { temArquivo: l.length > 0 }); if (pedido && pedido.operacoes.some(function (op) { return op.op === 'proteger'; })) return respostaDePdf(t, l, Object.assign({ protegerLocal: cfg.pdfProtegerLocal }, opc || {})); return (l.length ? pdfCarregarLib() : Promise.resolve(null)).then(function (PDFLib) { return respostaDePdf(t, l, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opc || {})); }); }); }, editar: pdfEditarNoAparelho, proteger: pdfProteger, baixar: pdfBaixar, blob: pdfBlob, paginas: resolverPaginasPdf, lista: listaPaginasPdf }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, limpar, skin, iaLigada, voz: vozDoServidor,
+  pdf: { mais: { ler: lerPedidoPdfMais, executar: function (pedido, arquivos) { return pdfLerArquivos(arquivos).then(async function (l) { const PDFLib = await pdfCarregarLib(); let pdfjs = null; try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; } const deps = { PDFLib: PDFLib, pdfjs: pdfjs }; if (pdfjs && l[0] && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, l[0].bytes); if (deps.renderizar) await pdfLigarOcr(deps, l[0].bytes, pedido); return executarPdfMais(pedido, l, deps); }); } }, central: lerPedidoDeCentral, centralInstrucao: instrucaoDeCentral, centralTexto: textoDeCentral, ler: lerPedidoDePdf, responder: function (t, arquivos, opc) { return pdfLerArquivos(arquivos).then(function (l) { const pedido = lerPedidoDePdf(t, { temArquivo: l.length > 0 }); if (pedido && pedido.operacoes.some(function (op) { return op.op === 'proteger'; })) return respostaDePdf(t, l, Object.assign({ protegerLocal: cfg.pdfProtegerLocal }, opc || {})); return (l.length ? pdfCarregarLib() : Promise.resolve(null)).then(function (PDFLib) { return respostaDePdf(t, l, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opc || {})); }); }); }, editar: pdfEditarNoAparelho, proteger: pdfProteger, baixar: pdfBaixar, blob: pdfBlob, paginas: resolverPaginasPdf, lista: listaPaginasPdf }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, limpar, skin, iaLigada, voz: vozDoServidor,
   // Texto para a voz (v0.23.0): texto(bruto) limpa Markdown, fontes, links e símbolos; dividir(texto) -> trechos curtos; resumir(bruto) -> primeiras frases + "O restante está na tela."
   fala: { texto: falaTexto, dividir: falaDividir, resumir: falaResumir, trechos: falaTrechos, aprender: falaAprender, dicionario: falaDicionario },
   web: { pesquisar: pesquisarWeb, lerPagina: lerPaginaWeb, baixarPdf: baixarPdfPublico },
@@ -1724,7 +1788,7 @@ const Paulus = { init, perguntar,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.45.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.46.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
