@@ -15,7 +15,7 @@
 // A proteção é AES-256 no aparelho; senha entra depois, em campo local do console, nunca no pedido/histórico/IA. O original não é alterado.
 // O que faz: proteger com senha, juntar, dividir, extrair, remover, girar, inverter/reordenar, numerar páginas, marca d'água, escrever texto, carimbar imagem,
 // preencher e marcar campos de formulário, achatar formulário, título/autor, listar campos, informações do arquivo, imagens em PDF.
-// O que NÃO faz (e diz): alterar o texto que já está no PDF, tarjar de verdade, comprimir, OCR, remover senha, assinatura digital.
+// O que NÃO faz aqui (e diz): alterar o texto que já está no PDF, remover senha, assinatura digital. Tarja real, compressão, OCR, busca, resumo, etc. são da oficina (pdf-mais.mjs).
 // Texto novo usa a fonte Helvetica (acentos do português funcionam; símbolos fora do alfabeto latino viram "?").
 // Sem lookbehind e sem BigInt de propósito (Safari/iOS antigos quebram o arquivo inteiro). Nomes com "pdf" por causa do arquivo único do navegador.
 
@@ -33,13 +33,13 @@ const PDF_COR = {
 };
 
 const PDF_NAO_SUPORTA = {
-  tarja: 'Tarjar (cobrir dado sensível) eu ainda não faço com segurança: um retângulo por cima não apaga o texto que está embaixo, e quem abrir o arquivo consegue copiá-lo. Para sigilo de verdade, tarje no arquivo de origem (Word, Verbus) e gere o PDF de novo, ou imprima e digitalize. No Argo SUAS (Central de PDF), "cobrir" também só esconde; depois, "Reduzir tamanho" no modo "Páginas como imagem" transforma as páginas em imagem e o texto de baixo deixa de ser texto. Confira tentando selecionar e copiar no resultado.',
+  tarja: 'Para tarjar de verdade, anexe o PDF e peça, por exemplo: "tarjar o CPF e o telefone" ou "tarjar \"Maria Souza\"". Eu cubro com preto e transformo a página em imagem, então o texto de baixo é apagado e não dá para copiar. Em PDF escaneado a tarja depende do OCR, que pode deixar passar algum dado: olhe cada página antes de enviar. Um retângulo simples por cima (como "cobrir" na Central de PDF do Argo SUAS) só esconde: o texto continua embaixo.',
   texto: 'Não consigo alterar o texto que já está dentro do PDF: ele guarda letras posicionadas, não parágrafos. Eu posso escrever um texto novo por cima, preencher campos de formulário, numerar, carimbar e mexer nas páginas. Para mudar o conteúdo, corrija no arquivo de origem (Word, Verbus) e gere o PDF de novo, ou use "PDF → Word" na Central de PDF do Argo SUAS e edite o .docx.',
-  comprimir: 'Comprimir ou reduzir o tamanho do PDF eu não faço por aqui. Isso é função da Central de PDF do Argo SUAS ("Reduzir tamanho"): no modo "Manter o texto" só as imagens são recomprimidas e o texto continua selecionável; no modo "Páginas como imagem" o arquivo fica menor, mas o texto deixa de poder ser copiado. Peça "abrir a central de pdf".',
+  comprimir: 'Anexe o PDF e peça "comprimir o pdf" (mantém o texto) ou "comprimir o pdf, bem pequeno" (páginas viram imagem: menor, mas o texto deixa de ser copiável). Também dá para "dividir em partes de até 5 MB". A Central de PDF do Argo SUAS tem "Reduzir tamanho" com mais opções.',
   senha: 'Para colocar senha, anexe o PDF e use o campo local de proteção que aparece na resposta. A senha não deve ser escrita na conversa: ela não vai à IA nem ao histórico. A proteção usa AES-256. Anote a senha: se esquecida, não há recuperação. Para remover senha, use a Central de PDF e informe a senha conhecida.',
-  ocr: 'Não faço OCR (reconhecer o texto de um PDF escaneado) nem leio o conteúdo do PDF. A Central de PDF do Argo SUAS tem "Extrair texto (.txt)", que copia o texto página por página, mas só de PDF com texto selecionável; documento escaneado (foto) não tem texto para copiar e também não passa por OCR lá.',
+  ocr: 'Para ler um PDF escaneado, anexe o arquivo e peça "fazer OCR": eu reconheço o texto no aparelho (a imagem não sai daqui) e devolvo uma cópia pesquisável e um .txt. Depois disso "extrair o texto", "buscar", "resumir", "tarjar" e "contar palavras" também funcionam em escaneado. O OCR erra letras, acentos e números com facilidade: confira no original.',
   assinatura: 'Assinatura digital com certificado eu não faço. Posso colocar a imagem de uma assinatura escaneada na página ("colocar a assinatura no canto inferior direito da última página", anexando a imagem), mas isso é só uma imagem e não tem validade de certificado digital.',
-  branco: 'Ainda não sei achar páginas em branco sozinha. Diga quais páginas remover, por exemplo: "remover as páginas 3 e 7". No Argo SUAS, "Reorganizar páginas" (Central de PDF) mostra todas as miniaturas para você tirar, girar ou duplicar páginas.',
+  branco: 'Anexe o PDF e peça "remover as páginas em branco" (eu acho as páginas vazias sozinha) ou diga quais remover: "remover as páginas 3 e 7". No Argo SUAS, "Reorganizar páginas" mostra as miniaturas.',
   converter: 'Converter PDF para Word ou imagem eu não faço por aqui; eu edito PDFs. A Central de PDF do Argo SUAS faz PDF → Word, Word → PDF e PDF → JPG, e fotos JPG e PNG viram PDF (aqui ou na Central, em "Digitalizar"). Peça "abrir a central de pdf".'
 };
 

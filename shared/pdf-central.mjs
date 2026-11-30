@@ -34,7 +34,7 @@ var PC_TEXTOS = {
     'Se você **sabe** a senha, a ferramenta **Remover senha** (Central de PDF) gera uma cópia que abre sem senha; você digita a senha no campo dela. ' +
     'Se a senha foi esquecida, não há como recuperar: peça uma cópia nova a quem gerou ou enviou o arquivo.',
   'ocr': 'A Central de PDF não faz OCR (reconhecer o texto de um documento escaneado). **Extrair texto** só copia o texto de PDF que tem texto selecionável; ' +
-    'página escaneada é uma foto e não tem texto para copiar. Para ter o texto, refaça o arquivo a partir do original (Word, Verbus) ou digite.',
+    'página escaneada é uma foto e não tem texto para copiar. No Paulus, anexe o PDF e peça **"fazer OCR"**: eu reconheço o texto no aparelho e devolvo uma cópia pesquisável (confira no original, o OCR erra letras e números). Ou refaça o arquivo a partir do original (Word, Verbus).',
   'paginas-branco': 'Ainda não sei achar páginas em branco sozinho. Em **Organizar** (Central de PDF) você vê todas as miniaturas e tira, gira ou duplica as páginas; ' +
     'ou diga quais páginas excluir, por exemplo: "excluir as páginas 3 e 7".',
   'assinatura-digital': 'Assinatura digital com certificado (ICP-Brasil, gov.br) eu não faço. Em **Editar e assinar** dá para colocar a imagem de uma assinatura escaneada ou desenhada ' +

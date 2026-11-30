@@ -8,6 +8,10 @@
 //     renderizar  async (indicePagina0, { escala, formato:'jpeg'|'png', qualidade, tarjas:[{x,y,w,h}] }) -> Uint8Array
 //                 (só no navegador: desenha a página em canvas; as tarjas vêm em coordenadas do PDF, origem embaixo à esquerda, sem rotação)
 //
+//     ocr         (opcional) async (imagemBytes) -> { largura, altura, palavras:[{ texto, x0, y0, x1, y1, linha, conf }] }  (pixels da imagem, origem em cima à esquerda)
+//                 Com `ocr` e `renderizar`, as páginas SEM texto selecionável (escaneadas) são lidas por OCR no aparelho e todas as ferramentas de texto passam a funcionar nelas.
+//     progresso   (opcional) (texto) => void, para avisar "lendo a página 3 de 12 por OCR".
+//
 // Todas recebem bytes (Uint8Array) e devolvem { ok, texto, arquivos:[{nome,bytes,tipo}], ... }. Erros de uso viram { ok:false, texto }.
 // Tarja REAL: a página tarjada é rasterizada (vira imagem com as caixas pretas já pintadas), então o texto de baixo deixa de existir no arquivo.
 // Limite honesto: página tarjada perde o texto selecionável. Sem lookbehind e sem BigInt de propósito (Safari/iOS antigos).
@@ -55,8 +59,14 @@ async function maisAbrirLib(deps, bytes) {
 }
 
 // ------------------------------------------------------------------ leitura de texto com posição
-export async function lerPaginasComTexto(deps, bytes) {
-  var doc = await maisAbrirJs(deps, bytes), paginas = [];
+var MAIS_MAX_PAGINAS_OCR = 30;
+var MAIS_ESCALA_OCR = 3;
+var MAIS_CONF_MIN = 25;
+
+// opc.ocr === false: só o texto que já existe no arquivo (diagnóstico, conferência, comparação).
+// Com deps.ocr + deps.renderizar, páginas sem texto são lidas por OCR (até 30 por pedido; página girada não entra). deps._ocr conta o que foi feito.
+export async function lerPaginasComTexto(deps, bytes, opc) {
+  var doc = await maisAbrirJs(deps, bytes), paginas = [], usar = !!(deps.ocr && deps.renderizar) && !(opc && opc.ocr === false);
   for (var i = 1; i <= doc.numPages; i++) {
     var pg = await doc.getPage(i), vp = pg.getViewport({ scale: 1 }), c = await pg.getTextContent(), itens = [], txt = '';
     c.items.forEach(function (it) {
@@ -64,19 +74,136 @@ export async function lerPaginasComTexto(deps, bytes) {
       if (it.str && it.str.trim()) itens.push({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width || 0, h: it.height || Math.abs(it.transform[3]) || 10 });
       txt += it.str + (it.hasEOL ? '\n' : (it.str ? ' ' : ''));
     });
-    paginas.push({ pagina: i, largura: vp.width, altura: vp.height, itens: itens, texto: txt.replace(/[ \t]+\n/g, '\n').replace(/[ \t]{2,}/g, ' ').trim() });
+    var v = pg.view || [0, 0];
+    paginas.push({ pagina: i, largura: vp.width, altura: vp.height, itens: itens, texto: txt.replace(/[ \t]+\n/g, '\n').replace(/[ \t]{2,}/g, ' ').trim(), rotacao: pg.rotate || 0, origemX: v[0] || 0, origemY: v[1] || 0 });
   }
+  if (usar) await maisAplicarOcr(deps, paginas);
   return paginas;
+}
+
+// Resultado do tesseract.js -> palavras no formato de deps.ocr. Aceita a saída nova (data.blocks > parágrafos > linhas > palavras, pedida com { blocks: true })
+// e a antiga (data.words / data.lines). `linha` é o número da linha, para o texto manter as quebras.
+export function palavrasDoTesseract(data) {
+  var out = [], d = data || {}, linhas = [];
+  if (Array.isArray(d.blocks)) {
+    d.blocks.forEach(function (b) { (b.paragraphs || []).forEach(function (pa) { (pa.lines || []).forEach(function (l) { linhas.push(l.words || []); }); }); });
+  } else if (Array.isArray(d.lines) && d.lines.length) {
+    d.lines.forEach(function (l) { linhas.push(l.words || []); });
+  } else if (Array.isArray(d.words)) {
+    var ultimo = null, atual = null;
+    d.words.forEach(function (w) {
+      var cy = w.bbox ? (w.bbox.y0 + w.bbox.y1) / 2 : 0, h = w.bbox ? (w.bbox.y1 - w.bbox.y0) : 0;
+      if (ultimo === null || Math.abs(cy - ultimo) > h * 0.6) { atual = []; linhas.push(atual); }
+      atual.push(w); ultimo = cy;
+    });
+  }
+  linhas.forEach(function (ws, i) {
+    ws.forEach(function (w) {
+      var bb = w.bbox || {};
+      if (![bb.x0, bb.y0, bb.x1, bb.y1].every(function (n) { return typeof n === 'number' && isFinite(n); })) return;
+      out.push({ texto: w.text, x0: bb.x0, y0: bb.y0, x1: bb.x1, y1: bb.y1, linha: i, conf: typeof w.confidence === 'number' ? w.confidence : undefined });
+    });
+  });
+  return out;
+}
+
+// Converte as palavras do OCR (pixels) em itens de texto no mesmo formato do pdf.js (pontos do PDF, y = linha de base).
+export function maisItensDoOcr(res, p) {
+  var itens = [], txt = '', linhaAnt = null;
+  if (!res || !res.largura || !res.altura || !Array.isArray(res.palavras)) return { itens: itens, texto: txt };
+  var sx = p.largura / res.largura, sy = p.altura / res.altura;
+  res.palavras.forEach(function (w) {
+    var t = String(w.texto == null ? '' : w.texto).trim();
+    if (!t || (typeof w.conf === 'number' && w.conf < MAIS_CONF_MIN)) return;
+    var caixaH = (w.y1 - w.y0) * sy, h = caixaH / 1.2, base = p.altura - w.y1 * sy;
+    itens.push({ str: t, x: p.origemX + w.x0 * sx, y: p.origemY + base + 0.2 * h, w: (w.x1 - w.x0) * sx, h: h });
+    if (linhaAnt !== null && w.linha !== linhaAnt) txt += '\n'; else if (txt) txt += ' ';
+    txt += t; linhaAnt = w.linha;
+  });
+  return { itens: itens, texto: txt.trim() };
+}
+
+async function maisAplicarOcr(deps, paginas) {
+  var estado = deps._ocr || (deps._ocr = { paginas: 0, puladas: 0, giradas: 0, falhas: 0 });
+  var alvo = paginas.filter(function (p) { return !p.texto; }), feitas = 0;
+  for (var k = 0; k < alvo.length; k++) {
+    var p = alvo[k];
+    if (p.rotacao) { estado.giradas++; continue; }
+    if (feitas >= MAIS_MAX_PAGINAS_OCR) { estado.puladas++; continue; }
+    feitas++;
+    if (typeof deps.progresso === 'function') { try { deps.progresso('Lendo a página ' + p.pagina + ' por OCR (' + feitas + ' de ' + Math.min(alvo.length, MAIS_MAX_PAGINAS_OCR) + ')…'); } catch (e) { /* ignora */ } }
+    try {
+      var img = await deps.renderizar(p.pagina - 1, { escala: MAIS_ESCALA_OCR, formato: 'png' });
+      var r = maisItensDoOcr(await deps.ocr(img), p);
+      if (r.texto) { p.itens = r.itens; p.texto = r.texto; p.ocr = true; estado.paginas++; }
+    } catch (e) { estado.falhas++; }
+  }
+}
+
+// Aviso padrão quando o OCR trabalhou (vai no fim da resposta de qualquer ferramenta de texto).
+export function maisNotaOcr(estado) {
+  if (!estado) return '';
+  var n = [];
+  if (estado.paginas) n.push('Li ' + estado.paginas + ' página(s) escaneada(s) por OCR (reconhecimento de imagem). O OCR pode errar letras, acentos e números: confira no original antes de usar.');
+  if (estado.puladas) n.push(estado.puladas + ' página(s) sem texto ficaram de fora (limite de ' + MAIS_MAX_PAGINAS_OCR + ' páginas por OCR em cada pedido). Divida o PDF e peça de novo.');
+  if (estado.giradas) n.push(estado.giradas + ' página(s) escaneada(s) estão giradas no arquivo e não foram lidas por OCR; peça "girar" para endireitar (salvando uma cópia) e tente de novo.');
+  if (estado.falhas) n.push('O OCR falhou em ' + estado.falhas + ' página(s).');
+  return n.join(' ');
+}
+
+// Mensagem quando não há texto para trabalhar: diz se é porque falta o OCR ou porque o OCR nada leu.
+function maisSemTexto(deps, oQue) {
+  if (deps && deps.ocr && deps.renderizar) return 'Este PDF não tem texto selecionável e o OCR (leitura de imagem) não encontrou texto legível nas páginas. Refaça a digitalização com boa luz, página reta e resolução de 200 a 300 dpi, ou use o arquivo de origem (Word, Verbus). ' + oQue;
+  return 'Este PDF não tem texto selecionável (parece escaneado) e o leitor de imagem (OCR) não está disponível neste aparelho agora. Tente de novo com a internet ligada (o OCR baixa uma vez) ou use o arquivo de origem (Word, Verbus). ' + oQue;
 }
 
 export async function extrairTexto(deps, bytes, nome) {
   var ps = await lerPaginasComTexto(deps, bytes);
   var com = ps.filter(function (p) { return p.texto; });
-  if (!com.length) return { ok: false, texto: 'Este PDF não tem texto selecionável (parece escaneado). Eu não faço OCR aqui; refaça o PDF a partir do original (Word, Verbus).' };
+  if (!com.length) return { ok: false, texto: maisSemTexto(deps, '') };
   var saida = ps.map(function (p) { return '--- Página ' + p.pagina + ' ---\n' + p.texto; }).join('\n\n');
   var enc = new TextEncoder().encode(saida);
   return { ok: true, texto: 'Extraí o texto de ' + com.length + ' de ' + ps.length + ' página(s).' + (com.length < ps.length ? ' As demais não têm texto selecionável.' : ''),
     arquivos: [{ nome: maisNomeBase(nome) + '-texto.txt', bytes: enc, tipo: 'text/plain' }], conteudo: saida };
+}
+
+// ------------------------------------------------------------------ OCR: cópia pesquisável
+// Lê por OCR as páginas sem texto e devolve (1) uma cópia do PDF com o texto reconhecido numa camada invisível (dá para buscar, selecionar e copiar; a imagem
+// continua igual) e (2) o texto em .txt. Páginas que já têm texto não são mexidas. O original não é alterado.
+export async function ocrPdf(deps, bytes, nome) {
+  if (!(deps.ocr && deps.renderizar)) return { ok: false, texto: 'O leitor de imagem (OCR) não está disponível neste aparelho agora. Ele baixa uma vez e depois funciona sem internet; confira a conexão e tente de novo. Enquanto isso, o arquivo de origem (Word, Verbus) dispensa OCR.' };
+  deps._ocr = { paginas: 0, puladas: 0, giradas: 0, falhas: 0 };
+  var ps = await lerPaginasComTexto(deps, bytes), L = deps.PDFLib;
+  var escaneadas = ps.filter(function (p) { return p.ocr; });
+  var semTexto = ps.filter(function (p) { return !p.texto; }).length;
+  if (!ps.some(function (p) { return !p.texto || p.ocr; })) return { ok: true, texto: 'Este PDF já tem texto selecionável em todas as páginas; não precisa de OCR.', arquivos: [] };
+  if (!escaneadas.length) return { ok: false, texto: maisSemTexto(deps, '') + (maisNotaOcr(deps._ocr) ? ' ' + maisNotaOcr(deps._ocr) : '') };
+  var doc = await maisAbrirLib(deps, bytes), fonte = await doc.embedFont(L.StandardFonts.Helvetica), cache = {};
+  function limpar(t) {
+    return String(t).split('').map(function (ch) {
+      if (cache[ch] === undefined) { try { fonte.widthOfTextAtSize(ch, 1); cache[ch] = ch; } catch (e) { cache[ch] = '?'; } }
+      return cache[ch];
+    }).join('');
+  }
+  var palavras = 0;
+  escaneadas.forEach(function (p) {
+    var pg = doc.getPage(p.pagina - 1);
+    p.itens.forEach(function (it) {
+      // o tamanho acompanha a largura da caixa do OCR (para a seleção, a busca e uma tarja futura cobrirem a palavra inteira), dentro de 0,6 a 1,6 vez a altura
+      var t = limpar(it.str), tam = Math.max(3, it.h * 0.95), nat = fonte.widthOfTextAtSize(t, tam);
+      if (nat > 0 && it.w > 0) tam = Math.max(2, Math.min(it.h * 1.6, Math.max(it.h * 0.6, tam * (it.w / nat))));
+      pg.drawText(t, { x: it.x, y: it.y, size: tam, font: fonte, opacity: 0 });
+      palavras++;
+    });
+  });
+  doc.setProducer('Paulus (OCR no aparelho)');
+  var saida = new Uint8Array(await doc.save());
+  var txt = ps.map(function (p) { return '--- Página ' + p.pagina + ' ---\n' + p.texto; }).join('\n\n');
+  var base = maisNomeBase(nome);
+  var nota = maisNotaOcr(deps._ocr);
+  return { ok: true, conteudo: txt, texto: 'Pronto: li ' + escaneadas.length + ' página(s) por OCR (' + palavras + ' palavras) e gerei uma cópia pesquisável. A aparência não muda; o texto está numa camada invisível, então dá para buscar e copiar.' +
+    (semTexto - escaneadas.length > 0 ? ' ' + (semTexto - escaneadas.length) + ' página(s) sem texto ficaram como estavam (em branco, giradas ou acima do limite).' : '') + (nota ? ' ' + nota : ''),
+    arquivos: [{ nome: base + '-pesquisavel.pdf', bytes: saida, tipo: 'application/pdf' }, { nome: base + '-texto.txt', bytes: new TextEncoder().encode(txt), tipo: 'text/plain' }] };
 }
 
 // ------------------------------------------------------------------ busca e achados
@@ -152,7 +279,7 @@ export async function tarjarPdf(deps, bytes, opcoes, nome) {
   var r = await localizarSensiveis(deps, bytes, o), ach = r.achados;
   var vistos = {};
   ach = ach.filter(function (a) { var k = a.pagina + '|' + Math.round(a.x) + '|' + Math.round(a.y) + '|' + Math.round(a.w); if (vistos[k]) return false; vistos[k] = 1; return true; });
-  if (!ach.length) return { ok: true, texto: 'Não achei nada para tarjar. Se o PDF é escaneado (foto), eu não consigo ler o texto dele.', arquivos: [], achados: 0 };
+  if (!ach.length) return { ok: true, texto: 'Não achei nada para tarjar.' + ((deps.ocr && deps.renderizar) ? ' Páginas escaneadas foram lidas por OCR, que pode não reconhecer tudo: abra o arquivo e confira se há dado sensível visível antes de enviar.' : ' Se o PDF é escaneado (foto), o texto dele não é lido sem OCR, e eu não consigo tarjar o que não leio: confira o arquivo.'), arquivos: [], achados: 0 };
   var porPag = {};
   ach.forEach(function (a) { (porPag[a.pagina] = porPag[a.pagina] || []).push({ x: a.x - 1, y: a.y - 1, w: a.w + 2, h: a.h + 2 }); });
   var origem = await maisAbrirLib(deps, bytes), novo = await deps.PDFLib.PDFDocument.create();
@@ -173,7 +300,7 @@ export async function tarjarPdf(deps, bytes, opcoes, nome) {
   var saida = new Uint8Array(await novo.save());
   var paginasTarjadas = Object.keys(porPag).length;
   return { ok: true, achados: ach.length, texto: 'Tarjei ' + ach.length + ' trecho(s) (' + maisResumoTipos(ach) + ') em ' + paginasTarjadas + ' página(s). ' +
-    'Essas páginas viraram imagem: o texto por baixo foi apagado de verdade e não dá para copiar. Confira o resultado antes de enviar. Tarjar só encontra texto digitado; PDF escaneado não.',
+    'Essas páginas viraram imagem: o texto por baixo foi apagado de verdade e não dá para copiar. Confira o resultado antes de enviar. Tarjar só cobre o que consegue ler: em página escaneada depende do OCR, que pode deixar passar dado (letra manuscrita, foto torta ou borrada); olhe cada página tarjada.',
     arquivos: [{ nome: maisNomeBase(nome) + '-tarjado.pdf', bytes: saida, tipo: 'application/pdf' }] };
 }
 
@@ -195,13 +322,14 @@ export async function destacarPdf(deps, bytes, termos, nome) {
 
 // ------------------------------------------------------------------ inspeção
 export async function inspecionarPdf(deps, bytes) {
+  deps = Object.assign({}, deps, { ocr: null });
   var js = await maisAbrirJs(deps, bytes), meta = {}, com = 0, ps = await lerPaginasComTexto(deps, bytes);
   try { var m = await js.getMetadata(); meta = (m && m.info) || {}; } catch (e) { meta = {}; }
   ps.forEach(function (p) { if (p.texto) com++; });
   var tam = ps.length ? Math.round(ps[0].largura) + ' × ' + Math.round(ps[0].altura) + ' pt' : '';
   var lib = await maisAbrirLib(deps, bytes), campos = 0;
   try { campos = lib.getForm().getFields().length; } catch (e) { campos = 0; }
-  var linhas = ['Páginas: ' + ps.length, 'Com texto selecionável: ' + com + (com < ps.length ? ' (as outras parecem imagem/escaneadas)' : ''), 'Tamanho da 1ª página: ' + tam,
+  var linhas = ['Páginas: ' + ps.length, 'Com texto selecionável: ' + com + (com < ps.length ? ' (as outras parecem imagem/escaneadas: peça "fazer OCR" para torná-las pesquisáveis)' : ''), 'Tamanho da 1ª página: ' + tam,
     'Campos de formulário: ' + campos, 'Tamanho do arquivo: ' + (maisBytes(bytes).length / 1024).toFixed(0) + ' KB'];
   if (meta.Title) linhas.push('Título: ' + meta.Title);
   if (meta.Author) linhas.push('Autor: ' + meta.Author + ' (dado oculto no arquivo)');
@@ -309,6 +437,7 @@ export async function textoParaPdf(deps, texto, titulo) {
 
 // ------------------------------------------------------------------ comparar
 export async function compararPdfs(deps, bytesA, bytesB) {
+  deps = Object.assign({}, deps, { ocr: null });   // o renderizador do app é do primeiro arquivo; comparar só o texto que já existe
   var a = await lerPaginasComTexto(deps, bytesA), b = await lerPaginasComTexto(deps, bytesB), dif = [], n = Math.max(a.length, b.length);
   function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
   for (var i = 0; i < n; i++) {
@@ -415,7 +544,7 @@ export async function paginasPorTermo(deps, bytes, termos, modo, nome) {
   var alvos = (termos || []).map(function (t) { return maisSemAcento(t).trim(); }).filter(Boolean);
   if (!alvos.length) return { ok: false, texto: 'Diga a palavra entre aspas, por exemplo: extrair as páginas que contêm "prazo".' };
   var ps = await lerPaginasComTexto(deps, bytes);
-  if (!ps.some(function (p) { return p.texto; })) return { ok: false, texto: 'Este PDF não tem texto selecionável (parece escaneado); eu não faço OCR, então não consigo achar páginas pela palavra.' };
+  if (!ps.some(function (p) { return p.texto; })) return { ok: false, texto: maisSemTexto(deps, 'Sem texto não consigo achar páginas pela palavra.') };
   var achadas = [];
   ps.forEach(function (p, i) { var s = maisSemAcento(p.texto); if (alvos.some(function (a) { return s.indexOf(a) !== -1; })) achadas.push(i); });
   var rot = '"' + termos.join('" ou "') + '"';
@@ -517,7 +646,7 @@ export async function contarPalavras(deps, bytes) {
     if (!p.texto) { sem++; return; }
     pal += p.texto.split(/\s+/).filter(Boolean).length; car += p.texto.replace(/\s+/g, '').length;
   });
-  if (!pal) return { ok: false, texto: 'Este PDF não tem texto selecionável (parece escaneado); não consigo contar palavras sem OCR.' };
+  if (!pal) return { ok: false, texto: maisSemTexto(deps, 'Sem texto não consigo contar palavras.') };
   var min = Math.max(1, Math.round(pal / 200));
   return { ok: true, texto: 'Palavras: ' + pal + '\nCaracteres (sem espaços): ' + car + '\nPáginas: ' + ps.length + (sem ? ' (' + sem + ' sem texto selecionável, não contadas)' : '') + '\nMédia: ' + Math.round(pal / (ps.length - sem)) + ' palavras por página\nLeitura estimada: cerca de ' + min + ' min (200 palavras por minuto)', palavras: pal, caracteres: car, paginas: ps.length };
 }
@@ -557,7 +686,7 @@ export async function trechosDoPdf(deps, bytes, termo) {
   var alvo = maisSemAcento(termo).trim();
   if (!alvo) return { ok: false, texto: 'Diga a palavra entre aspas, por exemplo: o que o PDF diz sobre "prazo".' };
   var ps = await lerPaginasComTexto(deps, bytes);
-  if (!ps.some(function (p) { return p.texto; })) return { ok: false, texto: 'Este PDF não tem texto selecionável (parece escaneado); eu não faço OCR, então não consigo achar trechos.' };
+  if (!ps.some(function (p) { return p.texto; })) return { ok: false, texto: maisSemTexto(deps, 'Sem texto não consigo achar trechos.') };
   var achados = [], total = 0;
   ps.forEach(function (p) {
     maisFrases(p.texto).forEach(function (f) {
@@ -581,7 +710,7 @@ export async function resumirPdf(deps, bytes, quantas, nome) {
       todas.push({ f: f, pag: p.pagina, i: todas.length, primeira: i === 0 });
     });
   });
-  if (todas.length < 3) return { ok: false, texto: 'Este PDF tem pouco texto selecionável (ou é escaneado). Eu não faço OCR, então não consigo resumir.' };
+  if (todas.length < 3) return { ok: false, texto: 'Este PDF tem pouco texto' + (deps && deps.ocr ? ' (mesmo com OCR nas páginas escaneadas)' : ' selecionável (ou é escaneado, e o OCR não está disponível agora)') + ', então não consigo resumir.' };
   function palavras(f) { return maisSemAcento(f).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 3 && MAIS_VAZIAS.indexOf(' ' + w + ' ') === -1; }); }
   todas.forEach(function (x) { x.w = palavras(x.f); x.w.forEach(function (w) { freq[w] = (freq[w] || 0) + 1; }); });
   todas.forEach(function (x) {
@@ -608,7 +737,7 @@ var MAIS_DADOS = [
 ];
 export async function dadosDoPdf(deps, bytes, quais, nome) {
   var ps = await lerPaginasComTexto(deps, bytes), sel = (quais && quais.length) ? quais : MAIS_DADOS.map(function (d) { return d.chave; }), porTipo = {};
-  if (!ps.some(function (p) { return p.texto; })) return { ok: false, texto: 'Este PDF não tem texto selecionável (parece escaneado); eu não faço OCR, então não consigo levantar dados.' };
+  if (!ps.some(function (p) { return p.texto; })) return { ok: false, texto: maisSemTexto(deps, 'Sem texto não consigo levantar dados.') };
   ps.forEach(function (p) {
     var t = p.texto;
     MAIS_DADOS.forEach(function (d) {
@@ -674,12 +803,13 @@ export async function removerPaginasDuplicadas(deps, bytes, nome) {
 // ------------------------------------------------------------------ ferramentas novas (v4): conferir antes de enviar, campos de formulário → CSV, acessibilidade, anexos embutidos.
 // Conferência final antes de enviar o PDF a outro órgão: junta o que importa num só relatório (✔ ok, ⚠ atenção).
 export async function conferirAntesDeEnviar(deps, bytes) {
+  deps = Object.assign({}, deps, { ocr: null });
   var L = deps.PDFLib, tam = maisBytes(bytes).length, lib = await maisAbrirLib(deps, bytes), ps = await lerPaginasComTexto(deps, bytes), ok = [], atencao = [];
   var n = ps.length, comTexto = ps.filter(function (p) { return p.texto; }).length;
   ok.push('Páginas: ' + n + ' · Tamanho: ' + (tam / 1048576 >= 1 ? (tam / 1048576).toFixed(1) + ' MB' : Math.round(tam / 1024) + ' KB'));
   if (tam > 10 * 1048576) atencao.push('Arquivo grande (' + (tam / 1048576).toFixed(1) + ' MB): muitos sistemas e e-mails recusam mais de 10 MB. Peça "dividir em partes de até 5 MB" ou "comprimir o PDF".');
-  if (comTexto === 0) atencao.push('Nenhuma página tem texto selecionável (escaneado): não dá para buscar nem copiar o texto, e leitores de tela não leem.');
-  else if (comTexto < n) atencao.push((n - comTexto) + ' página(s) sem texto selecionável (imagem ou em branco).');
+  if (comTexto === 0) atencao.push('Nenhuma página tem texto selecionável (escaneado): não dá para buscar nem copiar o texto, e leitores de tela não leem. Peça "fazer OCR" para gerar uma cópia pesquisável.');
+  else if (comTexto < n) atencao.push((n - comTexto) + ' página(s) sem texto selecionável (imagem ou em branco). Se são escaneadas, peça "fazer OCR".');
   else ok.push('Todas as páginas têm texto selecionável.');
   var br = [];
   try { br = await acharPaginasEmBranco(deps, bytes); } catch (e) { br = []; }
@@ -731,10 +861,11 @@ export async function camposParaCsv(deps, arquivos) {
 
 // Verificação simples de acessibilidade (o que dá para conferir sem ver a página): texto, título, idioma, estrutura marcada, marcadores.
 export async function verificarAcessibilidade(deps, bytes) {
+  deps = Object.assign({}, deps, { ocr: null });
   var L = deps.PDFLib, lib = await maisAbrirLib(deps, bytes), ps = await lerPaginasComTexto(deps, bytes), cat = lib.catalog, ok = [], falta = [];
   var com = ps.filter(function (p) { return p.texto; }).length;
-  if (!com) falta.push('Sem texto selecionável (escaneado): leitor de tela não lê nada. Gere o PDF de novo a partir do original (Word, Verbus).');
-  else if (com < ps.length) falta.push((ps.length - com) + ' página(s) sem texto selecionável: o leitor de tela pula essas páginas.'); else ok.push('Todas as páginas têm texto selecionável.');
+  if (!com) falta.push('Sem texto selecionável (escaneado): leitor de tela não lê nada. Peça "fazer OCR" para gerar uma cópia com texto, ou gere o PDF de novo a partir do original (Word, Verbus).');
+  else if (com < ps.length) falta.push((ps.length - com) + ' página(s) sem texto selecionável: o leitor de tela pula essas páginas ("fazer OCR" resolve nas escaneadas).'); else ok.push('Todas as páginas têm texto selecionável.');
   var titulo = ''; try { titulo = lib.getTitle() || ''; } catch (e) { titulo = ''; }
   if (titulo) ok.push('Título do documento: "' + titulo + '".'); else falta.push('Sem título gravado no arquivo (o leitor de tela lê o nome do arquivo). Peça: definir o título "..." .');
   var lang = cat.get(L.PDFName.of('Lang'));
@@ -807,6 +938,8 @@ export function lerPedidoPdfMais(texto, opcoes) {
   var reA = /["\u201c\u201d]([^"\u201c\u201d]{1,120})["\u201c\u201d]/g;
   while ((mm = reA.exec(bruto))) aspas.push(mm[1].trim());
   function T(re) { return re.test(n); }
+  // ---- OCR (v5): cópia pesquisável de PDF escaneado
+  if (T(/\bocr\b|\breconhec\w+ (?:de |o |do )?(?:texto|caracteres|letras)\b|\bpdf pesquisavel\b|\b(torn\w+|faca|fazer|deix\w+|transform\w+|convert\w+|gere|gerar|crie|criar)\b.*\b(pesquisavel|pesquisaveis|selecionavel|selecionaveis|buscavel)\b|\bler (?:o )?(?:pdf |documento )?escaneado\b/) && !T(/\b(extra\w+|mostr\w+|exib\w+|copi\w+)\b.*\btexto\b/)) return { op: 'ocr' };
   // ---- ferramentas novas (v4)
   if (T(/\b(confer\w+|revis\w+|verific\w+|checar|cheque|analis\w+|examin\w+)\b.*\b(antes de (?:enviar|mandar|protocolar|entregar|anexar)|pronto para (?:enviar|envio)|para enviar)\b|\bpronto para (?:enviar|envio|mandar)\b|\bcheck-?list\b.*\bpdf\b|\bantes de (?:enviar|mandar|protocolar)\b.*\b(pdf|arquivo)\b/)) return { op: 'conferir' };
   if (T(/\bacessibilidade\b|\bleitor(?:es)? de tela\b/) && T(/\b(confer\w+|verific\w+|checar|cheque|analis\w+|revis\w+|testar|teste|esta|tem)\b/)) return { op: 'acessibilidade' };
@@ -870,7 +1003,18 @@ export function lerPedidoPdfMais(texto, opcoes) {
 
 export async function executarPdfMais(pedido, arquivos, deps) {
   var nome = arquivos && arquivos[0] ? arquivos[0].nome : 'documento';
+  deps = Object.assign({}, deps, { _ocr: { paginas: 0, puladas: 0, giradas: 0, falhas: 0 } });
   try {
+    var r = await maisDespachar(pedido, arquivos, deps, nome);
+    if (pedido.op !== 'ocr' && r && r.texto) { var nota = maisNotaOcr(deps._ocr); if (nota) r.texto += '\n' + nota; }
+    return r;
+  } catch (e) {
+    return { ok: false, texto: e && e.pdf ? e.message : 'Não consegui concluir a operação neste PDF.' };
+  }
+}
+
+async function maisDespachar(pedido, arquivos, deps, nome) {
+  {
     if (pedido.op === 'comparar') {
       if (!arquivos || arquivos.length < 2) return { ok: false, texto: 'Para comparar, anexe dois PDFs.' };
       return await compararPdfs(deps, arquivos[0].bytes, arquivos[1].bytes);
@@ -887,6 +1031,7 @@ export async function executarPdfMais(pedido, arquivos, deps) {
     if (!arquivos || !arquivos.length) return { ok: false, texto: 'Anexe o PDF para eu trabalhar nele.' };
     var b = arquivos[0].bytes;
     switch (pedido.op) {
+      case 'ocr': return await ocrPdf(deps, b, nome);
       case 'conferir': return await conferirAntesDeEnviar(deps, b);
       case 'acessibilidade': return await verificarAcessibilidade(deps, b);
       case 'anexos': return await extrairAnexos(deps, b, nome);
@@ -917,7 +1062,5 @@ export async function executarPdfMais(pedido, arquivos, deps) {
       case 'porfolha': return await paginasPorFolha(deps, b, pedido.quantas, nome);
     }
     return { ok: false, texto: 'Não entendi essa operação de PDF.' };
-  } catch (e) {
-    return { ok: false, texto: e && e.pdf ? e.message : 'Não consegui concluir a operação neste PDF.' };
   }
 }
