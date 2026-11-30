@@ -1,0 +1,420 @@
+// Gráficos extras de tabelas (dispersão com tendência, bolhas, violino, densidade, ECDF, QQ, controle, cascata, funil, pirâmide,
+// radar, medidor, waffle, treemap, rosa, nuvem, calendário, sankey etc.), feitos inteiramente no aparelho: sem IA, sem rede.
+// FONTE ÚNICA: navegador (via build) e testes. Nomes com prefixo "gex"/"GEX".
+//
+//   graficoExtraEhPedido(texto)              -> true se o texto pede um dos tipos deste módulo
+//   graficoExtraResponder(texto, tabelaCsv)  -> { tipo:'grafico', texto, svg, grafico, csv? } ou null (deixa para os outros gráficos)
+//   graficoExtraSVG(g)                       -> desenha o gráfico montado (g = resposta.grafico)
+//
+// Reaproveita a leitura de pedidos do agrupamento (tabela-agrupar.mjs): colunas, filtros ("onde idade >= 60"), datas ("por mês"),
+// faixas ("faixas de 10") e top N valem aqui também.
+import { psiLerTabela, psiNorm, psiMencoes, psiNormInv, psiCorr } from './psicometria.mjs';
+import { agruparDados, agruparIndices } from './tabela-agrupar.mjs';
+import { gexDesenhar, gexFin, gexFmt } from './grafico-extra-svg.mjs';
+
+const gexNorm = (s) => psiNorm(String(s == null ? '' : s)).replace(/\s+/g, ' ');
+const gexSoma = (a) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
+const gexMedia = (a) => gexSoma(a) / a.length;
+const gexDp = (a) => { const m = gexMedia(a); return Math.sqrt(gexSoma(a.map((x) => (x - m) * (x - m))) / Math.max(1, a.length - 1)); };
+const gexQuantil = (s, q) => { const h = (s.length - 1) * q, i = Math.floor(h), f = h - i; return i + 1 < s.length ? s[i] + f * (s[i + 1] - s[i]) : s[i]; };
+const GEX_AVISO = 'A base não saiu deste aparelho e não consumiu cota de IA.';
+const GEX_MAX_PONTOS = 600, GEX_MAX_GRUPOS = 8;
+
+// ------------------------------------------------------------------ detecção
+
+const GEX_TIPOS = [
+  ['matrizdisp', /\b(?:matriz|painel) de dispersao\b|\bscatter ?matrix\b|\bpares de dispersao\b/],
+  ['violino', /\bviolin\w*\b/],
+  ['densidade', /\b(?:grafico de |curva de )?densidade\b|\bkde\b/],
+  ['ecdf', /\bdistribuicao acumulada\b|\becdf\b|\bfrequencias? acumulada\b|\bcurva acumulada\b/],
+  ['qq', /\bqq ?-?plot\b|\bq-q\b|\bquantil-quantil\b|\bgrafico qq\b/],
+  ['controle', /\b(?:grafico|carta) de controle\b|\bcontrol chart\b|\bspc\b/],
+  ['cascata', /\bcascata\b|\bwaterfall\b/],
+  ['funil', /\bfunil\b|\bfunnel\b/],
+  ['piramide', /\bpiramide\b/],
+  ['radar', /\bradar\b|\bgrafico de (?:aranha|teia)\b|\bteia de aranha\b/],
+  ['medidor', /\bmedidor\b|\bvelocimetro\b|\bgauge\b|\bindicador (?:de )?meta\b/],
+  ['waffle', /\bwaffle\b|\bgrafico de quadrados\b|\bpictograma\b/],
+  ['treemap', /\btree ?map\b|\bmapa de arvore\b|\bmapa de blocos\b|\bmapa de arvores\b/],
+  ['rosa', /\brosa (?:polar|dos ventos|de nightingale)\b|\bcoxcomb\b|\bgrafico polar\b|\barea polar\b/],
+  ['nuvem', /\bnuvem de palavras\b|\bword ?cloud\b|\bnuvem de termos\b/],
+  ['calendario', /\bcalendario (?:de |com )?(?:calor|atendimentos|registros|ocorrencias|frequencia|contagem)\b|\bmapa de calor de calendario\b|\bcalendar heat\w*\b|\bcalendario de calor\b|\bgrafico de calendario\b/],
+  ['sankey', /\bsankey\b|\bdiagrama de fluxo\b|\bfluxo de .+ para\b/],
+  ['pirulito', /\bpirulito\b|\blollipop\b|\bgrafico de pirulitos\b/],
+  ['bolhas', /\bbolhas?\b|\bbubble\b/],
+  ['degraus', /\bem degraus\b|\bgrafico de degraus\b|\bem escada\b|\bstep chart\b/],
+  ['mediamovel', /\bmedias? mov(?:eis|el)\b|\bmoving average\b/],
+  ['dispersao', /\bdispersao\b|\bscatter\b|\bnuvem de pontos\b/]
+];
+function gexTipo(n) {
+  for (let i = 0; i < GEX_TIPOS.length; i++) if (GEX_TIPOS[i][1].test(n)) return GEX_TIPOS[i][0];
+  return null;
+}
+export function graficoExtraEhPedido(texto) { return !!gexTipo(gexNorm(texto)); }
+
+// ------------------------------------------------------------------ resposta
+
+function gexResp(texto, g, extra) {
+  return Object.assign({
+    tipo: 'grafico', analise: g ? g.tipo : 'grafico', texto: texto, sensivel: true, fontes: [],
+    avisos: ['A tabela foi processada neste aparelho; não foi enviada à IA nem à rede.'], pergunta: '', docs: []
+  }, g ? { svg: graficoExtraSVG(g), grafico: g } : {}, extra || {});
+}
+function gexFinal(ctx, g, usados, extra) {
+  if (!g.titulo) g.titulo = 'Gráfico';
+  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter(Boolean);
+  const total = ctx.total;
+  const texto = 'Gráfico de ' + g.titulo.charAt(0).toLowerCase() + g.titulo.slice(1) + ' criado localmente. ' + (g.descr || '') + '\n\n' + (ctx.filtroTxt ? 'Filtro: ' + ctx.filtroTxt + '. ' : '') +
+    usados + ' de ' + total + ' registros usados' + (usados < total ? ' (o resto ficou de fora por filtro ou por valor ausente)' : '') + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GEX_AVISO;
+  const r = gexResp(texto, g, extra || {});
+  if (!r.svg) return gexResp('Não consegui desenhar esse gráfico com os dados da tabela.', null);
+  return r;
+}
+function gexMsg(texto, tabela) { return gexResp(texto + gexExemplos(tabela), null); }
+function gexExemplos(tabela) {
+  const cols = tabela.colunas.filter((c) => !c.pii && !c.id), cats = cols.filter((c) => c.tipo === 'cat'), nums = cols.filter((c) => c.tipo === 'num'), ex = [];
+  if (nums.length > 1) ex.push('“dispersão de ' + nums[0].nome + ' e ' + nums[1].nome + ' com tendência”');
+  if (nums[0] && cats[0]) ex.push('“violino de ' + nums[0].nome + ' por ' + cats[0].nome + '”');
+  if (cats[0]) ex.push('“treemap de contagem por ' + cats[0].nome + '”', '“funil de contagem por ' + cats[0].nome + '”');
+  if (nums[0]) ex.push('“medidor da média de ' + nums[0].nome + '”');
+  return ex.length ? '\n\nExemplos: ' + ex.join(', ') + '.' : '';
+}
+
+// ------------------------------------------------------------------ apoio
+
+const gexUteis = (tabela) => tabela.colunas.filter((c) => !c.pii && !c.id);
+const gexEhData = (s) => /^\d{1,2}\/\d{1,2}\/\d{4}$|^\d{4}-\d{2}-\d{2}/.test(String(s == null ? '' : s).trim());
+function gexColData(tabela) {
+  return tabela.colunas.filter((c) => c.tipo === 'cat').filter((c) => { const v = c.valores.filter((x) => x != null); return v.length > 0 && v.filter(gexEhData).length >= v.length * 0.7; })[0] || null;
+}
+function gexDia(s) {
+  const t = String(s).trim(); let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t), d, mo, a;
+  if (m) { d = +m[1]; mo = +m[2]; a = +m[3]; } else { m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t); if (!m) return NaN; a = +m[1]; mo = +m[2]; d = +m[3]; }
+  return Math.round(Date.UTC(a, mo - 1, d) / 86400000);
+}
+function gexMenc(ctx) { return psiMencoes(ctx.n, { colunas: gexUteis(ctx.tabela) }); }
+function gexNums(ctx, minimo, maximo) {
+  const uteis = gexUteis(ctx.tabela).filter((c) => c.tipo === 'num' && c.nUnicos > 1), m = gexMenc(ctx).filter((x) => x.c.tipo === 'num' && x.c.nUnicos > 1 && !x.grupo).map((x) => x.c);
+  const lista = m.slice(); uteis.forEach((c) => { if (lista.length < minimo && lista.indexOf(c) < 0) lista.push(c); });
+  return lista.slice(0, maximo || lista.length);
+}
+function gexGrupo(ctx) {
+  const dt = gexColData(ctx.tabela), c = gexMenc(ctx).filter((x) => x.c.tipo === 'cat' && x.c !== dt && x.c.nUnicos >= 2 && x.c.nUnicos <= 40).sort((a, b) => (b.grupo ? 1 : 0) - (a.grupo ? 1 : 0))[0];
+  return c ? c.c : null;
+}
+function gexColsCat(ctx, k) {
+  const dt = gexColData(ctx.tabela), l = gexMenc(ctx).filter((x) => x.c.tipo === 'cat' && x.c !== dt && x.c.nUnicos >= 2).map((x) => x.c);
+  gexUteis(ctx.tabela).filter((c) => c.tipo === 'cat' && c !== dt && c.nUnicos >= 2 && c.nUnicos <= 30).forEach((c) => { if (l.length < k && l.indexOf(c) < 0) l.push(c); });
+  return l.slice(0, k);
+}
+// grupos de uma coluna numérica: [{ rot, xs }] (maiores primeiro, no máximo GEX_MAX_GRUPOS)
+function gexGruposNum(ctx, num, cat) {
+  const idx = ctx.idx || num.valores.map((_, i) => i);
+  if (!cat) { const xs = []; idx.forEach((i) => { if (gexFin(num.valores[i])) xs.push(num.valores[i]); }); return { grupos: xs.length ? [{ rot: num.nome, xs: xs }] : [], usados: xs.length, notas: [] }; }
+  const mp = new Map(); let usados = 0;
+  idx.forEach((i) => { const v = num.valores[i], k = cat.valores[i]; if (!gexFin(v) || k == null) return; usados++; if (!mp.has(k)) mp.set(k, []); mp.get(k).push(v); });
+  let grupos = Array.from(mp.entries()).map((e) => ({ rot: String(e[0]), xs: e[1] })); const notas = [];
+  if (grupos.length > GEX_MAX_GRUPOS) { grupos.sort((a, b) => b.xs.length - a.xs.length); grupos = grupos.slice(0, GEX_MAX_GRUPOS); notas.push('Mostrei os ' + GEX_MAX_GRUPOS + ' maiores grupos de ' + mp.size + '.'); }
+  else grupos.sort((a, b) => a.rot.localeCompare(b.rot, 'pt-BR'));
+  return { grupos: grupos.filter((g) => g.xs.length >= 2), usados: usados, notas: notas };
+}
+function gexKde(xs, lo, hi, k) {
+  const s = xs.slice().sort((a, b) => a - b), n = s.length, sd = gexDp(s), iqr = gexQuantil(s, 0.75) - gexQuantil(s, 0.25);
+  let h = 0.9 * Math.min(sd || Infinity, iqr / 1.34 || Infinity) * Math.pow(n, -0.2); if (!isFinite(h) || h <= 0) h = (hi - lo) / 20 || 1;
+  const out = []; for (let j = 0; j <= k; j++) { const x = lo + (hi - lo) * j / k; let d = 0; for (let i = 0; i < n; i++) { const z = (x - s[i]) / h; d += Math.exp(-0.5 * z * z); } out.push([x, d / (n * h * Math.sqrt(2 * Math.PI))]); }
+  return out;
+}
+function gexAmostra(v, max) { if (v.length <= max) return v; const o = [], p = v.length / max; for (let i = 0; i < max; i++) o.push(v[Math.floor(i * p)]); return o; }
+function gexUm(ctx) { const ad = ctx.ad; if (!ad || ad.semColunas || ad.erro || !ad.r || ad.r.vazio) return null; const d = ad.r.dados; return d && d.kind === '1d' && d.series && d.series.length ? d : null; }
+function gexDois(ctx) { const ad = ctx.ad; if (!ad || ad.semColunas || ad.erro || !ad.r || ad.r.vazio) return null; const d = ad.r.dados; return d && d.kind === '2d' ? d : null; }
+const gexNomeCab = (ctx) => String((ctx.ad && ctx.ad.r && ctx.ad.r.cab && ctx.ad.r.cab[0]) || '').replace(/ \(.*$/, '');
+const gexUsados = (ctx) => (ctx.ad && ctx.ad.r ? ctx.ad.r.usados : ctx.total);
+const gexPedeAgrupar = (ctx, tipo) => (ctx.ad && ctx.ad.r && ctx.ad.r.vazio ? 'Nenhum registro atende ao pedido.' + (ctx.filtroTxt ? ' Filtro: ' + ctx.filtroTxt + '.' : '') : 'Diga por qual coluna agrupar o ' + tipo + ' (exemplo: “' + tipo + ' de contagem por ' + (gexColsCat(ctx, 1)[0] ? gexColsCat(ctx, 1)[0].nome : 'bairro') + '”).');
+
+// ------------------------------------------------------------------ resposta principal
+
+export function graficoExtraResponder(texto, conteudoTabela) {
+  const n = gexNorm(texto), tipo = gexTipo(n);
+  if (!tipo || !conteudoTabela || !String(conteudoTabela).trim()) return null;
+  const tabela = psiLerTabela(String(conteudoTabela), { leve: true });
+  if (!tabela) return null;
+  // “média móvel” é o tipo do gráfico, não a função de agrupamento
+  const ad = agruparDados(tipo === 'mediamovel' ? texto.replace(/m[eé]dias? m[oó]v(?:eis|el)(?: (?:de|com) \d+)?|janela (?:de )?\d+/gi, ' ') : texto, tabela);
+  if (ad && ad.erro) return gexResp(ad.erro, null);
+  const esp = ad ? ad.esp : null, filtroTxt = esp && esp.filtros.length ? esp.filtros.map((x) => x.texto).join(' e ') : '';
+  const idx = esp ? agruparIndices(esp, tabela.n) : null, ctx = { tabela: tabela, n: n, texto: texto, tipo: tipo, ad: ad, esp: esp, filtroTxt: filtroTxt, idx: idx, total: tabela.n };
+  // pedido de dispersão simples (sem tendência, grupo ou bolhas) fica com o gráfico simples
+  if (tipo === 'dispersao' && !/\b(tendencia|regressao|ajuste|reta|por|segundo|cor|bolha)\b/.test(n) && !filtroTxt && gexNums(ctx, 2).length === 2 && !gexGrupo(ctx)) return null;
+  const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, controle: gexControle,
+    degraus: gexLinhas, mediamovel: gexLinhas, pirulito: gexPirulito, cascata: gexCascata, funil: gexFunil, piramide: gexPiramide, radar: gexRadar, medidor: gexMedidor,
+    waffle: gexWaffle, treemap: gexTreemap, rosa: gexRosa, nuvem: gexNuvem, calendario: gexCalendario, sankey: gexSankey }[tipo];
+  try { return f(ctx); } catch (e) { return gexMsg('Não consegui montar esse gráfico com os dados da tabela.', tabela); }
+}
+
+// ------------------------------------------------------------------ dispersão, bolhas, matriz
+function gexRegressao(pts) {
+  const n = pts.length; if (n < 3) return null;
+  const mx = gexMedia(pts.map((p) => p.x)), my = gexMedia(pts.map((p) => p.y)); let sxx = 0, sxy = 0, syy = 0;
+  pts.forEach((p) => { sxx += (p.x - mx) * (p.x - mx); sxy += (p.x - mx) * (p.y - my); syy += (p.y - my) * (p.y - my); });
+  if (!(sxx > 0) || !(syy > 0)) return null; const b = sxy / sxx, r = sxy / Math.sqrt(sxx * syy);
+  return { a: my - b * mx, b: b, r: r, r2: r * r, n: n, xmin: Math.min.apply(null, pts.map((p) => p.x)), xmax: Math.max.apply(null, pts.map((p) => p.x)) };
+}
+function gexDispersao(ctx, comBolha) {
+  const nums = gexNums(ctx, 2, comBolha ? 3 : 2);
+  if (nums.length < 2) return gexMsg('Para a dispersão preciso de duas colunas numéricas.', ctx.tabela);
+  const [cx, cy, cs] = nums, cat = gexGrupo(ctx), idx = ctx.idx || cx.valores.map((_, i) => i), mapa = new Map(), notas = []; let pts = [];
+  idx.forEach((i) => {
+    const x = cx.valores[i], y = cy.valores[i], s = cs ? cs.valores[i] : 0; if (!gexFin(x) || !gexFin(y) || (cs && !gexFin(s))) return;
+    let gi = 0; if (cat) { const k = cat.valores[i]; if (k == null) return; if (!mapa.has(k)) mapa.set(k, mapa.size); gi = mapa.get(k); }
+    pts.push({ x: x, y: y, s: s, gi: gi });
+  });
+  if (pts.length < 2) return ctx.filtroTxt ? gexResp('Nenhum registro atende ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : gexMsg('Há poucos registros com ' + cx.nome + ' e ' + cy.nome + ' preenchidos.', ctx.tabela);
+  const usados = pts.length; let grupos = cat ? Array.from(mapa.keys()).map(String) : [cx.nome + ' × ' + cy.nome];
+  if (grupos.length > GEX_MAX_GRUPOS) { const cont = {}; pts.forEach((p) => { cont[p.gi] = (cont[p.gi] || 0) + 1; }); const top = Object.keys(cont).sort((a, b) => cont[b] - cont[a]).slice(0, GEX_MAX_GRUPOS).map(Number), re = {}; top.forEach((g, k) => { re[g] = k; });
+    pts = pts.filter((p) => re[p.gi] != null).map((p) => Object.assign({}, p, { gi: re[p.gi] })); grupos = top.map((g) => grupos[g]); notas.push('Mostrei os ' + GEX_MAX_GRUPOS + ' maiores grupos.'); }
+  if (pts.length > GEX_MAX_PONTOS) { pts = gexAmostra(pts, GEX_MAX_PONTOS); notas.push('Desenhei ' + GEX_MAX_PONTOS + ' pontos de ' + usados + ' (amostra regular); a tendência usa todos.'); }
+  const todos = pts, retas = [];
+  if (/\b(tendencia|regressao|ajuste|reta)\b/.test(ctx.n)) {
+    grupos.forEach((rot, gi) => { const r = gexRegressao(todos.filter((p) => p.gi === gi)); if (r) retas.push(Object.assign(r, { gi: gi, rot: grupos.length > 1 ? rot : '' })); });
+    if (!retas.length) notas.push('Não deu para calcular a tendência (pouca variação).');
+  }
+  const g = { tipo: 'dispersao', titulo: (comBolha ? 'Bolhas de ' : 'Dispersão de ') + cx.nome + ' e ' + cy.nome + (cs ? ' (tamanho: ' + cs.nome + ')' : '') + (cat ? ' por ' + cat.nome : ''), xNome: cx.nome, yNome: cy.nome, sNome: cs ? cs.nome : null, pts: pts, grupos: grupos, retas: retas, notas: notas,
+    sub: usados + ' pontos' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = usados + ' ponto(s).' + retas.map((r) => ' ' + (r.rot ? r.rot + ': ' : '') + 'correlação r = ' + gexFmt(r.r, 2) + ' (R² = ' + gexFmt(r.r2, 2) + ').').join('');
+  const csv = '﻿' + [[cx.nome, cy.nome].concat(cs ? [cs.nome] : [], cat ? [cat.nome] : []).join(';')].concat(todos.map((p) => [p.x, p.y].concat(cs ? [p.s] : [], cat ? [grupos[p.gi]] : []).map((v) => String(v).replace('.', ',')).join(';'))).join('\r\n') + '\r\n';
+  return gexFinal(ctx, g, usados, { csv: csv, csvNome: 'dispersao-' + gexNorm(cx.nome + '-' + cy.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+function gexBolhas(ctx) {
+  const nums = gexNums(ctx, 3, 3).filter((c) => gexMenc(ctx).some((m) => m.c === c));
+  if (nums.length >= 2 || (gexNums(ctx, 3, 3).length >= 3 && gexColsCat(ctx, 2).length < 2)) return gexDispersao(ctx, true);
+  const d = gexDois(ctx);
+  if (!d) return gexMsg('Para bolhas, indique três colunas numéricas (exemplo: “bolhas de idade, renda e valor”) ou duas categorias (“bolhas de bairro por sexo”).', ctx.tabela);
+  const g = { tipo: 'bolhasmatriz', titulo: 'Bolhas de ' + gexNomeCab(ctx).replace(/\s*\\.*$/, '') + ' por ' + (ctx.ad.r.cab[0] || '').split('\\').pop().trim(), linhas: d.linhas, colunas: d.colunas, grade: d.grade, notas: [], sub: 'área da bolha proporcional ao valor' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  if (g.linhas.length > 25) { g.linhas = g.linhas.slice(0, 25); g.grade = g.grade.slice(0, 25); g.notas.push('Mostrei as 25 primeiras linhas.'); }
+  g.descr = g.linhas.length + ' linha(s) × ' + g.colunas.length + ' coluna(s).';
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'bolhas.csv' });
+}
+function gexMatrizDisp(ctx) {
+  const nums = gexNums(ctx, 3, 5); if (nums.length < 3) return gexMsg('A matriz de dispersão precisa de ao menos três colunas numéricas.', ctx.tabela);
+  const idx = (ctx.idx || nums[0].valores.map((_, i) => i)).filter((i) => nums.every((c) => gexFin(c.valores[i])));
+  if (idx.length < 3) return gexResp('Poucos registros com todas essas colunas preenchidas.', null);
+  const usados = idx.length, amostra = gexAmostra(idx, 150), cols = nums.map((c) => ({ nome: c.nome, vals: amostra.map((i) => c.valores[i]) })), corr = nums.map((a) => nums.map((b) => psiCorr(idx.map((i) => a.valores[i]), idx.map((i) => b.valores[i]))));
+  const g = { tipo: 'matrizdisp', titulo: 'Matriz de dispersão: ' + nums.map((c) => c.nome).join(', '), cols: cols, corr: corr, notas: usados > 150 ? ['Desenhei 150 pontos por painel (amostra regular); a correlação usa todos os ' + usados + '.'] : [], sub: usados + ' registros' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = 'Maiores correlações: ' + (function () { const l = []; for (let i = 0; i < nums.length; i++) for (let j = i + 1; j < nums.length; j++) l.push([Math.abs(corr[i][j]), nums[i].nome + ' × ' + nums[j].nome + ' r=' + gexFmt(corr[i][j], 2)]); return l.sort((a, b) => b[0] - a[0]).slice(0, 3).map((x) => x[1]).join('; '); })() + '.';
+  return gexFinal(ctx, g, usados);
+}
+
+// ------------------------------------------------------------------ distribuições
+function gexBaseDistrib(ctx, rotuloTipo) {
+  const num = gexNums(ctx, 1, 1)[0]; if (!num) return { erro: gexMsg('Para ' + rotuloTipo + ' indique uma coluna numérica (exemplo: “' + rotuloTipo + ' de idade por sexo”).', ctx.tabela) };
+  const cat = gexGrupo(ctx), r = gexGruposNum(ctx, num, cat);
+  if (!r.grupos.length) return { erro: ctx.filtroTxt ? gexResp('Nenhum registro atende ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : gexMsg('Não há valores suficientes de ' + num.nome + (cat ? ' por ' + cat.nome : '') + '.', ctx.tabela) };
+  return { num: num, cat: cat, grupos: r.grupos, usados: r.usados, notas: r.notas };
+}
+function gexResumoGrupo(k) { const s = k.xs.slice().sort((a, b) => a - b); return { s: s, n: s.length, media: gexMedia(s), med: gexQuantil(s, 0.5), q1: gexQuantil(s, 0.25), q3: gexQuantil(s, 0.75) }; }
+function gexViolino(ctx) {
+  const b = gexBaseDistrib(ctx, 'violino'); if (b.erro) return b.erro;
+  const grupos = b.grupos.map((k) => {
+    const r = gexResumoGrupo(k), lo = r.s[0], hi = r.s[r.n - 1], iqr = r.q3 - r.q1, li = Math.max(lo, r.q1 - 1.5 * iqr), ls = Math.min(hi, r.q3 + 1.5 * iqr);
+    return { rot: k.rot, n: r.n, dens: gexKde(r.s, lo, hi, 60), med: r.med, q1: r.q1, q3: r.q3, min: li, max: ls, media: r.media };
+  });
+  const g = { tipo: 'violino', titulo: 'Violino de ' + b.num.nome + (b.cat ? ' por ' + b.cat.nome : ''), yNome: b.num.nome, xNome: b.cat ? b.cat.nome : '', grupos: grupos, notas: b.notas, sub: b.usados + ' observações · largura = densidade · caixa = quartis · ○ = mediana' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = grupos.slice(0, 4).map((k) => k.rot + ': mediana ' + gexFmt(k.med) + ' (n=' + k.n + ')').join('; ') + '.';
+  return gexFinal(ctx, g, b.usados);
+}
+function gexDensidade(ctx) {
+  const b = gexBaseDistrib(ctx, 'densidade'); if (b.erro) return b.erro;
+  const todos = [].concat.apply([], b.grupos.map((k) => k.xs)), s = todos.slice().sort((a, c) => a - c), pad = (s[s.length - 1] - s[0]) * 0.1 || 1, lo = s[0] >= 0 ? Math.max(0, s[0] - pad) : s[0] - pad, hi = s[s.length - 1] + pad;
+  const grupos = b.grupos.map((k) => ({ rot: k.rot, n: k.xs.length, dens: gexKde(k.xs, lo, hi, 90), media: gexMedia(k.xs) }));
+  const g = { tipo: 'densidade', titulo: 'Densidade de ' + b.num.nome + (b.cat ? ' por ' + b.cat.nome : ''), xNome: b.num.nome, grupos: grupos, notas: b.notas, sub: b.usados + ' observações (estimativa por kernel gaussiano)' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = grupos.slice(0, 4).map((k) => k.rot + ': média ' + gexFmt(k.media) + ' (n=' + k.n + ')').join('; ') + '.';
+  return gexFinal(ctx, g, b.usados);
+}
+function gexEcdf(ctx) {
+  const b = gexBaseDistrib(ctx, 'distribuição acumulada'); if (b.erro) return b.erro;
+  const grupos = b.grupos.map((k) => { const r = gexResumoGrupo(k); return { rot: k.rot, xs: r.s, med: r.med }; });
+  const g = { tipo: 'ecdf', titulo: 'Distribuição acumulada de ' + b.num.nome + (b.cat ? ' por ' + b.cat.nome : ''), xNome: b.num.nome, grupos: grupos, notas: b.notas, sub: b.usados + ' observações' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = grupos.slice(0, 4).map((k) => k.rot + ': mediana ' + gexFmt(k.med)).join('; ') + '.';
+  return gexFinal(ctx, g, b.usados);
+}
+function gexQQ(ctx) {
+  const b = gexBaseDistrib(ctx, 'QQ plot'); if (b.erro) return b.erro;
+  const grupos = b.grupos.map((k) => { const s = k.xs.slice().sort((a, c) => a - c), m = s.length, q = gexAmostra(s.map((v, i) => [psiNormInv((i + 0.5) / m), v]), 300); return { rot: k.rot, q: q, mu: gexMedia(s), sd: gexDp(s) }; });
+  const g = { tipo: 'qq', titulo: 'QQ plot (normalidade) de ' + b.num.nome + (b.cat ? ' por ' + b.cat.nome : ''), yNome: b.num.nome, grupos: grupos, notas: b.notas, sub: b.usados + ' observações · linha = média e desvio-padrão observados' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = 'Quanto mais perto da linha, mais próxima da normal. Para teste formal, peça “teste de normalidade de ' + b.num.nome + '”.';
+  return gexFinal(ctx, g, b.usados);
+}
+
+// ------------------------------------------------------------------ séries: controle, degraus, média móvel
+function gexSerie(ctx) {
+  const d = gexUm(ctx); if (d && d.series.length) return { cats: d.rotulos.slice(), valores: d.series[0].valores.map((v) => (gexFin(v) ? v : null)), nome: d.series[0].nome, xNome: gexNomeCab(ctx), usados: gexUsados(ctx) };
+  const num = gexNums(ctx, 1, 1)[0]; if (!num) return null;
+  const idx = (ctx.idx || num.valores.map((_, i) => i)).filter((i) => gexFin(num.valores[i])), v = gexAmostra(idx, 150).map((i) => num.valores[i]);
+  return { cats: v.map((_, i) => String(i + 1)), valores: v, nome: num.nome, xNome: 'Ordem dos registros', usados: idx.length, bruto: true };
+}
+function gexControle(ctx) {
+  const s = gexSerie(ctx); if (!s) return gexMsg('Para o gráfico de controle indique uma série (exemplo: “gráfico de controle de contagem por semana” ou “de renda”).', ctx.tabela);
+  const v = s.valores.filter(gexFin); if (v.length < 5) return gexResp('O gráfico de controle precisa de ao menos 5 pontos.', null);
+  const media = gexMedia(v); let mr = 0; for (let i = 1; i < v.length; i++) mr += Math.abs(v[i] - v[i - 1]); mr /= v.length - 1; const sigma = mr / 1.128, ucl = media + 3 * sigma, lcl = media - 3 * sigma;
+  const fora = v.filter((x) => x > ucl || x < lcl).length, g = { tipo: 'controle', titulo: 'Gráfico de controle de ' + s.nome, cats: s.cats.filter((_, i) => gexFin(s.valores[i])), valores: v, media: media, ucl: ucl, lcl: lcl, yNome: s.nome, xNome: s.xNome, notas: s.bruto && s.usados > 150 ? ['Usei 150 pontos de ' + s.usados + ' (amostra regular).'] : [],
+    sub: 'carta de valores individuais · limites = média ± 3σ (σ pela amplitude móvel)' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = 'Média ' + gexFmt(media) + '; limites ' + gexFmt(lcl) + ' a ' + gexFmt(ucl) + '; ' + (fora ? fora + ' ponto(s) fora dos limites (em vermelho).' : 'nenhum ponto fora dos limites.');
+  return gexFinal(ctx, g, s.usados);
+}
+function gexLinhas(ctx) {
+  const d = gexUm(ctx); if (!d) return gexResp(gexPedeAgrupar(ctx, ctx.tipo === 'degraus' ? 'gráfico em degraus' : 'média móvel'), null);
+  const series = d.series.slice(0, 6).map((x) => ({ nome: x.nome, valores: x.valores.map((v) => (gexFin(v) ? v : null)) })), notas = [];
+  const ord = d.natural !== false && d.rotulos.length > 1; if (!ord) notas.push('Os rótulos não têm ordem natural; use por mês, semana ou dia para uma série no tempo.');
+  let titulo, descr;
+  if (ctx.tipo === 'mediamovel') {
+    const m = /\bjanela (?:de )?(\d{1,2})\b|\bmedias? mov(?:eis|el) (?:de |com )?(\d{1,2})\b/.exec(ctx.n), w = Math.max(2, Math.min(12, m ? +(m[1] || m[2]) : 3)), base = series[0].valores;
+    const mm = base.map((_, i) => { if (i < w - 1) return null; const j = base.slice(i - w + 1, i + 1); return j.every(gexFin) ? gexMedia(j) : null; });
+    series[0].fino = true; series.length = 1; series.push({ nome: 'Média móvel de ' + w, valores: mm }); titulo = 'Média móvel (' + w + ') de ' + series[0].nome; descr = 'Linha fina = valores originais; linha grossa = média dos últimos ' + w + ' períodos.';
+  } else { titulo = 'Degraus de ' + series.map((x) => x.nome).join(', ') + ' por ' + gexNomeCab(ctx); descr = series.length + ' série(s) em ' + d.rotulos.length + ' ponto(s).'; }
+  const g = { tipo: 'linhas', titulo: titulo, cats: d.rotulos.slice(), series: series, degraus: ctx.tipo === 'degraus', xNome: gexNomeCab(ctx), yNome: '', notas: notas, descr: descr, sub: ctx.filtroTxt || '', zero: false };
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'serie.csv' });
+}
+
+// ------------------------------------------------------------------ categorias
+function gexPirulito(ctx) {
+  const d = gexUm(ctx); if (!d) return gexResp(gexPedeAgrupar(ctx, 'pirulito'), null);
+  let cats = d.rotulos.slice(), valores = d.series[0].valores.map((v) => (gexFin(v) ? v : 0)); const notas = [];
+  if (cats.length > 30) { cats = cats.slice(0, 30); valores = valores.slice(0, 30); notas.push('Mostrei os 30 primeiros.'); }
+  const g = { tipo: 'pirulito', titulo: d.series[0].nome + ' por ' + gexNomeCab(ctx), cats: cats, valores: valores, notas: notas, sub: ctx.filtroTxt || '' };
+  g.descr = cats.length + ' categoria(s); maior: ' + cats[valores.indexOf(Math.max.apply(null, valores))] + ' (' + gexFmt(Math.max.apply(null, valores)) + ').';
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'pirulito.csv' });
+}
+function gexCascata(ctx) {
+  const d = gexUm(ctx); if (!d) return gexResp(gexPedeAgrupar(ctx, 'gráfico em cascata'), null);
+  if (d.aditivo === false) return gexResp('A cascata só faz sentido com contagem ou soma (valores que se acumulam). Exemplo: “cascata de soma de ' + (d.valNome || 'valor') + ' por mês”.', null);
+  const cats = d.rotulos.slice(0, 24), vals = d.series[0].valores.slice(0, 24).map((v) => (gexFin(v) ? v : 0)); let acc = 0; const passos = vals.map((v) => { const p = { de: acc, ate: acc + v, valor: v }; acc += v; return p; });
+  passos.push({ de: 0, ate: acc, valor: acc, total: true });
+  const g = { tipo: 'cascata', titulo: 'Cascata de ' + d.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx), cats: cats.concat(['Total']), passos: passos, yNome: d.series[0].nome, notas: d.rotulos.length > 24 ? ['Mostrei as 24 primeiras categorias.'] : [], sub: ctx.filtroTxt || '' };
+  g.descr = 'Total acumulado: ' + gexFmt(acc) + '.';
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'cascata.csv' });
+}
+function gexFunil(ctx) {
+  const d = gexUm(ctx); if (!d) return gexResp(gexPedeAgrupar(ctx, 'funil'), null);
+  const par = d.rotulos.map((r, i) => [r, d.series[0].valores[i]]).filter((p) => gexFin(p[1]) && p[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 10); if (par.length < 2) return gexResp('O funil precisa de ao menos duas etapas com valor.', null);
+  const g = { tipo: 'funil', titulo: 'Funil de ' + d.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx), cats: par.map((p) => p[0]), valores: par.map((p) => p[1]), notas: ['Ordenei as etapas do maior para o menor valor.'], sub: ctx.filtroTxt || '' };
+  g.descr = 'Da primeira à última etapa sobra ' + gexFmt(g.valores[g.valores.length - 1] / g.valores[0] * 100, 1) + '%.';
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'funil.csv' });
+}
+function gexPiramide(ctx) {
+  const d = gexDois(ctx); if (!d || d.colunas.length < 2) return gexMsg('A pirâmide compara duas categorias em faixas (exemplo: “pirâmide etária de idade por sexo em faixas de 10”).', ctx.tabela);
+  const cols = d.colunas.slice(0, 2), z = (v) => (gexFin(v) ? v : 0), notas = d.colunas.length > 2 ? ['Usei só as duas primeiras colunas (' + cols.join(' e ') + ').'] : [];
+  const g = { tipo: 'piramide', titulo: 'Pirâmide de ' + (ctx.ad.r.cab[0] || '').split('\\')[0].trim() + ': ' + cols[0] + ' × ' + cols[1], cats: d.linhas.slice(), esq: d.grade.map((l) => z(l[0])), dir: d.grade.map((l) => z(l[1])), nomeEsq: cols[0], nomeDir: cols[1], notas: notas, sub: ctx.filtroTxt || '' };
+  g.descr = d.linhas.length + ' faixa(s).';
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'piramide.csv' });
+}
+function gexRadar(ctx) {
+  const d1 = gexUm(ctx), d2 = gexDois(ctx); let eixos = [], series = [], notas = [], titulo;
+  if (d1 && d1.series.length > 1) {
+    d1.series.slice(0, 10).forEach((s) => { const v = s.valores.filter(gexFin), mx = Math.max.apply(null, v.concat([1e-9])); eixos.push({ nome: s.nome, max: mx, mx: mx }); });
+    d1.rotulos.slice(0, 6).forEach((r, i) => series.push({ nome: r, f: d1.series.slice(0, 10).map((s, k) => (gexFin(s.valores[i]) ? s.valores[i] / eixos[k].mx : 0)) }));
+    notas.push('Cada eixo vai de 0 ao maior valor daquela medida, para comparar medidas de escalas diferentes.'); titulo = 'Radar de ' + eixos.map((e) => e.nome).join(', ') + ' por ' + gexNomeCab(ctx);
+  } else if (d2) {
+    const mx = Math.max.apply(null, d2.grade.map((l) => Math.max.apply(null, l.map((v) => (gexFin(v) ? v : 0)))).concat([1e-9])); eixos = d2.linhas.slice(0, 12).map((l) => ({ nome: l, max: null }));
+    series = d2.colunas.slice(0, 6).map((c, j) => ({ nome: c, f: d2.grade.slice(0, 12).map((l) => (gexFin(l[j]) ? l[j] / mx : 0)) })); titulo = 'Radar de ' + (d2.valNome || 'contagem') + ' por ' + (ctx.ad.r.cab[0] || '').replace(/\s*\\/, ' e ');
+    notas.push('Escala comum: o anel externo é ' + gexFmt(mx) + '.');
+  } else if (d1) {
+    const v = d1.series[0].valores.map((x) => (gexFin(x) ? x : 0)), mx = Math.max.apply(null, v.concat([1e-9])); eixos = d1.rotulos.slice(0, 12).map((r) => ({ nome: r, max: null })); series = [{ nome: d1.series[0].nome, f: v.slice(0, 12).map((x) => x / mx) }];
+    titulo = 'Radar de ' + d1.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx); notas.push('O anel externo é ' + gexFmt(mx) + '.');
+  } else return gexResp(gexPedeAgrupar(ctx, 'radar'), null);
+  if (eixos.length < 3) return gexResp('O radar precisa de ao menos 3 eixos (categorias ou medidas).', null);
+  const g = { tipo: 'radar', titulo: titulo, eixos: eixos, series: series, notas: notas, sub: ctx.filtroTxt || '', descr: eixos.length + ' eixo(s), ' + series.length + ' série(s).' };
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'radar.csv' });
+}
+function gexMedidor(ctx) {
+  const mMeta = /\bmeta (?:de |e |para )?(-?\d+(?:[.,]\d+)?)/.exec(ctx.n), meta = mMeta ? parseFloat(mMeta[1].replace(',', '.')) : null; let valor, rotulo, min = 0, max, usados = ctx.total, texto;
+  if (/\b(percentual|porcentagem|proporcao|%|taxa)\b/.test(ctx.n) && ctx.idx) {
+    valor = ctx.idx.length / ctx.total * 100; rotulo = 'dos registros (' + ctx.idx.length + ' de ' + ctx.total + ')' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : ''); max = 100; texto = gexFmt(valor, 1) + '%';
+  } else {
+    const num = gexNums(ctx, 1, 1)[0], idx = (ctx.idx || (num ? num.valores.map((_, i) => i) : [])).filter((i) => num && gexFin(num.valores[i]));
+    if (!num || !idx.length) return gexMsg('O medidor mostra um número só (exemplo: “medidor da média de idade com meta 50” ou “medidor de percentual onde idade >= 60”).', ctx.tabela);
+    const v = idx.map((i) => num.valores[i]).sort((a, b) => a - b); let fun = 'média';
+    if (/\bsoma|total\b/.test(ctx.n)) { fun = 'soma'; valor = gexSoma(v); } else if (/\bmediana\b/.test(ctx.n)) { fun = 'mediana'; valor = gexQuantil(v, 0.5); } else if (/\bmaxim\w*\b/.test(ctx.n)) { fun = 'máximo'; valor = v[v.length - 1]; } else if (/\bminim\w*\b/.test(ctx.n)) { fun = 'mínimo'; valor = v[0]; } else valor = gexMedia(v);
+    usados = idx.length; rotulo = fun + ' de ' + num.nome + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : ''); texto = gexFmt(valor, 2);
+    const teto = Math.max(valor, meta || 0, 1e-9) * (meta ? 1.25 : 1.3), p = Math.pow(10, Math.floor(Math.log10(teto))); max = Math.ceil(teto / p * 2) / 2 * p; if (max <= valor) max = valor * 1.2;
+  }
+  const zonas = meta != null ? [{ de: min, ate: meta * 0.6, cor: '#d44a4a' }, { de: meta * 0.6, ate: meta, cor: '#f0b429' }, { de: meta, ate: Math.max(max, meta * 1.01), cor: '#339966' }] : [{ de: min, ate: max / 3, cor: '#9db8cc' }, { de: max / 3, ate: 2 * max / 3, cor: '#5b9bc7' }, { de: 2 * max / 3, ate: max, cor: '#1769aa' }];
+  if (meta != null && meta > max) max = meta * 1.1;
+  const g = { tipo: 'medidor', titulo: 'Medidor: ' + (max === 100 && /percentual|porcentagem|proporcao|taxa|%/.test(ctx.n) ? 'percentual de registros' + (ctx.filtroTxt ? ' (' + ctx.filtroTxt + ')' : '') : rotulo.split(' · ')[0]), valor: valor, texto: texto, rotulo: rotulo, min: min, max: max, meta: meta, zonas: zonas, notas: [], sub: '' };
+  g.descr = 'Valor ' + texto + (meta != null ? ' para meta ' + gexFmt(meta) + ' (' + gexFmt(valor / meta * 100, 0) + '% da meta)' : '') + '.';
+  return gexFinal(ctx, g, usados);
+}
+function gexWaffle(ctx) {
+  const d = gexUm(ctx); if (!d) return gexResp(gexPedeAgrupar(ctx, 'waffle'), null);
+  if (d.aditivo === false) return gexResp('O waffle mostra partes de um todo (contagem ou soma).', null);
+  let par = d.rotulos.map((r, i) => ({ rot: r, v: d.series[0].valores[i] })).filter((p) => gexFin(p.v) && p.v > 0); const notas = [];
+  if (par.length > 8) { const resto = par.slice(7).reduce((a, b) => a + b.v, 0); par = par.slice(0, 7).concat([{ rot: 'Outros', v: resto }]); notas.push('Agrupei as categorias menores em “Outros”.'); }
+  const tot = par.reduce((a, b) => a + b.v, 0); if (!par.length) return gexResp('Sem valores positivos para o waffle.', null);
+  const q = par.map((p) => ({ p: p, k: p.v / tot * 100 })); q.forEach((x) => { x.n = Math.floor(x.k); }); let sobra = 100 - q.reduce((a, b) => a + b.n, 0);
+  q.slice().sort((a, b) => (b.k - b.n) - (a.k - a.n)).forEach((x) => { if (sobra > 0) { x.n++; sobra--; } });
+  const celulas = []; q.forEach((x, i) => { for (let k = 0; k < x.n; k++) celulas.push(i); });
+  const g = { tipo: 'waffle', titulo: 'Waffle de ' + d.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx), celulas: celulas, itens: par.map((p) => ({ rot: p.rot, v: p.v, p: p.v / tot * 100 })), porQuadrado: tot / 100, unidade: d.series[0].nome, notas: notas, sub: ctx.filtroTxt || '' };
+  g.descr = par.length + ' categoria(s); maior: ' + par[0].rot + ' (' + gexFmt(par[0].v / tot * 100, 1) + '%).';
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'waffle.csv' });
+}
+function gexTreemap(ctx) {
+  const d1 = gexUm(ctx), d2 = gexDois(ctx); let itens = [], grupos = [], titulo; const notas = [];
+  if (d2 && d2.aditivo !== false) {
+    grupos = d2.linhas.slice(0, 8); d2.linhas.slice(0, 8).forEach((l, gi) => d2.colunas.forEach((c, k) => { const v = d2.grade[gi][k]; if (gexFin(v) && v > 0) itens.push({ rot: l + ' · ' + c, v: v, gi: gi, k: k }); }));
+    titulo = 'Treemap de ' + (d2.valNome ? 'soma de ' + d2.valNome : 'contagem') + ': ' + (ctx.ad.r.cab[0] || '').replace(/\s*\\/, ' e '); if (d2.linhas.length > 8) notas.push('Mostrei as 8 primeiras linhas.');
+  } else if (d1 && d1.aditivo !== false) {
+    d1.rotulos.forEach((r, i) => { const v = d1.series[0].valores[i]; if (gexFin(v) && v > 0) itens.push({ rot: r, v: v, gi: i, k: 0 }); }); grupos = itens.map((i) => i.rot);
+    if (itens.length > 40) { itens = itens.slice(0, 40); notas.push('Mostrei os 40 maiores.'); } titulo = 'Treemap de ' + d1.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx);
+  } else return gexResp(gexPedeAgrupar(ctx, 'treemap'), null);
+  const tot = itens.reduce((a, b) => a + b.v, 0); if (!itens.length) return gexResp('Sem valores positivos para o treemap.', null); itens.forEach((i) => { i.p = i.v / tot * 100; });
+  const g = { tipo: 'treemap', titulo: titulo, itens: itens, grupos: grupos.length <= 8 ? grupos : [], notas: notas, sub: 'área proporcional ao valor' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  const mx = itens.slice().sort((a, b) => b.v - a.v)[0]; g.descr = itens.length + ' bloco(s); maior: ' + mx.rot + ' (' + gexFmt(mx.p, 1) + '%).';
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'treemap.csv' });
+}
+function gexRosa(ctx) {
+  const d = gexUm(ctx); if (!d) return gexResp(gexPedeAgrupar(ctx, 'rosa polar'), null);
+  const cats = d.rotulos.slice(0, 24), valores = d.series[0].valores.slice(0, 24).map((v) => (gexFin(v) && v > 0 ? v : 0));
+  const g = { tipo: 'rosa', titulo: 'Rosa polar de ' + d.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx), cats: cats, valores: valores, notas: d.rotulos.length > 24 ? ['Mostrei as 24 primeiras categorias.'] : [], sub: ctx.filtroTxt || '' };
+  g.descr = cats.length + ' fatia(s); maior: ' + cats[valores.indexOf(Math.max.apply(null, valores))] + '.';
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'rosa.csv' });
+}
+const GEX_PARADAS = new Set('de da do das dos e em a o as os para por com sem um uma ao aos na no nas nos que se ou ja foi ser'.split(' '));
+function gexNuvem(ctx) {
+  const mc = gexMenc(ctx).filter((x) => x.c.tipo === 'cat').map((x) => x.c)[0] || gexUteis(ctx.tabela).filter((c) => c.tipo === 'cat' && c !== gexColData(ctx.tabela)).sort((a, b) => b.nUnicos - a.nUnicos)[0];
+  if (!mc) return gexMsg('Não achei coluna de texto para a nuvem de palavras.', ctx.tabela);
+  const idx = ctx.idx || mc.valores.map((_, i) => i), cont = new Map(); let usados = 0;
+  idx.forEach((i) => { const v = mc.valores[i]; if (v == null) return; usados++; gexNorm(v).split(/[^a-z0-9]+/).forEach((w) => { if (w.length < 3 || GEX_PARADAS.has(w) || /^\d+$/.test(w)) return; cont.set(w, (cont.get(w) || 0) + 1); }); });
+  const orig = new Map(); idx.forEach((i) => { const v = mc.valores[i]; if (v == null) return; String(v).split(/[^A-Za-zÀ-ÿ0-9]+/).forEach((w) => { const k = gexNorm(w); if (!orig.has(k) && w) orig.set(k, w.toLowerCase()); }); });
+  const lista = Array.from(cont.entries()).sort((a, b) => b[1] - a[1]).slice(0, 45); if (lista.length < 2) return gexResp('Há poucas palavras distintas em ' + mc.nome + ' para uma nuvem.', null);
+  const mx = lista[0][1], mn = lista[lista.length - 1][1];
+  const g = { tipo: 'nuvem', titulo: 'Nuvem de palavras de ' + mc.nome, palavras: lista.map((e, i) => ({ rot: orig.get(e[0]) || e[0], v: e[1], i: i % 8, f: 15 + (mx === mn ? 20 : (e[1] - mn) / (mx - mn) * 45) })), notas: [], sub: usados + ' registros · tamanho = frequência' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = 'Palavra mais frequente: ' + g.palavras[0].rot + ' (' + mx + ').';
+  return gexFinal(ctx, g, usados);
+}
+function gexCalendario(ctx) {
+  const dc = gexColData(ctx.tabela); if (!dc) return gexMsg('Não achei coluna de datas (dd/mm/aaaa) para o calendário.', ctx.tabela);
+  const idx = ctx.idx || dc.valores.map((_, i) => i), cont = new Map(); let usados = 0;
+  idx.forEach((i) => { const v = dc.valores[i]; if (v == null || !gexEhData(v)) return; const d = gexDia(v); if (!isFinite(d)) return; usados++; cont.set(d, (cont.get(d) || 0) + 1); });
+  if (!usados) return ctx.filtroTxt ? gexResp('Nenhum registro atende ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : gexResp('Nenhuma data válida em ' + dc.nome + '.', null);
+  const dias = Array.from(cont.keys()), ini = Math.min.apply(null, dias), fim = Math.max.apply(null, dias), ndias = fim - ini + 1;
+  if (ndias > 380) return gexResp('O calendário cobre até cerca de um ano; este período tem ' + ndias + ' dias. Filtre por ano (exemplo: “calendário de atendimentos em 2026”).', null);
+  const dow0 = ((ini + 4) % 7 + 7) % 7; // 1970-01-01 foi quinta-feira
+  const top = Array.from(cont.entries()).sort((a, b) => b[1] - a[1])[0], dt = new Date(top[0] * 86400000);
+  const g = { tipo: 'calendario', titulo: 'Calendário de registros por dia (' + dc.nome + ')', dia0: ini, dias: ndias, inicioDow: dow0, contagem: Array.from(cont.entries()), notas: [], sub: usados + ' registros em ' + cont.size + ' dia(s)' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = 'Dia com mais registros: ' + String(dt.getUTCDate()).padStart(2, '0') + '/' + String(dt.getUTCMonth() + 1).padStart(2, '0') + '/' + dt.getUTCFullYear() + ' (' + top[1] + ').';
+  return gexFinal(ctx, g, usados);
+}
+function gexSankey(ctx) {
+  const cs = gexColsCat(ctx, 2); if (cs.length < 2) return gexMsg('O sankey liga duas colunas de categorias (exemplo: “sankey de bairro para etapa”).', ctx.tabela);
+  const [ca, cb] = cs, idx = ctx.idx || ca.valores.map((_, i) => i), par = new Map(), ta = new Map(), tb = new Map(); let usados = 0;
+  idx.forEach((i) => { const a = ca.valores[i], b = cb.valores[i]; if (a == null || b == null) return; usados++; const k = a + '\u0001' + b; par.set(k, (par.get(k) || 0) + 1); ta.set(a, (ta.get(a) || 0) + 1); tb.set(b, (tb.get(b) || 0) + 1); });
+  if (!usados) return gexResp('Nenhum registro atende ao pedido.', null);
+  const esq = Array.from(ta.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8), dir = Array.from(tb.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8), ia = new Map(esq.map((e, i) => [e[0], i])), ib = new Map(dir.map((e, i) => [e[0], i])), fluxos = [];
+  par.forEach((v, k) => { const [a, b] = k.split('\u0001'); if (ia.has(a) && ib.has(b)) fluxos.push({ i: ia.get(a), j: ib.get(b), v: v }); }); fluxos.sort((x, y) => x.i - y.i || x.j - y.j);
+  const somaEsq = esq.map((_, i) => fluxos.filter((f) => f.i === i).reduce((a, b) => a + b.v, 0)), somaDir = dir.map((_, j) => fluxos.filter((f) => f.j === j).reduce((a, b) => a + b.v, 0));
+  const g = { tipo: 'sankey', titulo: 'Fluxo de ' + ca.nome + ' para ' + cb.nome, nomeEsq: ca.nome, nomeDir: cb.nome, esq: esq.map((e, i) => ({ rot: e[0], v: Math.max(1, somaEsq[i]) })), dir: dir.map((e, j) => ({ rot: e[0], v: Math.max(1, somaDir[j]) })), fluxos: fluxos,
+    notas: (ta.size > 8 || tb.size > 8) ? ['Mostrei as 8 categorias mais frequentes de cada lado.'] : [], sub: usados + ' registros' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  const mx = fluxos.slice().sort((a, b) => b.v - a.v)[0]; g.descr = 'Maior fluxo: ' + esq[mx.i][0] + ' → ' + dir[mx.j][0] + ' (' + mx.v + ').';
+  return gexFinal(ctx, g, usados);
+}
+
+export function graficoExtraSVG(g) { return gexDesenhar(g); }
