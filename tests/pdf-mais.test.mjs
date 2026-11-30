@@ -340,3 +340,74 @@ test('v3: leitor de pedidos entende os comandos novos e o pdf.mjs não os rouba'
   for (const t of ['dividir o pdf em partes de até 5 MB', 'remover as páginas duplicadas']) { const p = lerPedidoDePdf(t, c); assert.equal(!!(p && (p.operacoes || []).length), false, t); }
   const p3 = lerPedidoDePdf('dividir o pdf em 3 partes', c); assert.ok(p3.operacoes.length, 'dividir em N partes continua no pdf.mjs');
 });
+
+// ---------------------------------------------------------------- ferramentas novas (v4)
+import { conferirAntesDeEnviar, camposParaCsv, verificarAcessibilidade, extrairAnexos, textoDoPedidoParaPdf } from '../shared/pdf-mais.mjs';
+
+test('v4: conferir antes de enviar aponta dado pessoal, dados ocultos, comentário, página em branco e campo vazio', async () => {
+  const d = await PDFLib.PDFDocument.create(), f = await d.embedFont(PDFLib.StandardFonts.Helvetica), N = PDFLib.PDFName, ctx = d.context;
+  const p1 = d.addPage([400, 400]); p1.drawText('Maria CPF 123.456.789-09 tel (95) 99999-1234', { x: 10, y: 350, size: 8, font: f });
+  d.addPage([400, 400]);   // em branco
+  d.addPage([300, 300]).drawText('outro tamanho', { x: 10, y: 250, size: 10, font: f });
+  d.getForm().createTextField('Nome').addToPage(p1, { x: 10, y: 300, width: 150, height: 20 });
+  p1.node.set(N.of('Annots'), ctx.obj([...(p1.node.Annots() ? p1.node.Annots().asArray() : []), ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Highlight', Rect: [10, 10, 50, 30] }))]));
+  d.setAuthor('Paulo'); d.setTitle('Ficha');
+  const r = await conferirAntesDeEnviar(deps, new Uint8Array(await d.save()));
+  assert.equal(r.ok, true);
+  for (const re of [/Dados pessoais no texto/, /Página\(s\) em branco: 2/, /tamanhos diferentes/, /Dados ocultos.*Paulo/, /1 comentário/, /campo\(s\) de formulário vazio/]) assert.match(r.conteudo, re);
+  const limpo = await conferirAntesDeEnviar(deps, await fazer([['Texto simples sem dado nenhum aqui dentro']]));
+  assert.ok(limpo.conteudo.split('\n').filter(l => l.startsWith('⚠')).every(l => /Dados ocultos/.test(l)), limpo.conteudo);   // só sobra o aviso de "criado em pdf-lib" que o próprio pdf-lib grava
+});
+
+test('v4: campos de formulário de vários PDFs viram um CSV (uma linha por arquivo, colunas unidas)', async () => {
+  const mk = async (nome, cidade, recebe) => { const d = await PDFLib.PDFDocument.create(), p = d.addPage([400, 400]), fm = d.getForm();
+    const n = fm.createTextField('Nome'); n.setText(nome); n.addToPage(p, { x: 10, y: 300, width: 150, height: 20 });
+    if (cidade) { const c = fm.createTextField('Cidade'); c.setText(cidade); c.addToPage(p, { x: 10, y: 250, width: 150, height: 20 }); }
+    const k = fm.createCheckBox('Recebe'); if (recebe) k.check(); k.addToPage(p, { x: 10, y: 200, width: 14, height: 14 });
+    return { nome, bytes: new Uint8Array(await d.save()) }; };
+  const a = await mk('a.pdf', 'Boa Vista', true), b = await mk('b.pdf', '', false); b.nome = 'b.pdf'; a.nome = 'a.pdf';
+  const r = await camposParaCsv(deps, [{ nome: 'a.pdf', bytes: a.bytes }, { nome: 'b.pdf', bytes: b.bytes }]);
+  assert.equal(r.ok, true);
+  const l = r.conteudo.split('\n'); assert.equal(l.length, 3);
+  assert.match(l[0], /Arquivo;Nome;Cidade;Recebe/); assert.match(l[1], /a\.pdf;a\.pdf;Boa Vista;Sim/); assert.match(l[2], /b\.pdf;b\.pdf;;Não/);
+  assert.equal((await camposParaCsv(deps, [{ nome: 'x.pdf', bytes: await fazer([['sem campos']]) }])).ok, false);
+});
+
+test('v4: acessibilidade aponta falta de título, idioma e estrutura, e reconhece o que existe', async () => {
+  const r = await verificarAcessibilidade(deps, await fazer([['Texto da página um do documento']]));
+  assert.equal(r.ok, true); assert.match(r.conteudo, /✔ Todas as páginas têm texto/); assert.match(r.conteudo, /⚠ Sem título/); assert.match(r.conteudo, /⚠ Idioma/); assert.match(r.conteudo, /⚠ Sem estrutura marcada/);
+  const d = await PDFLib.PDFDocument.create(); d.addPage([300, 300]).drawText('texto', { x: 10, y: 10, size: 10 }); d.setTitle('Meu doc');
+  d.catalog.set(PDFLib.PDFName.of('Lang'), PDFLib.PDFString.of('pt-BR')); d.catalog.set(PDFLib.PDFName.of('MarkInfo'), d.context.obj({ Marked: true }));
+  const bom = await verificarAcessibilidade(deps, new Uint8Array(await d.save())); assert.equal(bom.falta, 0, bom.conteudo);
+  assert.match((await verificarAcessibilidade(deps, await fazer([[]]))).conteudo, /Sem texto selecionável/);
+});
+
+test('v4: extrair anexos embutidos no PDF (e aviso quando não há)', async () => {
+  const d = await PDFLib.PDFDocument.create(); d.addPage([300, 300]);
+  await d.attach(new TextEncoder().encode('conteudo do anexo'), 'nota.txt', { mimeType: 'text/plain', description: 'x' });
+  const r = await extrairAnexos(deps, new Uint8Array(await d.save()), 'x.pdf');
+  assert.equal(r.ok, true); assert.equal(r.arquivos.length, 1); assert.equal(r.arquivos[0].nome, 'nota.txt');
+  assert.equal(new TextDecoder().decode(r.arquivos[0].bytes), 'conteudo do anexo');
+  assert.equal((await extrairAnexos(deps, await fazer([['a']]), 'x.pdf')).arquivos.length, 0);
+});
+
+test('v4: texto digitado na conversa vira PDF (sem anexo), com parágrafos e título; perguntas não disparam', async () => {
+  const t = 'criar um pdf com o texto: Relatório de visita\n\nA família foi atendida hoje e recebeu orientações sobre o benefício.';
+  const ped = lerPedidoPdfMais(t, { temArquivo: false });
+  assert.equal(ped.op, 'textoPdf'); assert.match(ped.texto, /^Relatório de visita\n\nA família/);
+  const r = await executarPdfMais(ped, [], { PDFLib });
+  assert.equal(r.ok, true); assert.equal(await nPag(r), 1);
+  assert.equal(textoDoPedidoParaPdf('gere um pdf com o título "Ata" e o texto: Aos trinta dias do mês de novembro, reuniu-se a equipe.').titulo, 'Ata');
+  assert.equal(textoDoPedidoParaPdf('faça um pdf com o texto "Declaro para os devidos fins que compareceu ao CRAS."').texto.startsWith('Declaro'), true);
+  for (const x of ['como criar um pdf com texto?', 'criar um pdf', 'criar um pdf com o texto: curto']) assert.equal(textoDoPedidoParaPdf(x), null, x);
+});
+
+test('v4: leitor de pedidos dos comandos novos, sem o pdf.mjs roubar', () => {
+  const c = { temArquivo: true }, m = (t) => lerPedidoPdfMais(t, c);
+  assert.equal(m('conferir o pdf antes de enviar').op, 'conferir'); assert.equal(m('está pronto para enviar este pdf?').op, 'conferir');
+  assert.equal(m('checar a acessibilidade do pdf').op, 'acessibilidade');
+  assert.equal(m('exportar os campos do formulário para planilha').op, 'camposCsv'); assert.equal(m('extrair os anexos do pdf').op, 'anexos');
+  assert.equal(m('como conferir um pdf antes de enviar?'), null);
+  const p = lerPedidoDePdf('juntar os formulários preenchidos em uma planilha csv', c); assert.equal(!!(p && (p.operacoes || []).length), false);
+  assert.ok(lerPedidoDePdf('listar os campos do pdf', c).operacoes.length, 'listar campos continua no pdf.mjs');
+});
