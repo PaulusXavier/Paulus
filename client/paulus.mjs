@@ -1136,6 +1136,21 @@ function respostaDeCentral(t, central, temArq, o) {
 async function tratarPdf(t, o) {
   const arquivos = Array.isArray(o.arquivos) ? o.arquivos : [];
   const temArq = arquivos.length > 0;
+  // Texto digitado na conversa vira PDF (sem anexo): "criar um pdf com o texto: ..."
+  if (!temArq) {
+    const pt = lerPedidoPdfMais(t, { temArquivo: false });
+    if (pt && pt.op === 'textoPdf') {
+      let PDFLib = null;
+      try { PDFLib = await pdfCarregarLib(); } catch (e) { PDFLib = null; }
+      if (!PDFLib) return { tipo: 'pdf', ok: false, texto: 'O editor de PDF não carregou neste aparelho. Tente de novo com internet.', arquivos: [], precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] };
+      const r = await executarPdfMais(pt, [], { PDFLib: PDFLib });
+      if (!Array.isArray(o.historico)) {
+        estado.historico.push({ papel: 'usuario', texto: '[pedido para transformar texto em PDF, feito no aparelho]' }, { papel: 'paulus', texto: '[PDF criado no aparelho]' });
+        estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
+      }
+      return { tipo: 'pdf', ok: !!r.ok, texto: r.texto, arquivos: r.arquivos || [], precisaArquivo: false, campos: [], naoSuporta: [], avisos: r.arquivos && r.arquivos.length ? ['Feito neste aparelho: o texto não foi enviado a nenhum servidor. Confira o arquivo novo antes de usar.'] : [], fontes: [], pergunta: '', docs: [] };
+    }
+  }
   const proprio = lerPedidoDePdf(t, { temArquivo: temArq });
   // Ferramentas "mais" (tarja real, comprimir, texto...): com PDF anexado e sem operação de edição do pdf.mjs, o Paulus faz aqui mesmo.
   if (temArq && !(proprio && (proprio.operacoes || []).length)) {
