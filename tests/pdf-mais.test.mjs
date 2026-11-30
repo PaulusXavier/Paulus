@@ -270,3 +270,73 @@ test('v2: leitor de pedidos entende os novos comandos e o pdf.mjs não os rouba'
     const p = lerPedidoDePdf(t, c); assert.equal(!!(p && (p.operacoes || []).length), false, 'pdf.mjs não pode pegar: ' + t);
   }
 });
+
+// ---------------------------------------------------------------- ferramentas novas (v3)
+import { trechosDoPdf, resumirPdf, dadosDoPdf, dividirPorTamanho, removerPaginasDuplicadas } from '../shared/pdf-mais.mjs';
+
+test('v3: trechos sobre uma palavra (com página, sem acento) e aviso quando não há', async () => {
+  const b = await fazer([['O prazo para entrega e de 10 dias. Outra frase sem o assunto.'], ['Nada aqui.', 'O PRAZO final termina em marco.']]);
+  const r = await trechosDoPdf(deps, b, 'prazo');
+  assert.equal(r.ok, true); assert.match(r.texto, /2 frase/); assert.match(r.conteudo, /\(pág\. 1\)/); assert.match(r.conteudo, /\(pág\. 2\)/);
+  assert.match((await trechosDoPdf(deps, b, 'inexistente')).texto, /Nenhuma frase/);
+  assert.equal((await trechosDoPdf(deps, await fazer([[]]), 'x')).ok, false);
+});
+
+test('v3: resumo por seleção de frases devolve frases literais do documento, na ordem, e recusa PDF sem texto', async () => {
+  const frases = ['O programa atende familias em situacao de vulnerabilidade social no territorio.', 'As familias do programa recebem acompanhamento mensal da equipe tecnica do CRAS.',
+    'O acompanhamento das familias inclui visitas domiciliares e atendimentos individuais.', 'Hoje choveu bastante durante a tarde na cidade inteira de manha.', 'A equipe tecnica registra o acompanhamento das familias no prontuario do programa.',
+    'Um cafe foi servido na reuniao de equipe antes do inicio dos trabalhos hoje.'];
+  const dl = await PDFLib.PDFDocument.create(), fl = await dl.embedFont(PDFLib.StandardFonts.Helvetica);   // página larga: o pdf.js não devolve texto fora da página
+  [frases.slice(0, 3), frases.slice(3)].forEach(ls => { const pg = dl.addPage([900, 400]); ls.forEach((l, i) => pg.drawText(l, { x: 20, y: 360 - i * 20, size: 10, font: fl })); });
+  const b = new Uint8Array(await dl.save());
+  const r = await resumirPdf(deps, b, 3, 'x.pdf');
+  assert.equal(r.ok, true);
+  const linhas = r.conteudo.split('\n'); assert.equal(linhas.length, 3);
+  linhas.forEach(l => assert.ok(frases.some(f => l.includes(f)), 'frase tem de ser cópia literal: ' + l));
+  assert.ok(!/choveu|cafe/.test(r.conteudo), 'frases fora do assunto principal não entram');
+  assert.equal((await resumirPdf(deps, await fazer([[]]), 3, 'x.pdf')).ok, false);
+});
+
+test('v3: levantamento de dados (datas, valores, CPF, e-mail, telefone) sem confundir CPF com telefone', async () => {
+  const b = await fazer([['Nascimento 12/03/1980, CPF 123.456.789-09', 'Contato maria@exemplo.com Tel (95) 99999-1234', 'Valor R$ 1.412,00 em 5 de maio de 2026']]);
+  const r = await dadosDoPdf(deps, b, null, 'x.pdf');
+  assert.equal(r.ok, true);
+  assert.match(r.conteudo, /Data \(2\)/); assert.match(r.conteudo, /12\/03\/1980/); assert.match(r.conteudo, /5 de maio de 2026/);
+  assert.match(r.conteudo, /CPF \(1\)/); assert.match(r.conteudo, /E-mail \(1\)/); assert.match(r.conteudo, /Telefone \(1\)/); assert.match(r.conteudo, /R\$ 1\.412,00/);
+  const so = await dadosDoPdf(deps, b, ['email'], 'x.pdf');
+  assert.ok(!/CPF|Telefone/.test(so.conteudo));
+  assert.match((await dadosDoPdf(deps, await fazer([['sem dados aqui']]), null, 'x.pdf')).texto, /Não achei/);
+});
+
+test('v3: dividir por tamanho respeita o limite, mantém todas as páginas e não divide o que já cabe', async () => {
+  const d = await PDFLib.PDFDocument.create(), f = await d.embedFont(PDFLib.StandardFonts.Helvetica);
+  const rnd = () => Array.from({ length: 12 }, () => Math.random().toString(36).slice(2)).join('');   // texto pouco compressível
+  for (let i = 1; i <= 200; i++) { const pg = d.addPage([595, 842]); for (let k = 0; k < 40; k++) pg.drawText('Pagina ' + i + ' linha ' + k + ' ' + rnd(), { x: 20, y: 800 - k * 18, size: 9, font: f }); }
+  const b = new Uint8Array(await d.save()), limMb = b.length / 1048576 / 3;
+  const r = await dividirPorTamanho(deps, b, limMb, 'g.pdf');
+  assert.equal(r.ok, true); assert.ok(r.arquivos.length >= 3, 'partes: ' + r.arquivos.length);
+  let soma = 0; for (let i = 0; i < r.arquivos.length; i++) { assert.ok(r.arquivos[i].bytes.length <= limMb * 1048576 * 1.001, 'parte ' + i + ' passou do limite'); soma += await nPag(r, i); }
+  assert.equal(soma, 200);
+  const cabe = await dividirPorTamanho(deps, b, 50, 'g.pdf'); assert.equal(cabe.arquivos.length, 0);
+  assert.equal((await dividirPorTamanho(deps, b, 0.01, 'g.pdf')).ok, false);
+});
+
+test('v3: remover páginas duplicadas mantém a primeira e ignora páginas quase vazias', async () => {
+  const t = ['Relatorio de visita domiciliar numero um da familia Silva'];
+  const b = await fazer([t, ['Outra pagina com conteudo diferente bem longo aqui dentro'], t, ['x'], ['x'], t]);
+  const r = await removerPaginasDuplicadas(deps, b, 'x.pdf');
+  assert.equal(r.ok, true); assert.equal(await nPag(r), 4);
+  assert.equal((await removerPaginasDuplicadas(deps, await fazer([t, ['Texto totalmente diferente e longo o bastante para valer']]), 'x.pdf')).arquivos.length, 0);
+});
+
+test('v3: leitor de pedidos entende os comandos novos e o pdf.mjs não os rouba', () => {
+  const c = { temArquivo: true }, m = (t) => lerPedidoPdfMais(t, c);
+  assert.deepEqual(m('o que o pdf diz sobre "prazo"'), { op: 'trechos', termo: 'prazo' });
+  assert.equal(m('resuma o pdf em 8 frases').quantas, 8); assert.equal(m('resumir o pdf').op, 'resumo');
+  assert.deepEqual(m('extrair os e-mails e telefones do pdf').quais.sort(), ['email', 'telefone']);
+  assert.deepEqual(m('dividir o pdf em partes de até 2,5 MB'), { op: 'dividirTamanho', mb: 2.5 });
+  assert.equal(m('remover as páginas repetidas').op, 'duplicadas');
+  assert.equal(m('tarjar o CPF').op, 'tarjar'); assert.equal(m('buscar "prazo" no pdf').op, 'buscar'); assert.equal(m('como resumir um pdf?'), null);
+  for (const t of ['dividir o pdf em partes de até 5 MB', 'remover as páginas duplicadas']) { const p = lerPedidoDePdf(t, c); assert.equal(!!(p && (p.operacoes || []).length), false, t); }
+  const p3 = lerPedidoDePdf('dividir o pdf em 3 partes', c); assert.ok(p3.operacoes.length, 'dividir em N partes continua no pdf.mjs');
+});
