@@ -1,0 +1,48 @@
+---
+doc: logica-guia-apoio
+titulo: Lógica: guia de apoio ao raciocínio (não é norma)
+norma: Síntese própria de lógica elementar (proposicional e categórica) para o Paulus explicar com as próprias palavras e indicar o que o aparelho resolve sozinho. Não reproduz nenhum texto. Não é norma.
+ano: 2026
+tipo: apoio
+revisao: pendente
+---
+
+<!--
+Material de estudo. O motor shared/logica.mjs resolve no aparelho o que está descrito aqui; os roteiros práticos ficam em habilidades/logica-*.md.
+-->
+
+## O que é lógica aqui
+
+Estudo da forma do raciocínio: quando uma conclusão decorre das premissas. Foco em dois sistemas: proposicional (frases inteiras ligadas por não, e, ou, se...então, se e somente se) e categórica (todo, nenhum, algum).
+
+## Proposições e conectivos
+
+Proposição é frase que pode ser verdadeira ou falsa. Conectivos: negação, conjunção, disjunção inclusiva e exclusiva, condicional, bicondicional. A condicional só é falsa com antecedente verdadeiro e consequente falso. A tabela-verdade lista todas as combinações de valores.
+
+## Tautologia, contradição e contingência
+
+Tautologia é sempre verdadeira; contradição, sempre falsa; contingência depende dos valores. Duas fórmulas são equivalentes quando têm a mesma tabela.
+
+## Leis úteis
+
+De Morgan; negação da condicional; contrapositiva equivale à condicional; recíproca e inversa não equivalem; dupla negação; distributividade; absorção.
+
+## Argumento e validade
+
+Argumento tem premissas e conclusão. É válido quando não existe situação com premissas verdadeiras e conclusão falsa. Um contraexemplo derruba o argumento. Formas válidas: modus ponens, modus tollens, silogismo hipotético, silogismo disjuntivo, dilema construtivo. Falácias formais: afirmar o consequente, negar o antecedente.
+
+## Silogismo categórico
+
+Quatro tipos de frase (A, E, I, O), três termos, modo e figura. Regras clássicas: termo médio distribuído, nada de duas premissas negativas ou duas particulares, termo distribuído na conclusão distribuído na premissa. Pela lógica moderna, conclusão particular de premissas universais exige que o grupo não seja vazio.
+
+## Negar frases com quantificador
+
+Negação de "todo A é B" é "nem todo A é B"; de "nenhum A é B", "algum A é B"; de "algum A é B", "nenhum A é B"; de "algum A não é B", "todo A é B".
+
+## Puzzles de verdade e mentira
+
+Cavaleiro só diz verdade, patife só mente. Enumere quem é quem e confira cada fala; pode haver uma solução, nenhuma ou várias.
+
+## Limites
+
+O aparelho lê frases simples. Frase sobre indivíduo ("Sócrates é homem"), tempo, quantidade exata ou lógica de predicados completa não são lidas. Frases escritas diferentes viram proposições diferentes; confira a legenda.
