@@ -32,6 +32,7 @@ import { responderPorExtracao } from '../shared/resposta-extrativa.mjs';
 import { respostaDeSaudacao } from '../shared/saudacao-local.mjs';
 import { respostaDeContagem, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
 import { respostaDeMatematicaLocal } from '../shared/matematica-local.mjs';
+import { lgcResponder } from '../shared/logica.mjs';
 import { psiLerTabela, psiRespostaDoPedido, psiSemBase } from '../shared/psicometria.mjs';
 import { graficoResponder, graficoSVG } from '../shared/grafico.mjs';
 import { agruparResponder } from '../shared/tabela-agrupar.mjs';
@@ -1282,6 +1283,12 @@ async function perguntarFluxo(texto, opcoes) {
   const crise = detectarCrise(t);
   if (crise) return crise;
 
+  // Lógica (tabela-verdade, argumento válido ou não, negação, silogismo, quem mente): no aparelho, sem IA e sem rede. Gatilhos estritos; não entra no histórico.
+  if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    let lg = null; try { lg = lgcResponder(t); } catch (e) { lg = null; }
+    if (lg) return { tipo: 'logica', texto: lg.texto, analise: lg.analise, sensivel: true, fontes: [], avisos: lg.avisos, pergunta: '', docs: [] };
+  }
+
   // Gráficos: cálculo e desenho locais, antes do filtro e da IA; a tabela nunca sai do aparelho.
   if (!comImagem) {
     const tabelaGrafico = o.documento && typeof o.documento.texto === 'string' ? o.documento.texto : '';
@@ -1618,7 +1625,7 @@ const Paulus = { init, perguntar,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.43.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.44.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
