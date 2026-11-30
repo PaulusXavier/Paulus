@@ -51,6 +51,9 @@ Regras: acentos e maiúsculas não importam; vários valores em colunas diferent
 
 **Privacidade:** diferente dos gráficos, a consulta **mantém todas as colunas, inclusive nome, CPF e NIS**, porque só assim dá para achar uma pessoa na tabela. Por isso a resposta nunca vai à IA ou à rede, não entra no histórico da conversa e fica só na tela. Como em qualquer resposta com dado de pessoa, não copie o resultado para a conversa com a IA. Código: `shared/consulta-tabela.mjs`; testes: `tests/consulta-tabela.test.mjs`.
 
+## PDF escaneado: OCR no aparelho
+Com o PDF anexado, peça **"fazer OCR"** ou **"tornar o PDF pesquisável"**. O Paulus reconhece o texto das páginas sem texto com o tesseract.js (pasta `tesseract/` do app), **sem enviar a imagem à IA, ao Worker ou à rede**, e entrega uma cópia pesquisável e um `.txt`. As ferramentas de texto da oficina (extrair, buscar, destacar, resumir, contar, dados, tabela e tarja) também usam OCR sozinhas nas páginas escaneadas e avisam quantas leram assim. Limites: 30 páginas por pedido; página girada no arquivo não é lida; o OCR erra letras, acentos e números e rende mal em manuscrito: **confira no original**. Na tarja, o OCR pode deixar passar um dado: olhe cada página tarjada. Isto é diferente da leitura por IA de visão descrita abaixo (que envia as páginas ao Worker, com confirmação).
+
 ## Como funciona (e a privacidade)
 - O arquivo é lido **no aparelho**; ele não é enviado inteiro.
 - Para cada pergunta, o Paulus escolhe até ~12 mil caracteres: os trechos que mais combinam com a pergunta (e o começo).
