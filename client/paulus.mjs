@@ -45,6 +45,7 @@ import { spss2RespostaDoPedido } from '../shared/est-spss2.mjs';
 import { respostaDeRota, lerPedidoDeRota } from '../shared/rota.mjs';
 import { respostaDeModelo, lerPedidoDeModelo, urlDoModelo, MODELOS_3D } from '../shared/modelos.mjs';
 import { lerPedidoDeQr, respostaDeQr, qrExtrairLinks, qrGerar, qrArquivo, qrCapacidadeBytes } from '../shared/qrcode.mjs';
+import { desenhoResponder, desenhoSVG, desenhoDeBloco, desenhoLerPedido, DESENHO_TIPOS, DESENHO_TEMAS } from '../shared/desenho.mjs';
 import { respostaDeGeo, geoTipoDePedido, geoLerCoordenadas, geoFormatarCoordenadas, geoNormalizarEndereco, geoMontarEndereco, geoPerto, geoFontes, geoLinksDeRota, geoParaGpx, geoParaKml, geoDistanciaKm } from '../shared/geo.mjs';
 import { respostaDeTerritorioCT, territoriosCT } from '../shared/territorio-ct.mjs';
 import { respostaDeDistritoPolicial, distritosPoliciais } from '../shared/distrito-policial.mjs';
@@ -1430,6 +1431,13 @@ async function perguntarFluxo(texto, opcoes) {
     }
   }
 
+  // Desenho local (fluxograma, organograma, mapa mental, linha do tempo, ciclo, pirâmide, funil, Venn) quando o conteúdo vem na própria frase:
+  // layout automático no aparelho, sem IA, sem rede e sem cota. Depois do filtro de dado pessoal; sem conteúdo suficiente, segue para a IA (bloco ```diagrama).
+  if (!o.semDesenho && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    let dz = null; try { dz = desenhoResponder(t); } catch (e) { dz = null; }
+    if (dz) return dz;
+  }
+
   // Glossários, frases, falsos amigos e trilhas de estudo PT↔ES/PT↔EN: no aparelho, sem IA e sem rede. Não entra no histórico.
   if (!o.semEspanhol) {
     const esp = respostaLocalDeIdioma(t, o.historico || estado.historico);
@@ -1683,6 +1691,8 @@ const Paulus = { init, perguntar,
   tabela: { agrupar: agruparResponder },
   // Modelos 3D didáticos (v0.20.0; mapa de Roraima v0.21.0): ler(texto) -> pedido ou null; responder(texto) -> resultado ou null; catalogo; url(modelo); baixar(modelo)
   modelos: { ler: lerPedidoDeModelo, responder: respostaDeModelo, catalogo: MODELOS_3D, url: function (m) { return urlDoModelo(m, cfg.modelosUrl); }, baixar: modeloBaixar },
+  // Desenho no aparelho: responder(texto) -> { tipo:'desenho', svg, spec, texto } ou null; svg(spec) e doBloco(textoJson) -> { svg, w, h, titulo, descricao } ou null; ler(texto) -> spec ou null
+  desenho: { responder: desenhoResponder, svg: desenhoSVG, doBloco: desenhoDeBloco, ler: desenhoLerPedido, tipos: DESENHO_TIPOS, temas: DESENHO_TEMAS },
   qr: { ler: lerPedidoDeQr, responder: respostaDeQr, links: qrExtrairLinks, gerar: qrGerar, arquivo: qrArquivo, capacidade: function (n, v) { return qrCapacidadeBytes(n || 'M', v); } },
   // Geografia no aparelho (v0.16.0): responder(texto, { pontos, lugares, bairros, ruas, aparelho }) -> resultado ou null; coordenadas/formatar/endereco/perto/distancia/gpx/kml para o app usar direto.
   territorioCT: { responder: respostaDeTerritorioCT, lista: territoriosCT },
