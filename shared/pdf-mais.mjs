@@ -396,6 +396,156 @@ export async function pdfParaImagens(deps, bytes, opcoes, nome) {
   return { ok: true, texto: 'Converti ' + arq.length + ' página(s) em ' + (fmt === 'png' ? 'PNG' : 'JPG') + '.', arquivos: arq };
 }
 
+// ------------------------------------------------------------------ ferramentas novas (v2): páginas por termo, frente+verso, anotações, marcadores,
+// imagens do PDF, contagem de palavras, inserir página em branco, dividir nas páginas em branco.
+function maisPdfSaida(nome, sufixo, bytes) { return { nome: maisNomeBase(nome) + sufixo + '.pdf', bytes: bytes, tipo: 'application/pdf' }; }
+function maisListaPag(idx) {
+  var n = idx.map(function (i) { return i + 1; }), partes = [], i = 0;
+  while (i < n.length) { var j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++; partes.push(j > i ? n[i] + ' a ' + n[j] : String(n[i])); i = j + 1; }
+  return partes.join(', ');
+}
+async function maisCopiarPaginas(deps, origem, indices) {
+  var novo = await deps.PDFLib.PDFDocument.create();
+  (await novo.copyPages(origem, indices)).forEach(function (p) { novo.addPage(p); });
+  return new Uint8Array(await novo.save());
+}
+
+// Extrair ou remover as páginas que contêm uma palavra (ou qualquer uma de várias).
+export async function paginasPorTermo(deps, bytes, termos, modo, nome) {
+  var alvos = (termos || []).map(function (t) { return maisSemAcento(t).trim(); }).filter(Boolean);
+  if (!alvos.length) return { ok: false, texto: 'Diga a palavra entre aspas, por exemplo: extrair as páginas que contêm "prazo".' };
+  var ps = await lerPaginasComTexto(deps, bytes);
+  if (!ps.some(function (p) { return p.texto; })) return { ok: false, texto: 'Este PDF não tem texto selecionável (parece escaneado); eu não faço OCR, então não consigo achar páginas pela palavra.' };
+  var achadas = [];
+  ps.forEach(function (p, i) { var s = maisSemAcento(p.texto); if (alvos.some(function (a) { return s.indexOf(a) !== -1; })) achadas.push(i); });
+  var rot = '"' + termos.join('" ou "') + '"';
+  if (!achadas.length) return { ok: true, texto: 'Nenhuma página contém ' + rot + '. Não mudei nada.', arquivos: [] };
+  var doc = await maisAbrirLib(deps, bytes), total = doc.getPageCount(), manter;
+  if (modo === 'remover') {
+    manter = []; for (var i = 0; i < total; i++) if (achadas.indexOf(i) === -1) manter.push(i);
+    if (!manter.length) return { ok: false, texto: 'Todas as páginas contêm ' + rot + '; não removi nada para não esvaziar o arquivo.' };
+  } else manter = achadas;
+  var saida = await maisCopiarPaginas(deps, doc, manter);
+  return { ok: true, texto: (modo === 'remover' ? 'Removi ' + achadas.length + ' página(s) que continham ' + rot + ' (' + maisListaPag(achadas) + '). Sobraram ' + manter.length + '.'
+    : 'Extraí ' + achadas.length + ' página(s) que contêm ' + rot + ' (' + maisListaPag(achadas) + ').') + ' A busca ignora maiúsculas e acentos.',
+    arquivos: [maisPdfSaida(nome, modo === 'remover' ? '-sem-termo' : '-com-termo', saida)] };
+}
+
+// Frente e verso digitalizados em dois arquivos (scanner simples): intercala F1, V1, F2, V2... Se o verso saiu de trás para frente, inverte antes.
+export async function intercalarFrenteVerso(deps, bytesFrente, bytesVerso, opcoes, nome) {
+  var a = await maisAbrirLib(deps, bytesFrente), b = await maisAbrirLib(deps, bytesVerso), na = a.getPageCount(), nb = b.getPageCount();
+  if (na !== nb) return { ok: false, texto: 'A frente tem ' + na + ' página(s) e o verso tem ' + nb + '. Para intercalar, os dois precisam ter o mesmo número de páginas (se alguma face ficou em branco, digitalize-a também).' };
+  var inv = !!(opcoes && opcoes.versoInvertido), novo = await deps.PDFLib.PDFDocument.create(), pa = await novo.copyPages(a, a.getPageIndices()), pb = await novo.copyPages(b, b.getPageIndices());
+  if (inv) pb.reverse();
+  for (var i = 0; i < na; i++) { novo.addPage(pa[i]); novo.addPage(pb[i]); }
+  return { ok: true, texto: 'Intercalei frente e verso: ' + na + ' + ' + nb + ' viraram ' + (na + nb) + ' páginas' + (inv ? ' (verso lido de trás para frente)' : '') + '. Confira a ordem das primeiras folhas; se o verso estiver trocado, peça de novo dizendo "verso invertido".',
+    arquivos: [maisPdfSaida(nome, '-frente-e-verso', new Uint8Array(await novo.save()))] };
+}
+
+// Remove comentários, destaques, rabiscos e carimbos. Mantém links e campos de formulário.
+var MAIS_ANOT_MANTER = { Link: 1, Widget: 1 };
+export async function removerAnotacoes(deps, bytes, nome) {
+  var L = deps.PDFLib, doc = await maisAbrirLib(deps, bytes), ctx = doc.context, tirou = 0, mantidas = 0, tipos = {};
+  doc.getPages().forEach(function (pg) {
+    var arr = pg.node.Annots();
+    if (!arr) return;
+    for (var i = arr.size() - 1; i >= 0; i--) {
+      var d = ctx.lookup(arr.get(i)), st = d && d.get ? d.get(L.PDFName.of('Subtype')) : null, nm = st && st.decodeText ? st.decodeText() : '';
+      if (MAIS_ANOT_MANTER[nm]) { mantidas++; continue; }
+      arr.remove(i); tirou++; tipos[nm || 'outra'] = (tipos[nm || 'outra'] || 0) + 1;
+    }
+  });
+  if (!tirou) return { ok: true, texto: 'Não achei comentários, destaques ou rabiscos neste PDF.' + (mantidas ? ' (Links e campos de formulário não contam.)' : ''), arquivos: [] };
+  var rot = { Text: 'comentário', Highlight: 'destaque', Underline: 'sublinhado', StrikeOut: 'tachado', Squiggly: 'ondulado', FreeText: 'texto livre', Ink: 'rabisco', Stamp: 'carimbo', Square: 'retângulo', Circle: 'círculo', Line: 'linha', Popup: 'balão', FileAttachment: 'anexo' };
+  var lista = Object.keys(tipos).map(function (k) { return tipos[k] + ' ' + (rot[k] || k.toLowerCase()); }).join(', ');
+  return { ok: true, texto: 'Removi ' + tirou + ' anotação(ões): ' + lista + '. Links e campos de formulário foram mantidos.', arquivos: [maisPdfSaida(nome, '-sem-anotacoes', new Uint8Array(await doc.save()))] };
+}
+
+// Lista os marcadores (sumário) do PDF, com a página de cada um.
+export async function listarMarcadores(deps, bytes) {
+  var js = await maisAbrirJs(deps, bytes), out = await js.getOutline();
+  if (!out || !out.length) return { ok: true, texto: 'Este PDF não tem marcadores (sumário).' };
+  var linhas = [], total = 0;
+  async function pagina(it) {
+    try {
+      var dest = it.dest; if (typeof dest === 'string') dest = await js.getDestination(dest);
+      if (Array.isArray(dest) && dest[0] !== null && typeof dest[0] === 'object') return (await js.getPageIndex(dest[0])) + 1;
+      if (Array.isArray(dest) && typeof dest[0] === 'number') return dest[0] + 1;
+    } catch (e) { /* sem página */ }
+    return null;
+  }
+  async function andar(lista, nivel) {
+    for (var i = 0; i < lista.length && total < 500; i++) {
+      var it = lista[i], p = await pagina(it); total++;
+      linhas.push(new Array(nivel + 1).join('  ') + '• ' + String(it.title || '').trim() + (p ? ' (pág. ' + p + ')' : ''));
+      if (it.items && it.items.length) await andar(it.items, nivel + 1);
+    }
+  }
+  await andar(out, 0);
+  var txt = linhas.join('\n');
+  return { ok: true, texto: 'Este PDF tem ' + total + ' marcador(es):\n' + txt, conteudo: txt, arquivos: [{ nome: 'marcadores.txt', bytes: new TextEncoder().encode(txt), tipo: 'text/plain' }] };
+}
+
+// Extrai as fotos/imagens que estão dentro do PDF. Só as em JPEG saem inteiras e sem perda; as demais são contadas e avisadas.
+export async function extrairImagensDoPdf(deps, bytes, nome) {
+  var L = deps.PDFLib, doc = await maisAbrirLib(deps, bytes), ctx = doc.context, objs = ctx.enumerateIndirectObjects(), mascaras = {}, imgs = [];
+  function nomeDe(v) { return v && v.decodeText ? v.decodeText() : ''; }
+  objs.forEach(function (par) {
+    var o = par[1]; if (!(o instanceof L.PDFRawStream)) return;
+    var d = o.dict; if (nomeDe(d.get(L.PDFName.of('Subtype'))) !== 'Image') return;
+    var sm = d.get(L.PDFName.of('SMask')); if (sm && sm.tag) mascaras[sm.tag] = 1;
+    imgs.push({ ref: par[0], o: o, d: d });
+  });
+  var saidas = [], outras = 0, n = 0;
+  imgs.forEach(function (im) {
+    if (im.ref && im.ref.tag && mascaras[im.ref.tag]) return;
+    var f = im.d.get(L.PDFName.of('Filter')), fn = [];
+    if (f && f.decodeText) fn = [nomeDe(f)]; else if (f && f.asArray) fn = f.asArray().map(nomeDe);
+    var w = im.d.get(L.PDFName.of('Width')), h = im.d.get(L.PDFName.of('Height'));
+    if (w && h && w.asNumber && h.asNumber && (w.asNumber() < 16 || h.asNumber() < 16)) return;
+    if (fn.length === 1 && fn[0] === 'DCTDecode' && saidas.length < 200) { n++; saidas.push({ nome: maisNomeBase(nome) + '-imagem-' + (n < 10 ? '0' : '') + n + '.jpg', bytes: new Uint8Array(im.o.contents), tipo: 'image/jpeg' }); }
+    else outras++;
+  });
+  if (!saidas.length) return { ok: true, texto: outras ? 'Achei ' + outras + ' imagem(ns), mas em formato que eu não extraio sem perda. Use "converter o PDF em JPG" para ter as páginas como imagem.' : 'Não achei imagens dentro deste PDF (só texto e desenhos).', arquivos: [] };
+  return { ok: true, texto: 'Extraí ' + saidas.length + ' imagem(ns) em JPG, sem perda de qualidade.' + (outras ? ' Mais ' + outras + ' imagem(ns) estão em outro formato e não saíram; "converter o PDF em JPG" pega as páginas inteiras.' : ''), arquivos: saidas };
+}
+
+// Conta palavras, caracteres e páginas com texto; estima o tempo de leitura.
+export async function contarPalavras(deps, bytes) {
+  var ps = await lerPaginasComTexto(deps, bytes), pal = 0, car = 0, sem = 0;
+  ps.forEach(function (p) {
+    if (!p.texto) { sem++; return; }
+    pal += p.texto.split(/\s+/).filter(Boolean).length; car += p.texto.replace(/\s+/g, '').length;
+  });
+  if (!pal) return { ok: false, texto: 'Este PDF não tem texto selecionável (parece escaneado); não consigo contar palavras sem OCR.' };
+  var min = Math.max(1, Math.round(pal / 200));
+  return { ok: true, texto: 'Palavras: ' + pal + '\nCaracteres (sem espaços): ' + car + '\nPáginas: ' + ps.length + (sem ? ' (' + sem + ' sem texto selecionável, não contadas)' : '') + '\nMédia: ' + Math.round(pal / (ps.length - sem)) + ' palavras por página\nLeitura estimada: cerca de ' + min + ' min (200 palavras por minuto)', palavras: pal, caracteres: car, paginas: ps.length };
+}
+
+// Insere páginas em branco (do tamanho da página vizinha). onde: 'inicio' | 'fim' | 'antes' | 'depois' (com pagina, 1-based)
+export async function inserirPaginasEmBranco(deps, bytes, opcoes, nome) {
+  var o = opcoes || {}, doc = await maisAbrirLib(deps, bytes), total = doc.getPageCount(), q = Math.max(1, Math.min(50, Number(o.quantas) || 1)), pos;
+  if (o.onde === 'inicio') pos = 0; else if (o.onde === 'antes') pos = Number(o.pagina) - 1; else if (o.onde === 'depois') pos = Number(o.pagina); else pos = total;
+  if (!(pos >= 0 && pos <= total)) return { ok: false, texto: 'O arquivo tem ' + total + ' página(s); essa página não existe.' };
+  var ref = doc.getPage(Math.min(Math.max(pos === total ? total - 1 : pos, 0), total - 1)).getSize();
+  for (var i = 0; i < q; i++) doc.insertPage(pos + i, [ref.width, ref.height]);
+  var onde = o.onde === 'inicio' ? 'no início' : o.onde === 'antes' ? 'antes da página ' + o.pagina : o.onde === 'depois' ? 'depois da página ' + o.pagina : 'no fim';
+  return { ok: true, texto: 'Inseri ' + q + ' página(s) em branco ' + onde + '. O arquivo agora tem ' + (total + q) + ' página(s).', arquivos: [maisPdfSaida(nome, '-com-brancas', new Uint8Array(await doc.save()))] };
+}
+
+// Divide o PDF nas páginas em branco (folha separadora de uma pilha digitalizada). As folhas separadoras não entram nas partes.
+export async function dividirNasBrancas(deps, bytes, nome) {
+  var br = await acharPaginasEmBranco(deps, bytes), doc = await maisAbrirLib(deps, bytes), total = doc.getPageCount(), partes = [], atual = [];
+  if (!br.length) return { ok: true, texto: 'Não achei páginas em branco para usar como separador.', arquivos: [] };
+  for (var i = 0; i < total; i++) { if (br.indexOf(i) !== -1) { if (atual.length) partes.push(atual); atual = []; } else atual.push(i); }
+  if (atual.length) partes.push(atual);
+  if (partes.length < 2) return { ok: true, texto: 'As páginas em branco não separam o arquivo em mais de uma parte. Não dividi.', arquivos: [] };
+  if (partes.length > 200) return { ok: false, texto: 'Daria mais de 200 partes; confira se o arquivo não tem muitas páginas em branco por engano.' };
+  var saidas = [];
+  for (var k = 0; k < partes.length; k++) saidas.push({ nome: maisNomeBase(nome) + '-parte-' + (k + 1 < 10 ? '0' : '') + (k + 1) + '.pdf', bytes: await maisCopiarPaginas(deps, doc, partes[k]), tipo: 'application/pdf' });
+  return { ok: true, texto: 'Dividi em ' + partes.length + ' parte(s) usando ' + br.length + ' página(s) em branco como separador (' + maisListaPag(br) + '). Partes: ' + partes.map(function (p) { return p.length + ' pág.'; }).join(', ') + '.', arquivos: saidas };
+}
+
 // ------------------------------------------------------------------ leitor de pedidos (português)
 function maisNorm(s) {
   var t = String(s == null ? '' : s).toLowerCase();
@@ -412,6 +562,23 @@ export function lerPedidoPdfMais(texto, opcoes) {
   var reA = /["\u201c\u201d]([^"\u201c\u201d]{1,120})["\u201c\u201d]/g;
   while ((mm = reA.exec(bruto))) aspas.push(mm[1].trim());
   function T(re) { return re.test(n); }
+  // ---- ferramentas novas (antes das demais, para "apagar páginas com X" não virar tarja e "página em branco" não virar remoção)
+  if (aspas.length && T(/\bpaginas? (?:que )?(?:contem|contenham|contendo|tem|tenham|com|mencion\w+|cite\w*)\b/) && T(/\b(extra\w+|separ\w+|mant\w+|so|apenas|remov\w+|exclu\w+|apag\w+|tire|tirar|retir\w+|elimin\w+)\b/))
+    return { op: 'paginasTermo', termos: aspas, modo: /\b(remov\w+|exclu\w+|apag\w+|tire|tirar|retir\w+|elimin\w+)\b/.test(n) ? 'remover' : 'extrair' };
+  if (T(/\bfrente\b/) && T(/\bverso\b/) && T(/\b(intercal\w+|alternad\w+|alterne|junt\w+|unir|unifi\w+|mescl\w+|combin\w+|monte|montar)\b/))
+    return { op: 'intercalar', versoInvertido: /invertid|de tras para frente|ordem contraria|ao contrario|reversa|de tras pra frente/.test(n) };
+  if (T(/\b(remov\w+|tir\w+|apag\w+|limp\w+|elimin\w+|retir\w+)\b.*\b(anotac\w+|comentarios?|rabisc\w+|destaques?|grifos?|marcacoes)\b/)) return { op: 'anotacoes' };
+  if (T(/\b(marcadores|sumario|indice|bookmarks?)\b/) && T(/\b(list\w+|mostr\w+|exib\w+|extra\w+|quais|ver|tem)\b/)) return { op: 'marcadores' };
+  if (T(/\b(extra\w+|salv\w+|pegu\w+|exporte\w*|baix\w+|tir\w+)\b.*\b(imagens|fotos|figuras)\b/) && !T(/\b(em|para|como)\b.*\b(jpe?g|png)\b.*\bpagina/)) return { op: 'imagensDentro' };
+  if (T(/\b(cont\w+|quantas?|total de)\b.*\b(palavras|caracteres|letras)\b/)) return { op: 'contar' };
+  if (T(/\b(divid\w+|separ\w+|fatie|cort\w+|quebr\w+)\b.*\b(paginas?|folhas?) (?:em )?branco/)) return { op: 'dividirBrancas' };
+  if (T(/\b(inser\w+|adicion\w+|acrescent\w+|coloc\w+|inclu\w+|ponha|crie|criar)\b.*\b(paginas?|folhas?) (?:em )?branco/) && !T(/\b(remov\w+|tir\w+|apag\w+|elimin\w+)\b/)) {
+    var qn = { uma: 1, duas: 2, tres: 3, quatro: 4, cinco: 5 }, mq = /\b(\d+|uma|duas|tres|quatro|cinco)\s+(?:paginas?|folhas?)\s+(?:em )?branco/.exec(n);
+    var ant = /\bantes d[aeo]s?\s+(?:a\s+)?(?:pagina\s+)?(\d+)/.exec(n), dep = /\b(?:depois|apos)\s+d[aeo]s?\s+(?:a\s+)?(?:pagina\s+)?(\d+)|\b(?:depois|apos)\s+(?:a\s+)?pagina\s+(\d+)/.exec(n);
+    var ins = { op: 'inserirBranca', quantas: mq ? (qn[mq[1]] || Number(mq[1])) : 1, onde: 'fim' };
+    if (ant) { ins.onde = 'antes'; ins.pagina = Number(ant[1]); } else if (dep) { ins.onde = 'depois'; ins.pagina = Number(dep[1] || dep[2]); } else if (/\b(no )?(inicio|comeco)\b|\bprimeira\b/.test(n)) ins.onde = 'inicio';
+    return ins;
+  }
   if (T(/\b(tarj\w+|censur\w+|ocult\w+|cobr\w+|apag\w+)\b.*\b(cpf|cnpj|telefone|celular|e-?mail|nis|nit|data|nascimento|dados? pessoais|dados? sensiveis|sensivel)\b|\btarj\w+/)) {
     var pad = [];
     if (/\bcpf\b|dados? pessoais|dados? sensiveis|sensivel/.test(n)) pad.push('cpf');
@@ -446,9 +613,20 @@ export async function executarPdfMais(pedido, arquivos, deps) {
       if (!arquivos || arquivos.length < 2) return { ok: false, texto: 'Para comparar, anexe dois PDFs.' };
       return await compararPdfs(deps, arquivos[0].bytes, arquivos[1].bytes);
     }
+    if (pedido.op === 'intercalar') {
+      if (!arquivos || arquivos.length < 2) return { ok: false, texto: 'Para intercalar, anexe dois PDFs: primeiro o da frente e depois o do verso.' };
+      return await intercalarFrenteVerso(deps, arquivos[0].bytes, arquivos[1].bytes, { versoInvertido: pedido.versoInvertido }, nome);
+    }
     if (!arquivos || !arquivos.length) return { ok: false, texto: 'Anexe o PDF para eu trabalhar nele.' };
     var b = arquivos[0].bytes;
     switch (pedido.op) {
+      case 'paginasTermo': return await paginasPorTermo(deps, b, pedido.termos, pedido.modo, nome);
+      case 'anotacoes': return await removerAnotacoes(deps, b, nome);
+      case 'marcadores': return await listarMarcadores(deps, b);
+      case 'imagensDentro': return await extrairImagensDoPdf(deps, b, nome);
+      case 'contar': return await contarPalavras(deps, b);
+      case 'inserirBranca': return await inserirPaginasEmBranco(deps, b, pedido, nome);
+      case 'dividirBrancas': return await dividirNasBrancas(deps, b, nome);
       case 'tarjar': return await tarjarPdf(deps, b, pedido, nome);
       case 'destacar': return await destacarPdf(deps, b, pedido.termos, nome);
       case 'buscar': return await buscarNoPdf(deps, b, pedido.termo);

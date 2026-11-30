@@ -363,6 +363,9 @@ export function lerPedidoDePdf(texto, opcoes) {
   // Pergunta sobre o assunto (não é um pedido): segue para a IA, que sabe explicar como pedir.
   if (/^(como|o que|oque|por que|porque|quando|onde|me explique|explique|ensine|existe|e possivel|tem como|qual a diferenca)\b/.test(n)) return null;
   if (/^(voce|vc|consegue|sabe|da pra|da para)\b/.test(n) && !o.temArquivo) return null;
+  // Pedidos que são da oficina (pdf-mais.mjs): páginas escolhidas pela palavra que contêm e divisão nas páginas em branco. Aqui não são edição por número de página.
+  if (sem.citados.length && /\bpaginas? (?:que )?(?:contem|contenham|contendo|tem|tenham|com|mencion\w+|cite\w*)\b/.test(n)) return null;
+  if (/\b(divid\w+|separ\w+|fatie|cort\w+|quebr\w+)\b.*\b(paginas?|folhas?) (?:em )?branco/.test(n)) return null;
   // Sem arquivo anexado só assume quando a mensagem fala em PDF; com arquivo, o pedido de edição basta.
   if (!o.temArquivo && !/\bpdfs?\b/.test(n)) return null;
 
