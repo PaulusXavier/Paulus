@@ -149,3 +149,16 @@ test('pelo Paulus.perguntar: com PDF anexado a ferramenta roda no aparelho; sem 
   assert.ok(!(n.arquivos && n.arquivos.length));
   assert.equal(typeof Paulus.pdf.mais.executar, 'function');
 });
+
+test('A4 e várias páginas por folha não quebram com página totalmente vazia (sem conteúdo no arquivo)', async () => {
+  const b = await fazer([['Página com texto'], [], ['Outra com texto']]);
+  const a4 = await ajustarParaA4(deps, b, 'x.pdf');
+  assert.equal(a4.ok, true, a4.texto);
+  assert.equal((await PDFLib.PDFDocument.load(a4.arquivos[0].bytes)).getPageCount(), 3, 'a página vazia continua no lugar (em branco)');
+  const f2 = await paginasPorFolha(deps, b, 2, 'x.pdf');
+  assert.equal(f2.ok, true, f2.texto);
+  assert.equal((await PDFLib.PDFDocument.load(f2.arquivos[0].bytes)).getPageCount(), 2);
+  const f4 = await paginasPorFolha(deps, b, 4, 'x.pdf');
+  assert.equal(f4.ok, true, f4.texto);
+  assert.equal((await PDFLib.PDFDocument.load(f4.arquivos[0].bytes)).getPageCount(), 1);
+});
