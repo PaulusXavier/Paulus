@@ -40,6 +40,7 @@ import { graficoMaisResponder, graficoMaisSVG } from '../shared/grafico-mais.mjs
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
 import { spssRespostaDoPedido } from '../shared/est-spss.mjs';
+import { spss2RespostaDoPedido } from '../shared/est-spss2.mjs';
 import { respostaDeRota, lerPedidoDeRota } from '../shared/rota.mjs';
 import { respostaDeModelo, lerPedidoDeModelo, urlDoModelo, MODELOS_3D } from '../shared/modelos.mjs';
 import { lerPedidoDeQr, respostaDeQr, qrExtrairLinks, qrGerar, qrArquivo, qrCapacidadeBytes } from '../shared/qrcode.mjs';
@@ -1193,7 +1194,7 @@ async function tratarGeo(t, o, tipo) {
 function respostaDePsicometria(t, o) {
   const doc = o.documento && typeof o.documento.texto === 'string' ? o.documento : null;
   if (!doc) {
-    const rot = spssRespostaDoPedido(t, null);
+    const rot = spssRespostaDoPedido(t, null) || spss2RespostaDoPedido(t, null);
     if (rot) return { tipo: 'psicometria', analise: rot.analise, texto: rot.texto, sensivel: false, fontes: [], avisos: rot.avisos, pergunta: '', docs: [] };
     const guia = (!o.arquivos || !o.arquivos.length) ? psiSemBase(t) : null;
     return guia ? { tipo: 'psicometria', texto: guia, sensivel: true, fontes: [], avisos: ['Resposta feita neste aparelho, sem IA e sem gastar cota.'], pergunta: '', docs: [] } : null;
@@ -1202,7 +1203,7 @@ function respostaDePsicometria(t, o) {
   if (estado.psi.chave !== chave) { let tb = null; try { tb = psiLerTabela(doc.texto); } catch (e) { tb = null; } estado.psi = { chave: chave, tabela: tb }; }
   if (!estado.psi.tabela) return null;
   let r = null;
-  try { r = spssRespostaDoPedido(t, estado.psi.tabela) || estRespostaDoPedido(t, estado.psi.tabela) || psiRespostaDoPedido(t, estado.psi.tabela); } catch (e) { r = null; }
+  try { r = spss2RespostaDoPedido(t, estado.psi.tabela) || spssRespostaDoPedido(t, estado.psi.tabela) || estRespostaDoPedido(t, estado.psi.tabela) || psiRespostaDoPedido(t, estado.psi.tabela); } catch (e) { r = null; }
   if (!r) return null;
   const avisos = r.avisos.slice();
   if (doc.texto.length >= 599000) avisos.push('O arquivo é muito grande e foi lido só até o limite do aplicativo: as últimas linhas podem ter ficado de fora.');
@@ -1601,7 +1602,7 @@ const Paulus = { init, perguntar,
   // Matemática no aparelho, sem IA (v0.28.0): resolver(texto) -> { texto, itens, resolvida, parcial, topicos, avisos } ou null
   matematica: { responder: respostaDeMatematicaLocal },
   // Psicometria/estatística no aparelho, sem IA: ler(csv) -> tabela ou null; responder(texto, tabela) -> { texto, analise, avisos } ou null
-  psicometria: { ler: psiLerTabela, responder: function (t, tb) { return spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
+  psicometria: { ler: psiLerTabela, responder: function (t, tb) { return spss2RespostaDoPedido(t, tb) || spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
   grafico: { responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG },
   consulta: { responder: consultaResponder },
@@ -1625,7 +1626,7 @@ const Paulus = { init, perguntar,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.44.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.45.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
