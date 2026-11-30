@@ -1,12 +1,13 @@
 ---
 id: pdf-escaneado-ocr
-nome: PDF escaneado: o que dá para ler e fazer
-quando: pdf escaneado; pdfs escaneados; ler pdf escaneado; ocr pdf; pdf imagem sem texto; pdf nao seleciona texto
+nome: PDF escaneado e OCR: o que dá para ler e fazer
+quando: pdf escaneado; pdfs escaneados; ler pdf escaneado; ocr pdf; fazer ocr no pdf; tornar pdf pesquisavel; pdf pesquisavel; pdf imagem sem texto; pdf nao seleciona texto; reconhecer texto pdf
 ---
-- **Como saber**: tente selecionar uma palavra. Se não selecionar, a página é **foto**, sem texto para copiar, buscar, tarjar ou comparar.
-- Na **leitura de documento anexado** (chat), páginas sem texto podem ser lidas por imagem, mas só **as primeiras poucas** e com aviso e confirmação na tela. Não conte com isso para PDF grande.
-- Na **Oficina de PDF** e na **Central de PDF** não há OCR: extrair texto, buscar, tarja, comparar e tabela dizem que não acharam texto.
-- O que funciona em escaneado: juntar, dividir, girar, excluir, reorganizar, recortar margens, numerar, marca d'água, comprimir, PDF → JPG.
-- Se precisa do texto: peça o **arquivo de origem** (Word, sistema), refaça a digitalização com boa luz ou digite o trecho que interessa. Revise sempre o que um OCR devolve: nome e número saem trocados com facilidade.
-- Para o Mapa e rotas, a leitura de folha resumo escaneada é um recurso à parte, com OCR próprio.
-- Escaneado com dado de família: não anexe ao chat sem necessidade; use as ferramentas locais.
+- **Como saber**: tente selecionar uma palavra. Se não selecionar, a página é **foto**, sem texto para copiar, buscar ou tarjar. "Informações do PDF" mostra quantas páginas têm texto.
+- **Fazer OCR (Paulus, com o PDF anexado)**: peça **"fazer OCR"** ou "tornar o PDF pesquisável". O reconhecimento roda **no aparelho** (a imagem não vai à IA nem à rede) e devolve uma **cópia pesquisável** (mesma aparência, texto numa camada invisível) e um **.txt**. A 1ª vez baixa o leitor e pede internet; depois funciona offline.
+- Não precisa pedir OCR antes: **"extrair o texto", "buscar", "resumir", "tarjar", "contar palavras", "listar datas/CPF", "tabela para CSV"** já leem por OCR as páginas sem texto e avisam.
+- **Limites**: até **30 páginas por pedido** (divida o PDF e repita); página **girada** no arquivo fica de fora; letra **manuscrita**, foto torta, borrada ou com sombra rende mal; a 1ª leitura pode levar vários segundos por página.
+- **Confira sempre**: o OCR troca letras, acentos e números (0/O, 1/l, 5/S). Nome, valor, data e documento só valem conferidos no original. Em **tarja**, o OCR pode deixar passar um dado: olhe cada página tarjada antes de enviar.
+- A **Central de PDF do Argo** e a **leitura do Mapa e rotas** (folha de endereço) têm caminhos próprios; a Central não faz OCR.
+- Na **leitura de documento anexado** (chat com IA), páginas sem texto podem ir à IA de visão, só as primeiras poucas e com confirmação. Não use isso com dado de família: prefira o OCR local.
+- Se precisa de texto fiel, peça o **arquivo de origem** (Word, sistema) ou refaça a digitalização com boa luz.
