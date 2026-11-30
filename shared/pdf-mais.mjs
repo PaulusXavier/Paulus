@@ -244,13 +244,21 @@ export async function recortarMargens(deps, bytes, mm, nome) {
     arquivos: [{ nome: maisNomeBase(nome) + '-recortado.pdf', bytes: new Uint8Array(await doc.save()), tipo: 'application/pdf' }] };
 }
 
+// Página totalmente vazia (sem fluxo de conteúdo) não pode ser embutida pelo pdf-lib: o erro "missing Contents" só aparece na hora de salvar.
+// Por isso confere antes e devolve null; quem chama deixa a folha em branco no lugar dela, em vez de derrubar o arquivo inteiro.
+async function maisEmbutirPagina(doc, pagina) {
+  var temConteudo = true;
+  try { temConteudo = !!(pagina && pagina.node && pagina.node.Contents && pagina.node.Contents()); } catch (e) { temConteudo = false; }
+  if (!temConteudo) return null;
+  return (await doc.embedPages([pagina]))[0];
+}
 export async function ajustarParaA4(deps, bytes, nome) {
   var L = deps.PDFLib, origem = await maisAbrirLib(deps, bytes), novo = await L.PDFDocument.create(), W = 595.28, H = 841.89, n = origem.getPageCount();
   for (var i = 0; i < n; i++) {
-    var emb = (await novo.embedPages([origem.getPage(i)]))[0], t = origem.getPage(i).getSize(), paisagem = t.width > t.height;
+    var emb = await maisEmbutirPagina(novo, origem.getPage(i)), t = origem.getPage(i).getSize(), paisagem = t.width > t.height;
     var pw = paisagem ? H : W, ph = paisagem ? W : H, esc = Math.min(pw / t.width, ph / t.height);
     var pg = novo.addPage([pw, ph]);
-    pg.drawPage(emb, { x: (pw - t.width * esc) / 2, y: (ph - t.height * esc) / 2, width: t.width * esc, height: t.height * esc });
+    if (emb) pg.drawPage(emb, { x: (pw - t.width * esc) / 2, y: (ph - t.height * esc) / 2, width: t.width * esc, height: t.height * esc });
   }
   return { ok: true, texto: 'Ajustei ' + n + ' página(s) para A4 (sem esticar, centralizadas).', arquivos: [{ nome: maisNomeBase(nome) + '-a4.pdf', bytes: new Uint8Array(await novo.save()), tipo: 'application/pdf' }] };
 }
@@ -263,9 +271,9 @@ export async function paginasPorFolha(deps, bytes, quantas, nome) {
   var cw = (W - 20) / cols, ch = (H - 20) / lin, pg = null;
   for (var i = 0; i < n; i++) {
     if (i % q === 0) pg = novo.addPage([W, H]);
-    var k = i % q, c = k % cols, r = Math.floor(k / cols), emb = (await novo.embedPages([origem.getPage(i)]))[0], t = origem.getPage(i).getSize();
+    var k = i % q, c = k % cols, r = Math.floor(k / cols), emb = await maisEmbutirPagina(novo, origem.getPage(i)), t = origem.getPage(i).getSize();
     var esc = Math.min((cw - 8) / t.width, (ch - 8) / t.height);
-    pg.drawPage(emb, { x: 10 + c * cw + (cw - t.width * esc) / 2, y: H - 10 - (r + 1) * ch + (ch - t.height * esc) / 2, width: t.width * esc, height: t.height * esc });
+    if (emb) pg.drawPage(emb, { x: 10 + c * cw + (cw - t.width * esc) / 2, y: H - 10 - (r + 1) * ch + (ch - t.height * esc) / 2, width: t.width * esc, height: t.height * esc });
   }
   return { ok: true, texto: 'Montei ' + q + ' páginas por folha: ' + n + ' página(s) viraram ' + novo.getPageCount() + ' folha(s).', arquivos: [{ nome: maisNomeBase(nome) + '-' + q + 'por-folha.pdf', bytes: new Uint8Array(await novo.save()), tipo: 'application/pdf' }] };
 }
