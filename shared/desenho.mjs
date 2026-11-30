@@ -12,7 +12,7 @@ const DSN_TEMAS = {
   vivo: { bg: '#ffffff', tx: '#1a1a2e', mudo: '#5a5a70', ln: '#8080a0', ac: ['#e63946', '#2a9d8f', '#f4a261', '#3a86ff', '#8338ec', '#06a77d'], cl: ['#fde4e6', '#dff3f0', '#fdeede', '#dfeaff', '#ece0fd', '#dcf3ec'] },
   escuro: { bg: '#0f1b26', tx: '#e8f0f7', mudo: '#9db2c4', ln: '#6f8aa3', ac: ['#4aa3e0', '#4cc9b0', '#f2b84b', '#f07a62', '#a98be0', '#6cc58a'], cl: ['#1b3347', '#1a3a3a', '#3a3320', '#3f2a26', '#2e2742', '#1f3a2b'] }
 };
-export const DESENHO_TIPOS = ['fluxograma', 'organograma', 'mapa-mental', 'linha-tempo', 'ciclo', 'matriz', 'venn', 'piramide', 'funil', 'comparativo'];
+export const DESENHO_TIPOS = ['fluxograma', 'organograma', 'mapa-mental', 'linha-tempo', 'ciclo', 'matriz', 'venn', 'piramide', 'funil', 'comparativo', 'ecomapa', 'infografico', 'cartaz'];
 export const DESENHO_TEMAS = Object.keys(DSN_TEMAS);
 
 function dsnE(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -386,18 +386,120 @@ function dsnComparativo(spec, T) {
   return { w: col.length * cw + (col.length - 1) * gap, h: th + bh, svg: p.join(''), desc: 'Comparativo entre ' + col.map(function (c) { return c.titulo; }).join(' e ') + '.' };
 }
 
+// ---------------------------------------------------------------- ícones simples (24x24, traço) para infográfico, cartaz e ecomapa
+const DSN_ICONES = {
+  casa: '<path d="M3 11 12 3l9 8M5 10v11h14V10M10 21v-7h4v7"/>',
+  pessoa: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-6 16-6 16 0"/>',
+  grupo: '<circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.6"/><path d="M3 20c0-5.5 12-5.5 12 0M16 14.5c3.5-.5 6 1.5 6 5.5"/>',
+  coracao: '<path d="M12 21C5 15 2 12 2 8.5 2 5.5 4.5 3.5 7 3.5c2 0 4 1.2 5 3 1-1.8 3-3 5-3 2.5 0 5 2 5 5 0 3.5-3 6.5-10 12.5z"/>',
+  saude: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
+  livro: '<path d="M4 4h7c1 0 1 1 1 1v15s0-1-1-1H4zM20 4h-7c-1 0-1 1-1 1v15s0-1 1-1h7z"/>',
+  documento: '<path d="M6 2h8l5 5v15H6zM14 2v5h5M9 12h7M9 16h7"/>',
+  balao: '<path d="M4 4h16v12h-9l-5 5v-5H4z"/>',
+  relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  alerta: '<path d="M12 3 22 20H2zM12 10v4.5M12 17v.5"/>',
+  check: '<path d="m4 12.5 5.5 5.5L20 6"/>',
+  alvo: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+  estrela: '<path d="m12 2.5 2.9 6.3 6.8.7-5.100 4.600 1.5 6.8L12 17.400l-6.100 3.5 1.5-6.8L2.3 9.5l6.8-.7z"/>',
+  pin: '<path d="M12 22S5 14 5 9.5C5 5.5 8 3 12 3s7 2.5 7 6.5C19 14 12 22 12 22z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  cadeado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8c0-2.5 1.8-4 4-4s4 1.5 4 4v3"/>',
+  lampada: '<path d="M9 18h6M10 21h4M12 3C8 3 5.5 6 5.5 9.2c0 2.3 1.3 3.8 2.5 5 .8.8 1 1.600 1 2.8h6c0-1.2.2-2 1-2.8 1.2-1.2 2.5-2.700 2.5-5C18.5 6 16 3 12 3z"/>',
+  grafico: '<path d="M4 20h17M7 17v-6M12 17V6M17 17v-4"/>',
+  seta: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  lupa: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5.5 5.5"/>',
+  calendario: '<rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  escudo: '<path d="m12 3 8 3v6c0 4.5-3.5 7.8-8 9-4.5-1.2-8-4.5-8-9V6z"/>',
+  telefone: '<path d="M5 4h4l2 5-2.5 1.5c1 2.5 2.5 4 5 5l1.5-2.5 5 2v4c0 1-1 2-2 2C10 21 3 14 3 6c0-1 1-2 2-2z"/>',
+  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M5 19l2-2"/>',
+  arvore: '<path d="M12 21v-8M12 13c-5 0-7-4-4.5-6.5C8 3.5 11 2.5 12 4c1-1.5 4-.5 4.5 2.5C19 9 17 13 12 13z"/>',
+  email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  bandeira: '<path d="M5 21V3M5 4h13l-3 4 3 4H5"/>'
+};
+const DSN_ICONE_SIN = { familia: 'grupo', crianca: 'pessoa', idoso: 'pessoa', usuario: 'pessoa', equipe: 'grupo', comunidade: 'grupo', cras: 'casa', moradia: 'casa', visita: 'casa', afeto: 'coracao', vinculo: 'coracao', ubs: 'saude', hospital: 'saude', caps: 'saude', escola: 'livro', educacao: 'livro', relatorio: 'documento', ficha: 'documento', conversa: 'balao', escuta: 'balao', prazo: 'relogio', risco: 'alerta', atencao: 'alerta', concluido: 'check', ok: 'check', meta: 'alvo', objetivo: 'alvo', local: 'pin', territorio: 'pin', mapa: 'pin', sigilo: 'cadeado', seguranca: 'escudo', protecao: 'escudo', direito: 'escudo', ideia: 'lampada', dados: 'grafico', indicador: 'grafico', encaminhamento: 'seta', busca: 'lupa', agenda: 'calendario', data: 'calendario', oficio: 'email', mensagem: 'email', inicio: 'bandeira', esperanca: 'sol', ambiente: 'arvore' };
+export const DESENHO_ICONES = Object.keys(DSN_ICONES);
+function dsnIconeNome(n) { const k = dsnSemAcento(String(n || '')).toLowerCase().replace(/[^a-z]+/g, ''); return DSN_ICONES[k] ? k : DSN_ICONE_SIN[k] || null; }
+function dsnIcone(nome, x, y, tam, cor) { const k = dsnIconeNome(nome); if (!k) return ''; return '<g transform="translate(' + dsnN(x - tam / 2) + ' ' + dsnN(y - tam / 2) + ') scale(' + dsnN(tam / 24) + ')" fill="none" stroke="' + cor + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + DSN_ICONES[k] + '</g>'; }
+
+// ---------------------------------------------------------------- ecomapa (família no centro, rede ao redor, vínculo forte/normal/fraco/conflito)
+function dsnEcomapa(spec, T) {
+  const cx0 = (Array.isArray(spec.conexoes) ? spec.conexoes : []).slice(0, 12).map(function (x) {
+    if (x == null || typeof x !== 'object') x = { texto: x };
+    const v = dsnSemAcento(String(x.vinculo || 'normal')).toLowerCase();
+    return { texto: dsnTxt(x.texto != null ? x.texto : x.titulo, 50), v: /forte/.test(v) ? 'forte' : /fraco|fragil/.test(v) ? 'fraco' : /conflit/.test(v) ? 'conflito' : 'normal', icone: x.icone };
+  }).filter(function (x) { return x.texto; });
+  const centro = dsnTxt(spec.centro || spec.titulo, 50) || 'Família'; if (cx0.length < 3) return null;
+  const n = cx0.length, cl = dsnQuebrar(centro, 150, 17, true), cw = Math.max(150, dsnTam(cl, 17, true) + 40), ch = Math.max(84, cl.length * 22 + 36);
+  cx0.forEach(function (c) { c.l = dsnQuebrar(c.texto, 140, 14, true); c.w = dsnTam(c.l, 14, true) + (c.icone && dsnIconeNome(c.icone) ? 46 : 28); c.h = Math.max(44, c.l.length * 18.2 + 20); });
+  const mw = Math.max.apply(null, cx0.map(function (c) { return c.w; })), mh = Math.max.apply(null, cx0.map(function (c) { return c.h; }));
+  const rx = Math.max(210, 70 + n * 26 + mw * 0.4), ry = Math.max(150, 60 + n * 14 + mh), W = 2 * rx + mw + 20, H = 2 * ry + mh + 20 + 44, cx = W / 2, cy = (H - 44) / 2, p = [];
+  const est = { forte: [T.ac[1], 7, ''], normal: [T.ln, 3, ''], fraco: [T.ln, 3, '8 7'], conflito: [T.ac[3], 3.5, '3 6'] };
+  cx0.forEach(function (c, i) {
+    const a = -Math.PI / 2 + 2 * Math.PI * i / n; c.x = cx + rx * Math.cos(a); c.y = cy + ry * Math.sin(a);
+    const e = est[c.v]; p.push('<line x1="' + dsnN(cx) + '" y1="' + dsnN(cy) + '" x2="' + dsnN(c.x) + '" y2="' + dsnN(c.y) + '" stroke="' + e[0] + '" stroke-width="' + e[1] + '" stroke-linecap="round"' + (e[2] ? ' stroke-dasharray="' + e[2] + '"' : '') + '/>');
+    if (c.v === 'conflito') { const mx = (cx + c.x) / 2, my = (cy + c.y) / 2; p.push('<circle cx="' + dsnN(mx) + '" cy="' + dsnN(my) + '" r="11" fill="' + T.bg + '" stroke="' + T.ac[3] + '" stroke-width="2.5"/><path d="M' + dsnN(mx - 5) + ' ' + dsnN(my - 5) + 'l10 10M' + dsnN(mx + 5) + ' ' + dsnN(my - 5) + 'l-10 10" stroke="' + T.ac[3] + '" stroke-width="2.5" stroke-linecap="round"/>'); }
+  });
+  p.push('<ellipse cx="' + dsnN(cx) + '" cy="' + dsnN(cy) + '" rx="' + dsnN(cw / 2) + '" ry="' + dsnN(ch / 2) + '" fill="' + T.ac[0] + '"/>' + dsnTexto(cl, cx, cy, 17, T.bg, { neg: true }));
+  cx0.forEach(function (c, i) {
+    const ac = T.ac[(i + 1) % T.ac.length], ic = c.icone && dsnIconeNome(c.icone);
+    p.push(dsnCaixa(c.x, c.y, c.w, c.h, T.cl[(i + 1) % T.cl.length], ac, 12, 2) + (ic ? dsnIcone(c.icone, c.x - c.w / 2 + 20, c.y, 22, ac) : '') + dsnTexto(c.l, c.x + (ic ? 10 : 0), c.y, 14, T.tx, { neg: true }));
+  });
+  [['forte', 'vínculo forte'], ['normal', 'vínculo comum'], ['fraco', 'vínculo frágil'], ['conflito', 'conflito']].forEach(function (k, i) {
+    const x = 20 + i * Math.max(150, (W - 40) / 4), y = H - 22, e = est[k[0]];
+    p.push('<line x1="' + x + '" y1="' + y + '" x2="' + (x + 36) + '" y2="' + y + '" stroke="' + e[0] + '" stroke-width="' + e[1] + '" stroke-linecap="round"' + (e[2] ? ' stroke-dasharray="' + e[2] + '"' : '') + '/>' + dsnTexto([k[1]], x + 44, y, 13, T.mudo, { anc: 'start' }));
+  });
+  return { w: W, h: H, svg: p.join(''), desc: 'Ecomapa de ' + centro + ' com ' + n + ' conexões: ' + cx0.map(function (c) { return c.texto + ' (' + c.v + ')'; }).join(', ') + '.' };
+}
+
+// ---------------------------------------------------------------- infográfico (cartões com valor informado; nada é calculado)
+function dsnInfo(spec, T) {
+  const it = (Array.isArray(spec.itens) ? spec.itens : []).slice(0, 8).map(function (x) { if (x == null || typeof x !== 'object') x = { rotulo: x }; return { valor: dsnTxt(x.valor, 14), rotulo: dsnTxt(x.rotulo != null ? x.rotulo : x.titulo, 60), texto: dsnTxt(x.texto, 100), icone: x.icone }; }).filter(function (x) { return x.rotulo || x.valor; });
+  if (it.length < 2) return null;
+  const cols = it.length <= 3 ? it.length : it.length === 4 ? 2 : 3, cw = 230, gap = 18, p = [];
+  it.forEach(function (x) { x.lr = dsnQuebrar(x.rotulo, cw - 32, 15, true); x.lt = x.texto ? dsnQuebrar(x.texto, cw - 32, 13) : []; x.h = 28 + (x.valor ? 50 : 0) + x.lr.length * 19.5 + (x.lt.length ? x.lt.length * 17 + 6 : 0) + 20; });
+  const rows = Math.ceil(it.length / cols), rh = []; for (let r = 0; r < rows; r++) rh.push(Math.max.apply(null, it.slice(r * cols, r * cols + cols).map(function (x) { return x.h; })));
+  let y = 0;
+  for (let r = 0; r < rows; r++) { it.slice(r * cols, r * cols + cols).forEach(function (x, k) {
+    const X = k * (cw + gap), ac = T.ac[(r * cols + k) % T.ac.length], ic = x.icone && dsnIconeNome(x.icone);
+    p.push('<rect x="' + X + '" y="' + y + '" width="' + cw + '" height="' + rh[r] + '" rx="14" fill="' + T.cl[(r * cols + k) % T.cl.length] + '" stroke="' + ac + '" stroke-width="2"/>');
+    let yy = y + 20; if (ic) p.push(dsnIcone(x.icone, X + cw - 28, y + 28, 26, ac));
+    if (x.valor) { p.push(dsnTexto([x.valor], X + 16, yy + 22, 40, ac, { neg: true, anc: 'start' })); yy += 50; }
+    p.push(dsnTexto(x.lr, X + 16, yy + x.lr.length * 19.5 / 2, 15, T.tx, { neg: true, anc: 'start' })); yy += x.lr.length * 19.5;
+    if (x.lt.length) p.push(dsnTexto(x.lt, X + 16, yy + 6 + x.lt.length * 17 / 2, 13, T.mudo, { anc: 'start' }));
+  }); y += rh[r] + gap; }
+  return { w: cols * cw + (cols - 1) * gap, h: y - gap, svg: p.join(''), desc: 'Infográfico com ' + it.length + ' itens: ' + it.map(function (x) { return (x.valor ? x.valor + ' ' : '') + x.rotulo; }).join('; ') + '.' };
+}
+
+// ---------------------------------------------------------------- cartaz (desenha a própria moldura)
+function dsnCartaz(spec, T) {
+  const tit = dsnTxt(spec.titulo, 90); if (!tit) return null;
+  const sub = dsnTxt(spec.subtitulo, 140), W = 800, pts = (Array.isArray(spec.pontos) ? spec.pontos : []).slice(0, 6).map(function (x) { if (x == null || typeof x !== 'object') x = { texto: x }; return { t: dsnTxt(x.texto, 110), icone: x.icone }; }).filter(function (x) { return x.t; });
+  const ch = dsnTxt(spec.chamada, 80), rod = dsnTxt(spec.rodape, 150), tl = dsnQuebrar(tit, 700, 44, true), sl = sub ? dsnQuebrar(sub, 680, 20) : [], p = [];
+  const hb = 50 + tl.length * 54 + (sl.length ? sl.length * 26 + 14 : 0) + 40; let y = hb + 40;
+  p.push('<rect width="' + W + '" height="' + hb + '" fill="' + T.ac[0] + '"/>' + dsnTexto(tl, W / 2, 50 + tl.length * 54 / 2, 44, T.bg, { neg: true }) + (sl.length ? dsnTexto(sl, W / 2, 50 + tl.length * 54 + 14 + sl.length * 26 / 2, 20, T.bg) : ''));
+  pts.forEach(function (x, i) {
+    const l = dsnQuebrar(x.t, 560, 21), h = Math.max(56, l.length * 27 + 10), ac = T.ac[(i + 1) % T.ac.length];
+    p.push('<circle cx="86" cy="' + dsnN(y + h / 2) + '" r="30" fill="' + T.cl[(i + 1) % T.cl.length] + '" stroke="' + ac + '" stroke-width="2.5"/>' + (x.icone && dsnIconeNome(x.icone) ? dsnIcone(x.icone, 86, y + h / 2, 32, ac) : dsnTexto([String(i + 1)], 86, y + h / 2, 24, ac, { neg: true })) + dsnTexto(l, 138, y + h / 2, 21, T.tx, { anc: 'start' }));
+    y += h + 22;
+  });
+  if (ch) { const cl = dsnQuebrar(ch, 600, 28, true), h = cl.length * 36 + 36; y += 8; p.push(dsnCaixa(W / 2, y + h / 2, 680, h, T.ac[2], 'none', h / 2, 0) + dsnTexto(cl, W / 2, y + h / 2, 28, T.bg, { neg: true })); y += h + 20; }
+  if (rod) { p.push(dsnTexto(dsnQuebrar(rod, 700, 13), W / 2, y + 14, 13, T.mudo)); y += 34; }
+  const H = Math.ceil(y + 16);
+  return { semMoldura: true, w: W, h: H, svg: p.join(''), desc: 'Cartaz: ' + tit + (pts.length ? '. Pontos: ' + pts.map(function (x) { return x.t; }).join('; ') : '') + (ch ? '. Chamada: ' + ch : '') + '.' };
+}
+
 // ---------------------------------------------------------------- moldura (título, subtítulo, rodapé) e entrada
 function dsnNormTipo(t) {
   const s = dsnSemAcento(String(t || '')).toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
-  return { fluxo: 'fluxograma', fluxograma: 'fluxograma', organograma: 'organograma', arvore: 'organograma', 'mapa-mental': 'mapa-mental', mapa: 'mapa-mental', 'mapa-conceitual': 'mapa-mental', 'linha-tempo': 'linha-tempo', 'linha-do-tempo': 'linha-tempo', timeline: 'linha-tempo', ciclo: 'ciclo', matriz: 'matriz', venn: 'venn', piramide: 'piramide', funil: 'funil', comparativo: 'comparativo', comparacao: 'comparativo' }[s] || null;
+  return { fluxo: 'fluxograma', fluxograma: 'fluxograma', organograma: 'organograma', arvore: 'organograma', 'mapa-mental': 'mapa-mental', mapa: 'mapa-mental', 'mapa-conceitual': 'mapa-mental', 'linha-tempo': 'linha-tempo', 'linha-do-tempo': 'linha-tempo', timeline: 'linha-tempo', ciclo: 'ciclo', matriz: 'matriz', venn: 'venn', piramide: 'piramide', funil: 'funil', comparativo: 'comparativo', comparacao: 'comparativo', ecomapa: 'ecomapa', infografico: 'infografico', cartaz: 'cartaz' }[s] || null;
 }
 export function desenhoSVG(spec) {
   if (!spec || typeof spec !== 'object') return null;
   const tipo = dsnNormTipo(spec.tipo); if (!tipo) return null;
   const T = DSN_TEMAS[String(spec.tema || '').toLowerCase()] || DSN_TEMAS.suas;
   let r = null;
-  try { r = tipo === 'fluxograma' ? dsnFluxo(spec, T) : tipo === 'organograma' ? dsnOrg(spec, T) : tipo === 'mapa-mental' ? dsnMapa(spec, T) : tipo === 'linha-tempo' ? dsnTempo(spec, T) : tipo === 'ciclo' ? dsnCiclo(spec, T) : tipo === 'matriz' ? dsnMatriz(spec, T) : tipo === 'venn' ? dsnVenn(spec, T) : tipo === 'piramide' ? dsnNiveis(spec, T, false) : tipo === 'funil' ? dsnNiveis(spec, T, true) : dsnComparativo(spec, T); } catch (e) { r = null; }
+  try { r = tipo === 'fluxograma' ? dsnFluxo(spec, T) : tipo === 'organograma' ? dsnOrg(spec, T) : tipo === 'mapa-mental' ? dsnMapa(spec, T) : tipo === 'linha-tempo' ? dsnTempo(spec, T) : tipo === 'ciclo' ? dsnCiclo(spec, T) : tipo === 'matriz' ? dsnMatriz(spec, T) : tipo === 'venn' ? dsnVenn(spec, T) : tipo === 'piramide' ? dsnNiveis(spec, T, false) : tipo === 'funil' ? dsnNiveis(spec, T, true) : tipo === 'ecomapa' ? dsnEcomapa(spec, T) : tipo === 'infografico' ? dsnInfo(spec, T) : tipo === 'cartaz' ? dsnCartaz(spec, T) : dsnComparativo(spec, T); } catch (e) { r = null; }
   if (!r) return null;
+  if (r.semMoldura) { const dd = dsnTxt(spec.descricao, 400) || r.desc; return { svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + r.w + ' ' + r.h + '" role="img"><title>' + dsnE(dsnTxt(spec.titulo, 90)) + '</title><desc>' + dsnE(dd) + '</desc><rect width="' + r.w + '" height="' + r.h + '" fill="' + T.bg + '"/>' + r.svg + '</svg>', w: r.w, h: r.h, titulo: dsnTxt(spec.titulo, 90), descricao: dd, tipo: tipo }; }
   const titulo = dsnTxt(spec.titulo, 90), sub = dsnTxt(spec.subtitulo, 120), rod = dsnTxt(spec.rodape, 160), mx = 28;
   const tl = titulo ? dsnQuebrar(titulo, 760, 24, true) : [], hd = (tl.length ? tl.length * 31 + 12 : 0) + (sub ? 26 : 0) + (tl.length || sub ? 10 : 0), ft = rod ? 36 : 0;
   const wt = Math.max(dsnTam(tl, 24, true), sub ? dsnLarg(sub, 15) : 0, rod ? dsnLarg(rod, 12) : 0);
