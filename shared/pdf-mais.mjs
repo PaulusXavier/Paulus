@@ -546,6 +546,131 @@ export async function dividirNasBrancas(deps, bytes, nome) {
   return { ok: true, texto: 'Dividi em ' + partes.length + ' parte(s) usando ' + br.length + ' página(s) em branco como separador (' + maisListaPag(br) + '). Partes: ' + partes.map(function (p) { return p.length + ' pág.'; }).join(', ') + '.', arquivos: saidas };
 }
 
+// ------------------------------------------------------------------ ferramentas novas (v3): trechos, resumo por frases, levantamento de dados, dividir por MB, páginas duplicadas.
+function maisFrases(texto) {
+  var t = String(texto || '').replace(/\s+/g, ' ').trim(), m = t.match(/[^.!?;]+[.!?;]?/g) || [];
+  return m.map(function (x) { return x.trim(); }).filter(function (x) { return x.length > 0; });
+}
+
+// Mostra as frases do PDF que falam de uma palavra, com a página. Útil para "o que o documento diz sobre X" sem ler tudo.
+export async function trechosDoPdf(deps, bytes, termo) {
+  var alvo = maisSemAcento(termo).trim();
+  if (!alvo) return { ok: false, texto: 'Diga a palavra entre aspas, por exemplo: o que o PDF diz sobre "prazo".' };
+  var ps = await lerPaginasComTexto(deps, bytes);
+  if (!ps.some(function (p) { return p.texto; })) return { ok: false, texto: 'Este PDF não tem texto selecionável (parece escaneado); eu não faço OCR, então não consigo achar trechos.' };
+  var achados = [], total = 0;
+  ps.forEach(function (p) {
+    maisFrases(p.texto).forEach(function (f) {
+      if (maisSemAcento(f).indexOf(alvo) === -1) return;
+      total++;
+      if (achados.length < 40) achados.push('• (pág. ' + p.pagina + ') ' + (f.length > 400 ? f.slice(0, 400) + '…' : f));
+    });
+  });
+  if (!total) return { ok: true, texto: 'Nenhuma frase do PDF fala de "' + termo + '".' };
+  var txt = achados.join('\n');
+  return { ok: true, texto: 'Achei ' + total + ' frase(s) sobre "' + termo + '"' + (total > achados.length ? ' (mostro as ' + achados.length + ' primeiras)' : '') + ':\n' + txt + '\nSão cópias literais do documento; confira o contexto na página indicada.', conteudo: txt };
+}
+
+// Resumo por SELEÇÃO de frases (sem IA): pontua as frases pelas palavras mais repetidas no documento e devolve as melhores, na ordem original.
+var MAIS_VAZIAS = ' para como qual quais quem onde quando sobre pode posso devo deve isso esse essa esta este ser tem uma uns das dos com que por nos nas mais muito fazer preciso sao foi era entre ate apos sem seu sua seus suas meu minha nao sim ainda cada pela pelo pelas pelos sera serao estao esta estao foram tambem entao assim ja ou e a o as os de do da em um na no se ao aos conforme segundo ';
+export async function resumirPdf(deps, bytes, quantas, nome) {
+  var ps = await lerPaginasComTexto(deps, bytes), k = Math.max(3, Math.min(20, Number(quantas) || 6)), todas = [], freq = {};
+  ps.forEach(function (p) {
+    maisFrases(p.texto).forEach(function (f, i) {
+      if (f.length < 40 || f.length > 380) return;
+      todas.push({ f: f, pag: p.pagina, i: todas.length, primeira: i === 0 });
+    });
+  });
+  if (todas.length < 3) return { ok: false, texto: 'Este PDF tem pouco texto selecionável (ou é escaneado). Eu não faço OCR, então não consigo resumir.' };
+  function palavras(f) { return maisSemAcento(f).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 3 && MAIS_VAZIAS.indexOf(' ' + w + ' ') === -1; }); }
+  todas.forEach(function (x) { x.w = palavras(x.f); x.w.forEach(function (w) { freq[w] = (freq[w] || 0) + 1; }); });
+  todas.forEach(function (x) {
+    var s = 0, vistos = {};
+    x.w.forEach(function (w) { if (!vistos[w] && freq[w] > 1) { s += freq[w]; vistos[w] = 1; } });
+    x.nota = (s / Math.sqrt(x.w.length || 1)) * (x.primeira ? 1.15 : 1) * (/\d/.test(x.f) ? 1.05 : 1);
+  });
+  var escolhidas = todas.slice().sort(function (a, b) { return b.nota - a.nota; }).slice(0, k).sort(function (a, b) { return a.i - b.i; });
+  var txt = escolhidas.map(function (x) { return '• (pág. ' + x.pag + ') ' + x.f; }).join('\n');
+  return { ok: true, texto: 'Resumo por seleção de frases (' + escolhidas.length + ' de ' + todas.length + '). Não é IA: são as frases mais representativas, copiadas do documento, na ordem em que aparecem. Não substitui a leitura.\n' + txt, conteudo: txt,
+    arquivos: [{ nome: maisNomeBase(nome) + '-resumo.txt', bytes: new TextEncoder().encode(txt), tipo: 'text/plain' }] };
+}
+
+// Levanta datas, valores em reais, CPF, CNPJ, NIS, e-mails e telefones que aparecem no texto, com a página.
+var MAIS_MESES = 'janeiro|fevereiro|marco|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro';
+var MAIS_DADOS = [
+  { chave: 'cpf', rotulo: 'CPF', re: /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, consome: true },
+  { chave: 'cnpj', rotulo: 'CNPJ', re: /\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, consome: true },
+  { chave: 'nis', rotulo: 'NIS/NIT', re: /\b\d{3}\.?\d{5}\.?\d{2}-?\d\b/g, consome: true },
+  { chave: 'email', rotulo: 'E-mail', re: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, consome: true },
+  { chave: 'valor', rotulo: 'Valor em reais', re: /R\$\s?\d{1,3}(?:\.\d{3})*(?:,\d{2})?|R\$\s?\d+(?:,\d{2})?/g, consome: true },
+  { chave: 'data', rotulo: 'Data', re: new RegExp('\\b\\d{1,2}/\\d{1,2}/\\d{2,4}\\b|\\b\\d{1,2}\\s+de\\s+(?:' + MAIS_MESES + ')(?:\\s+de\\s+\\d{4})?', 'gi'), consome: true },
+  { chave: 'telefone', rotulo: 'Telefone', re: /(?:\(\d{2}\)\s?)\d{4,5}-?\d{4}\b|\b9\d{4}-?\d{4}\b/g, consome: true }
+];
+export async function dadosDoPdf(deps, bytes, quais, nome) {
+  var ps = await lerPaginasComTexto(deps, bytes), sel = (quais && quais.length) ? quais : MAIS_DADOS.map(function (d) { return d.chave; }), porTipo = {};
+  if (!ps.some(function (p) { return p.texto; })) return { ok: false, texto: 'Este PDF não tem texto selecionável (parece escaneado); eu não faço OCR, então não consigo levantar dados.' };
+  ps.forEach(function (p) {
+    var t = p.texto;
+    MAIS_DADOS.forEach(function (d) {
+      var m, re = new RegExp(d.re.source, d.re.flags), achou = [];
+      while ((m = re.exec(t))) { achou.push(m[0].trim()); if (m[0].length === 0) re.lastIndex++; }
+      if (achou.length) t = t.replace(new RegExp(d.re.source, d.re.flags), ' ');   // o que já foi lido não vira outro tipo (CPF não vira telefone)
+      if (sel.indexOf(d.chave) === -1) return;
+      achou.forEach(function (v) {
+        var lista = porTipo[d.chave] = porTipo[d.chave] || {};
+        (lista[v] = lista[v] || []).indexOf(p.pagina) === -1 && lista[v].push(p.pagina);
+      });
+    });
+  });
+  var linhas = [], total = 0;
+  MAIS_DADOS.forEach(function (d) {
+    var l = porTipo[d.chave]; if (!l) return;
+    var chaves = Object.keys(l); total += chaves.length;
+    linhas.push(d.rotulo + ' (' + chaves.length + '):'); chaves.slice(0, 60).forEach(function (v) { linhas.push('  • ' + v + ' (pág. ' + l[v].join(', ') + ')'); });
+    if (chaves.length > 60) linhas.push('  … e mais ' + (chaves.length - 60));
+  });
+  if (!total) return { ok: true, texto: 'Não achei esse tipo de dado no texto do PDF.' };
+  var txt = linhas.join('\n');
+  return { ok: true, texto: 'Levantamento no texto do PDF (sem repetir o mesmo valor):\n' + txt + '\nÉ leitura por padrão de escrita: confira no documento. Dado pessoal fica só neste aparelho.', conteudo: txt,
+    arquivos: [{ nome: maisNomeBase(nome) + '-dados.txt', bytes: new TextEncoder().encode(txt), tipo: 'text/plain' }] };
+}
+
+// Divide em partes de até N MB (para sistemas que limitam o envio). Confere o tamanho de cada parte salva e reparte de novo se passar.
+export async function dividirPorTamanho(deps, bytes, mb, nome) {
+  var lim = Number(mb) * 1048576;
+  if (!(lim >= 100 * 1024) || lim > 200 * 1048576) return { ok: false, texto: 'Diga um tamanho entre 0,1 MB e 200 MB, por exemplo: dividir em partes de até 5 MB.' };
+  var doc = await maisAbrirLib(deps, bytes), total = doc.getPageCount(), tamanho = maisBytes(bytes).length;
+  if (tamanho <= lim) return { ok: true, texto: 'O arquivo já tem ' + (tamanho / 1048576).toFixed(1) + ' MB, dentro do limite de ' + mb + ' MB. Não dividi.', arquivos: [] };
+  var partes = [], aviso = 0;
+  async function fazer(ini, fim) {   // páginas ini..fim-1
+    var idx = []; for (var i = ini; i < fim; i++) idx.push(i);
+    var b = await maisCopiarPaginas(deps, doc, idx);
+    if (b.length <= lim || idx.length === 1) { if (b.length > lim) aviso++; partes.push({ bytes: b, n: idx.length }); return; }
+    var meio = ini + Math.ceil(idx.length / 2);
+    await fazer(ini, meio); await fazer(meio, fim);
+  }
+  var passo = Math.max(1, Math.floor(total * lim / tamanho * 0.9));
+  for (var s = 0; s < total; s += passo) await fazer(s, Math.min(total, s + passo));
+  if (partes.length > 200) return { ok: false, texto: 'Daria mais de 200 partes; escolha um tamanho maior.' };
+  var saidas = partes.map(function (p, i) { return { nome: maisNomeBase(nome) + '-parte-' + (i + 1 < 10 ? '0' : '') + (i + 1) + '.pdf', bytes: p.bytes, tipo: 'application/pdf' }; });
+  return { ok: true, texto: 'Dividi em ' + partes.length + ' parte(s) de até ' + mb + ' MB: ' + partes.map(function (p) { return p.n + ' pág. (' + (p.bytes.length / 1048576).toFixed(1) + ' MB)'; }).join(', ') + '.' +
+    (aviso ? ' ' + aviso + ' página(s) sozinha(s) passam do limite; para essas, use "comprimir o PDF".' : '') + ' Partes menores que o original podem somar mais que ele (recursos repetidos).', arquivos: saidas };
+}
+
+// Remove páginas com o mesmo texto de outra anterior (cópia digitalizada duas vezes, impressão repetida). Fica a primeira de cada.
+export async function removerPaginasDuplicadas(deps, bytes, nome) {
+  var ps = await lerPaginasComTexto(deps, bytes), vistos = {}, dup = [];
+  ps.forEach(function (p, i) {
+    var k = maisSemAcento(p.texto).replace(/[^a-z0-9]/g, '');
+    if (k.length < 30) return;   // página quase vazia não conta como cópia
+    if (vistos[k] !== undefined) dup.push(i); else vistos[k] = i;
+  });
+  if (!dup.length) return { ok: true, texto: 'Não achei páginas com texto repetido. Páginas escaneadas (imagem) eu não comparo.', arquivos: [] };
+  var doc = await maisAbrirLib(deps, bytes), manter = [];
+  for (var i = 0; i < ps.length; i++) if (dup.indexOf(i) === -1) manter.push(i);
+  return { ok: true, texto: 'Removi ' + dup.length + ' página(s) com texto igual ao de outra anterior (' + maisListaPag(dup) + '). Ficou a primeira de cada. Sobraram ' + manter.length + '.', arquivos: [maisPdfSaida(nome, '-sem-duplicadas', await maisCopiarPaginas(deps, doc, manter))] };
+}
+
 // ------------------------------------------------------------------ leitor de pedidos (português)
 function maisNorm(s) {
   var t = String(s == null ? '' : s).toLowerCase();
@@ -556,12 +681,24 @@ export function lerPedidoPdfMais(texto, opcoes) {
   var o = opcoes || {}, bruto = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim().slice(0, 800);
   if (!bruto) return null;
   var n = maisNorm(bruto);
-  if (/^(como|o que|oque|por que|porque|quando|onde|me explique|explique|ensine|existe|e possivel|tem como|qual a diferenca)\b/.test(n)) return null;
+  if (/^(como|o que|oque|por que|porque|quando|onde|me explique|explique|ensine|existe|e possivel|tem como|qual a diferenca)\b/.test(n) && !/^(o que|oque)\b(?=.*\b(pdf|arquivo|documento)\b)(?=.*\b(diz|fala|consta|traz|menciona)\b)(?=.*\bsobre\b)/.test(n)) return null;
   if (!o.temArquivo && !/\bpdfs?\b/.test(n)) return null;
   var aspas = [], mm;
   var reA = /["\u201c\u201d]([^"\u201c\u201d]{1,120})["\u201c\u201d]/g;
   while ((mm = reA.exec(bruto))) aspas.push(mm[1].trim());
   function T(re) { return re.test(n); }
+  // ---- ferramentas novas (v3)
+  if (aspas.length && T(/\bo que\b.*\b(diz|fala|consta|traz|menciona)\b.*\bsobre\b|\b(trechos?|frases?|mostr\w+|list\w+|exib\w+)\b.*\b(sobre|com|que (?:falam?|mencion\w+|citam?)|a respeito)\b/) && !T(/\b(destac\w+|realc\w+|tarj\w+|remov\w+|extra\w+ (?:as )?paginas)\b/)) return { op: 'trechos', termo: aspas[0] };
+  if (T(/\b(resum\w+|sintetiz\w+|ideias? principais|pontos principais|principais pontos|em poucas palavras)\b/)) { var qf = /\b(\d+)\s+(?:frases|topicos|pontos|linhas)\b/.exec(n); return { op: 'resumo', quantas: qf ? Number(qf[1]) : 6 }; }
+  if (!aspas.length && T(/\b(list\w+|mostr\w+|exib\w+|extra\w+|quais|ach\w+|encontr\w+|levant\w+|mape\w+)\b/) && T(/\b(datas?|valor(?:es)?|cpfs?|cnpjs?|e-?mails?|telefones?|celulares|nis|nit|dados pessoais)\b/)) {
+    var q = [];
+    if (/\bdatas?\b/.test(n)) q.push('data'); if (/\bvalor(?:es)?\b/.test(n)) q.push('valor'); if (/\bcpfs?\b|dados pessoais/.test(n)) q.push('cpf'); if (/\bcnpjs?\b/.test(n)) q.push('cnpj');
+    if (/e-?mails?|dados pessoais/.test(n)) q.push('email'); if (/telefones?|celulares|dados pessoais/.test(n)) q.push('telefone'); if (/\bnis\b|\bnit\b|dados pessoais/.test(n)) q.push('nis');
+    return { op: 'dados', quais: q };
+  }
+  var tm = /\b(divid\w+|separ\w+|fatie|parta|quebr\w+|reparta|reparti\w+)\b.*?(\d+(?:[.,]\d+)?)\s*(?:mb|megas?|megabytes?)\b/.exec(n);
+  if (tm) return { op: 'dividirTamanho', mb: Number(tm[2].replace(',', '.')) };
+  if (T(/\bpaginas? (?:duplicadas?|repetidas?|iguais)\b|\bduplicadas?\b.*\bpaginas?\b/) && T(/\b(remov\w+|tir\w+|apag\w+|elimin\w+|retir\w+|limp\w+)\b/)) return { op: 'duplicadas' };
   // ---- ferramentas novas (antes das demais, para "apagar páginas com X" não virar tarja e "página em branco" não virar remoção)
   if (aspas.length && T(/\bpaginas? (?:que )?(?:contem|contenham|contendo|tem|tenham|com|mencion\w+|cite\w*)\b/) && T(/\b(extra\w+|separ\w+|mant\w+|so|apenas|remov\w+|exclu\w+|apag\w+|tire|tirar|retir\w+|elimin\w+)\b/))
     return { op: 'paginasTermo', termos: aspas, modo: /\b(remov\w+|exclu\w+|apag\w+|tire|tirar|retir\w+|elimin\w+)\b/.test(n) ? 'remover' : 'extrair' };
@@ -620,6 +757,11 @@ export async function executarPdfMais(pedido, arquivos, deps) {
     if (!arquivos || !arquivos.length) return { ok: false, texto: 'Anexe o PDF para eu trabalhar nele.' };
     var b = arquivos[0].bytes;
     switch (pedido.op) {
+      case 'trechos': return await trechosDoPdf(deps, b, pedido.termo);
+      case 'resumo': return await resumirPdf(deps, b, pedido.quantas, nome);
+      case 'dados': return await dadosDoPdf(deps, b, pedido.quais, nome);
+      case 'dividirTamanho': return await dividirPorTamanho(deps, b, pedido.mb, nome);
+      case 'duplicadas': return await removerPaginasDuplicadas(deps, b, nome);
       case 'paginasTermo': return await paginasPorTermo(deps, b, pedido.termos, pedido.modo, nome);
       case 'anotacoes': return await removerAnotacoes(deps, b, nome);
       case 'marcadores': return await listarMarcadores(deps, b);
