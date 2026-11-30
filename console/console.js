@@ -304,6 +304,12 @@
         while (i < ls.length && ls[i].trim().indexOf(cerca) !== 0) cod.push(ls[i++]);
         var fechado = i < ls.length; i++;
         var texto = cod.join('\n'), lg = (lang || '').toLowerCase();
+        if (lg === 'diagrama') {
+          if (!fechado && emParcial) { raiz.appendChild(h('div', { class: 'dw dwp', role: 'status', text: 'Desenhando…' })); continue; }
+          var dg = null; try { dg = P && P.desenho ? P.desenho.doBloco(texto) : null; } catch (e) { dg = null; }
+          var dgw = dg ? desenho(dg.svg) : null;
+          if (dgw) { raiz.appendChild(dgw); continue; }
+        }
         if (lg === 'svg' || ((lg === '' || lg === 'xml' || lg === 'html') && /^\s*<svg[\s>]/i.test(texto))) {
           if (!fechado && emParcial) { raiz.appendChild(h('div', { class: 'dw dwp', role: 'status', text: 'Desenhando…' })); continue; }   // ainda chegando
           var dw = fechado || !emParcial ? desenho(texto) : null;
@@ -363,8 +369,8 @@
 
   // ------------------------------------------------------------ mensagens
   function limparBoasVindas() { var o = log.querySelector('.hi'); if (o) o.remove(); document.body.classList.remove('vazio'); }
-  var KIND = { ia: 'IA', norma: 'NORMA', busca: 'BUSCA', acao: 'AÇÃO', acao_desconhecida: 'AÇÃO', calculo: 'CÁLCULO', matematica: 'MATEMÁTICA', logica: 'LÓGICA', psicometria: 'ANÁLISE DE DADOS', grafico: 'GRÁFICO', tabela: 'TABELA AGRUPADA', consulta: 'TABELA', rota: 'ROTA', geo: 'GEO', pdf: 'PDF', modelo: 'MODELO 3D', qr: 'QR CODE', revisao: 'REVISÃO', espanhol: 'IDIOMA', ingles: 'IDIOMA', crise: 'SOCORRO', bloqueio: 'PRIVACIDADE', erro: 'ERRO', sem_resposta: 'SEM RESPOSTA', saudacao: 'CONVERSA', pens: 'PROCESSANDO' };
-  var LOCAL = { norma: 1, busca: 1, acao: 1, acao_desconhecida: 1, calculo: 1, matematica: 1, logica: 1, psicometria: 1, grafico: 1, tabela: 1, consulta: 1, rota: 1, geo: 1, pdf: 1, modelo: 1, qr: 1, revisao: 1, espanhol: 1, ingles: 1, crise: 1, bloqueio: 1, sem_resposta: 1, saudacao: 1 };
+  var KIND = { ia: 'IA', norma: 'NORMA', busca: 'BUSCA', acao: 'AÇÃO', acao_desconhecida: 'AÇÃO', calculo: 'CÁLCULO', matematica: 'MATEMÁTICA', logica: 'LÓGICA', psicometria: 'ANÁLISE DE DADOS', grafico: 'GRÁFICO', desenho: 'DESENHO', tabela: 'TABELA AGRUPADA', consulta: 'TABELA', rota: 'ROTA', geo: 'GEO', pdf: 'PDF', modelo: 'MODELO 3D', qr: 'QR CODE', revisao: 'REVISÃO', espanhol: 'IDIOMA', ingles: 'IDIOMA', crise: 'SOCORRO', bloqueio: 'PRIVACIDADE', erro: 'ERRO', sem_resposta: 'SEM RESPOSTA', saudacao: 'CONVERSA', pens: 'PROCESSANDO' };
+  var LOCAL = { norma: 1, busca: 1, acao: 1, acao_desconhecida: 1, calculo: 1, matematica: 1, logica: 1, psicometria: 1, grafico: 1, desenho: 1, tabela: 1, consulta: 1, rota: 1, geo: 1, pdf: 1, modelo: 1, qr: 1, revisao: 1, espanhol: 1, ingles: 1, crise: 1, bloqueio: 1, sem_resposta: 1, saudacao: 1 };
   var nResp = 0, vozPendente = false;
   function cabeca(quem, kind, id) {
     var c = h('div', { class: 'mh' }, [h('span', { class: 'q', text: quem })]);
@@ -616,6 +622,7 @@
     if (r.tipo === 'crise') x.m.classList.add('alerta');
     if (r.tipo === 'ia' || r.tipo === 'norma' || r.tipo === 'revisao' || r.tipo === 'psicometria' || r.tipo === 'logica' || r.tipo === 'grafico' || r.tipo === 'tabela' || r.tipo === 'consulta' || r.tipo === 'espanhol' || r.tipo === 'ingles') pintar(corpo, r.texto);
     else corpo.textContent = r.texto || '';
+    if (r.tipo === 'desenho' && r.svg) { var dwl = desenho(r.svg); if (dwl) x.m.appendChild(dwl); }
     if (r.tipo === 'grafico' && r.svg) {
       var figura = h('img', { class: 'grafico-local', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg), alt: r.grafico && r.grafico.titulo ? 'Gráfico: ' + r.grafico.titulo : 'Gráfico gerado localmente', loading: 'lazy' });
       figura.style.cssText = 'display:block;width:100%;height:auto;background:#fff;border-radius:8px;margin:12px 0;'; corpo.appendChild(figura);
