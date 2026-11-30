@@ -671,6 +671,125 @@ export async function removerPaginasDuplicadas(deps, bytes, nome) {
   return { ok: true, texto: 'Removi ' + dup.length + ' página(s) com texto igual ao de outra anterior (' + maisListaPag(dup) + '). Ficou a primeira de cada. Sobraram ' + manter.length + '.', arquivos: [maisPdfSaida(nome, '-sem-duplicadas', await maisCopiarPaginas(deps, doc, manter))] };
 }
 
+// ------------------------------------------------------------------ ferramentas novas (v4): conferir antes de enviar, campos de formulário → CSV, acessibilidade, anexos embutidos.
+// Conferência final antes de enviar o PDF a outro órgão: junta o que importa num só relatório (✔ ok, ⚠ atenção).
+export async function conferirAntesDeEnviar(deps, bytes) {
+  var L = deps.PDFLib, tam = maisBytes(bytes).length, lib = await maisAbrirLib(deps, bytes), ps = await lerPaginasComTexto(deps, bytes), ok = [], atencao = [];
+  var n = ps.length, comTexto = ps.filter(function (p) { return p.texto; }).length;
+  ok.push('Páginas: ' + n + ' · Tamanho: ' + (tam / 1048576 >= 1 ? (tam / 1048576).toFixed(1) + ' MB' : Math.round(tam / 1024) + ' KB'));
+  if (tam > 10 * 1048576) atencao.push('Arquivo grande (' + (tam / 1048576).toFixed(1) + ' MB): muitos sistemas e e-mails recusam mais de 10 MB. Peça "dividir em partes de até 5 MB" ou "comprimir o PDF".');
+  if (comTexto === 0) atencao.push('Nenhuma página tem texto selecionável (escaneado): não dá para buscar nem copiar o texto, e leitores de tela não leem.');
+  else if (comTexto < n) atencao.push((n - comTexto) + ' página(s) sem texto selecionável (imagem ou em branco).');
+  else ok.push('Todas as páginas têm texto selecionável.');
+  var br = [];
+  try { br = await acharPaginasEmBranco(deps, bytes); } catch (e) { br = []; }
+  if (br.length) atencao.push('Página(s) em branco: ' + maisListaPag(br) + '. Peça "remover páginas em branco".');
+  var tamanhos = {}; lib.getPages().forEach(function (p) { var s = p.getSize(); tamanhos[Math.round(s.width) + 'x' + Math.round(s.height)] = 1; });
+  if (Object.keys(tamanhos).length > 1) atencao.push('As páginas têm tamanhos diferentes (' + Object.keys(tamanhos).length + '). Peça "ajustar para A4".');
+  var meta = {}; try { var js = await maisAbrirJs(deps, bytes), m = await js.getMetadata(); meta = (m && m.info) || {}; } catch (e) { meta = {}; }
+  var ocultos = [meta.Author && 'autor "' + meta.Author + '"', meta.Creator && 'criado em "' + meta.Creator + '"', meta.Title && 'título "' + meta.Title + '"'].filter(Boolean);
+  if (ocultos.length) atencao.push('Dados ocultos no arquivo: ' + ocultos.join(', ') + '. Peça "limpar os dados ocultos" se não devem ir junto.'); else ok.push('Sem autor, título ou programa gravados no arquivo.');
+  var anot = 0;
+  lib.getPages().forEach(function (pg) { var a = pg.node.Annots(); if (!a) return; for (var i = 0; i < a.size(); i++) { var d = lib.context.lookup(a.get(i)), st = d && d.get ? d.get(L.PDFName.of('Subtype')) : null, nm = st && st.decodeText ? st.decodeText() : ''; if (!MAIS_ANOT_MANTER[nm]) anot++; } });
+  if (anot) atencao.push(anot + ' comentário(s)/destaque(s)/rabisco(s) dentro do arquivo. Peça "remover os comentários".'); else ok.push('Sem comentários, destaques ou rabiscos.');
+  var vazios = [], cheios = 0;
+  try { lib.getForm().getFields().forEach(function (f) { var v = ''; try { v = f.getText ? (f.getText() || '') : (f.isChecked ? (f.isChecked() ? 'x' : '') : (f.getSelected ? [].concat(f.getSelected() || []).join('') : 'x')); } catch (e) { v = 'x'; } if (v) cheios++; else vazios.push(f.getName()); }); } catch (e) { /* sem formulário */ }
+  if (vazios.length) atencao.push(vazios.length + ' campo(s) de formulário vazio(s): ' + vazios.slice(0, 6).join(', ') + (vazios.length > 6 ? '…' : '') + '.'); else if (cheios) ok.push('Formulário: todos os ' + cheios + ' campos preenchidos.');
+  if (comTexto) {
+    var sens = {}, rot = { cpf: 'CPF', telefone: 'telefone', email: 'e-mail', nis: 'NIS/NIT' };
+    try { var r = await localizarSensiveis(deps, bytes, { padroes: ['cpf', 'telefone', 'email', 'nis'] }); (r.achados || []).forEach(function (a) { sens[a.tipo] = (sens[a.tipo] || 0) + 1; }); } catch (e) { /* segue */ }
+    var ls = Object.keys(sens).map(function (k) { return sens[k] + ' ' + k; });
+    if (ls.length) atencao.push('Dados pessoais no texto: ' + ls.join(', ') + '. Confirme que o destino pode receber; para encobrir use "tarjar CPF e telefone".'); else ok.push('Não vi CPF, telefone, e-mail ou NIS no texto.');
+  }
+  var txt = ok.map(function (x) { return '✔ ' + x; }).concat(atencao.map(function (x) { return '⚠ ' + x; })).join('\n');
+  return { ok: true, texto: (atencao.length ? 'Conferi o PDF: ' + atencao.length + ' ponto(s) de atenção.' : 'Conferi o PDF: nada a corrigir.') + '\n' + txt + '\nA conferência é automática e não substitui a leitura do documento.', conteudo: txt, atencao: atencao.length };
+}
+
+// Campos preenchidos de um ou mais formulários PDF (mesmo modelo) numa planilha CSV: uma linha por arquivo.
+export async function camposParaCsv(deps, arquivos) {
+  var linhas = [], cols = [], vistos = {};
+  for (var i = 0; i < arquivos.length; i++) {
+    var lib = await maisAbrirLib(deps, arquivos[i].bytes), reg = { Arquivo: maisNomeBase(arquivos[i].nome) + '.pdf' };
+    var fs = []; try { fs = lib.getForm().getFields(); } catch (e) { fs = []; }
+    fs.forEach(function (f) {
+      var v = '';
+      try {
+        if (f.getText) v = f.getText() || '';
+        else if (f.isChecked) v = f.isChecked() ? 'Sim' : 'Não';
+        else if (f.getSelected) v = [].concat(f.getSelected() || []).join(', ');
+      } catch (e) { v = ''; }
+      var nm = f.getName(); reg[nm] = v;
+      if (!vistos[nm]) { vistos[nm] = 1; cols.push(nm); }
+    });
+    linhas.push(reg);
+  }
+  if (!cols.length) return { ok: false, texto: 'Não achei campos de formulário preenchíveis neste(s) PDF(s). Se o formulário é só desenhado (sem campos), não há o que exportar.' };
+  var cab = ['Arquivo'].concat(cols), csv = [cab.map(maisCsvCelula).join(';')].concat(linhas.map(function (r) { return cab.map(function (c) { return maisCsvCelula(r[c] == null ? '' : r[c]); }).join(';'); })).join('\n');
+  return { ok: true, texto: 'Montei uma planilha CSV com ' + linhas.length + ' formulário(s) e ' + cols.length + ' campo(s) (separador ponto e vírgula; abre no Excel).', conteudo: csv,
+    arquivos: [{ nome: 'campos-formularios.csv', bytes: new TextEncoder().encode('﻿' + csv), tipo: 'text/csv' }] };
+}
+
+// Verificação simples de acessibilidade (o que dá para conferir sem ver a página): texto, título, idioma, estrutura marcada, marcadores.
+export async function verificarAcessibilidade(deps, bytes) {
+  var L = deps.PDFLib, lib = await maisAbrirLib(deps, bytes), ps = await lerPaginasComTexto(deps, bytes), cat = lib.catalog, ok = [], falta = [];
+  var com = ps.filter(function (p) { return p.texto; }).length;
+  if (!com) falta.push('Sem texto selecionável (escaneado): leitor de tela não lê nada. Gere o PDF de novo a partir do original (Word, Verbus).');
+  else if (com < ps.length) falta.push((ps.length - com) + ' página(s) sem texto selecionável: o leitor de tela pula essas páginas.'); else ok.push('Todas as páginas têm texto selecionável.');
+  var titulo = ''; try { titulo = lib.getTitle() || ''; } catch (e) { titulo = ''; }
+  if (titulo) ok.push('Título do documento: "' + titulo + '".'); else falta.push('Sem título gravado no arquivo (o leitor de tela lê o nome do arquivo). Peça: definir o título "..." .');
+  var lang = cat.get(L.PDFName.of('Lang'));
+  if (lang) ok.push('Idioma declarado.'); else falta.push('Idioma não declarado (leitores de tela podem ler em português com sotaque errado). Gerar o PDF pelo Word com "idioma: português" resolve; eu não edito esse campo.');
+  var marc = cat.get(L.PDFName.of('StructTreeRoot')) || cat.get(L.PDFName.of('MarkInfo'));
+  if (marc) ok.push('Tem estrutura marcada (títulos, listas, tabelas).'); else falta.push('Sem estrutura marcada (títulos e listas): leitores de tela leem tudo como texto corrido. No Word, "Salvar como PDF" com "marcas de acessibilidade" ligadas.');
+  if (ps.length > 10) { var js = await maisAbrirJs(deps, bytes), out = await js.getOutline(); if (out && out.length) ok.push('Tem marcadores para navegar.'); else falta.push('Mais de 10 páginas e sem marcadores (sumário clicável).'); }
+  var txt = ok.map(function (x) { return '✔ ' + x; }).concat(falta.map(function (x) { return '⚠ ' + x; })).join('\n');
+  return { ok: true, texto: (falta.length ? 'Acessibilidade: ' + falta.length + ' ponto(s) a melhorar.' : 'Acessibilidade: os itens que consigo conferir estão ok.') + '\n' + txt + '\nNão consigo conferir texto alternativo de imagens nem contraste; isso é revisão humana.', conteudo: txt, falta: falta.length };
+}
+
+// Salva os arquivos anexados DENTRO do PDF (Word, planilha, foto que alguém anexou ao PDF).
+export async function extrairAnexos(deps, bytes, nome) {
+  var L = deps.PDFLib, lib = await maisAbrirLib(deps, bytes), ctx = lib.context, saidas = [], vistos = {};
+  function dic(o) { return ctx.lookup(o); }
+  function pegar(spec) {
+    var d = dic(spec); if (!d || !d.get) return;
+    var ef = dic(d.get(L.PDFName.of('EF'))), f = ef && ef.get ? dic(ef.get(L.PDFName.of('UF')) || ef.get(L.PDFName.of('F'))) : null;
+    if (!f || !(f instanceof L.PDFRawStream)) return;
+    var nm = d.get(L.PDFName.of('UF')) || d.get(L.PDFName.of('F')), nome1 = nm && nm.decodeText ? nm.decodeText() : 'anexo-' + (saidas.length + 1);
+    nome1 = String(nome1).replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120) || 'anexo';
+    var dados; try { dados = L.decodePDFRawStream(f).decode(); } catch (e) { return; }
+    if (vistos[nome1 + dados.length]) return; vistos[nome1 + dados.length] = 1;
+    saidas.push({ nome: nome1, bytes: new Uint8Array(dados), tipo: 'application/octet-stream' });
+  }
+  function andar(no, prof) {
+    var d = dic(no); if (!d || !d.get || prof > 8) return;
+    var nomes = dic(d.get(L.PDFName.of('Names'))); if (nomes && nomes.size) for (var i = 1; i < nomes.size(); i += 2) pegar(nomes.get(i));
+    var kids = dic(d.get(L.PDFName.of('Kids'))); if (kids && kids.size) for (var k = 0; k < kids.size(); k++) andar(kids.get(k), prof + 1);
+  }
+  var raiz = dic(lib.catalog.get(L.PDFName.of('Names'))), ef = raiz && raiz.get ? raiz.get(L.PDFName.of('EmbeddedFiles')) : null;
+  if (ef) andar(ef, 0);
+  lib.getPages().forEach(function (pg) {
+    var a = pg.node.Annots(); if (!a) return;
+    for (var i = 0; i < a.size(); i++) { var d = dic(a.get(i)), st = d && d.get ? d.get(L.PDFName.of('Subtype')) : null; if (st && st.decodeText && st.decodeText() === 'FileAttachment') pegar(d.get(L.PDFName.of('FS'))); }
+  });
+  if (!saidas.length) return { ok: true, texto: 'Este PDF não tem arquivos anexados dentro dele.', arquivos: [] };
+  return { ok: true, texto: 'Salvei ' + saidas.length + ' arquivo(s) que estavam anexados dentro do PDF: ' + saidas.map(function (s) { return s.nome; }).join(', ') + '. Abra com cuidado: anexo de origem desconhecida pode ter vírus.', arquivos: saidas.slice(0, 100) };
+}
+
+// Texto digitado na conversa vira PDF (sem arquivo anexado). O texto é o que vem depois dos dois-pontos, ou o trecho entre aspas.
+export function textoDoPedidoParaPdf(textoOriginal) {
+  var t = String(textoOriginal == null ? '' : textoOriginal).slice(0, 60000), n = maisNorm(t.slice(0, 300));
+  if (/^(como|o que|oque|por que|porque|quando|onde|me explique|explique|ensine|existe|e possivel|tem como|qual a diferenca)\b/.test(n)) return null;
+  var ix = t.search(/[:\n]/), temDoisPontos = ix !== -1 && ix < 300, cabTxt = temDoisPontos ? t.slice(0, ix) : t.split(/["\u201c]/)[0], cab = maisNorm(cabTxt);
+  if (!/\bpdf\b/.test(cab) || !/\b(cri\w+|ger\w+|transform\w+|convert\w+|faca|fazer|monte|montar|salv\w+|export\w+|imprim\w+|passe|passar)\b/.test(cab) || !/\b(texto|abaixo|seguinte|isto|isso|conteudo|nota|ata|relatorio|oficio|declaracao)\b/.test(cab)) return null;
+  var corpo = '';
+  if (temDoisPontos) corpo = t.slice(ix + 1).replace(/^\s*["\u201c]/, '').replace(/["\u201d]\s*$/, '');
+  else { var aspas = /["\u201c]([\s\S]{20,})["\u201d]/.exec(t); if (aspas) corpo = aspas[1]; }
+  corpo = corpo.replace(/^\s+|\s+$/g, '');
+  if (corpo.length < 20) return null;
+  var ti = /\bt[i\u00ed]tulo\s+["\u201c]([^"\u201d]{1,80})["\u201d]/i.exec(cabTxt);
+  return { op: 'textoPdf', texto: corpo, titulo: ti ? ti[1] : '' };
+}
+
 // ------------------------------------------------------------------ leitor de pedidos (português)
 function maisNorm(s) {
   var t = String(s == null ? '' : s).toLowerCase();
@@ -683,10 +802,16 @@ export function lerPedidoPdfMais(texto, opcoes) {
   var n = maisNorm(bruto);
   if (/^(como|o que|oque|por que|porque|quando|onde|me explique|explique|ensine|existe|e possivel|tem como|qual a diferenca)\b/.test(n) && !/^(o que|oque)\b(?=.*\b(pdf|arquivo|documento)\b)(?=.*\b(diz|fala|consta|traz|menciona)\b)(?=.*\bsobre\b)/.test(n)) return null;
   if (!o.temArquivo && !/\bpdfs?\b/.test(n)) return null;
+  if (!o.temArquivo) { var tp = textoDoPedidoParaPdf(texto); if (tp) return tp; }   // texto digitado na conversa vira PDF (sem arquivo)
   var aspas = [], mm;
   var reA = /["\u201c\u201d]([^"\u201c\u201d]{1,120})["\u201c\u201d]/g;
   while ((mm = reA.exec(bruto))) aspas.push(mm[1].trim());
   function T(re) { return re.test(n); }
+  // ---- ferramentas novas (v4)
+  if (T(/\b(confer\w+|revis\w+|verific\w+|checar|cheque|analis\w+|examin\w+)\b.*\b(antes de (?:enviar|mandar|protocolar|entregar|anexar)|pronto para (?:enviar|envio)|para enviar)\b|\bpronto para (?:enviar|envio|mandar)\b|\bcheck-?list\b.*\bpdf\b|\bantes de (?:enviar|mandar|protocolar)\b.*\b(pdf|arquivo)\b/)) return { op: 'conferir' };
+  if (T(/\bacessibilidade\b|\bleitor(?:es)? de tela\b/) && T(/\b(confer\w+|verific\w+|checar|cheque|analis\w+|revis\w+|testar|teste|esta|tem)\b/)) return { op: 'acessibilidade' };
+  if (T(/\b(campos?|formularios?|fichas?)\b/) && T(/\b(csv|planilha|excel|tabela)\b/) && T(/\b(export\w+|extra\w+|pass\w+|convert\w+|transform\w+|jog\w+|junt\w+|mont\w+|list\w+|gere|gerar|salv\w+)\b/)) return { op: 'camposCsv' };
+  if (T(/\b(anexos?|arquivos? anexad\w+|arquivos? embutid\w+|arquivos? dentro)\b/) && T(/\b(extra\w+|salv\w+|pegu\w+|list\w+|mostr\w+|baix\w+|tir\w+|ha|tem|existe\w*)\b/)) return { op: 'anexos' };
   // ---- ferramentas novas (v3)
   if (aspas.length && T(/\bo que\b.*\b(diz|fala|consta|traz|menciona)\b.*\bsobre\b|\b(trechos?|frases?|mostr\w+|list\w+|exib\w+)\b.*\b(sobre|com|que (?:falam?|mencion\w+|citam?)|a respeito)\b/) && !T(/\b(destac\w+|realc\w+|tarj\w+|remov\w+|extra\w+ (?:as )?paginas)\b/)) return { op: 'trechos', termo: aspas[0] };
   if (T(/\b(resum\w+|sintetiz\w+|ideias? principais|pontos principais|principais pontos|em poucas palavras)\b/)) { var qf = /\b(\d+)\s+(?:frases|topicos|pontos|linhas)\b/.exec(n); return { op: 'resumo', quantas: qf ? Number(qf[1]) : 6 }; }
@@ -750,6 +875,11 @@ export async function executarPdfMais(pedido, arquivos, deps) {
       if (!arquivos || arquivos.length < 2) return { ok: false, texto: 'Para comparar, anexe dois PDFs.' };
       return await compararPdfs(deps, arquivos[0].bytes, arquivos[1].bytes);
     }
+    if (pedido.op === 'textoPdf') return await textoParaPdf(deps, pedido.texto, pedido.titulo);
+    if (pedido.op === 'camposCsv') {
+      if (!arquivos || !arquivos.length) return { ok: false, texto: 'Anexe o(s) PDF(s) do formulário preenchido.' };
+      return await camposParaCsv(deps, arquivos);
+    }
     if (pedido.op === 'intercalar') {
       if (!arquivos || arquivos.length < 2) return { ok: false, texto: 'Para intercalar, anexe dois PDFs: primeiro o da frente e depois o do verso.' };
       return await intercalarFrenteVerso(deps, arquivos[0].bytes, arquivos[1].bytes, { versoInvertido: pedido.versoInvertido }, nome);
@@ -757,6 +887,9 @@ export async function executarPdfMais(pedido, arquivos, deps) {
     if (!arquivos || !arquivos.length) return { ok: false, texto: 'Anexe o PDF para eu trabalhar nele.' };
     var b = arquivos[0].bytes;
     switch (pedido.op) {
+      case 'conferir': return await conferirAntesDeEnviar(deps, b);
+      case 'acessibilidade': return await verificarAcessibilidade(deps, b);
+      case 'anexos': return await extrairAnexos(deps, b, nome);
       case 'trechos': return await trechosDoPdf(deps, b, pedido.termo);
       case 'resumo': return await resumirPdf(deps, b, pedido.quantas, nome);
       case 'dados': return await dadosDoPdf(deps, b, pedido.quais, nome);

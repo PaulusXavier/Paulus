@@ -368,6 +368,7 @@ export function lerPedidoDePdf(texto, opcoes) {
   if (/\b(divid\w+|separ\w+|fatie|cort\w+|quebr\w+)\b.*\b(paginas?|folhas?) (?:em )?branco/.test(n)) return null;
   if (/\b(divid\w+|separ\w+|fatie|parta|quebr\w+|reparta|reparti\w+)\b.*?\d+(?:[.,]\d+)?\s*(?:mb|megas?|megabytes?)\b/.test(n)) return null;
   if (/\bpaginas? (?:duplicadas?|repetidas?|iguais)\b/.test(n)) return null;
+  if (/\b(csv|planilha|excel)\b/.test(n) && /\b(campos?|formularios?|fichas?)\b/.test(n)) return null;   // campos do formulário para planilha: oficina
   // Sem arquivo anexado só assume quando a mensagem fala em PDF; com arquivo, o pedido de edição basta.
   if (!o.temArquivo && !/\bpdfs?\b/.test(n)) return null;
 
