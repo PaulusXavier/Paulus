@@ -26,7 +26,19 @@
     try { t = t.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) { /* sem normalize */ }
     return t.replace(/\s+/g, ' ').trim();
   }
-  function aviso(t) { var c = C(); if (c && c.aviso) c.aviso(t); }
+  // Aviso sempre visível: usa o do console; se o console não carregou, mostra um aviso próprio (antes o botão ficava mudo).
+  function aviso(t) {
+    var c = C();
+    if (c && c.aviso) { c.aviso(t); return; }
+    var el = document.getElementById('ft-aviso-local');
+    if (!el) {
+      el = h('div', { id: 'ft-aviso-local', role: 'alert' });
+      el.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:2147483647;max-width:560px;margin:0 auto;padding:12px 14px;border-radius:10px;background:#7a1f1f;color:#fff;font:14px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px #0008;white-space:pre-wrap';
+      document.body.appendChild(el);
+    }
+    el.textContent = t; el.hidden = false;
+    clearTimeout(aviso._t); aviso._t = setTimeout(function () { el.hidden = true; }, 9000);
+  }
   function ehPdf(f) { return !!f && (/\.pdf$/i.test(f.name || '') || /pdf/i.test(f.type || '')); }
   function ehImagem(f) { return !!f && (/^image\//i.test(f.type || '') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name || '')); }
   function ehTabela(f) { return !!f && /\.(xlsx|xls|ods|csv|tsv|txt)$/i.test(f.name || ''); }
@@ -227,7 +239,11 @@
   }
 
   function abrirPdf(arquivos) {
-    if (!pdfApi()) { aviso('O editor de PDF ainda não carregou. Aguarde um instante.'); return; }
+    if (!pdfApi()) {
+      aviso(P() ? 'O editor de PDF ainda não carregou. Aguarde um instante.'
+        : 'O Paulus não carregou (falta o arquivo paulus.v1.js). Abra o site publicado ou rode "npm run build" e use a pasta dist/.');
+      return;
+    }
     pdfMontar();
     var novos = (arquivos || []).filter(function (f) { return ehPdf(f) || ehImagem(f); });
     if (novos.length) pdf.arquivos = novos.slice(0, 20);
@@ -260,10 +276,6 @@
     { r: 'Boxplot', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'boxplot de ' + a + ' por ' + b; } },
     { r: 'Violino', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'violino de ' + a + ' por ' + b; } },
     { r: 'Mapa de calor', d: 'A e B categorias', min: 2, f: function (a, b) { return 'mapa de calor de ' + a + ' por ' + b; } },
-    { r: 'Previsão', d: 'contagem por mês (ou A = número) com faixa de 95%', min: 0, f: function (a) { return a ? 'previsão de média de ' + a + ' por mês' : 'previsão de contagem por mês'; } },
-    { r: 'Divergente', d: 'A = número, B = grupo (acima/abaixo da média)', min: 2, f: function (a, b) { return 'barras divergentes de média de ' + a + ' por ' + b; } },
-    { r: 'Gantt', d: 'precisa de colunas de início e fim', min: 0, f: function () { return 'gantt'; } },
-    { r: 'Ranking no tempo', d: 'contagem por mês e grupo (A)', min: 1, f: function (a) { return 'ranking ao longo do tempo de contagem por mês e ' + a; } },
     { r: 'Correlação', d: 'sem coluna: todas as numéricas', min: 0, f: function () { return 'matriz de correlação'; } }
   ];
   // "Linhas no tempo" usa a coluna A só como grupo (opcional): o recorte por mês vem da coluna de data da tabela.
@@ -388,6 +400,7 @@
   }
 
   function abrirGraficos(arquivos) {
+    if (!C()) { aviso('O console do Paulus não carregou. Abra o site publicado ou rode "npm run build" e use a pasta dist/.'); return; }
     gfMontar();
     var tabs = (arquivos || []).filter(ehTabela), c = C();
     if (tabs.length && c) c.adicionar(tabs.slice(0, 1));
