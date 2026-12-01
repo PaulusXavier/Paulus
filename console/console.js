@@ -725,6 +725,7 @@
     if (r.tipo !== 'bloqueio' && r.tipo !== 'erro') acoes(x, r);
     var rp = rodape(r); if (rp) x.m.appendChild(rp);
     if (r.habilidades && r.habilidades.length) x.m.appendChild(h('div', { class: 'f', text: 'Habilidades usadas: ' + r.habilidades.join(', ') }));
+    if (r.tipo === 'grafico' && r.svg && docAtivo && !(r.sugestoes && r.sugestoes.length)) r.sugestoes = ['quais outros gráficos dá para fazer?'];   // volta ao menu da tabela em uso, no aparelho
     if (!(r.sugestoes && r.sugestoes.length) && SEGUE_LOCAL[r.tipo]) r.sugestoes = SEGUE_LOCAL[r.tipo];   // continuação sugerida no aparelho, sem IA
     if (r.sugestoes && r.sugestoes.length) {
       var sg = h('div', { class: 'sug', role: 'group', 'aria-label': 'Continuar a conversa' }, [h('span', { class: 'sgl', text: 'Continuar' })]);

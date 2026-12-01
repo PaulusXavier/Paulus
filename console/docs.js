@@ -70,14 +70,23 @@
     var attr = function (s, n) { var re = new RegExp('(?:^|\\s)' + n.replace(':', '\\:') + '="([^"]*)"'); var m = re.exec(s); return m ? m[1] : ''; };
     var limpar = function (s) { return esc(String(s || '').replace(/<[^>]*>/g, '')).replace(/\r?\n/g, ' ').trim(); };
     return Promise.all([ler('xl/workbook.xml'), ler('xl/_rels/workbook.xml.rels'), ler('xl/sharedStrings.xml')]).then(function (base) {
-      var wb = base[0], rels = base[1], ss = base[2], sheet = /<sheet\b([^>]*)\/?\s*>/i.exec(wb), rid = sheet && attr(sheet[1], 'r:id'), destino = '';
-      if (rid) { var rr = /<Relationship\b[^>]*\/?\s*>/gi, m; while ((m = rr.exec(rels))) if (attr(m[0], 'Id') === rid) { destino = attr(m[0], 'Target'); break; } }
-      destino = destino || 'worksheets/sheet1.xml';
-      var caminho = destino.charAt(0) === '/' ? destino.slice(1) : (destino.indexOf('xl/') === 0 ? destino : 'xl/' + destino.replace(/^\.\//, ''));
+      var wb = base[0], rels = base[1], ss = base[2];
       var strings = [], sm = /<si\b[^>]*>([\s\S]*?)<\/si>/gi, si;
       while ((si = sm.exec(ss))) { var partes = [], tm = /<t\b[^>]*>([\s\S]*?)<\/t>/gi, tt; while ((tt = tm.exec(si[1]))) partes.push(esc(tt[1])); strings.push(partes.join('')); }
-      return ler(caminho).then(function (xml) {
-        if (!xml) throw new Error('xlsx-folha');
+      function alvoDe(rid) {
+        var destino = '';
+        if (rid) { var rr = /<Relationship\b[^>]*\/?\s*>/gi, m; while ((m = rr.exec(rels))) if (attr(m[0], 'Id') === rid) { destino = attr(m[0], 'Target'); break; } }
+        return destino;
+      }
+      function caminhoDe(destino) { return destino.charAt(0) === '/' ? destino.slice(1) : (destino.indexOf('xl/') === 0 ? destino : 'xl/' + destino.replace(/^\.\//, '')); }
+      // abas visíveis (até 8), na ordem do arquivo; sem lista, cai na folha 1 como antes
+      var abas = [], re = /<sheet\b([^>]*)\/?\s*>/gi, sh;
+      while ((sh = re.exec(wb)) && abas.length < 8) {
+        if (/^(hidden|veryHidden)$/i.test(attr(sh[1], 'state'))) continue;
+        abas.push({ nome: esc(attr(sh[1], 'name')) || ('Aba ' + (abas.length + 1)), destino: alvoDe(attr(sh[1], 'r:id')) });
+      }
+      if (!abas.length) abas.push({ nome: 'Aba 1', destino: '' });
+      function folhaTexto(xml) {
         var linhas = [], rm = /<row\b[^>]*>([\s\S]*?)<\/row>/gi, row;
         function indiceCol(ref) { var letras = (/^[A-Z]+/i.exec(ref) || ['A'])[0].toUpperCase(), n = 0; for (var z = 0; z < letras.length; z++) n = n * 26 + letras.charCodeAt(z) - 64; return n - 1; }
         function fuga(v) { v = String(v == null ? '' : v).replace(/[\r\n]+/g, ' '); return /[\t"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
@@ -93,8 +102,15 @@
           linhas.push((celulas.length ? celulas : ['']).map(fuga).join('\t'));
           if (linhas.join('\n').length > MAX_CHARS) break;
         }
-        if (!linhas.length) throw new Error('xlsx-vazio');
         return linhas.join('\n');
+      }
+      return Promise.all(abas.map(function (ab, i) {
+        return ler(caminhoDe(ab.destino || ('worksheets/sheet' + (i + 1) + '.xml'))).then(function (xml) { return { nome: ab.nome, texto: xml ? folhaTexto(xml) : '' }; });
+      })).then(function (fs) {
+        var cheias = fs.filter(function (f) { return f.texto.replace(/\s/g, '').length > 0; });
+        if (!cheias.length) { if (!fs.some(function (f) { return f.texto !== ''; }) && abas.length === 1 && !fs[0].texto) throw new Error('xlsx-folha'); throw new Error('xlsx-vazio'); }
+        // o texto padrão continua sendo o da primeira aba com conteúdo; as outras ficam em "folhas" para quem quiser escolher
+        return cheias.length > 1 ? { texto: cheias[0].texto, folhas: cheias.slice(0, 8) } : cheias[0].texto;
       });
     });
   }
@@ -257,9 +273,11 @@
       if (e === 'odt' || e === 'ods' || e === 'odp') return odf(b, e); return pdf(b);
     })).then(function (t) {
       if (t && typeof t === 'object' && Array.isArray(t.imagens)) return t;
+      var folhas = t && typeof t === 'object' && Array.isArray(t.folhas) ? t.folhas : null;
+      if (t && typeof t === 'object' && typeof t.texto === 'string') t = t.texto;
       t = String(t).replace(/\u0000/g, '').replace(/[ \t]+\n/g, '\n').trim().slice(0, MAX_CHARS);
       if (t.length < 40) return { erro: f.name + ': não achei texto nem consegui preparar páginas escaneadas para ler.' };
-      return { nome: f.name, texto: t };
+      return folhas ? { nome: f.name, texto: t, folhas: folhas } : { nome: f.name, texto: t };
     }).catch(function (er) {
       var m = er && er.message, nome = er && er.name;
       return { erro: m === 'LEITOR' ? 'Falta instalar o leitor de PDF do Paulus (veja docs/DOCUMENTOS.md).' : nome === 'PasswordException' ? f.name + ': o PDF tem senha.' : f.name + ': não consegui ler este arquivo.' };
@@ -275,7 +293,7 @@
       if (escaneado.length) return escaneado.length === 1 ? escaneado[0] : { erro: 'Leia um PDF escaneado por vez.' };
       var ok = rs.filter(function (r) { return r.texto; });
       if (!ok.length) return rs[0] || { erro: 'Não há arquivo para ler.' };
-      return { nome: ok.map(function (r) { return r.nome; }).join(', '), texto: ok.length === 1 ? ok[0].texto : ok.map(function (r) { return '=== ' + r.nome + ' ===\n' + r.texto; }).join('\n\n') };
+      return { nome: ok.map(function (r) { return r.nome; }).join(', '), folhas: ok.length === 1 ? ok[0].folhas : undefined, texto: ok.length === 1 ? ok[0].texto : ok.map(function (r) { return '=== ' + r.nome + ' ===\n' + r.texto; }).join('\n\n') };
     });
   }
 
