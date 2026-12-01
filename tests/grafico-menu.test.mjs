@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tabelaLimpar } from '../shared/tabela-limpa.mjs';
+import { tabelaLimpar, tabelaEscolherAba } from '../shared/tabela-limpa.mjs';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
 import { graficoMenuEhPedido, graficoMenuResponder } from '../shared/grafico-menu.mjs';
 import { graficoResponder } from '../shared/grafico.mjs';
 import { graficoMaisResponder } from '../shared/grafico-mais.mjs';
@@ -85,4 +87,69 @@ test('o bundle do navegador monta com os módulos novos', () => {
   const js = juntar();
   assert.match(js, /function graficoMenuResponder/);
   assert.match(js, /function tabelaLimpar/);
+});
+
+test('"gráficos de <coluna>" abre menu só com essa coluna; singular e tipo específico seguem direto', () => {
+  const tab = tabelaLimpar(planilha).texto, ch = cadeia(tab);
+  const dep = graficoMenuResponder('gráficos de Departamento', planilha, ch);
+  const pedidos = dep.opcoesGrafico.flatMap((g) => g.itens.map((i) => i.pedido));
+  assert.ok(pedidos.length >= 2);
+  assert.ok(pedidos.every((p) => /Departamento/.test(p)), 'todos usam Departamento');
+  const num = graficoMenuResponder('quais gráficos dá para fazer com Idade e Salário?', planilha, ch);   // sem "(R$)": também vale
+  assert.ok(num.opcoesGrafico.flatMap((g) => g.itens.map((i) => i.pedido)).some((p) => /dispers/.test(p)));
+  assert.equal(graficoMenuResponder('gráfico de Departamento', planilha, ch), null);
+  assert.equal(graficoMenuResponder('gráficos de barras', planilha, ch), null);
+  assert.equal(graficoMenuResponder('gráficos de banana', planilha, ch), null);
+});
+
+test('dispersão não mostra o aviso "não disse a função, usei a média"', () => {
+  const tab = tabelaLimpar(planilha).texto;
+  const r = cadeia(tab)('dispersão de Idade e Salário (R$) com tendência');
+  assert.ok(r.svg);
+  assert.doesNotMatch(r.texto, /não disse a função/);
+});
+
+const lerXlsx = async (arq) => {
+  const w = {};
+  vm.runInNewContext(readFileSync(new URL('../console/docs.js', import.meta.url), 'utf8'), { window: w, WeakMap, TextDecoder, DecompressionStream, Response, Uint8Array, Promise, Math, String, Array, Error, document: {}, URL });
+  const buf = readFileSync(new URL(arq, import.meta.url));
+  return w.PaulusDocs.ler([{ name: 'x.xlsx', size: buf.length, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }]);
+};
+
+test('XLSX com várias abas: texto padrão é a 1ª aba, folhas traz as visíveis e pula a oculta', async () => {
+  const r = await lerXlsx('./tabela-multi-abas.xlsx');
+  assert.match(r.texto, /bairro\tsexo\tidade/);
+  assert.deepEqual(r.folhas.map((f) => f.nome), ['Atendimentos', 'Visitas']);
+  assert.match(r.folhas[1].texto, /mês\tvisitas\tsituação/);
+  const um = await lerXlsx('./tabela-simples.xlsx');
+  assert.equal(um.folhas, undefined, 'arquivo de uma aba segue igual');
+});
+
+test('escolher a aba pelo pedido, sem acento, com a frase da aba saindo da pergunta', async () => {
+  const doc = await lerXlsx('./tabela-multi-abas.xlsx');
+  const a = tabelaEscolherAba(doc, 'gráficos da aba Visitas');
+  assert.equal(a.aba, 'Visitas'); assert.equal(a.pergunta, 'gráficos'); assert.match(a.texto, /^mês\tvisitas/);
+  assert.equal(tabelaEscolherAba(doc, 'barras de situação na planilha visitas').aba, 'Visitas');
+  assert.equal(tabelaEscolherAba(doc, 'gráficos').aba, null);
+  assert.equal(tabelaEscolherAba(doc, 'gráficos').texto, doc.texto);
+  assert.equal(tabelaEscolherAba({ texto: 'a;b;c' }, 'aba Visitas').aba, null);
+  assert.equal(tabelaEscolherAba(null, 'gráficos').texto, '');
+});
+
+test('menu numa aba escolhida: avisa a aba, leva “na aba” nos botões e oferece as outras', async () => {
+  const doc = await lerXlsx('./tabela-multi-abas.xlsx');
+  const e = tabelaEscolherAba(doc, 'gráficos da aba Visitas'), tab = tabelaLimpar(e.texto).texto;
+  const r = graficoMenuResponder(e.pergunta, tab, cadeia(tab), { aba: e.aba, abas: e.abas });
+  assert.match(r.texto, /Aba usada: Visitas/);
+  const g = r.opcoesGrafico.find((x) => x.grupo !== 'Outras abas');
+  assert.ok(g.itens.every((i) => / na aba Visitas$/.test(i.pedido)));
+  const outras = r.opcoesGrafico.find((x) => x.grupo === 'Outras abas');
+  assert.deepEqual(outras.itens.map((i) => i.pedido), ['gráficos da aba Atendimentos']);
+});
+
+test('“quais outros gráficos … na aba X?” volta ao menu da mesma aba', async () => {
+  const doc = await lerXlsx('./tabela-multi-abas.xlsx');
+  const e = tabelaEscolherAba(doc, 'quais outros gráficos dá para fazer na aba Visitas?');
+  assert.equal(e.aba, 'Visitas');
+  assert.equal(graficoMenuEhPedido(e.pergunta), true);
 });
