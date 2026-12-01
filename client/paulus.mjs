@@ -39,7 +39,7 @@ import { agruparResponder } from '../shared/tabela-agrupar.mjs';
 import { graficoMaisResponder, graficoMaisSVG } from '../shared/grafico-mais.mjs';
 import { graficoExtraResponder, graficoExtraSVG } from '../shared/grafico-extra.mjs';
 import { graficoNovosResponder, graficoNovosSVG, graficoTituloPersonalizado, graficoSemTitulo } from '../shared/grafico-novos.mjs';
-import { tabelaLimpar } from '../shared/tabela-limpa.mjs';
+import { tabelaLimpar, tabelaEscolherAba } from '../shared/tabela-limpa.mjs';
 import { graficoMenuResponder } from '../shared/grafico-menu.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
@@ -1449,20 +1449,22 @@ async function perguntarFluxo(texto, opcoes) {
   // Gráficos: cálculo e desenho locais, antes do filtro e da IA; a tabela nunca sai do aparelho.
   if (!comImagem) {
     // planilha com título acima do cabeçalho, linha de TOTAL abaixo ou datas do Excel (45672): arruma antes de tudo, no aparelho
-    const tabelaGrafico = o.documento && typeof o.documento.texto === 'string' ? tabelaLimpar(o.documento.texto).texto : '';
+    // arquivo com várias abas: “gráficos da aba Visitas” escolhe a aba; sem isso vale a primeira com conteúdo
+    const escolha = tabelaEscolherAba(o.documento, t), tx = escolha.pergunta;
+    const tabelaGrafico = o.documento && typeof o.documento.texto === 'string' ? tabelaLimpar(escolha.texto).texto : '';
     // só "gráficos" (ou "que gráficos dá para fazer?") com tabela anexada: abre o menu de opções para esta tabela, cada botão já testado
-    const menuGraficos = graficoMenuResponder(t, tabelaGrafico, function (p) { const tp = graficoSemTitulo(p); return graficoTituloPersonalizado(p, graficoNovosResponder(tp, tabelaGrafico) || graficoExtraResponder(tp, tabelaGrafico) || graficoMaisResponder(tp, tabelaGrafico) || graficoResponder(tp, tabelaGrafico)); });
+    const menuGraficos = graficoMenuResponder(tx, tabelaGrafico, function (p) { const tp = graficoSemTitulo(p); return graficoTituloPersonalizado(p, graficoNovosResponder(tp, tabelaGrafico) || graficoExtraResponder(tp, tabelaGrafico) || graficoMaisResponder(tp, tabelaGrafico) || graficoResponder(tp, tabelaGrafico)); }, { aba: escolha.aba, abas: escolha.abas });
     if (menuGraficos) return menuGraficos;
     // gráficos extras (dispersão com tendência, bolhas, violino, densidade, controle, cascata, funil, radar, medidor, treemap, sankey, calendário...) vêm primeiro; depois os de barras/áreas/mapa de calor; o simples cuida do resto
     // “com título "..."” vale para todos os gráficos: o trecho sai do pedido antes de escolher o tipo e entra de volta no desenho
-    const tg = graficoSemTitulo(t);
-    const grafico = graficoTituloPersonalizado(t, graficoNovosResponder(tg, tabelaGrafico) || graficoExtraResponder(tg, tabelaGrafico) || graficoMaisResponder(tg, tabelaGrafico) || graficoResponder(tg, tabelaGrafico));
-    if (grafico) return grafico;
+    const tg = graficoSemTitulo(tx);
+    const grafico = graficoTituloPersonalizado(tx, graficoNovosResponder(tg, tabelaGrafico) || graficoExtraResponder(tg, tabelaGrafico) || graficoMaisResponder(tg, tabelaGrafico) || graficoResponder(tg, tabelaGrafico));
+    if (grafico) { if (escolha.aba && grafico.svg) grafico.sugestoes = ['quais outros gráficos dá para fazer na aba ' + escolha.aba + '?']; return grafico; }
     // Tabela agrupada (contagem/soma/média por coluna, tabela cruzada, faixas, datas, filtros, top N, CSV): no aparelho, sem IA.
-    const agrupada = agruparResponder(t, tabelaGrafico);
+    const agrupada = agruparResponder(tx, tabelaGrafico);
     if (agrupada) return agrupada;
     // Consulta de um dado da tabela anexada ("telefone da Maria", "linha 5", "quantos em Centro"): no aparelho, antes do filtro, sem IA.
-    const consulta = consultaResponder(t, tabelaGrafico);
+    const consulta = consultaResponder(tx, tabelaGrafico);
     if (consulta) return consulta;
   }
   // Análise de dados (psicometria/estatística) sobre CSV/TSV anexado: no aparelho, antes do filtro (a base não passa por ele e não sai daqui).
