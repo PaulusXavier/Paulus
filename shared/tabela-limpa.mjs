@@ -1,0 +1,63 @@
+// Arruma a tabela anexada antes dos gráficos e das contas, no aparelho (sem IA, sem rede).
+// Planilhas reais costumam ter título e nota ACIMA do cabeçalho e linhas de TOTAL ou observação ABAIXO dos dados.
+// Quem lê a tabela espera cabeçalho na primeira linha; sem isto, nenhum gráfico sai.
+// Também converte datas do Excel (número de série, como 45672) em dd/mm/aaaa nas colunas que parecem data.
+import { psiDividirLinha, psiNorm } from './psicometria.mjs';
+
+const TLP_DELIMS = ['\t', ';', ',', '|'];
+const TLP_RE_COL_DATA = /(^|[^a-z])(data|date|dt|nascimento|cadastro|admissao|demissao|vencimento|inicio|fim|atendimento|entrada|saida|emissao)([^a-z]|$)/;
+const TLP_SERIAL_MIN = 25569;   // 01/01/1970
+const TLP_SERIAL_MAX = 73050;   // 31/12/2099
+
+function tlpSerialParaData(n) {
+  const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000);
+  const p = (x) => String(x).padStart(2, '0');
+  return p(d.getUTCDate()) + '/' + p(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear();
+}
+
+// Devolve { texto, mudou, acimaRemovidas, abaixoRemovidas, datas: [nomes das colunas convertidas] }.
+export function tabelaLimpar(texto) {
+  const original = String(texto == null ? '' : texto);
+  const sem = { texto: original, mudou: false, acimaRemovidas: 0, abaixoRemovidas: 0, datas: [] };
+  const linhas = original.replace(/^﻿/, '').split(/\r?\n/);
+  if (linhas.filter((l) => l.trim()).length < 3) return sem;
+
+  // escolhe o separador que dá a maior largura típica (>= 3 colunas) entre as linhas
+  let melhor = null;
+  for (const d of TLP_DELIMS) {
+    const cont = new Map();
+    for (const l of linhas) { if (!l.trim()) continue; const k = psiDividirLinha(l, d).length; if (k >= 3) cont.set(k, (cont.get(k) || 0) + 1); }
+    for (const [k, v] of cont) if (v >= 3 && (!melhor || v > melhor.v || (v === melhor.v && k > melhor.k))) melhor = { d, k, v };
+  }
+  if (!melhor) return sem;
+  const { d, k } = melhor;
+
+  const celulas = linhas.map((l) => (l.trim() ? psiDividirLinha(l, d) : null));
+  const primeira = celulas.findIndex((c) => c && c.length === k);
+  if (primeira < 0) return sem;
+  let ultima = primeira;
+  celulas.forEach((c, i) => { if (c && c.length === k && i >= primeira) ultima = i; });
+  const corpo = celulas.slice(primeira, ultima + 1).filter((c) => c && c.length === k);
+  if (corpo.length < 3) return sem;
+
+  const antes = celulas.slice(0, primeira).filter(Boolean).length;
+  const depois = celulas.slice(ultima + 1).filter(Boolean).length;
+  // linhas no meio com largura diferente (subtotais soltos) também saem
+  const meio = celulas.slice(primeira, ultima + 1).filter((c) => c && c.length !== k).length;
+
+  // datas do Excel: coluna com nome de data e todos os valores preenchidos inteiros entre 1970 e 2099
+  const cab = corpo[0], datas = [];
+  for (let j = 0; j < k; j++) {
+    if (!TLP_RE_COL_DATA.test(' ' + psiNorm(cab[j]) + ' ')) continue;
+    const vals = corpo.slice(1).map((r) => r[j]).filter((v) => v !== '' && v != null);
+    if (!vals.length) continue;
+    const ok = vals.every((v) => /^\d{5}(?:[.,]0+)?$/.test(String(v).trim()) && Number(String(v).replace(',', '.')) >= TLP_SERIAL_MIN && Number(String(v).replace(',', '.')) <= TLP_SERIAL_MAX);
+    if (!ok) continue;
+    for (let i = 1; i < corpo.length; i++) { const v = corpo[i][j]; if (v !== '' && v != null) corpo[i][j] = tlpSerialParaData(Number(String(v).replace(',', '.'))); }
+    datas.push(cab[j]);
+  }
+
+  if (!antes && !depois && !meio && !datas.length) return sem;
+  const esc = (v) => { v = String(v == null ? '' : v); return v.indexOf(d) >= 0 || /["\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  return { texto: corpo.map((r) => r.map(esc).join(d)).join('\n'), mudou: true, acimaRemovidas: antes, abaixoRemovidas: depois + meio, datas };
+}
