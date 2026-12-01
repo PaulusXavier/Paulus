@@ -61,3 +61,28 @@ export function tabelaLimpar(texto) {
   const esc = (v) => { v = String(v == null ? '' : v); return v.indexOf(d) >= 0 || /["\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
   return { texto: corpo.map((r) => r.map(esc).join(d)).join('\n'), mudou: true, acimaRemovidas: antes, abaixoRemovidas: depois + meio, datas };
 }
+
+// Escolha da aba: "gráficos da aba Visitas", "barras de sexo na planilha Atendimentos", "folha Resumo".
+// O leitor de Excel entrega { texto (1ª aba com conteúdo), folhas: [{ nome, texto }] } quando há mais de uma aba.
+// Devolve { texto, pergunta (sem o trecho da aba), aba (nome escolhido ou null), abas (todos os nomes) }.
+const tlpNorm = (s) => psiNorm(String(s == null ? '' : s)).replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ').trim();
+export function tabelaEscolherAba(doc, pergunta) {
+  const base = { texto: doc && typeof doc.texto === 'string' ? doc.texto : '', pergunta: String(pergunta == null ? '' : pergunta), aba: null, abas: [] };
+  const folhas = doc && Array.isArray(doc.folhas) ? doc.folhas.filter((f) => f && typeof f.nome === 'string' && typeof f.texto === 'string') : [];
+  if (folhas.length < 2) return base;
+  base.abas = folhas.map((f) => f.nome);
+  const original = base.pergunta, n = psiNorm(original);
+  const igual = n.length === original.length;   // a posição achada no texto sem acento vale no original
+  // nomes maiores primeiro: "Visitas 2026" antes de "Visitas"
+  const ordem = folhas.map((f) => ({ f, k: tlpNorm(f.nome) })).filter((x) => x.k).sort((a, b) => b.k.length - a.k.length);
+  for (const { f, k } of ordem) {
+    const alt = k.split(' ').map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ _\\-.]+');
+    const re = new RegExp('(?:^|[^a-z0-9])((?:(?:n|d)?[ao]s?\\s+)?(?:aba|abas|folha|guia|planilha)\\s+(?:de\\s+|do\\s+|da\\s+)?["“\']?' + alt + '["”\']?)(?![a-z0-9])');
+    const m = re.exec(n);
+    if (!m) continue;
+    const ini = m.index + m[0].indexOf(m[1]), fim = ini + m[1].length;
+    const resto = igual ? (original.slice(0, ini) + ' ' + original.slice(fim)).replace(/\s+/g, ' ').trim() : (n.slice(0, ini) + ' ' + n.slice(fim)).replace(/\s+/g, ' ').trim();
+    return { texto: f.texto, pergunta: resto, aba: f.nome, abas: base.abas };
+  }
+  return base;
+}

@@ -115,7 +115,7 @@ export function graficoMaisResponder(texto, conteudoTabela) {
 }
 
 function gmxFinal(ctx, g, r) {
-  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter(Boolean);
+  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
   const usados = r.usados + ' de ' + r.total + ' registros usados' + (r.usados < r.total ? ' (o resto ficou de fora por filtro ou por valor ausente)' : '') + '.';
   const texto = 'Gráfico de ' + g.titulo.charAt(0).toLowerCase() + g.titulo.slice(1) + ' criado localmente. ' + (g.descr || '') + '\n\n' +
     (ctx.filtroTxt ? 'Filtro: ' + ctx.filtroTxt + '. ' : '') + usados + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GMX_AVISO;
@@ -304,7 +304,7 @@ function gmxHistFinal(ctx, nome, rot, cont, nObs, xs, notas, usados, total) {
   return gmxFinalBruto(ctx, g, usados, total);
 }
 function gmxFinalBruto(ctx, g, usados, total) {
-  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter(Boolean);
+  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
   const texto = 'Gráfico de ' + g.titulo.charAt(0).toLowerCase() + g.titulo.slice(1) + ' criado localmente. ' + (g.descr || '') + '\n\n' + (ctx.filtroTxt ? 'Filtro: ' + ctx.filtroTxt + '. ' : '') +
     usados + ' de ' + total + ' registros usados' + (usados < total ? ' (o resto ficou de fora por filtro ou por valor ausente)' : '') + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GMX_AVISO;
   return gmxResp(texto, g);

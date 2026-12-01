@@ -29,6 +29,22 @@ export function graficoMenuEhPedido(texto) {
   return n.split(' ').every((p) => GM_FOLGA.has(p));
 }
 
+// "gráficos de Departamento" / "gráficos de idade e salário": menu só com o que usa essas colunas.
+// Só vale no plural/“opções”: "gráfico de Departamento" (singular) continua desenhando direto.
+const GM_TIPOS = /\b(barras?|colunas?|pizza|rosca|linhas?|histograma|dispersao|boxplot|violino|pareto|treemap|calor|empilhad\w*|area|radar|funil|cascata|mapa|matriz|bolhas?|densidade|waffle|sankey)\b/;
+function gmFoco(texto, tabela) {
+  const n = gmNorm(texto);
+  if (!/\b(graficos|opcoes|possibilidades|tipos|sugestoes)\b/.test(n) || GM_TIPOS.test(n)) return null;
+  // nome da coluna sem o que vem entre parênteses: "Salário (R$)" também vale como "salário"
+  const chaves = (c) => gmNorm(String(c.nome).replace(/\([^)]*\)/g, ' '));
+  const men = tabela.colunas.filter((c) => { const k = chaves(c); return k && new RegExp('(^| )' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( |$)').test(n); });
+  if (!men.length) return null;
+  const nomes = new Set();
+  men.forEach((c) => chaves(c).split(' ').forEach((w) => w && nomes.add(w)));
+  const sobra = n.split(' ').filter((w) => !GM_FOLGA.has(w) && !nomes.has(w) && w !== 'r');
+  return sobra.length ? null : men;
+}
+
 const gmEhData = (c) => c.tipo === 'cat' && c.valores.filter((v) => v != null).length >= 3 && c.valores.filter((v) => v != null).every((v) => /^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$|^\d{4}-\d{2}-\d{2}/.test(String(v).trim()));
 const gmEhNome = (c) => /(^| )(nome|name|sobrenome|email|e mail|telefone|cpf|nis|endereco)( |$)/.test(c.norm || '');
 
@@ -93,16 +109,26 @@ const GM_MAX_BOTOES = 18;
 const GM_GRUPOS = ['Comparar grupos', 'Proporções', 'Distribuição de números', 'Relação entre números', 'Ao longo do tempo', 'Cruzar duas categorias'];
 
 // tentar(pedido) -> resposta de gráfico com svg, ou algo sem svg. O cliente passa a mesma cadeia que usa para desenhar.
-export function graficoMenuResponder(texto, conteudoTabela, tentar) {
-  if (!graficoMenuEhPedido(texto)) return null;
+// ctx (opcional): { aba, abas } quando o arquivo tem várias abas; os botões levam “na aba X” para continuar nela.
+export function graficoMenuResponder(texto, conteudoTabela, tentar, ctx) {
   if (!conteudoTabela || !String(conteudoTabela).trim()) return null;   // sem tabela, o gráfico simples explica como anexar
+  const generico = graficoMenuEhPedido(texto);
+  if (!generico && !/\bgraficos\b|\bopcoes\b|\bpossibilidades\b|\btipos\b|\bsugestoes\b/.test(gmNorm(texto))) return null;
   const limpa = tabelaLimpar(String(conteudoTabela));
   const tabela = psiLerTabela(limpa.texto, { leve: true });
   if (!tabela) return null;
+  const foco = generico ? null : gmFoco(texto, tabela);
+  if (!generico && !foco) return null;
   const cl = gmClassificar(tabela);
 
   const funciona = typeof tentar === 'function' ? (p) => { try { const r = tentar(p, limpa.texto); return !!(r && r.svg); } catch (e) { return false; } } : () => true;
-  const boas = gmCandidatos(cl).filter((c) => funciona(c.pedido));
+  let todos = gmCandidatos(cl);
+  if (foco) {
+    // colunas de categoria com muitos grupos não entram no menu geral, mas quem pediu a coluna pode querer ver (barras dos maiores)
+    foco.filter((c) => c.tipo === 'cat' && !cl.cats.includes(c) && !gmEhData(c) && c.nUnicos >= 2).forEach((c) => todos.push({ grupo: 'Comparar grupos', rotulo: 'Barras: quantos por ' + c.nome, pedido: `gráfico de barras de contagem de ${c.nome}` }));
+    todos = todos.filter((c) => foco.some((f) => c.pedido.indexOf(f.nome) >= 0));
+  }
+  const boas = todos.filter((c) => funciona(c.pedido));
   const vistos = new Set(), unicas = boas.filter((c) => { const k = c.pedido; if (vistos.has(k)) return false; vistos.add(k); return true; }).slice(0, GM_MAX_BOTOES);
 
   const nCol = tabela.colunas.length;
@@ -112,6 +138,7 @@ export function graficoMenuResponder(texto, conteudoTabela, tentar) {
   if (limpa.acimaRemovidas) extras.push(`ignorei ${limpa.acimaRemovidas} linha(s) de título acima do cabeçalho`);
   if (limpa.abaixoRemovidas) extras.push(`ignorei ${limpa.abaixoRemovidas} linha(s) de total ou nota abaixo dos dados`);
   if (limpa.datas.length) extras.push(`converti as datas do Excel em ${limpa.datas.join(', ')}`);
+  if (foco) partes.push('Gráficos possíveis com ' + foco.map((c) => c.nome).join(' e ') + ':');
   partes.push(lidas + (extras.length ? ' Para isso, ' + extras.join('; ') + '.' : ''));
 
   const resumo = [];
@@ -128,6 +155,13 @@ export function graficoMenuResponder(texto, conteudoTabela, tentar) {
   }
   partes.push('Toque em um gráfico para ver. Cada um é calculado e desenhado aqui no aparelho, sem enviar a tabela à IA e sem gastar cota. Também dá para escrever do seu jeito, por exemplo: “barras de contagem de ' + (cl.cats[0] ? cl.cats[0].nome : 'uma coluna') + ' onde ' + (cl.nums[0] ? cl.nums[0].nome + ' > ' + Math.round(cl.nums[0].valores.filter(Number.isFinite).reduce((a, b) => a + b, 0) / Math.max(1, cl.nums[0].valores.filter(Number.isFinite).length)) : 'valor > 10') + '”.');
 
+  const aba = ctx && ctx.aba ? ctx.aba : null, abas = ctx && Array.isArray(ctx.abas) ? ctx.abas : [];
+  if (aba) partes.splice(1, 0, 'Aba usada: ' + aba + '.');
+  if (abas.length > 1) partes.push('Este arquivo tem mais de uma aba (' + abas.join(', ') + '). Para outra, escreva por exemplo “gráficos da aba ' + (abas.find((a) => a !== (aba || abas[0])) || abas[1]) + '”.');
+  const sufixo = aba ? ' na aba ' + aba : '';
+  unicas.forEach((c) => { c.pedido = c.pedido + sufixo; });
   const opcoes = GM_GRUPOS.map((g) => ({ grupo: g, itens: unicas.filter((c) => c.grupo === g).map((c) => ({ rotulo: c.rotulo, pedido: c.pedido })) })).filter((g) => g.itens.length);
+  const outras = abas.filter((a) => a !== (aba || abas[0]));
+  if (outras.length) opcoes.push({ grupo: 'Outras abas', itens: outras.map((a) => ({ rotulo: 'Gráficos da aba ' + a, pedido: 'gráficos da aba ' + a })) });
   return { tipo: 'grafico', menu: true, analise: 'menu', texto: partes.join('\n\n'), opcoesGrafico: opcoes, sensivel: true, fontes: [], avisos: tabela.avisos.slice(), pergunta: '', docs: [] };
 }
