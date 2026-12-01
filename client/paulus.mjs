@@ -58,6 +58,7 @@ import { revisarTexto, respostaDeRevisao } from '../shared/revisao-texto.mjs';
 import { ORT_EXTRA, ortPalavras, ortAgrupar, ortAplicar, ortEscolhasSeguras, ortResumo } from '../shared/ortografia.mjs';
 import { respostaDePdf, lerPedidoDePdf, editarPdf, protegerPdfLocal, listaPaginasPdf, resolverPaginasPdf } from '../shared/pdf.mjs';
 import { lerPedidoDeCentral, instrucaoDeCentral, textoDeCentral } from '../shared/pdf-central.mjs';
+import { ehComandoCentralPdf, lerPaginasDaCentral, CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS, ferramentaDaCentral, montarPedidoCentral, sugestoesDaCentral } from '../shared/pdf-central-local.mjs';
 import { lerPedidoPdfMais, executarPdfMais, palavrasDoTesseract } from '../shared/pdf-mais.mjs';
 import { ordenarVisitas, analisarEnderecoVisita, EXPLICACAO_VISITAS, ordenarComSugestao, ruasDasVisitas, aprenderVizinhanca, vizinhancaVazia, resumoVizinhanca, explicacaoDaOrdem } from '../shared/visitas.mjs';
 import { compactarHistorico, sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, soPerguntou } from '../shared/conversa.mjs';
@@ -1263,6 +1264,64 @@ async function pdfProteger(arquivos, senha) {
   }
 }
 
+// ---- Central de PDF do console (painel de botões): tudo no aparelho. Nada do que se faz aqui vai à IA nem entra no histórico da conversa.
+// pdfCentralInfo lê só o necessário para sugerir ferramentas e devolve números (páginas, com texto, campos, autor, tamanho), nunca conteúdo.
+async function pdfCentralInfo(arquivos) {
+  const lidos = await pdfLerArquivos(arquivos), pdfs = lidos.filter(pdfEhPdf);
+  const info = { nArquivos: lidos.length, nPdfs: pdfs.length, paginas: 0, comTexto: 0, campos: 0, temAutor: false, bytes: 0 };
+  if (!pdfs.length) return info;
+  info.bytes = pdfs[0].bytes.length;
+  try {
+    const PDFLib = await pdfCarregarLib();
+    const d = await PDFLib.PDFDocument.load(pdfs[0].bytes, { ignoreEncryption: true, updateMetadata: false });
+    info.paginas = d.getPageCount();
+    try { info.campos = d.getForm().getFields().length; } catch (e) { info.campos = 0; }
+    try { info.temAutor = !!String(d.getAuthor() || '').trim(); } catch (e) { info.temAutor = false; }
+  } catch (e) { /* sem a biblioteca ou arquivo protegido: segue só com o tamanho */ }
+  try {
+    const pdfjs = await pdfCarregarJs();
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise;
+    const total = doc.numPages, olhar = Math.min(total, 40);
+    let com = 0;
+    for (let i = 1; i <= olhar; i++) {
+      const c = await (await doc.getPage(i)).getTextContent();
+      if (c.items.some(function (it) { return typeof it.str === 'string' && it.str.trim(); })) com++;
+    }
+    if (!info.paginas) info.paginas = total;
+    info.comTexto = olhar === total ? com : Math.round(com / olhar * total);
+  } catch (e) { info.comTexto = info.paginas ? info.paginas : 0; /* sem leitor: não sugere OCR à toa */ }
+  return info;
+}
+// Executa o botão escolhido. Devolve { erro } (valor digitado inválido), { senha: true } (o console abre o formulário local) ou um resultado no formato do console.
+async function pdfCentralExecutar(id, valores, arquivos, info) {
+  const inf = info || await pdfCentralInfo(arquivos);
+  const m = montarPedidoCentral(id, valores, { total: inf.paginas, nArquivos: inf.nArquivos, nPdfs: inf.nPdfs });
+  if (m.erro) return { erro: m.erro };
+  if (m.via === 'senha') return { senha: true, rotulo: m.rotulo };
+  const lidos = await pdfLerArquivos(arquivos);
+  let r;
+  try {
+    if (m.via === 'editar') {
+      const PDFLib = await pdfCarregarLib();
+      r = await editarPdf(m.operacoes, lidos, { PDFLib: PDFLib, converterImagem: pdfImagemParaPng });
+    } else {
+      const pdfs = lidos.filter(pdfEhPdf);
+      let PDFLib = null, pdfjs = null;
+      try { PDFLib = await pdfCarregarLib(); } catch (e) { PDFLib = null; }
+      try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; }
+      if (!PDFLib) return { tipo: 'pdf', ok: false, texto: 'O editor de PDF não carregou neste aparelho. Tente de novo com internet.', arquivos: [], precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] };
+      const deps = { PDFLib: PDFLib, pdfjs: pdfjs };
+      if (pdfjs && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, pdfs[0].bytes);
+      if (deps.renderizar) await pdfLigarOcr(deps, pdfs[0].bytes, m.pedido);
+      r = await executarPdfMais(m.pedido, pdfs, deps);
+    }
+  } catch (e) {
+    r = { ok: false, texto: 'Não consegui fazer isso neste aparelho. O arquivo original não foi alterado.', arquivos: [] };
+  }
+  const gerou = !!(r.arquivos && r.arquivos.length);
+  return { tipo: 'pdf', ok: !!r.ok, texto: r.texto, arquivos: r.arquivos || [], conteudo: r.conteudo || '', achados: r.achados, precisaArquivo: false, campos: r.campos || [], naoSuporta: [], avisos: (r.avisos || []).concat(gerou ? ['Feito neste aparelho: o PDF não foi enviado a nenhum servidor. Confira o arquivo novo antes de usar.'] : []), fontes: [], pergunta: '', docs: [] };
+}
+
 // ------------------------------------------------------------------ rota
 
 async function tratarRota(t, o) {
@@ -1791,7 +1850,9 @@ const Paulus = { init, perguntar,
   equipeCras: { responder: respostaDeEquipeCras, dados: equipeCrasCristiana },
   geo: { responder: respostaDeGeo, tipo: geoTipoDePedido, coordenadas: geoLerCoordenadas, formatar: geoFormatarCoordenadas, endereco: geoNormalizarEndereco, montarEndereco: geoMontarEndereco, perto: function (centro, opcoes, o) { return geoPerto(centro, geoFontes(opcoes || {}), o); }, distanciaKm: geoDistanciaKm, links: geoLinksDeRota, gpx: geoParaGpx, kml: geoParaKml },
   // PDF no aparelho (v0.14.0): ler(texto, { temArquivo }) -> pedido ou null; responder(texto, arquivos) -> resultado; editar(operacoes, arquivos); baixar(arquivo)
-  pdf: { mais: { ler: lerPedidoPdfMais, executar: function (pedido, arquivos) { return pdfLerArquivos(arquivos).then(async function (l) { const PDFLib = await pdfCarregarLib(); let pdfjs = null; try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; } const deps = { PDFLib: PDFLib, pdfjs: pdfjs }; if (pdfjs && l[0] && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, l[0].bytes); if (deps.renderizar) await pdfLigarOcr(deps, l[0].bytes, pedido); return executarPdfMais(pedido, l, deps); }); } }, central: lerPedidoDeCentral, centralInstrucao: instrucaoDeCentral, centralTexto: textoDeCentral, ler: lerPedidoDePdf, responder: function (t, arquivos, opc) { return pdfLerArquivos(arquivos).then(function (l) { const pedido = lerPedidoDePdf(t, { temArquivo: l.length > 0 }); if (pedido && pedido.operacoes.some(function (op) { return op.op === 'proteger'; })) return respostaDePdf(t, l, Object.assign({ protegerLocal: cfg.pdfProtegerLocal }, opc || {})); return (l.length ? pdfCarregarLib() : Promise.resolve(null)).then(function (PDFLib) { return respostaDePdf(t, l, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opc || {})); }); }); }, editar: pdfEditarNoAparelho, proteger: pdfProteger, baixar: pdfBaixar, blob: pdfBlob, paginas: resolverPaginasPdf, lista: listaPaginasPdf }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, limpar, skin, iaLigada, voz: vozDoServidor,
+  pdf: { mais: { ler: lerPedidoPdfMais, executar: function (pedido, arquivos) { return pdfLerArquivos(arquivos).then(async function (l) { const PDFLib = await pdfCarregarLib(); let pdfjs = null; try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; } const deps = { PDFLib: PDFLib, pdfjs: pdfjs }; if (pdfjs && l[0] && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, l[0].bytes); if (deps.renderizar) await pdfLigarOcr(deps, l[0].bytes, pedido); return executarPdfMais(pedido, l, deps); }); } }, central: lerPedidoDeCentral, centralInstrucao: instrucaoDeCentral, centralTexto: textoDeCentral, ler: lerPedidoDePdf, responder: function (t, arquivos, opc) { return pdfLerArquivos(arquivos).then(function (l) { const pedido = lerPedidoDePdf(t, { temArquivo: l.length > 0 }); if (pedido && pedido.operacoes.some(function (op) { return op.op === 'proteger'; })) return respostaDePdf(t, l, Object.assign({ protegerLocal: cfg.pdfProtegerLocal }, opc || {})); return (l.length ? pdfCarregarLib() : Promise.resolve(null)).then(function (PDFLib) { return respostaDePdf(t, l, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opc || {})); }); }); }, editar: pdfEditarNoAparelho, proteger: pdfProteger, baixar: pdfBaixar, blob: pdfBlob, paginas: resolverPaginasPdf, lista: listaPaginasPdf,
+    // Central de PDF do console (v0.47.0): ehComando(texto), grupos, ferramentas, ferramenta(id), sugestoes(info), info(arquivos), executar(id, valores, arquivos, info)
+    centralLocal: { ehComando: ehComandoCentralPdf, paginas: lerPaginasDaCentral, grupos: CENTRAL_PDF_GRUPOS, ferramentas: CENTRAL_PDF_FERRAMENTAS, ferramenta: ferramentaDaCentral, sugestoes: sugestoesDaCentral, info: pdfCentralInfo, executar: pdfCentralExecutar } }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, limpar, skin, iaLigada, voz: vozDoServidor,
   // Texto para a voz (v0.23.0): texto(bruto) limpa Markdown, fontes, links e símbolos; dividir(texto) -> trechos curtos; resumir(bruto) -> primeiras frases + "O restante está na tela."
   fala: { texto: falaTexto, dividir: falaDividir, resumir: falaResumir, trechos: falaTrechos, aprender: falaAprender, dicionario: falaDicionario },
   web: { pesquisar: pesquisarWeb, lerPagina: lerPaginaWeb, baixarPdf: baixarPdfPublico },
