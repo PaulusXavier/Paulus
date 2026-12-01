@@ -7,6 +7,7 @@ import { graficoMenuEhPedido, graficoMenuResponder } from '../shared/grafico-men
 import { graficoResponder } from '../shared/grafico.mjs';
 import { graficoMaisResponder } from '../shared/grafico-mais.mjs';
 import { graficoExtraResponder } from '../shared/grafico-extra.mjs';
+import { graficoV47Responder } from '../shared/grafico-v47.mjs';
 import { graficoNovosResponder, graficoSemTitulo, graficoTituloPersonalizado } from '../shared/grafico-novos.mjs';
 import { juntar } from '../scripts/build.mjs';
 
@@ -16,7 +17,7 @@ const deps = ['Tecnologia', 'Vendas', 'RH', 'Financeiro'];
 const linhas = nomes.map((n, i) => [i + 1, n + ' Silva', n + '@x.com', deps[i % 4], i % 3 === 0 ? 'Inativo' : 'Ativo', 45672 + i * 40, 25 + i * 2, 3000 + i * 500].join('\t'));
 const planilha = ['Base de Teste', 'Tabela fictícia', 'ID\tNome Completo\tE-mail\tDepartamento\tStatus\tData de Cadastro\tIdade\tSalário (R$)', ...linhas, 'TOTAL'].join('\n');
 
-const cadeia = (tab) => (p) => { const tg = graficoSemTitulo(p); return graficoTituloPersonalizado(p, graficoNovosResponder(tg, tab) || graficoExtraResponder(tg, tab) || graficoMaisResponder(tg, tab) || graficoResponder(tg, tab)); };
+const cadeia = (tab) => (p) => { const tg = graficoSemTitulo(p); return graficoTituloPersonalizado(p, graficoV47Responder(tg, tab) || graficoNovosResponder(tg, tab) || graficoExtraResponder(tg, tab) || graficoMaisResponder(tg, tab) || graficoResponder(tg, tab)); };
 
 test('sem a limpeza, planilha com título acima do cabeçalho não gera gráfico (motivo da limpeza)', () => {
   const r = graficoResponder('gráfico de barras de contagem de Departamento', planilha);

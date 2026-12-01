@@ -6,6 +6,7 @@ import { tabelaLimpar } from '../shared/tabela-limpa.mjs';
 import { graficoResponder } from '../shared/grafico.mjs';
 import { graficoMaisResponder } from '../shared/grafico-mais.mjs';
 import { graficoExtraResponder } from '../shared/grafico-extra.mjs';
+import { graficoV47Responder } from '../shared/grafico-v47.mjs';
 import { graficoNovosResponder, graficoSemTitulo, graficoTituloPersonalizado } from '../shared/grafico-novos.mjs';
 import { CENTRAL_PDF_FERRAMENTAS, CENTRAL_PDF_GRUPOS } from '../shared/pdf-central-local.mjs';
 
@@ -63,7 +64,7 @@ test('todo botão de tipo de gráfico gera um pedido que os gráficos locais des
   const deps = ['Tecnologia', 'Vendas', 'RH', 'Financeiro'];
   const linhas = nomes.map((n, i) => [i + 1, n + ' Silva', deps[i % 4], i % 3 === 0 ? 'Inativo' : 'Ativo', 45672 + i * 40, 25 + i * 2, 3000 + i * 500].join('\t'));
   const tab = tabelaLimpar(['ID\tNome\tDepartamento\tStatus\tData de Cadastro\tIdade\tSalário', ...linhas].join('\n')).texto;
-  const desenhar = (p) => { const tg = graficoSemTitulo(p); return graficoTituloPersonalizado(p, graficoNovosResponder(tg, tab) || graficoExtraResponder(tg, tab) || graficoMaisResponder(tg, tab) || graficoResponder(tg, tab)); };
+  const desenhar = (p) => { const tg = graficoSemTitulo(p); return graficoTituloPersonalizado(p, graficoV47Responder(tg, tab) || graficoNovosResponder(tg, tab) || graficoExtraResponder(tg, tab) || graficoMaisResponder(tg, tab) || graficoResponder(tg, tab)); };
   const entradas = { 0: [''], 1: ['Departamento', ''] , 2: ['Salário', 'Departamento'] };
   for (const t of F._teste.TIPOS) {
     const [a, b] = t.min === 0 ? ['', ''] : t.min === 1 ? entradas[1] : ['Idade', 'Salário'];
