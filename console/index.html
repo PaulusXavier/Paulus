@@ -9,6 +9,7 @@
 <meta name="paulus-firebase-key" content="AIzaSyAIj8Un7IVal25a-aaJGspcL_C1O6-SZno">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://*.workers.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://routing.openstreetmap.de https://router.project-osrm.org https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee; img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="mapa-rotas.css">
+<link rel="stylesheet" href="ferramentas.css">
 <style>
 /* =====================================================================
    PAULUS_IA · CONSOLE — interface estilo J.A.R.V.I.S.
@@ -1716,6 +1717,8 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
 <button id="sair" class="hb" hidden title="Sair" aria-label="Sair da conta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
 <button id="ex" class="hb" title="Salvar a conversa em arquivo (.md)" aria-label="Salvar a conversa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button>
 <button id="rb" class="hb" title="Gerar tabelas e relatórios neste aparelho, sem IA" aria-label="Relatórios locais"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h4"/><path d="M7 4v16M17 4v16" opacity=".45"/></svg></button>
+<button id="pd" class="hb" title="Central de PDF: unir, dividir, numerar, tarjar, OCR, converter…" aria-label="Central de PDF" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5M10 15.5h5M10 19h3"/></svg></button>
+<button id="gf" class="hb" title="Gráficos: gerar a partir de uma tabela, neste aparelho" aria-label="Gráficos" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6.5 20v-6M11 20V5M15.5 20v-9M20 20V9"/></svg></button>
 <button id="mr" class="hb" title="Mapa e rotas: buscar endereço, paradas, GPS e mapa offline" aria-label="Mapa e rotas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.3"/></svg></button>
 <button id="fo" class="hb" title="Modo foco: esconde painéis e efeitos (Ctrl+Shift+F)" aria-label="Modo foco" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/><circle cx="12" cy="12" r="2.2"/></svg></button>
 <button id="nv" class="hb" title="Nova conversa (Ctrl+Shift+N)" aria-label="Nova conversa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg></button>
@@ -2075,6 +2078,7 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
 <script src="agenda-mds.js"></script>
 <script src="agenda.js"></script>
 <script src="docs.js"></script>
+<script src="ferramentas.js"></script>
 <script type="module" src="relatorios-ui.mjs"></script>
 <script type="module" src="abrigos-ui.mjs"></script>
 <script type="module" src="rota-visita-ui.mjs"></script>

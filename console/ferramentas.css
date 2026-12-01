@@ -1,0 +1,67 @@
+/* Paulus — painéis "Central de PDF" e "Gráficos" (botões do cabeçalho). Tudo roda no aparelho; a lógica está em ferramentas.js. */
+.ft-dialog{position:fixed;inset:0;width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:var(--bg);color:var(--t);font:14px/1.45 var(--hud);overflow:hidden;overscroll-behavior:contain}
+.ft-dialog:not([open]){display:none}
+.ft-dialog::backdrop{background:#000a}
+.ft-box{display:flex;flex-direction:column;height:100%;max-width:980px;margin:0 auto;padding-top:var(--sat,0)}
+.ft-head{display:flex;align-items:center;gap:12px;padding:14px 16px 10px;border-bottom:1px solid var(--bd2)}
+.ft-head h2{margin:0;font:650 16px var(--hud);color:var(--t);letter-spacing:.01em}
+.ft-head p{margin:2px 0 0;font-size:12px;color:var(--mut)}
+.ft-head>div{flex:1;min-width:0}
+.ft-x{width:40px;height:40px;border-radius:10px;border:1px solid var(--bd2);background:var(--panel);color:var(--t);font-size:22px;line-height:1;cursor:pointer}
+.ft-x:hover,.ft-x:focus-visible{border-color:var(--c);color:var(--c)}
+.ft-corpo{flex:1;overflow:auto;padding:12px 16px 28px;-webkit-overflow-scrolling:touch}
+.ft-sec{margin:0 0 14px;padding:12px;border:1px solid var(--bd2);border-radius:12px;background:var(--panel)}
+.ft-sec>h3{margin:0 0 8px;font:600 12px var(--hud);letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
+.ft-linha{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ft-btn{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--bd2);background:var(--panel2);color:var(--t);font:600 13.5px var(--hud);cursor:pointer}
+.ft-btn:hover,.ft-btn:focus-visible{border-color:var(--c);color:var(--c)}
+.ft-btn[disabled]{opacity:.5;cursor:default;border-color:var(--bd2);color:var(--t)}
+.ft-btn.pri{background:var(--c);border-color:var(--c);color:#02121a}
+.ft-btn.pri:hover,.ft-btn.pri:focus-visible{color:#02121a;filter:brightness(1.08)}
+.ft-btn.peq{min-height:34px;padding:0 10px;font-size:12.5px}
+.ft-arq{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.ft-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:32px;padding:2px 4px 2px 10px;border:1px solid var(--bd2);border-radius:999px;background:var(--bg);font-size:12.5px}
+.ft-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}
+.ft-chip button{width:26px;height:26px;border:0;border-radius:50%;background:transparent;color:var(--mut);cursor:pointer;font-size:14px}
+.ft-chip button:hover{color:var(--c)}
+.ft-info{margin:6px 0 0;font-size:12.5px;color:var(--mut)}
+.ft-vazio{margin:0;color:var(--mut);font-size:13px}
+.ft-sug{display:flex;flex-wrap:wrap;gap:6px}
+.ft-sug button{min-height:36px;padding:4px 12px;border-radius:999px;border:1px solid var(--c);background:transparent;color:var(--c);font:600 12.5px var(--hud);cursor:pointer;text-align:left}
+.ft-sug button small{display:block;font-weight:400;color:var(--mut);font-size:11px}
+.ft-busca{width:100%;min-height:42px;padding:0 12px;border-radius:10px;border:1px solid var(--bd2);background:var(--bg);color:var(--t);font:14px var(--hud);margin-bottom:10px}
+.ft-grupo{margin:0 0 8px;border:1px solid var(--bd2);border-radius:10px;background:var(--bg)}
+.ft-grupo>summary{padding:10px 12px;min-height:42px;font:600 13.5px var(--hud);cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ft-grupo>summary::-webkit-details-marker{display:none}
+.ft-grupo>summary::after{content:"▾";color:var(--mut)}
+.ft-grupo[open]>summary::after{content:"▴"}
+.ft-grupo>summary small{color:var(--mut);font-weight:400}
+.ft-ferr{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;padding:0 10px 10px}
+.ft-ferr button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:48px;padding:6px 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--panel2);color:var(--t);font:600 13px var(--hud);cursor:pointer;text-align:left}
+.ft-ferr button small{font-weight:400;color:var(--mut);font-size:11.5px;line-height:1.3}
+.ft-ferr button:hover,.ft-ferr button:focus-visible{border-color:var(--c)}
+.ft-form h3{margin:0 0 4px;font:650 15px var(--hud);color:var(--t);text-transform:none;letter-spacing:0}
+.ft-form .ft-desc{margin:0 0 10px;color:var(--mut);font-size:13px}
+.ft-campo{display:block;margin:0 0 10px}
+.ft-campo>span{display:block;margin:0 0 3px;font:600 12.5px var(--hud);color:var(--t)}
+.ft-campo small{display:block;margin-top:2px;color:var(--mut);font-size:11.5px}
+.ft-campo input[type=text],.ft-campo select{width:100%;min-height:42px;padding:0 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--bg);color:var(--t);font:14px var(--hud)}
+.ft-campo input:focus,.ft-campo select:focus,.ft-busca:focus{outline:2px solid var(--c);outline-offset:1px}
+.ft-marcas{display:flex;flex-wrap:wrap;gap:6px}
+.ft-marcas label{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:1px solid var(--bd2);border-radius:999px;background:var(--bg);font-size:13px;cursor:pointer}
+.ft-estado{margin:10px 0 0;font-size:13px;color:var(--t);white-space:pre-wrap}
+.ft-estado.erro{color:#ff7b7b}
+body.claro .ft-estado.erro{color:#b3261e}
+.ft-estado.ok{color:var(--c2)}
+.ft-res{margin-top:10px;padding:10px;border:1px dashed var(--c);border-radius:10px}
+.ft-res p{margin:0 0 8px;font-size:13px;white-space:pre-wrap}
+.ft-tipos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.ft-tipos button{min-height:44px;padding:4px 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--panel2);color:var(--t);font:600 13px var(--hud);cursor:pointer;text-align:left}
+.ft-tipos button small{display:block;font-weight:400;color:var(--mut);font-size:11px}
+.ft-tipos button:hover,.ft-tipos button:focus-visible{border-color:var(--c)}
+.ft-tipos button[disabled]{opacity:.45;cursor:default}
+.ft-dois{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:560px){.ft-dois{grid-template-columns:1fr}.ft-ferr{grid-template-columns:1fr}.ft-head{padding:12px}.ft-corpo{padding:10px 12px 28px}}
+@media(prefers-reduced-motion:no-preference){.ft-dialog[open]{animation:ftEntra .16s ease-out}}
+@keyframes ftEntra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media print{.ft-dialog{display:none}}

@@ -935,6 +935,10 @@
     msgUsuario(texto, nomes);
     if (!arqs.length && pedidoDeMapa(texto)) { vozPendente = false; mostrarMapaBV(); return; }
     if (!arqs.length && /^(?:\/agenda|agenda|abrir agenda|mostrar agenda)$/i.test(texto)) { window.PaulusAgenda.abrir(true); return; }
+    // Central de PDF e Gráficos: o mesmo que tocar nos botões do cabeçalho (com o arquivo anexado, já abre com ele)
+    var FT = window.PaulusFerramentas, CPL = P.pdf && P.pdf.centralLocal;
+    if (FT && CPL && CPL.ehComando && CPL.ehComando(texto)) { vozPendente = false; FT.abrirPdf(arqs); aviso('Central de PDF aberta.'); return; }
+    if (FT && FT.ehPedidoGraficos && FT.ehPedidoGraficos(texto)) { vozPendente = false; FT.abrirGraficos(arqs); aviso('Gráficos abertos.'); return; }
     if (!arqs.length && notasEnviar(texto)) return;
     if (!arqs.length && L) { var lc = L.interpretar(texto); if (lc) { var lx=msgPaulus(); lx.m.setAttribute('data-k','notas'); L.executar(lc).then(function(t){ lx.corpo.textContent=t; transcricao.push({papel:'Paulus',texto:t}); },function(e){lx.corpo.textContent=e.message||'Falha nos lembretes.';}); return; } }
     if (!arqs.length && pesquisaEnviar(texto)) return;
@@ -1031,6 +1035,25 @@
     });
     renderAnexos();
   }
+
+  // Ponte para ferramentas.js (botões "Central de PDF" e "Gráficos" do cabeçalho): leem os anexos, mandam pedidos e mostram resultados na conversa.
+  window.PaulusConsole = {
+    anexos: function () { return anexos.slice(); },
+    adicionar: adicionar,
+    enviar: enviar,
+    aviso: aviso,
+    ocupado: function () { return !!ocupado; },
+    docAtivo: function () { return docAtivo; },
+    // mostra na conversa o resultado de uma ferramenta que rodou no aparelho (mesmo desenho das respostas de PDF)
+    resultado: function (pedido, r, origem, nomes) {
+      msgUsuario(pedido, nomes || []);
+      var x = msgPaulus();
+      if (r && r.requerSenha && origem) r.__pdfOrigem = origem;
+      desenhar(x, r);
+      transcricao.push({ papel: 'Paulus', texto: (r && r.texto) || '' });
+      rolar(true);
+    }
+  };
 
   // ------------------------------------------------------------ voz
   var Rec = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, gravando = false;
@@ -1863,7 +1886,7 @@
   (function () {
     var MN = $('mn'), hrx = document.querySelector('header .hr'); if (!MN || !hrx || !window.matchMedia) return;
     var menu = document.createElement('div'); menu.id = 'mnp'; menu.hidden = true; menu.setAttribute('role', 'group'); menu.setAttribute('aria-label', 'Mais opções'); document.body.appendChild(menu);
-    var ORDEM = ['ins', 'sair', 'ex', 'rb', 'mr', 'fo', 'nv', 'cq', 'sx', 'nt', 'jv', 'ap', 'vc', 'vz'], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', nt: 'Anotações e compras', ap: 'Aparência', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
+    var ORDEM = ['ins', 'sair', 'ex', 'rb', 'pd', 'gf', 'mr', 'fo', 'nv', 'cq', 'sx', 'nt', 'jv', 'ap', 'vc', 'vz'], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', pd: 'Central de PDF', gf: 'Gráficos', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', nt: 'Anotações e compras', ap: 'Aparência', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
     var mm = matchMedia('(max-width:640px)');
     function fecharMenu() { menu.hidden = true; MN.setAttribute('aria-expanded', 'false'); MN.classList.remove('on'); }
     function ajustar() {
