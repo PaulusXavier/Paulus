@@ -641,6 +641,17 @@
       if (r.csv) acG.push(btn('Baixar CSV', function () { baixarTexto(r.csvNome || (nomeSvg + '.csv'), r.csv, 'text/csv;charset=utf-8'); }));
       x.m.appendChild(h('div', { class: 'ac' }, acG));
     }
+    if (r.tipo === 'grafico' && r.opcoesGrafico && r.opcoesGrafico.length) {
+      // menu de gráficos da tabela anexada: cada botão envia um pedido completo, que o Paulus desenha no aparelho (sem IA)
+      var mg = h('div', { class: 'mg', role: 'group', 'aria-label': 'Gráficos possíveis para esta tabela' });
+      r.opcoesGrafico.forEach(function (g) {
+        var linha = h('div', { class: 'mgl' }, [h('span', { class: 'mgt', text: g.grupo })]);
+        var bs = h('div', { class: 'ac' });
+        g.itens.forEach(function (it) { bs.appendChild(h('button', { type: 'button', class: 'mgb', title: it.pedido, on: { click: function () { enviar(it.pedido); } } }, [h('span', { text: it.rotulo })])); });
+        linha.appendChild(bs); mg.appendChild(linha);
+      });
+      x.m.appendChild(mg);
+    }
     if (r.tipo === 'tabela' && r.csv) x.m.appendChild(h('div', { class: 'ac' }, [btn('Baixar CSV', function () { baixarTexto(r.csvNome || 'tabela.csv', r.csv, 'text/csv;charset=utf-8'); })]));
     if (r.tipo === 'crise') {
       var ul = h('ul'); (r.telefones || []).forEach(function (t) { ul.appendChild(h('li', {}, [h('a', { href: 'tel:' + String(t.numero).replace(/\D/g, ''), text: t.numero }), ' ' + (t.nome || '')])); });
