@@ -260,6 +260,10 @@
     { r: 'Boxplot', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'boxplot de ' + a + ' por ' + b; } },
     { r: 'Violino', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'violino de ' + a + ' por ' + b; } },
     { r: 'Mapa de calor', d: 'A e B categorias', min: 2, f: function (a, b) { return 'mapa de calor de ' + a + ' por ' + b; } },
+    { r: 'Previsão', d: 'contagem por mês (ou A = número) com faixa de 95%', min: 0, f: function (a) { return a ? 'previsão de média de ' + a + ' por mês' : 'previsão de contagem por mês'; } },
+    { r: 'Divergente', d: 'A = número, B = grupo (acima/abaixo da média)', min: 2, f: function (a, b) { return 'barras divergentes de média de ' + a + ' por ' + b; } },
+    { r: 'Gantt', d: 'precisa de colunas de início e fim', min: 0, f: function () { return 'gantt'; } },
+    { r: 'Ranking no tempo', d: 'contagem por mês e grupo (A)', min: 1, f: function (a) { return 'ranking ao longo do tempo de contagem por mês e ' + a; } },
     { r: 'Correlação', d: 'sem coluna: todas as numéricas', min: 0, f: function () { return 'matriz de correlação'; } }
   ];
   // "Linhas no tempo" usa a coluna A só como grupo (opcional): o recorte por mês vem da coluna de data da tabela.
