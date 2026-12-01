@@ -97,6 +97,8 @@ export const CENTRAL_PDF_GRUPOS = [
 
 var PAG = { nome: 'paginas', rotulo: 'Páginas', tipo: 'paginas', ajuda: 'Ex.: 2, 5 e 7 a 9 · última · pares', padrao: '' };
 var PAG_TODAS = { nome: 'paginas', rotulo: 'Páginas (vazio = todas)', tipo: 'paginas', vazioTodas: true, ajuda: 'Ex.: 1 a 3 · última · pares', padrao: '' };
+var POS_BATES = { nome: 'pos', rotulo: 'Posição', tipo: 'opcao', padrao: 'inf-dir', opcoes: [
+  ['inf-dir', 'Rodapé, direita'], ['inf-centro', 'Rodapé, centro'], ['inf-esq', 'Rodapé, esquerda'], ['sup-dir', 'Topo, direita'], ['sup-centro', 'Topo, centro'], ['sup-esq', 'Topo, esquerda']] };
 var POS = { nome: 'pos', rotulo: 'Posição', tipo: 'opcao', padrao: 'inf-centro', opcoes: [
   ['inf-centro', 'Rodapé, centro'], ['inf-dir', 'Rodapé, direita'], ['inf-esq', 'Rodapé, esquerda'],
   ['sup-centro', 'Topo, centro'], ['sup-dir', 'Topo, direita'], ['sup-esq', 'Topo, esquerda'], ['meio-centro', 'Meio da página']] };
@@ -124,6 +126,8 @@ export const CENTRAL_PDF_FERRAMENTAS = [
   { id: 'duplicadas', grupo: 'organizar', rotulo: 'Remover páginas repetidas', via: 'mais', precisa: 'um', descricao: 'Tira páginas com o mesmo texto de outra.', campos: [] },
   { id: 'brancas', grupo: 'organizar', rotulo: 'Remover páginas em branco', via: 'mais', precisa: 'um', descricao: 'Detecta e tira folhas sem nada impresso.', campos: [] },
   { id: 'dividirBrancas', grupo: 'organizar', rotulo: 'Dividir nas folhas em branco', via: 'mais', precisa: 'um', descricao: 'Usa a folha em branco como separador de uma pilha digitalizada.', campos: [] },
+  { id: 'meio', grupo: 'organizar', rotulo: 'Dividir cada página ao meio', via: 'mais', precisa: 'um', descricao: 'Para digitalização de duas páginas por folha (livro aberto): cada folha vira duas páginas, na ordem de leitura.', campos: [
+    { nome: 'direcao', rotulo: 'Corte', tipo: 'opcao', padrao: 'auto', opcoes: [['auto', 'Automático (folha deitada: esquerda e direita)'], ['vertical', 'Esquerda e direita'], ['horizontal', 'Cima e baixo']] }] },
   { id: 'paginasTermo', grupo: 'organizar', rotulo: 'Páginas que contêm uma palavra', via: 'mais', precisa: 'um', descricao: 'Extrai ou remove as páginas em que a palavra aparece.', campos: [
     { nome: 'termos', rotulo: 'Palavra ou frase', tipo: 'termos', ajuda: 'Separe várias com vírgula', padrao: '' },
     { nome: 'modo', rotulo: 'O que fazer', tipo: 'opcao', padrao: 'extrair', opcoes: [['extrair', 'Extrair essas páginas'], ['remover', 'Remover essas páginas']] }] },
@@ -137,6 +141,17 @@ export const CENTRAL_PDF_FERRAMENTAS = [
     { nome: 'texto', rotulo: 'Texto', tipo: 'texto', padrao: '' }] },
   { id: 'metadados', grupo: 'marcar', rotulo: 'Título, autor e assunto', via: 'editar', precisa: 'um-ou-mais', descricao: 'Muda os dados do arquivo (preencha só o que quer mudar).', campos: [
     { nome: 'titulo', rotulo: 'Título', tipo: 'texto', padrao: '' }, { nome: 'autor', rotulo: 'Autor', tipo: 'texto', padrao: '' }, { nome: 'assunto', rotulo: 'Assunto', tipo: 'texto', padrao: '' }] },
+  { id: 'bates', grupo: 'marcar', rotulo: 'Numeração Bates (protocolo)', via: 'mais', precisa: 'um', descricao: 'Põe um código com prefixo e zeros em toda página (PROC-000001, PROC-000002...). Bom para processos e prestação de contas.', campos: [
+    { nome: 'prefixo', rotulo: 'Prefixo (opcional)', tipo: 'texto', ajuda: 'Ex.: PROC-2026-', padrao: '' },
+    { nome: 'inicio', rotulo: 'Começa em', tipo: 'numero', padrao: '1' },
+    { nome: 'digitos', rotulo: 'Dígitos (com zeros)', tipo: 'numero', padrao: '6' },
+    POS_BATES] },
+  { id: 'timbre', grupo: 'marcar', rotulo: 'Aplicar papel timbrado', via: 'mais', precisa: 'dois', descricao: 'Usa a 1ª página do primeiro PDF como timbre de todas as páginas do segundo. Anexe primeiro o papel timbrado e depois o documento.', campos: [
+    { nome: 'lugar', rotulo: 'Timbre', tipo: 'opcao', padrao: 'baixo', opcoes: [['baixo', 'Por baixo do texto (fundo)'], ['cima', 'Por cima do texto']] },
+    { nome: 'onde', rotulo: 'Em quais páginas', tipo: 'opcao', padrao: 'todas', opcoes: [['todas', 'Todas'], ['primeira', 'Só na primeira']] }] },
+  { id: 'marcadoresCriar', grupo: 'marcar', rotulo: 'Criar marcadores (índice do PDF)', via: 'mais', precisa: 'um', descricao: 'Monta o painel de índice do leitor de PDF. Automático usa os títulos em letra maior; ou escreva você mesmo.', campos: [
+    { nome: 'modo', rotulo: 'Como criar', tipo: 'opcao', padrao: 'auto', opcoes: [['auto', 'Automático (títulos em letra maior)'], ['manual', 'Eu escrevo os títulos']] },
+    { nome: 'itens', rotulo: 'Títulos e páginas (só no modo manual)', tipo: 'texto', ajuda: 'Separe com ponto e vírgula: Introdução 1; Capítulo 1: 3; Anexos 10', padrao: '' }] },
   { id: 'destacar', grupo: 'marcar', rotulo: 'Destacar palavras', via: 'mais', precisa: 'um', descricao: 'Passa marca-texto amarelo nas palavras que você escolher.', campos: [
     { nome: 'termos', rotulo: 'Palavras', tipo: 'termos', ajuda: 'Separe várias com vírgula', padrao: '' }] },
 
@@ -321,6 +336,29 @@ var CP_MONTAR = {
     if (cpTexto(v.assunto)) meta.assunto = cpTexto(v.assunto);
     if (!Object.keys(meta).length) return { erro: 'Preencha pelo menos um campo (título, autor ou assunto).' };
     return { via: 'editar', operacoes: [{ op: 'metadados', meta: meta }] };
+  },
+  bates: function (v, ctx, f) {
+    var pre = cpTexto(v.prefixo); if (pre.length > 40) return { erro: 'O prefixo pode ter até 40 letras.' };
+    var ini = cpTexto(v.inicio) === '' ? 1 : cpInteiro(v.inicio, 0, 99999999); if (ini === null) return { erro: 'Diga o número inicial (de 0 a 99999999).' };
+    var dig = cpTexto(v.digitos) === '' ? 6 : cpInteiro(v.digitos, 1, 10); if (dig === null) return { erro: 'Diga quantos dígitos (de 1 a 10).' };
+    var pos = cpEscolhas(f, 'pos').indexOf(v.pos) !== -1 ? v.pos : 'inf-dir';
+    return { via: 'mais', pedido: { op: 'bates', prefixo: pre, inicio: ini, digitos: dig, pos: cpPosicao(pos) } };
+  },
+  timbre: function (v) { return { via: 'mais', pedido: { op: 'timbre', sobre: v.lugar === 'cima', soPrimeira: v.onde === 'primeira' } }; },
+  meio: function (v) { return { via: 'mais', pedido: { op: 'meio', direcao: v.direcao === 'vertical' || v.direcao === 'horizontal' ? v.direcao : 'auto' } }; },
+  marcadoresCriar: function (v, ctx) {
+    if (v.modo !== 'manual') return { via: 'mais', pedido: { op: 'marcadoresCriar', auto: true } };
+    var partes = cpTexto(v.itens).split(/\s*;\s*/).filter(Boolean), itens = [];
+    if (!partes.length) return { erro: 'Escreva os marcadores, por exemplo: Introdução 1; Capítulo 1: 3.' };
+    if (partes.length > 300) return { erro: 'No máximo 300 marcadores.' };
+    for (var i = 0; i < partes.length; i++) {
+      var m = /^(.*?)[\s:\-–—.]*(?:p[aá]g(?:ina)?\.?\s*)?(\d{1,5})$/i.exec(partes[i]);
+      if (!m || !m[1].trim()) return { erro: 'Não entendi "' + partes[i] + '". Escreva o título e a página, como em: Capítulo 1: 3.' };
+      var pg = Number(m[2]);
+      if (pg < 1 || (ctx.total && pg > ctx.total)) return { erro: 'A página ' + pg + ' não existe' + (ctx.total ? ' (o arquivo tem ' + ctx.total + ')' : '') + '.' };
+      itens.push({ titulo: m[1].trim(), pagina: pg });
+    }
+    return { via: 'mais', pedido: { op: 'marcadoresCriar', itens: itens } };
   },
   destacar: function (v) {
     var t = cpTermos(v.termos); if (!t.length) return { erro: 'Digite as palavras a destacar.' };

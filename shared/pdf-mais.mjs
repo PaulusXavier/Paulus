@@ -906,6 +906,137 @@ export async function extrairAnexos(deps, bytes, nome) {
   return { ok: true, texto: 'Salvei ' + saidas.length + ' arquivo(s) que estavam anexados dentro do PDF: ' + saidas.map(function (s) { return s.nome; }).join(', ') + '. Abra com cuidado: anexo de origem desconhecida pode ter vírus.', arquivos: saidas.slice(0, 100) };
 }
 
+// ------------------------------------------------------------------ v0.47: Bates, papel timbrado, páginas ao meio, marcadores
+// só caracteres que a fonte padrão do PDF (WinAnsi) desenha; o resto vira "?"
+function maisTextoSeguro(s, max) {
+  var o = '', t = String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' ');
+  for (var i = 0; i < t.length && o.length < (max || 80); i++) { var c = t.charCodeAt(i); o += ((c >= 32 && c <= 126) || (c >= 160 && c <= 255)) ? t.charAt(i) : '?'; }
+  return o;
+}
+
+// Numeração Bates (processos e protocolos): prefixo + número com zeros, em todas as páginas. Ex.: PROC-000001, PROC-000002...
+export async function numerarBates(deps, bytes, opc, nome) {
+  var L = deps.PDFLib, o = opc || {}, prefixo = maisTextoSeguro(o.prefixo, 40);
+  var ini = o.inicio == null || o.inicio === '' ? 1 : Math.floor(Number(o.inicio));
+  if (!isFinite(ini) || ini < 0 || ini > 99999999) return { ok: false, texto: 'O número inicial precisa estar entre 0 e 99999999.' };
+  var dig = o.digitos == null || o.digitos === '' ? 6 : Math.floor(Number(o.digitos));
+  if (!isFinite(dig) || dig < 1 || dig > 10) return { ok: false, texto: 'Use de 1 a 10 dígitos.' };
+  var pos = o.pos && o.pos.v ? o.pos : { v: 'inf', h: 'dir' };
+  var doc = await maisAbrirLib(deps, bytes), fonte = await doc.embedFont(L.StandardFonts.Helvetica), n = doc.getPageCount(), tam = 9, giradas = 0, primeiro = '', ultimo = '';
+  function rotulo(k) { var s = String(ini + k); while (s.length < dig) s = '0' + s; return prefixo + s; }
+  for (var i = 0; i < n; i++) {
+    var p = doc.getPage(i), t = p.getSize(), r = ((p.getRotation().angle % 360) + 360) % 360;
+    if (r) giradas++;
+    var txt = rotulo(i), w = fonte.widthOfTextAtSize(txt, tam), m = 28;
+    var x = pos.h === 'esq' ? m : pos.h === 'dir' ? t.width - m - w : (t.width - w) / 2;
+    var y = pos.v === 'sup' ? t.height - m - tam : pos.v === 'meio' ? (t.height - tam) / 2 : m - tam / 2;
+    p.drawText(txt, { x: x, y: y, size: tam, font: fonte, color: L.rgb(0, 0, 0) });
+    if (i === 0) primeiro = txt; if (i === n - 1) ultimo = txt;
+  }
+  var aviso = giradas ? ' ' + giradas + ' página(s) têm giro gravado no arquivo: o número pode ter caído em outro canto dela; confira.' : '';
+  return { ok: true, texto: 'Numerei ' + n + ' página(s), de ' + primeiro + ' a ' + ultimo + ' (canto ' + (pos.v === 'sup' ? 'de cima' : pos.v === 'meio' ? 'do meio' : 'de baixo') + ', ' + (pos.h === 'esq' ? 'esquerdo' : pos.h === 'dir' ? 'direito' : 'central') + ').' + aviso,
+    arquivos: [maisPdfSaida(nome, '-bates', new Uint8Array(await doc.save()))] };
+}
+
+// Papel timbrado: a 1ª página do primeiro PDF vira fundo (ou carimbo por cima) das páginas do segundo.
+export async function papelTimbrado(deps, bytesTimbre, bytesDoc, opc, nome) {
+  var L = deps.PDFLib, o = opc || {}, timbre = await maisAbrirLib(deps, bytesTimbre), origem = await maisAbrirLib(deps, bytesDoc);
+  if (!timbre.getPageCount()) return { ok: false, texto: 'O papel timbrado não tem páginas.' };
+  var novo = await L.PDFDocument.create(), embT = await maisEmbutirPagina(novo, timbre.getPage(0));
+  if (!embT) return { ok: false, texto: 'A primeira página do papel timbrado está vazia.' };
+  var tt = timbre.getPage(0).getSize(), n = origem.getPageCount(), aplicadas = 0;
+  for (var i = 0; i < n; i++) {
+    var pg0 = origem.getPage(i), t = pg0.getSize(), emb = await maisEmbutirPagina(novo, pg0), pg = novo.addPage([t.width, t.height]);
+    var usa = !o.soPrimeira || i === 0, esc = Math.min(t.width / tt.width, t.height / tt.height);
+    function timbrar() { pg.drawPage(embT, { x: (t.width - tt.width * esc) / 2, y: (t.height - tt.height * esc) / 2, width: tt.width * esc, height: tt.height * esc }); }
+    if (usa && !o.sobre) timbrar();
+    if (emb) pg.drawPage(emb);
+    if (usa && o.sobre) timbrar();
+    if (usa) aplicadas++;
+  }
+  return { ok: true, texto: 'Apliquei o papel timbrado em ' + aplicadas + ' de ' + n + ' página(s), ' + (o.sobre ? 'por cima do texto' : 'por baixo do texto') + '. O timbre foi ajustado ao tamanho de cada página sem esticar. Links e campos de formulário do documento não são mantidos nesta cópia' + (o.sobre ? '' : '; se o documento tem fundo branco opaco, o timbre pode ficar escondido (use "por cima")') + '.',
+    arquivos: [maisPdfSaida(nome, '-timbrado', new Uint8Array(await novo.save()))] };
+}
+
+// Divide cada página em duas (digitalização de duas páginas por folha, livro aberto). Direção 'auto': folha deitada parte na vertical, em pé parte na horizontal.
+export async function dividirPaginasAoMeio(deps, bytes, opc, nome) {
+  var o = opc || {}, dir = o.direcao === 'vertical' || o.direcao === 'horizontal' ? o.direcao : 'auto';
+  var origem = await maisAbrirLib(deps, bytes), novo = await deps.PDFLib.PDFDocument.create(), n = origem.getPageCount(), v = 0, h = 0;
+  for (var i = 0; i < n; i++) {
+    var p0 = origem.getPage(i), cb = p0.getCropBox(), r = ((p0.getRotation().angle % 360) + 360) % 360, gira = r === 90 || r === 270;
+    var vw = gira ? cb.height : cb.width, vh = gira ? cb.width : cb.height;
+    var d = dir === 'auto' ? (vw > vh ? 'vertical' : 'horizontal') : dir;
+    if (d === 'vertical') v++; else h++;
+    var x = cb.x, y = cb.y, w = cb.width, hh = cb.height, caixas;
+    if (d === 'vertical') caixas = { 0: [[x, y, w / 2, hh], [x + w / 2, y, w / 2, hh]], 90: [[x, y, w, hh / 2], [x, y + hh / 2, w, hh / 2]], 180: [[x + w / 2, y, w / 2, hh], [x, y, w / 2, hh]], 270: [[x, y + hh / 2, w, hh / 2], [x, y, w, hh / 2]] }[r];
+    else caixas = { 0: [[x, y + hh / 2, w, hh / 2], [x, y, w, hh / 2]], 90: [[x, y, w / 2, hh], [x + w / 2, y, w / 2, hh]], 180: [[x, y, w, hh / 2], [x, y + hh / 2, w, hh / 2]], 270: [[x + w / 2, y, w / 2, hh], [x, y, w / 2, hh]] }[r];
+    for (var k = 0; k < 2; k++) {
+      var c = (await novo.copyPages(origem, [i]))[0], b = caixas[k];
+      c.setCropBox(b[0], b[1], b[2], b[3]); c.setMediaBox(b[0], b[1], b[2], b[3]);
+      novo.addPage(c);
+    }
+  }
+  var como = v && h ? v + ' na vertical e ' + h + ' na horizontal' : v ? 'ao meio na vertical (esquerda e direita)' : 'ao meio na horizontal (cima e baixo)';
+  return { ok: true, texto: 'Dividi ' + n + ' página(s) em ' + (n * 2) + ' (' + como + '). A ordem é esquerda→direita ou cima→baixo. O arquivo pode ficar maior, porque cada metade guarda as imagens da página inteira.',
+    arquivos: [maisPdfSaida(nome, '-ao-meio', new Uint8Array(await novo.save()))] };
+}
+
+// Títulos em letra maior que o texto corrente, no máximo 2 por página; o que se repete em muitas páginas (cabeçalho corrido) fica de fora.
+export async function acharTitulosDoPdf(deps, bytes) {
+  var pags = await lerPaginasComTexto(deps, bytes, { ocr: false }), hs = [];
+  pags.forEach(function (p) { p.itens.forEach(function (it) { hs.push(Math.round(it.h * 10) / 10); }); });
+  if (!hs.length) return [];
+  hs.sort(function (a, b) { return a - b; });
+  var med = hs[Math.floor(hs.length / 2)], achados = [];
+  pags.forEach(function (p) {
+    var linhas = [];
+    p.itens.filter(function (it) { return it.h >= med * 1.25; }).forEach(function (it) {
+      var l = linhas.filter(function (x) { return Math.abs(x.y - it.y) < 2; })[0];
+      if (l) l.itens.push(it); else linhas.push({ y: it.y, itens: [it] });
+    });
+    linhas.sort(function (a, b) { return b.y - a.y; });
+    linhas.slice(0, 2).forEach(function (l) {
+      l.itens.sort(function (a, b) { return a.x - b.x; });
+      var tit = l.itens.map(function (i) { return i.str.trim(); }).join(' ').replace(/\s+/g, ' ').trim();
+      if (tit.length >= 2 && tit.length <= 90 && /[A-Za-zÀ-ÿ]/.test(tit)) achados.push({ titulo: tit, pagina: p.pagina });
+    });
+  });
+  var cont = {};
+  achados.forEach(function (a) { var k = maisSemAcento(a.titulo); cont[k] = (cont[k] || 0) + 1; });
+  var limite = Math.max(3, Math.ceil(pags.length * 0.4));
+  return achados.filter(function (a) { return cont[maisSemAcento(a.titulo)] < limite; }).slice(0, 300);
+}
+
+// Cria os marcadores (painel de índice do leitor de PDF). Troca os que já existiam. opc.itens = [{ titulo, pagina }] ou opc.auto = true.
+export async function criarMarcadores(deps, bytes, opc, nome) {
+  var L = deps.PDFLib, o = opc || {}, itens = [];
+  var doc = await maisAbrirLib(deps, bytes), n = doc.getPageCount(), auto = false;
+  if (o.itens && o.itens.length) {
+    for (var i = 0; i < o.itens.length && i < 300; i++) {
+      var it = o.itens[i], pg = Math.floor(Number(it.pagina)), ti = String(it.titulo == null ? '' : it.titulo).replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!ti) return { ok: false, texto: 'Todo marcador precisa de um título.' };
+      if (!(pg >= 1 && pg <= n)) return { ok: false, texto: 'O marcador "' + ti + '" aponta para a página ' + it.pagina + ', mas o arquivo tem ' + n + ' página(s).' };
+      itens.push({ titulo: ti, pagina: pg });
+    }
+  } else if (o.auto) {
+    auto = true; itens = await acharTitulosDoPdf(deps, bytes);
+    if (!itens.length) return { ok: false, texto: 'Não achei títulos em letra maior que o texto (ou o PDF não tem texto selecionável; para escaneado, faça o OCR antes). Diga você os marcadores, por exemplo: Introdução 1; Capítulo 1: 3.' };
+  } else return { ok: false, texto: 'Diga os marcadores (título e página) ou peça os automáticos.' };
+  var ctx = doc.context, pages = doc.getPages(), raiz = ctx.nextRef(), refs = itens.map(function () { return ctx.nextRef(); });
+  itens.forEach(function (it, i) {
+    var d = { Title: L.PDFHexString.fromText(it.titulo), Parent: raiz, Dest: [pages[it.pagina - 1].ref, L.PDFName.of('XYZ'), L.PDFNull, L.PDFNull, L.PDFNull] };
+    if (i > 0) d.Prev = refs[i - 1];
+    if (i < itens.length - 1) d.Next = refs[i + 1];
+    ctx.assign(refs[i], ctx.obj(d));
+  });
+  ctx.assign(raiz, ctx.obj({ Type: 'Outlines', First: refs[0], Last: refs[refs.length - 1], Count: itens.length }));
+  doc.catalog.set(L.PDFName.of('Outlines'), raiz);
+  doc.catalog.set(L.PDFName.of('PageMode'), L.PDFName.of('UseOutlines'));
+  var lista = itens.slice(0, 25).map(function (i) { return '• ' + i.titulo + ' (pág. ' + i.pagina + ')'; }).join('\n') + (itens.length > 25 ? '\n… e mais ' + (itens.length - 25) + '.' : '');
+  return { ok: true, texto: 'Criei ' + itens.length + ' marcador(es)' + (auto ? ' a partir dos títulos em letra maior' : '') + ', em um nível só. Os marcadores que o arquivo já tinha foram trocados nesta cópia.' + (auto ? ' Confira a lista: títulos detectados pelo tamanho da letra podem sobrar ou faltar.' : '') + '\n' + lista,
+    arquivos: [maisPdfSaida(nome, '-marcadores', new Uint8Array(await doc.save()))] };
+}
+
 // Texto digitado na conversa vira PDF (sem arquivo anexado). O texto é o que vem depois dos dois-pontos, ou o trecho entre aspas.
 export function textoDoPedidoParaPdf(textoOriginal) {
   var t = String(textoOriginal == null ? '' : textoOriginal).slice(0, 60000), n = maisNorm(t.slice(0, 300));
@@ -963,6 +1094,17 @@ export function lerPedidoPdfMais(texto, opcoes) {
   if (T(/\bfrente\b/) && T(/\bverso\b/) && T(/\b(intercal\w+|alternad\w+|alterne|junt\w+|unir|unifi\w+|mescl\w+|combin\w+|monte|montar)\b/))
     return { op: 'intercalar', versoInvertido: /invertid|de tras para frente|ordem contraria|ao contrario|reversa|de tras pra frente/.test(n) };
   if (T(/\b(remov\w+|tir\w+|apag\w+|limp\w+|elimin\w+|retir\w+)\b.*\b(anotac\w+|comentarios?|rabisc\w+|destaques?|grifos?|marcacoes)\b/)) return { op: 'anotacoes' };
+  // ---- v0.47: Bates, papel timbrado, página ao meio, criar marcadores
+  if (T(/\bbates\b/)) {
+    var bi = /\b(?:a partir d[eo]|comecand\w+ (?:em|d[eo]|no)|inicio (?:em|d[eo]|no)|comece (?:em|d[eo]|no))\s+(\d{1,8})\b/.exec(n), bd = /\b(\d{1,2})\s+digitos\b/.exec(n);
+    return { op: 'bates', prefixo: aspas[0] || '', inicio: bi ? Number(bi[1]) : 1, digitos: bd ? Number(bd[1]) : 6, pos: { v: /\b(topo|cima|superior)\b/.test(n) ? 'sup' : 'inf', h: /\besquerd/.test(n) ? 'esq' : /\bcentro\b|\bmeio\b/.test(n) ? 'centro' : 'dir' } };
+  }
+  if (T(/\bpapel timbrado\b|\btimbr(?:e|ar|ado)\b/) && T(/\b(aplic\w+|coloc\w+|ponha|poe|usar|use|inser\w+|junt\w+|adicion\w+|ponh\w+|fund\w+)\b/))
+    return { op: 'timbre', sobre: /\bpor cima\b|\bsobre o texto\b/.test(n), soPrimeira: /\b(?:so|somente|apenas)\s+(?:na\s+)?primeira\b/.test(n) };
+  if (T(/\b(divid\w+|separ\w+|cort\w+|parta|partir|racha\w*)\b/) && T(/\b(ao meio|pela metade|na metade|em duas|em dois)\b/) && T(/\b(pagina|paginas|folha|folhas|digitaliza\w+|scan)\b/) && !T(/\bem (?:duas|dois) (?:partes|arquivos|pdfs)\b/))
+    return { op: 'meio', direcao: /\bvertical\w*|\bleft\b|esquerd\w+ (?:e|para) direit/.test(n) ? 'vertical' : /\bhorizontal\w*|cima (?:e|para) baixo|topo (?:e|para) base/.test(n) ? 'horizontal' : 'auto' };
+  if (T(/\b(cri\w+|ger\w+|fac\w+|fazer|mont\w+|adicion\w+|inser\w+|acrescent\w+|coloc\w+)\b/) && T(/\b(marcadores|sumario|indice|bookmarks?)\b/) && !T(/\b(list\w+|mostr\w+|exib\w+|quais|ver)\b/))
+    return { op: 'marcadoresCriar', auto: true };
   if (T(/\b(marcadores|sumario|indice|bookmarks?)\b/) && T(/\b(list\w+|mostr\w+|exib\w+|extra\w+|quais|ver|tem)\b/)) return { op: 'marcadores' };
   if (T(/\b(extra\w+|salv\w+|pegu\w+|exporte\w*|baix\w+|tir\w+)\b.*\b(imagens|fotos|figuras)\b/) && !T(/\b(em|para|como)\b.*\b(jpe?g|png)\b.*\bpagina/)) return { op: 'imagensDentro' };
   if (T(/\b(cont\w+|quantas?|total de)\b.*\b(palavras|caracteres|letras)\b/)) return { op: 'contar' };
@@ -1019,6 +1161,10 @@ async function maisDespachar(pedido, arquivos, deps, nome) {
       if (!arquivos || arquivos.length < 2) return { ok: false, texto: 'Para comparar, anexe dois PDFs.' };
       return await compararPdfs(deps, arquivos[0].bytes, arquivos[1].bytes);
     }
+    if (pedido.op === 'timbre') {
+      if (!arquivos || arquivos.length < 2) return { ok: false, texto: 'Para o papel timbrado, anexe dois PDFs: primeiro o papel timbrado (1 página) e depois o documento.' };
+      return await papelTimbrado(deps, arquivos[0].bytes, arquivos[1].bytes, { sobre: pedido.sobre, soPrimeira: pedido.soPrimeira }, arquivos[1].nome || nome);
+    }
     if (pedido.op === 'textoPdf') return await textoParaPdf(deps, pedido.texto, pedido.titulo);
     if (pedido.op === 'camposCsv') {
       if (!arquivos || !arquivos.length) return { ok: false, texto: 'Anexe o(s) PDF(s) do formulário preenchido.' };
@@ -1060,6 +1206,9 @@ async function maisDespachar(pedido, arquivos, deps, nome) {
       case 'recortar': return await recortarMargens(deps, b, pedido.mm, nome);
       case 'a4': return await ajustarParaA4(deps, b, nome);
       case 'porfolha': return await paginasPorFolha(deps, b, pedido.quantas, nome);
+      case 'bates': return await numerarBates(deps, b, pedido, nome);
+      case 'meio': return await dividirPaginasAoMeio(deps, b, pedido, nome);
+      case 'marcadoresCriar': return await criarMarcadores(deps, b, pedido, nome);
     }
     return { ok: false, texto: 'Não entendi essa operação de PDF.' };
   }

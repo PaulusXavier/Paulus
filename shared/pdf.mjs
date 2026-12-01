@@ -368,6 +368,9 @@ export function lerPedidoDePdf(texto, opcoes) {
   if (/\b(divid\w+|separ\w+|fatie|cort\w+|quebr\w+)\b.*\b(paginas?|folhas?) (?:em )?branco/.test(n)) return null;
   if (/\b(divid\w+|separ\w+|fatie|parta|quebr\w+|reparta|reparti\w+)\b.*?\d+(?:[.,]\d+)?\s*(?:mb|megas?|megabytes?)\b/.test(n)) return null;
   if (/\bpaginas? (?:duplicadas?|repetidas?|iguais)\b/.test(n)) return null;
+  // v0.47 (oficina): Bates, papel timbrado, página ao meio e criar marcadores
+  if (/\bbates\b|\bpapel timbrado\b|\b(divid\w+|separ\w+|cort\w+|parta|partir)\b.*\b(ao meio|pela metade|na metade)\b/.test(n)) return null;
+  if (/\b(cri\w+|ger\w+|fac\w+|fazer|mont\w+|adicion\w+|inser\w+|acrescent\w+|coloc\w+)\b.*\b(marcadores|sumario|indice|bookmarks?)\b/.test(n)) return null;
   if (/\b(csv|planilha|excel)\b/.test(n) && /\b(campos?|formularios?|fichas?)\b/.test(n)) return null;   // campos do formulário para planilha: oficina
   // Sem arquivo anexado só assume quando a mensagem fala em PDF; com arquivo, o pedido de edição basta.
   if (!o.temArquivo && !/\bpdfs?\b/.test(n)) return null;
