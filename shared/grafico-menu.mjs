@@ -31,7 +31,7 @@ export function graficoMenuEhPedido(texto) {
 
 // "gráficos de Departamento" / "gráficos de idade e salário": menu só com o que usa essas colunas.
 // Só vale no plural/“opções”: "gráfico de Departamento" (singular) continua desenhando direto.
-const GM_TIPOS = /\b(barras?|colunas?|pizza|rosca|linhas?|histograma|dispersao|boxplot|violino|pareto|treemap|calor|empilhad\w*|area|radar|funil|cascata|mapa|matriz|bolhas?|densidade|waffle|sankey)\b/;
+const GM_TIPOS = /\b(barras?|colunas?|pizza|rosca|linhas?|histograma|dispersao|boxplot|violino|pareto|treemap|calor|empilhad\w*|area|radar|funil|cascata|mapa|matriz|bolhas?|densidade|waffle|sankey|previsao|gantt|ranking|divergentes?)\b/;
 function gmFoco(texto, tabela) {
   const n = gmNorm(texto);
   if (!/\b(graficos|opcoes|possibilidades|tipos|sugestoes)\b/.test(n) || GM_TIPOS.test(n)) return null;
@@ -85,6 +85,7 @@ function gmCandidatos(cl) {
   nums.slice(0, 2).forEach((c) => add('Distribuição de números', 'Histograma: ' + c.nome, `histograma de ${c.nome}`));
   if (nums[0] && cats[0]) add('Distribuição de números', `Boxplot: ${nums[0].nome} por ${cats[0].nome}`, `boxplot de ${nums[0].nome} por ${cats[0].nome}`);
   if (nums[0] && cats[0]) add('Distribuição de números', `Violino: ${nums[0].nome} por ${cats[0].nome}`, `violino de ${nums[0].nome} por ${cats[0].nome}`);
+  if (nums[0] && cats[0]) add('Comparar grupos', `Divergente: média de ${nums[0].nome} por ${cats[0].nome}`, `barras divergentes de média de ${nums[0].nome} por ${cats[0].nome}`);
   if (nums.length >= 2) add('Relação entre números', `Dispersão: ${nums[0].nome} e ${nums[1].nome}`, `dispersão de ${nums[0].nome} e ${nums[1].nome} com tendência`);
   if (nums.length >= 3) add('Relação entre números', 'Matriz de correlação', 'matriz de correlação');
   if (nums.length >= 2 && cats[0]) add('Relação entre números', `Dispersão por ${cats[0].nome}`, `dispersão de ${nums[0].nome} e ${nums[1].nome} por ${cats[0].nome} com tendência`);
@@ -96,6 +97,8 @@ function gmCandidatos(cl) {
     if (g !== 'ano') add('Ao longo do tempo', 'Barras: registros por ano', `gráfico de barras de contagem de ${datas[0].nome} por ano`);
     if (cats[0]) add('Ao longo do tempo', `Linhas por ${nomeG} e ${cats[0].nome}`, `gráfico de linhas de contagem de ${datas[0].nome} por ${nomeG} e ${cats[0].nome}`);
     if (nums[0]) add('Ao longo do tempo', `Linha: média de ${nums[0].nome} por ano`, `gráfico de linhas de média de ${nums[0].nome} por ano de ${datas[0].nome}`);
+    add('Ao longo do tempo', `Previsão: registros por ${nomeG}`, `previsão de contagem de ${datas[0].nome} por ${nomeG}`);
+    if (cats[0]) add('Ao longo do tempo', `Ranking no tempo: ${cats[0].nome}`, `ranking ao longo do tempo de contagem de ${datas[0].nome} por ${nomeG} e ${cats[0].nome}`);
   }
   if (cats.length >= 2) {
     add('Cruzar duas categorias', `Colunas empilhadas: ${cats[0].nome} por ${cats[1].nome}`, `colunas empilhadas de ${cats[0].nome} por ${cats[1].nome}`);
@@ -105,7 +108,7 @@ function gmCandidatos(cl) {
   return L;
 }
 
-const GM_MAX_BOTOES = 18;
+const GM_MAX_BOTOES = 22;
 const GM_GRUPOS = ['Comparar grupos', 'Proporções', 'Distribuição de números', 'Relação entre números', 'Ao longo do tempo', 'Cruzar duas categorias'];
 
 // tentar(pedido) -> resposta de gráfico com svg, ou algo sem svg. O cliente passa a mesma cadeia que usa para desenhar.
