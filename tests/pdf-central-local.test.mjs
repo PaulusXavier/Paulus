@@ -118,6 +118,7 @@ const VALORES = {
   mover: { pagina: '3', destino: 'inicio' }, inserirBranca: { quantas: '2', onde: 'fim' }, paginasTermo: { termos: 'Fatura', modo: 'extrair' },
   numerar: { paginas: '', pos: 'inf-centro', formato: '{n}/{total}' }, marca: { paginas: '', texto: 'COPIA' }, texto: { paginas: '1', pos: 'sup-dir', texto: 'Visto' },
   metadados: { titulo: 'T', autor: 'A' }, destacar: { termos: 'Fatura' }, dividirTamanho: { mb: '1' }, recortar: { mm: '10' }, porfolha: { quantas: '2' },
+  marcadoresCriar: { modo: 'manual', itens: 'Início 1; Fim 4' }, bates: { prefixo: 'P-', inicio: '1', digitos: '4', pos: 'inf-dir' },
   buscar: { termo: 'Fatura' }, trechos: { termo: 'pagamento' }, resumo: { quantas: '3' }, dados: { quais: ['cpf', 'email'] }, tarjar: { padroes: ['cpf'], termos: 'Fatura' }
 };
 const SEM_RESULTADO_NO_TESTE = new Set(['tabela', 'achatar', 'camposCsv', 'campos']);   // o PDF do teste não tem tabela nem formulário: a oficina responde ok:false e isso está certo
