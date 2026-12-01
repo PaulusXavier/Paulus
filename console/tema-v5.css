@@ -1,0 +1,115 @@
+/* =====================================================================
+   PAULUS · TEMA v5 — "Planta de Boa Vista"
+   Camada final de pele: nenhum id, classe ou texto mudou. Carregada depois do <style> do index.html.
+   Para voltar ao visual anterior, apague o <link rel="stylesheet" href="tema-v5.css"> do index.html.
+
+   Ideia: Boa Vista foi traçada em anéis e avenidas que saem de um centro. O login desenha essa planta,
+   com uma avenida em ouro (o único destaque do tema). O resto é calmo: verde-terra escuro, teal de igarapé
+   só onde há ação, e um serifado no nome, para parecer pasta de atendimento e não painel de nave.
+   Fontes: só as do aparelho (a política de segurança do console não carrega fontes externas).
+   ===================================================================== */
+:root{
+  --bg:#0b1210;--bg2:#0f1916;--panel:#111c19;--panel2:#192622;
+  --t:#e9efe9;--mut:#9bb0a8;
+  --c:#5fd0bf;--c2:#a8e6dc;--a:#e6b450;--ok:#7ad6a0;--red:#f2796b;
+  --bd:#ffffff14;--bd2:#ffffff2e;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Charter,Georgia,serif;
+  --r3:14px;
+}
+body{background:linear-gradient(#0e1714,#0b1210 340px)}
+::selection{background:#5fd0bf55}
+:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+.lb input:focus-visible,.qw textarea:focus-visible,#q:focus-visible{outline:none}   /* o anel já está no contêiner (focus-within) */
+
+/* ---------- login ---------- */
+#lg{background:radial-gradient(ellipse 70% 55% at 50% 22%,#14231e 0%,var(--bg) 70%)}
+#lgbg{display:none}                       /* some a chuva de código e a faixa luminosa */
+#lg::after{background:radial-gradient(ellipse at 50% 40%,transparent 45%,#0b1210e6 100%)}
+#lc{--orb:min(250px,62vw)}
+#lgo{width:var(--orb);height:var(--orb);margin-bottom:-6px}
+#lc::before{
+  content:"";position:absolute;z-index:-1;pointer-events:none;
+  left:50%;top:calc(var(--orb) / 2);width:min(1400px,190vw);aspect-ratio:1;transform:translate(-50%,-50%);
+  background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1400 1400'><g fill='none' stroke='%23ffffff' stroke-opacity='.07' stroke-width='1.2'><circle cx='700' cy='700' r='130'/><circle cx='700' cy='700' r='220'/><circle cx='700' cy='700' r='310'/><circle cx='700' cy='700' r='400'/><circle cx='700' cy='700' r='490'/><circle cx='700' cy='700' r='580'/><circle cx='700' cy='700' r='670'/><path d='M830.0 700.0L1370.0 700.0'/><path d='M825.6 733.6L1347.2 873.4'/><path d='M812.6 765.0L1280.2 1035.0'/><path d='M791.9 791.9L1173.8 1173.8'/><path d='M765.0 812.6L1035.0 1280.2'/><path d='M733.6 825.6L873.4 1347.2'/><path d='M700.0 830.0L700.0 1370.0'/><path d='M666.4 825.6L526.6 1347.2'/><path d='M635.0 812.6L365.0 1280.2'/><path d='M608.1 791.9L226.2 1173.8'/><path d='M587.4 765.0L119.8 1035.0'/><path d='M574.4 733.6L52.8 873.4'/><path d='M570.0 700.0L30.0 700.0'/><path d='M574.4 666.4L52.8 526.6'/><path d='M587.4 635.0L119.8 365.0'/><path d='M608.1 608.1L226.2 226.2'/><path d='M635.0 587.4L365.0 119.8'/><path d='M666.4 574.4L526.6 52.8'/><path d='M700.0 570.0L700.0 30.0'/><path d='M733.6 574.4L873.4 52.8'/><path d='M765.0 587.4L1035.0 119.8'/><path d='M791.9 608.1L1173.8 226.2'/><path d='M812.6 635.0L1280.2 365.0'/><path d='M825.6 666.4L1347.2 526.6'/></g><path d='M854.9 408.6A330 330 0 0 1 1026.8 654.1' fill='none' stroke='%23e6b450' stroke-width='3' stroke-linecap='round'/><circle cx='1026.8' cy='654.1' r='7' fill='%23e6b450'/></svg>") center/100% 100% no-repeat;
+  -webkit-mask-image:radial-gradient(circle,#000 28%,transparent 68%);mask-image:radial-gradient(circle,#000 28%,transparent 68%);
+  animation:planta 1.6s ease-out both;
+}
+@keyframes planta{from{opacity:0;transform:translate(-50%,-50%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%)}}
+.lt{font:500 clamp(34px,9vw,44px)/1 var(--serif);letter-spacing:.01em;text-transform:none;color:var(--t);margin:2px 0 0}
+.ls{font:15px/1.4 var(--hud);letter-spacing:0;color:var(--mut);margin-bottom:18px}
+#lgform{background:#101b18f2;border:1px solid var(--bd2);border-top:2px solid var(--a);border-radius:14px;padding:24px 22px 20px;gap:16px;box-shadow:0 24px 60px #0009}
+.lf{gap:7px}
+.lf label{font:600 14px var(--hud);letter-spacing:0;color:var(--t)}
+.lb{background:#0a1311;border:1px solid var(--bd2);border-radius:10px;transition:border-color .15s,box-shadow .15s}
+.lb:focus-within{border-color:var(--c);box-shadow:0 0 0 3px #5fd0bf33}
+.lb.err{border-color:var(--red);box-shadow:0 0 0 3px #f2796b2e}
+.lb input{padding:15px 14px;font-size:16px}
+.lb input::placeholder{color:#6f857d}
+#lgv{font:600 12px var(--hud);letter-spacing:.02em;color:var(--c2);background:transparent;border:1px solid var(--bd2);border-radius:8px;padding:6px 10px;margin-right:8px;min-height:32px}
+#lgv:hover{border-color:var(--c);color:var(--c)}
+.ll{font-size:14px;color:var(--mut)}
+#lgb{min-height:52px;border-radius:10px;clip-path:none;background:var(--c);border:0;color:#06201b;font:700 16px var(--hud);letter-spacing:.01em}
+#lgb:hover:not(:disabled){filter:brightness(1.08);box-shadow:none}
+#lgb:active:not(:disabled){transform:translateY(1px)}
+#lgb:disabled{background:var(--panel2);color:var(--mut);border:1px solid var(--bd)}
+.lst{font:13px/1.45 var(--hud);letter-spacing:0;text-align:center;color:var(--a)}
+.lr{font:13px var(--hud);letter-spacing:0;color:var(--mut)}
+@media(max-height:620px){#lc::before{display:none}}
+
+.spl{font:12px var(--hud);letter-spacing:0;text-transform:lowercase;color:var(--mut)}
+.spl span:first-child::first-letter{text-transform:uppercase}
+
+/* ---------- cabeçalho ---------- */
+header{background:#0b1210f2;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.brand{font:600 19px var(--serif);letter-spacing:.06em;color:var(--t)}
+.brand small{font:600 11px var(--hud);letter-spacing:.04em;color:var(--a);border-color:#e6b45066}
+.sline{font:600 11.5px var(--hud);letter-spacing:.02em;color:var(--mut)}
+.hb{border-radius:10px;min-width:40px;min-height:40px}
+.hb.on,.hb[aria-pressed=true]{border-color:var(--c);color:var(--c);background:#5fd0bf14}
+
+/* ---------- colunas laterais: texto sobre linhas, sem caixas iguais ---------- */
+.pn{background:transparent;border:0;border-top:1px solid var(--bd2);border-radius:0;padding:14px 2px 6px}
+.pn:first-child{border-top-color:var(--a)}
+.pt{font:600 13px var(--serif);letter-spacing:.02em;color:var(--t)}
+.kv dt{color:var(--mut)}
+.kv dd{color:var(--t)}
+.kv>div{border-bottom:1px solid var(--bd)}
+.pv{color:var(--mut)}
+.pv b{color:var(--t);font-weight:600}
+kbd{border-radius:6px;background:var(--panel2);border:1px solid var(--bd2)}
+
+/* ---------- boas-vindas ---------- */
+.hi h2{font:500 clamp(30px,7vw,46px)/1.08 var(--serif);letter-spacing:0;color:var(--t)}
+.hi h2 b{font-weight:500;color:var(--t)}
+.hi p,.hi .ey,.hi .dt{color:var(--mut)}
+.hi .ch{background:var(--panel);border:1px solid var(--bd2);border-radius:12px}
+.hi .ch:hover{border-color:var(--c);background:var(--panel2)}
+#rx{color:var(--a)}
+#rx{opacity:.05}body.vazio #rx{opacity:.11}
+
+/* ---------- conversa ---------- */
+.u{background:var(--panel2);border:1px solid var(--bd2);border-right:1px solid var(--bd2);border-radius:16px 16px 4px 16px;box-shadow:none;color:var(--t)}
+.m.p{border-left:2px solid #e6b45099;padding-left:18px}
+.m h3,.m h4{font-family:var(--serif);text-transform:none;letter-spacing:.01em;color:var(--t)}
+.m a{color:var(--a)}
+.m code{background:var(--panel2);color:var(--c2)}
+.m th{background:var(--panel2)}
+.m table{border-radius:8px}
+
+/* ---------- campo de pergunta ---------- */
+#bar{background:linear-gradient(#0b121000,#0b1210 38%)}
+.qw{background:var(--panel);border:1px solid var(--bd2);border-radius:16px}
+.qw:focus-within{border-color:var(--c);box-shadow:0 0 0 3px #5fd0bf2e}
+#go{background:var(--c);color:#06201b;border-radius:12px}
+#at,#mic{border-radius:12px;background:var(--panel);border:1px solid var(--bd2)}
+#at:hover,#mic:hover{border-color:var(--c);color:var(--c)}
+
+/* ---------- tema claro: devolve o que o escuro tocou ---------- */
+body.claro:not(.lock){--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+body.claro:not(.lock) header{background:#eef5f8f2}
+body.claro:not(.lock) #bar{background:linear-gradient(#eef5f800,#eef5f8 38%)}
+body.claro:not(.lock) #go{color:#fff}
+body.claro:not(.lock) .pn:first-child{border-top-color:var(--a)}
+body.claro:not(.lock) .brand small{color:var(--a);border-color:#a85a0066}
+
+@media(prefers-reduced-motion:reduce){#lc::before{animation:none}}
