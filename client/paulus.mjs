@@ -38,6 +38,7 @@ import { graficoResponder, graficoSVG } from '../shared/grafico.mjs';
 import { agruparResponder } from '../shared/tabela-agrupar.mjs';
 import { graficoMaisResponder, graficoMaisSVG } from '../shared/grafico-mais.mjs';
 import { graficoExtraResponder, graficoExtraSVG } from '../shared/grafico-extra.mjs';
+import { graficoNovosResponder, graficoNovosSVG, graficoTituloPersonalizado, graficoSemTitulo } from '../shared/grafico-novos.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
 import { spssRespostaDoPedido } from '../shared/est-spss.mjs';
@@ -1447,7 +1448,9 @@ async function perguntarFluxo(texto, opcoes) {
   if (!comImagem) {
     const tabelaGrafico = o.documento && typeof o.documento.texto === 'string' ? o.documento.texto : '';
     // gráficos extras (dispersão com tendência, bolhas, violino, densidade, controle, cascata, funil, radar, medidor, treemap, sankey, calendário...) vêm primeiro; depois os de barras/áreas/mapa de calor; o simples cuida do resto
-    const grafico = graficoExtraResponder(t, tabelaGrafico) || graficoMaisResponder(t, tabelaGrafico) || graficoResponder(t, tabelaGrafico);
+    // “com título "..."” vale para todos os gráficos: o trecho sai do pedido antes de escolher o tipo e entra de volta no desenho
+    const tg = graficoSemTitulo(t);
+    const grafico = graficoTituloPersonalizado(t, graficoNovosResponder(tg, tabelaGrafico) || graficoExtraResponder(tg, tabelaGrafico) || graficoMaisResponder(tg, tabelaGrafico) || graficoResponder(tg, tabelaGrafico));
     if (grafico) return grafico;
     // Tabela agrupada (contagem/soma/média por coluna, tabela cruzada, faixas, datas, filtros, top N, CSV): no aparelho, sem IA.
     const agrupada = agruparResponder(t, tabelaGrafico);
@@ -1764,7 +1767,7 @@ const Paulus = { init, perguntar,
   // Psicometria/estatística no aparelho, sem IA: ler(csv) -> tabela ou null; responder(texto, tabela) -> { texto, analise, avisos } ou null
   psicometria: { ler: psiLerTabela, responder: function (t, tb) { return spss2RespostaDoPedido(t, tb) || spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
-  grafico: { responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG },
+  grafico: { responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado },
   consulta: { responder: consultaResponder },
   // Tabela agrupada no aparelho: agrupar(texto, csv) -> { tipo:'tabela', texto, csv, csvNome, tabela } ou null
   tabela: { agrupar: agruparResponder },
