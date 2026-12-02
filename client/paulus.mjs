@@ -56,7 +56,7 @@ import { respostaDeSaudeMentalTerritorio, territoriosSaudeMental } from '../shar
 import { respostaDeEquipeCras, equipeCrasCristiana } from '../shared/equipe-cras-cristiana.mjs';
 import { revisarTexto, respostaDeRevisao } from '../shared/revisao-texto.mjs';
 import { ORT_EXTRA, ortPalavras, ortAgrupar, ortAplicar, ortEscolhasSeguras, ortResumo } from '../shared/ortografia.mjs';
-import { respostaDePdf, lerPedidoDePdf, editarPdf, protegerPdfLocal, listaPaginasPdf, resolverPaginasPdf } from '../shared/pdf.mjs';
+import { respostaDePdf, lerPedidoDePdf, editarPdf, protegerPdfLocal, listaPaginasPdf, resolverPaginasPdf, descreverCamposPdf } from '../shared/pdf.mjs';
 import { lerPedidoDeCentral, instrucaoDeCentral, textoDeCentral } from '../shared/pdf-central.mjs';
 import { ehComandoCentralPdf, lerPaginasDaCentral, CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS, ferramentaDaCentral, montarPedidoCentral, sugestoesDaCentral } from '../shared/pdf-central-local.mjs';
 import { lerPedidoPdfMais, executarPdfMais, palavrasDoTesseract } from '../shared/pdf-mais.mjs';
@@ -1292,13 +1292,23 @@ async function pdfCentralInfo(arquivos) {
   } catch (e) { info.comTexto = info.paginas ? info.paginas : 0; /* sem leitor: não sugere OCR à toa */ }
   return info;
 }
+// Campos preenchíveis do 1º PDF, para a tela "Preencher o formulário": [{ nome, tipo, opcoes, valor, marcado, multilinha, maxLen, somenteLeitura }]. Só lê.
+async function pdfCentralCampos(arquivos) {
+  const lidos = await pdfLerArquivos(arquivos), pdfs = lidos.filter(pdfEhPdf);
+  if (!pdfs.length) return [];
+  const PDFLib = await pdfCarregarLib();
+  const d = await PDFLib.PDFDocument.load(pdfs[0].bytes, { ignoreEncryption: true, updateMetadata: false });
+  return descreverCamposPdf(PDFLib, d);
+}
 // Executa o botão escolhido. Devolve { erro } (valor digitado inválido), { senha: true } (o console abre o formulário local) ou um resultado no formato do console.
 async function pdfCentralExecutar(id, valores, arquivos, info) {
   const inf = info || await pdfCentralInfo(arquivos);
   const m = montarPedidoCentral(id, valores, { total: inf.paginas, nArquivos: inf.nArquivos, nPdfs: inf.nPdfs });
   if (m.erro) return { erro: m.erro };
   if (m.via === 'senha') return { senha: true, rotulo: m.rotulo };
-  const lidos = await pdfLerArquivos(arquivos);
+  let lidos = await pdfLerArquivos(arquivos);
+  // Ferramenta de um PDF só (preencher): se vierem vários, usa o primeiro, como diz a descrição.
+  if (m.apenasPrimeiro) { const um = lidos.filter(pdfEhPdf)[0]; lidos = um ? [um] : lidos; }
   let r;
   try {
     if (m.via === 'editar') {
@@ -1311,7 +1321,7 @@ async function pdfCentralExecutar(id, valores, arquivos, info) {
       try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; }
       if (!PDFLib) return { tipo: 'pdf', ok: false, texto: 'O editor de PDF não carregou neste aparelho. Tente de novo com internet.', arquivos: [], precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] };
       const deps = { PDFLib: PDFLib, pdfjs: pdfjs };
-      if (pdfjs && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, pdfs[0].bytes);
+      if (pdfs.length && pdfjs && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, pdfs[0].bytes);
       if (deps.renderizar) await pdfLigarOcr(deps, pdfs[0].bytes, m.pedido);
       r = await executarPdfMais(m.pedido, pdfs, deps);
     }
@@ -1851,8 +1861,8 @@ const Paulus = { init, perguntar,
   geo: { responder: respostaDeGeo, tipo: geoTipoDePedido, coordenadas: geoLerCoordenadas, formatar: geoFormatarCoordenadas, endereco: geoNormalizarEndereco, montarEndereco: geoMontarEndereco, perto: function (centro, opcoes, o) { return geoPerto(centro, geoFontes(opcoes || {}), o); }, distanciaKm: geoDistanciaKm, links: geoLinksDeRota, gpx: geoParaGpx, kml: geoParaKml },
   // PDF no aparelho (v0.14.0): ler(texto, { temArquivo }) -> pedido ou null; responder(texto, arquivos) -> resultado; editar(operacoes, arquivos); baixar(arquivo)
   pdf: { mais: { ler: lerPedidoPdfMais, executar: function (pedido, arquivos) { return pdfLerArquivos(arquivos).then(async function (l) { const PDFLib = await pdfCarregarLib(); let pdfjs = null; try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; } const deps = { PDFLib: PDFLib, pdfjs: pdfjs }; if (pdfjs && l[0] && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, l[0].bytes); if (deps.renderizar) await pdfLigarOcr(deps, l[0].bytes, pedido); return executarPdfMais(pedido, l, deps); }); } }, central: lerPedidoDeCentral, centralInstrucao: instrucaoDeCentral, centralTexto: textoDeCentral, ler: lerPedidoDePdf, responder: function (t, arquivos, opc) { return pdfLerArquivos(arquivos).then(function (l) { const pedido = lerPedidoDePdf(t, { temArquivo: l.length > 0 }); if (pedido && pedido.operacoes.some(function (op) { return op.op === 'proteger'; })) return respostaDePdf(t, l, Object.assign({ protegerLocal: cfg.pdfProtegerLocal }, opc || {})); return (l.length ? pdfCarregarLib() : Promise.resolve(null)).then(function (PDFLib) { return respostaDePdf(t, l, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opc || {})); }); }); }, editar: pdfEditarNoAparelho, proteger: pdfProteger, baixar: pdfBaixar, blob: pdfBlob, paginas: resolverPaginasPdf, lista: listaPaginasPdf,
-    // Central de PDF do console (v0.47.0): ehComando(texto), grupos, ferramentas, ferramenta(id), sugestoes(info), info(arquivos), executar(id, valores, arquivos, info)
-    centralLocal: { ehComando: ehComandoCentralPdf, paginas: lerPaginasDaCentral, grupos: CENTRAL_PDF_GRUPOS, ferramentas: CENTRAL_PDF_FERRAMENTAS, ferramenta: ferramentaDaCentral, sugestoes: sugestoesDaCentral, info: pdfCentralInfo, executar: pdfCentralExecutar } }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, limpar, skin, iaLigada, voz: vozDoServidor,
+    // Central de PDF do console (v0.48.0): ehComando(texto), grupos, ferramentas, ferramenta(id), sugestoes(info), info(arquivos), campos(arquivos) (campos do formulário do 1º PDF), executar(id, valores, arquivos, info)
+    centralLocal: { ehComando: ehComandoCentralPdf, paginas: lerPaginasDaCentral, grupos: CENTRAL_PDF_GRUPOS, ferramentas: CENTRAL_PDF_FERRAMENTAS, ferramenta: ferramentaDaCentral, sugestoes: sugestoesDaCentral, campos: pdfCentralCampos, info: pdfCentralInfo, executar: pdfCentralExecutar } }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, limpar, skin, iaLigada, voz: vozDoServidor,
   // Texto para a voz (v0.23.0): texto(bruto) limpa Markdown, fontes, links e símbolos; dividir(texto) -> trechos curtos; resumir(bruto) -> primeiras frases + "O restante está na tela."
   fala: { texto: falaTexto, dividir: falaDividir, resumir: falaResumir, trechos: falaTrechos, aprender: falaAprender, dicionario: falaDicionario },
   web: { pesquisar: pesquisarWeb, lerPagina: lerPaginaWeb, baixarPdf: baixarPdfPublico },
@@ -1860,7 +1870,7 @@ const Paulus = { init, perguntar,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.47.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.48.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
