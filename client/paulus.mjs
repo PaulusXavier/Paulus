@@ -56,7 +56,7 @@ import { respostaDeSaudeMentalTerritorio, territoriosSaudeMental } from '../shar
 import { respostaDeEquipeCras, equipeCrasCristiana } from '../shared/equipe-cras-cristiana.mjs';
 import { revisarTexto, respostaDeRevisao } from '../shared/revisao-texto.mjs';
 import { ORT_EXTRA, ortPalavras, ortAgrupar, ortAplicar, ortEscolhasSeguras, ortResumo } from '../shared/ortografia.mjs';
-import { respostaDePdf, lerPedidoDePdf, editarPdf, protegerPdfLocal, listaPaginasPdf, resolverPaginasPdf, descreverCamposPdf } from '../shared/pdf.mjs';
+import { respostaDePdf, lerPedidoDePdf, editarPdf, protegerPdfLocal, removerSenhaPdfLocal, listaPaginasPdf, resolverPaginasPdf, descreverCamposPdf } from '../shared/pdf.mjs';
 import { lerPedidoDeCentral, instrucaoDeCentral, textoDeCentral } from '../shared/pdf-central.mjs';
 import { ehComandoCentralPdf, lerPaginasDaCentral, CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS, ferramentaDaCentral, montarPedidoCentral, sugestoesDaCentral } from '../shared/pdf-central-local.mjs';
 import { lerPedidoPdfMais, executarPdfMais, palavrasDoTesseract } from '../shared/pdf-mais.mjs';
@@ -1230,6 +1230,14 @@ async function tratarPdf(t, o) {
   // Reduzir, recortar, dados ocultos, texto, PDF ↔ Word/JPG, remover senha, tarja, assinatura...: quem faz é a Central de PDF do app (Argo SUAS).
   // O Paulus só entende o pedido e responde com o que a Central fará (ou aponta o caminho); o arquivo não é lido nem enviado.
   const central = lerPedidoDeCentral(t, { temArquivo: temArq });
+  // Remover senha: no console (campo local de senha) o Paulus executa; nos demais apps segue encaminhado à Central de PDF do Argo.
+  if (temArq && cfg.pdfProtegerLocal && central && (central.etapas || []).some(function (e) { return e.ferramenta === 'Unlock'; }) && arquivos.some(function (a) { return /\.pdf$/i.test(String(a && (a.name || a.nome) || '')); })) {
+    if (!Array.isArray(o.historico)) {
+      estado.historico.push({ papel: 'usuario', texto: '[pedido para remover senha de PDF, tratado no aparelho]' }, { papel: 'paulus', texto: '[campo local de senha aberto no aparelho]' });
+      estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
+    }
+    return { tipo: 'pdf', ok: true, texto: 'Para remover a senha, digite a **senha de abrir** no campo abaixo (nunca no chat). Eu não adivinho nem quebro senha. A cópia sai sem senha, com cada página como imagem e o texto invisível por cima; perde formulários preenchíveis e links. Use só em arquivo seu ou com autorização de quem o gerou.', arquivos: [], precisaArquivo: false, requerSenhaAbrir: true, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] };
+  }
   const pedidoProteger = !!(proprio && (proprio.operacoes || []).some(function (op) { return op.op === 'proteger'; }));
   if (central && (!(proprio && (proprio.operacoes || []).length) || (pedidoProteger && !cfg.pdfProtegerLocal))) return respostaDeCentral(t, central, temArq, o);
   if (!proprio) return null;
@@ -1264,6 +1272,52 @@ async function pdfProteger(arquivos, senha) {
   }
 }
 
+// Remover senha (v0.49.0): o pdf.js abre o PDF com a senha digitada no campo local e desenha cada página (JPEG + texto com posição); quem monta a cópia é removerSenhaPdfLocal.
+// Devolve async (bytes, senha) -> { numPaginas, pagina(i), destruir() } ou rejeita com { codigo: 'senha-necessaria' | 'senha-incorreta' }.
+function pdfAbrirComSenha(pdfjs) {
+  return async function (bytes, senha) {
+    let doc;
+    try {
+      doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), password: senha || undefined, isEvalSupported: false }).promise;
+    } catch (e) {
+      const er = new Error('abrir');
+      if (e && e.name === 'PasswordException') er.codigo = e.code === 2 ? 'senha-incorreta' : 'senha-necessaria';
+      throw er;
+    }
+    return {
+      numPaginas: doc.numPages,
+      pagina: async function (i) {
+        const pg = await doc.getPage(i + 1), vp = pg.getViewport({ scale: 1 }), vp2 = pg.getViewport({ scale: 2 });
+        const c = document.createElement('canvas');
+        c.width = Math.ceil(vp2.width); c.height = Math.ceil(vp2.height);
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        await pg.render({ canvasContext: ctx, viewport: vp2 }).promise;
+        const blob = await new Promise(function (ok) { c.toBlob(ok, 'image/jpeg', 0.85); });
+        if (!blob) throw new Error('canvas vazio');
+        const imagem = new Uint8Array(await blob.arrayBuffer());
+        c.width = 1; c.height = 1;   // libera a memória do canvas grande (celular)
+        const tc = await pg.getTextContent(), itens = [];
+        tc.items.forEach(function (it) {
+          if (it.str && it.str.trim()) { const m = pdfjs.Util.transform(vp.transform, it.transform); itens.push({ str: it.str, x: m[4], y: vp.height - m[5], tamanho: Math.hypot(m[2], m[3]) || Math.hypot(m[0], m[1]) }); }
+        });
+        return { largura: vp.width, altura: vp.height, imagem: imagem, itens: itens };
+      },
+      destruir: function () { return doc.destroy(); }
+    };
+  };
+}
+async function pdfRemoverSenha(arquivos, senha) {
+  if (!cfg.pdfProtegerLocal) return { ok: false, texto: 'A remoção local de senha não está habilitada neste app.', arquivos: [], avisos: [] };
+  try {
+    const lidos = await pdfLerArquivos(arquivos);
+    const PDFLib = await pdfCarregarLib(), pdfjs = await pdfCarregarJs();
+    return await removerSenhaPdfLocal(lidos, senha, { PDFLib: PDFLib, abrir: pdfAbrirComSenha(pdfjs) });
+  } catch (e) {
+    return { ok: false, texto: 'Não consegui remover a senha neste aparelho: faltou carregar o leitor ou o editor de PDF. O original não foi alterado.', arquivos: [], avisos: [] };
+  }
+}
+
 // ---- Central de PDF do console (painel de botões): tudo no aparelho. Nada do que se faz aqui vai à IA nem entra no histórico da conversa.
 // pdfCentralInfo lê só o necessário para sugerir ferramentas e devolve números (páginas, com texto, campos, autor, tamanho), nunca conteúdo.
 async function pdfCentralInfo(arquivos) {
@@ -1280,7 +1334,8 @@ async function pdfCentralInfo(arquivos) {
   } catch (e) { /* sem a biblioteca ou arquivo protegido: segue só com o tamanho */ }
   try {
     const pdfjs = await pdfCarregarJs();
-    const doc = await pdfjs.getDocument({ data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise;
+    let doc;
+    try { doc = await pdfjs.getDocument({ data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e0) { if (e0 && e0.name === 'PasswordException') { info.protegido = true; return info; } throw e0; }
     const total = doc.numPages, olhar = Math.min(total, 40);
     let com = 0;
     for (let i = 1; i <= olhar; i++) {
@@ -1306,6 +1361,7 @@ async function pdfCentralExecutar(id, valores, arquivos, info) {
   const m = montarPedidoCentral(id, valores, { total: inf.paginas, nArquivos: inf.nArquivos, nPdfs: inf.nPdfs });
   if (m.erro) return { erro: m.erro };
   if (m.via === 'senha') return { senha: true, rotulo: m.rotulo };
+  if (m.via === 'senha-abrir') return { senhaAbrir: true, rotulo: m.rotulo };
   let lidos = await pdfLerArquivos(arquivos);
   // Ferramenta de um PDF só (preencher): se vierem vários, usa o primeiro, como diz a descrição.
   if (m.apenasPrimeiro) { const um = lidos.filter(pdfEhPdf)[0]; lidos = um ? [um] : lidos; }
@@ -1860,8 +1916,8 @@ const Paulus = { init, perguntar,
   equipeCras: { responder: respostaDeEquipeCras, dados: equipeCrasCristiana },
   geo: { responder: respostaDeGeo, tipo: geoTipoDePedido, coordenadas: geoLerCoordenadas, formatar: geoFormatarCoordenadas, endereco: geoNormalizarEndereco, montarEndereco: geoMontarEndereco, perto: function (centro, opcoes, o) { return geoPerto(centro, geoFontes(opcoes || {}), o); }, distanciaKm: geoDistanciaKm, links: geoLinksDeRota, gpx: geoParaGpx, kml: geoParaKml },
   // PDF no aparelho (v0.14.0): ler(texto, { temArquivo }) -> pedido ou null; responder(texto, arquivos) -> resultado; editar(operacoes, arquivos); baixar(arquivo)
-  pdf: { mais: { ler: lerPedidoPdfMais, executar: function (pedido, arquivos) { return pdfLerArquivos(arquivos).then(async function (l) { const PDFLib = await pdfCarregarLib(); let pdfjs = null; try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; } const deps = { PDFLib: PDFLib, pdfjs: pdfjs }; if (pdfjs && l[0] && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, l[0].bytes); if (deps.renderizar) await pdfLigarOcr(deps, l[0].bytes, pedido); return executarPdfMais(pedido, l, deps); }); } }, central: lerPedidoDeCentral, centralInstrucao: instrucaoDeCentral, centralTexto: textoDeCentral, ler: lerPedidoDePdf, responder: function (t, arquivos, opc) { return pdfLerArquivos(arquivos).then(function (l) { const pedido = lerPedidoDePdf(t, { temArquivo: l.length > 0 }); if (pedido && pedido.operacoes.some(function (op) { return op.op === 'proteger'; })) return respostaDePdf(t, l, Object.assign({ protegerLocal: cfg.pdfProtegerLocal }, opc || {})); return (l.length ? pdfCarregarLib() : Promise.resolve(null)).then(function (PDFLib) { return respostaDePdf(t, l, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opc || {})); }); }); }, editar: pdfEditarNoAparelho, proteger: pdfProteger, baixar: pdfBaixar, blob: pdfBlob, paginas: resolverPaginasPdf, lista: listaPaginasPdf,
-    // Central de PDF do console (v0.48.0): ehComando(texto), grupos, ferramentas, ferramenta(id), sugestoes(info), info(arquivos), campos(arquivos) (campos do formulário do 1º PDF), executar(id, valores, arquivos, info)
+  pdf: { mais: { ler: lerPedidoPdfMais, executar: function (pedido, arquivos) { return pdfLerArquivos(arquivos).then(async function (l) { const PDFLib = await pdfCarregarLib(); let pdfjs = null; try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; } const deps = { PDFLib: PDFLib, pdfjs: pdfjs }; if (pdfjs && l[0] && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, l[0].bytes); if (deps.renderizar) await pdfLigarOcr(deps, l[0].bytes, pedido); return executarPdfMais(pedido, l, deps); }); } }, removerSenha: pdfRemoverSenha, pedeRemoverSenha: function (texto, o) { try { const c = lerPedidoDeCentral(String(texto || ''), { temArquivo: !!(o && o.temArquivo) }); return !!(c && (c.etapas || []).some(function (e) { return e.ferramenta === 'Unlock'; })); } catch (e) { return false; } }, central: lerPedidoDeCentral, centralInstrucao: instrucaoDeCentral, centralTexto: textoDeCentral, ler: lerPedidoDePdf, responder: function (t, arquivos, opc) { return pdfLerArquivos(arquivos).then(function (l) { const pedido = lerPedidoDePdf(t, { temArquivo: l.length > 0 }); if (pedido && pedido.operacoes.some(function (op) { return op.op === 'proteger'; })) return respostaDePdf(t, l, Object.assign({ protegerLocal: cfg.pdfProtegerLocal }, opc || {})); return (l.length ? pdfCarregarLib() : Promise.resolve(null)).then(function (PDFLib) { return respostaDePdf(t, l, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opc || {})); }); }); }, editar: pdfEditarNoAparelho, proteger: pdfProteger, baixar: pdfBaixar, blob: pdfBlob, paginas: resolverPaginasPdf, lista: listaPaginasPdf,
+    // Central de PDF do console (v0.49.0): ehComando(texto), grupos, ferramentas, ferramenta(id), sugestoes(info), info(arquivos), campos(arquivos) (campos do formulário do 1º PDF), executar(id, valores, arquivos, info)
     centralLocal: { ehComando: ehComandoCentralPdf, paginas: lerPaginasDaCentral, grupos: CENTRAL_PDF_GRUPOS, ferramentas: CENTRAL_PDF_FERRAMENTAS, ferramenta: ferramentaDaCentral, sugestoes: sugestoesDaCentral, campos: pdfCentralCampos, info: pdfCentralInfo, executar: pdfCentralExecutar } }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, limpar, skin, iaLigada, voz: vozDoServidor,
   // Texto para a voz (v0.23.0): texto(bruto) limpa Markdown, fontes, links e símbolos; dividir(texto) -> trechos curtos; resumir(bruto) -> primeiras frases + "O restante está na tela."
   fala: { texto: falaTexto, dividir: falaDividir, resumir: falaResumir, trechos: falaTrechos, aprender: falaAprender, dicionario: falaDicionario },
@@ -1870,7 +1926,7 @@ const Paulus = { init, perguntar,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.48.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.49.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
