@@ -2,7 +2,7 @@
 .ft-dialog{position:fixed;inset:0;width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:var(--bg);color:var(--t);font:14px/1.45 var(--hud);overflow:hidden;overscroll-behavior:contain}
 .ft-dialog:not([open]){display:none}
 .ft-dialog::backdrop{background:#000a}
-.ft-box{display:flex;flex-direction:column;height:100%;max-width:980px;margin:0 auto;padding-top:var(--sat,0)}
+.ft-box{position:relative;display:flex;flex-direction:column;height:100%;max-width:980px;margin:0 auto;padding-top:var(--sat,0)}
 .ft-head{display:flex;align-items:center;gap:12px;padding:14px 16px 10px;border-bottom:1px solid var(--bd2)}
 .ft-head h2{margin:0;font:650 16px var(--hud);color:var(--t);letter-spacing:.01em}
 .ft-head p{margin:2px 0 0;font-size:12px;color:var(--mut)}
@@ -45,7 +45,7 @@
 .ft-campo{display:block;margin:0 0 10px}
 .ft-campo>span{display:block;margin:0 0 3px;font:600 12.5px var(--hud);color:var(--t)}
 .ft-campo small{display:block;margin-top:2px;color:var(--mut);font-size:11.5px}
-.ft-campo input[type=text],.ft-campo select{width:100%;min-height:42px;padding:0 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--bg);color:var(--t);font:14px var(--hud)}
+.ft-campo input[type=text],.ft-campo select,.ft-area{width:100%;min-height:42px;padding:0 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--bg);color:var(--t);font:14px var(--hud)}
 .ft-campo input:focus,.ft-campo select:focus,.ft-busca:focus{outline:2px solid var(--c);outline-offset:1px}
 .ft-marcas{display:flex;flex-wrap:wrap;gap:6px}
 .ft-marcas label{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:1px solid var(--bd2);border-radius:999px;background:var(--bg);font-size:13px;cursor:pointer}
@@ -61,6 +61,13 @@ body.claro .ft-estado.erro{color:#b3261e}
 .ft-tipos button:hover,.ft-tipos button:focus-visible{border-color:var(--c)}
 .ft-tipos button[disabled]{opacity:.45;cursor:default}
 .ft-dois{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ft-area{box-sizing:border-box;display:block;width:100%;min-height:80px;padding:8px 10px;resize:vertical;font:14px/1.45 var(--hud)!important}
+.ft-campo[hidden]{display:none}
+.ft-campo.ft-caixa{display:flex;align-items:center;gap:8px;min-height:36px}
+.ft-campo.ft-caixa>span{margin:0}
+.ft-campo.ft-caixa input{width:20px;height:20px;flex:none}
+.ft-lcampos{max-height:min(52vh,520px);overflow:auto;padding:2px 4px 0 0;margin-bottom:10px}
+.ft-dialog.ft-solta .ft-box::after{content:"Solte os arquivos aqui";position:absolute;inset:8px;display:flex;align-items:center;justify-content:center;border:2px dashed var(--c);border-radius:14px;background:var(--bg);opacity:.93;color:var(--c);font:650 18px var(--hud);pointer-events:none;z-index:3}
 @media(max-width:560px){.ft-dois{grid-template-columns:1fr}.ft-ferr{grid-template-columns:1fr}.ft-head{padding:12px}.ft-corpo{padding:10px 12px 28px}}
 @media(prefers-reduced-motion:no-preference){.ft-dialog[open]{animation:ftEntra .16s ease-out}}
 @keyframes ftEntra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}

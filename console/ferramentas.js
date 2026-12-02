@@ -7,6 +7,8 @@
 (function () {
   'use strict';
 
+  // Pasta deste script (jszip.min.js fica ao lado). Só vale na hora em que o script roda.
+  var BASE = (function () { try { var s = document.currentScript && document.currentScript.src; return s ? s.replace(/[^\/]*([?#].*)?$/, '') : ''; } catch (e) { return ''; } })();
   function C() { return window.PaulusConsole || null; }
   function P() { return window.Paulus || null; }
   function h(tag, attrs, filhos) {
@@ -44,6 +46,57 @@
   function ehTabela(f) { return !!f && /\.(xlsx|xls|ods|csv|tsv|txt)$/i.test(f.name || ''); }
   function fmtBytes(n) { return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
 
+  // Arrastar e soltar arquivos sobre o painel inteiro. aceitar(lista de File) decide o que entra.
+  function ligarSoltar(dlg, aceitar) {
+    function temArquivo(e) { var t = e.dataTransfer && e.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, 'Files') !== -1; }
+    function sobre(e) { if (!temArquivo(e)) return; e.preventDefault(); try { e.dataTransfer.dropEffect = 'copy'; } catch (x) { /* segue */ } dlg.classList.add('ft-solta'); }
+    dlg.addEventListener('dragenter', sobre);
+    dlg.addEventListener('dragover', sobre);
+    dlg.addEventListener('dragleave', function (e) { if (!e.relatedTarget || !dlg.contains(e.relatedTarget)) dlg.classList.remove('ft-solta'); });
+    dlg.addEventListener('drop', function (e) {
+      if (!temArquivo(e)) return;
+      e.preventDefault(); dlg.classList.remove('ft-solta');
+      aceitar(Array.prototype.slice.call(e.dataTransfer.files || []));
+    });
+  }
+
+  // ZIP local (jszip.min.js, o mesmo dos relatórios): junta os arquivos gerados num só download.
+  var zipPromessa = null;
+  function carregarZip() {
+    if (window.JSZip) return Promise.resolve(window.JSZip);
+    if (zipPromessa) return zipPromessa;
+    zipPromessa = new Promise(function (ok, falha) {
+      var sc = document.createElement('script');
+      sc.src = BASE + 'jszip.min.js'; sc.async = true;
+      sc.onload = function () { window.JSZip ? ok(window.JSZip) : falha(new Error('zip')); };
+      sc.onerror = function () { falha(new Error('zip')); };
+      document.head.appendChild(sc);
+    }).catch(function (e) { zipPromessa = null; throw e; });
+    return zipPromessa;
+  }
+  function nomesUnicos(arquivos) {
+    var usados = {};
+    return arquivos.map(function (a) {
+      var nome = String(a.nome || 'arquivo').replace(/[\\/:*?"<>|]+/g, '_'), base = nome, n = 2;
+      while (usados[nome.toLowerCase()]) nome = base.replace(/(\.[^.]*)?$/, function (ext) { return ' (' + (n++) + ')' + (ext || ''); });
+      usados[nome.toLowerCase()] = 1;
+      return nome;
+    });
+  }
+  function baixarZip(arquivos, titulo) {
+    return carregarZip().then(function (JSZip) {
+      var zip = new JSZip(), nomes = nomesUnicos(arquivos);
+      arquivos.forEach(function (a, i) { zip.file(nomes[i], a.bytes); });
+      return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 4 } });
+    }).then(function (blob) {
+      var d = new Date(), dd = ('0' + d.getDate()).slice(-2) + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + d.getFullYear();
+      var nome = String(titulo || 'Central de PDF').replace(/[^\w\u00C0-\u00FF .\-]+/g, '').replace(/\s+/g, ' ').trim() || 'Central de PDF';
+      var url = URL.createObjectURL(blob), a = h('a', { href: url, download: nome + ' - ' + dd + '.zip', rel: 'noopener' });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    });
+  }
+
   function abrirDialogo(dlg) {
     if (!dlg.open) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } }
   }
@@ -66,7 +119,7 @@
   }
 
   /* ================================================================= CENTRAL DE PDF */
-  var pdf = { m: null, arquivos: [], info: null, token: 0, id: '', ui: {} };
+  var pdf = { m: null, arquivos: [], info: null, token: 0, tokenForm: 0, id: '', ui: {} };
 
   function pdfApi() { var p = P(); return p && p.pdf && p.pdf.centralLocal ? p.pdf.centralLocal : null; }
 
@@ -76,13 +129,8 @@
     var u = pdf.ui, c = pdf.m.corpo;
 
     var entrada = h('input', { type: 'file', multiple: true, accept: '.pdf,application/pdf,image/*', hidden: true, 'aria-label': 'Escolher PDF ou fotos' });
-    entrada.addEventListener('change', function () {
-      var novos = Array.prototype.slice.call(entrada.files || []).filter(function (f) { return ehPdf(f) || ehImagem(f); });
-      if (entrada.files && entrada.files.length && !novos.length) aviso('Só PDF e fotos entram na Central de PDF.');
-      pdf.arquivos = pdf.arquivos.concat(novos).slice(0, 20);
-      entrada.value = '';
-      pdfAtualizarArquivos();
-    });
+    entrada.addEventListener('change', function () { var l = Array.prototype.slice.call(entrada.files || []); entrada.value = ''; pdfAdicionar(l); });
+    ligarSoltar(pdf.m.dlg, pdfAdicionar);
     u.lista = h('div', { class: 'ft-arq' });
     u.info = h('p', { class: 'ft-info' });
     u.chat = h('button', { type: 'button', class: 'ft-btn peq', text: 'Usar os anexos da conversa', on: { click: function () {
@@ -111,9 +159,22 @@
     pdfDesenharFerramentas('');
   }
 
+  // Entrada comum do botão "Escolher" e do arrastar-e-soltar: só PDF e fotos, até 20.
+  function pdfAdicionar(lista) {
+    var novos = (lista || []).filter(function (f) { return ehPdf(f) || ehImagem(f); });
+    if (lista && lista.length && !novos.length) { aviso('Só PDF e fotos entram na Central de PDF.'); return; }
+    if (lista && novos.length < lista.length) aviso('Ignorei ' + (lista.length - novos.length) + ' arquivo(s) que não são PDF nem foto.');
+    if (!novos.length) return;
+    pdf.arquivos = pdf.arquivos.concat(novos).slice(0, 20);
+    pdfAtualizarArquivos();
+  }
+
   function pdfAtualizarArquivos() {
     var u = pdf.ui; u.lista.textContent = '';
-    if (!pdf.arquivos.length) u.lista.appendChild(h('p', { class: 'ft-vazio', text: 'Nenhum arquivo ainda. Escolha um PDF (ou várias fotos, para virar PDF).' }));
+    // a tela de preencher lê os campos do arquivo: se o arquivo mudou, ela precisa ser refeita
+    var fer = pdf.id && pdfApi() ? pdfApi().ferramenta(pdf.id) : null;
+    if (fer && fer.dinamico) pdfFechaForm();
+    if (!pdf.arquivos.length) u.lista.appendChild(h('p', { class: 'ft-vazio', text: 'Nenhum arquivo ainda. Escolha ou arraste um PDF (ou várias fotos, para virar PDF).' }));
     pdf.arquivos.forEach(function (f, i) {
       u.lista.appendChild(h('div', { class: 'ft-chip' }, [h('span', { text: f.name + ' · ' + fmtBytes(f.size || 0), title: f.name }),
         h('button', { type: 'button', text: '✕', 'aria-label': 'Tirar ' + f.name, on: { click: function () { pdf.arquivos.splice(i, 1); pdfAtualizarArquivos(); } } })]));
@@ -173,8 +234,62 @@
       });
       return { el: h('div', { class: 'ft-campo' }, [rot, grupo, dica]), ler: function () { return caixas.filter(function (x) { return x.checked; }).map(function (x) { return x.value; }); } };
     }
+    if (c.tipo === 'area') {
+      ctl = h('textarea', { name: c.nome, rows: '9', class: 'ft-area', spellcheck: 'true' }); ctl.value = c.padrao == null ? '' : String(c.padrao);
+      return { el: h('label', { class: 'ft-campo' }, [rot, ctl, dica]), ler: function () { return ctl.value; } };
+    }
     ctl = h('input', { type: 'text', name: c.nome, value: c.padrao == null ? '' : String(c.padrao), autocomplete: 'off', inputmode: c.tipo === 'numero' ? 'decimal' : 'text', placeholder: c.tipo === 'paginas' ? 'ex.: 2, 5 e 7 a 9' : '' });
     return { el: h('label', { class: 'ft-campo' }, [rot, ctl, dica]), ler: function () { return ctl.value; } };
+  }
+
+  // Tela de preenchimento: lê os campos do 1º PDF e devolve { el, ler }. ler() traz só o que a pessoa mudou:
+  // { nomeDoCampo: texto | true | false }. Texto em branco não apaga o que já estava no arquivo.
+  function pdfFormulario(api) {
+    var caixa = h('div', { class: 'ft-formcampos' }), itens = [];
+    var aviso1 = h('p', { class: 'ft-info', role: 'status', text: pdf.arquivos.length ? 'Lendo os campos do PDF…' : 'Escolha primeiro o PDF do formulário (em "Arquivos", acima).' });
+    var filtro = h('input', { type: 'search', class: 'ft-busca', placeholder: 'Filtrar campos pelo nome', 'aria-label': 'Filtrar campos do formulário', autocomplete: 'off', hidden: true });
+    var lista = h('div', { class: 'ft-lcampos' });
+    caixa.appendChild(aviso1); caixa.appendChild(filtro); caixa.appendChild(lista);
+    filtro.addEventListener('input', function () {
+      var q = norm(filtro.value);
+      itens.forEach(function (it) { it.el.hidden = !!q && norm(it.nome).indexOf(q) === -1; });
+    });
+    function desenhar(c) {
+      var ler, el, orig, ctl;
+      if (c.tipo === 'texto') {
+        orig = c.valor || '';
+        ctl = c.multilinha ? h('textarea', { rows: '3', class: 'ft-area' }) : h('input', { type: 'text', autocomplete: 'off' });
+        ctl.value = orig; if (c.maxLen) ctl.setAttribute('maxlength', String(c.maxLen));
+        ler = function () { var v = ctl.value; return v !== orig && v.trim() !== '' ? v : undefined; };
+        el = h('label', { class: 'ft-campo' }, [h('span', { text: c.nome }), ctl]);
+      } else if (c.tipo === 'caixa de marcar') {
+        orig = !!c.marcado; ctl = h('input', { type: 'checkbox' }); ctl.checked = orig;
+        ler = function () { return ctl.checked !== orig ? ctl.checked : undefined; };
+        el = h('label', { class: 'ft-campo ft-caixa' }, [ctl, h('span', { text: c.nome })]);
+      } else {
+        orig = c.valor || ''; ctl = h('select', {});
+        ctl.appendChild(h('option', { value: '', text: orig ? '(não mudar)' : '— escolher —' }));
+        (c.opcoes || []).forEach(function (o) { var op = h('option', { value: o, text: o }); if (o === orig) op.selected = true; ctl.appendChild(op); });
+        ler = function () { var v = ctl.value; return v && v !== orig ? v : undefined; };
+        el = h('label', { class: 'ft-campo' }, [h('span', { text: c.nome }), ctl]);
+      }
+      if (c.somenteLeitura) { ctl.disabled = true; ler = function () { return undefined; }; }
+      itens.push({ nome: c.nome, el: el, ler: ler });
+      lista.appendChild(el);
+    }
+    if (pdf.arquivos.length) {
+      var tk = ++pdf.tokenForm;
+      api.campos(pdf.arquivos).then(function (cs) {
+        if (tk !== pdf.tokenForm) return;
+        var uteis = (cs || []).filter(function (c) { return /^(texto|caixa de marcar|escolha única|lista suspensa|lista)$/.test(c.tipo); });
+        if (!uteis.length) { aviso1.textContent = 'Este PDF não tem campos de formulário preenchíveis. Para escrever em qualquer ponto da página, use "Escrever um texto na página".'; return; }
+        var fora = (cs || []).length - uteis.length;
+        aviso1.textContent = uteis.length + ' campo(s) preenchível(is). Só o que você mudar será gravado.' + (fora ? ' (' + fora + ' botão(ões) ou assinatura(s) não aparecem aqui.)' : '');
+        uteis.forEach(desenhar);
+        filtro.hidden = uteis.length < 12;
+      }, function () { if (tk === pdf.tokenForm) aviso1.textContent = 'Não consegui ler os campos deste PDF (pode estar protegido com senha).'; });
+    }
+    return { el: caixa, ler: function () { var o = {}; itens.forEach(function (it) { var v = it.ler(); if (v !== undefined) o[it.nome] = v; }); return o; } };
   }
 
   function pdfEscolher(id) {
@@ -183,6 +298,7 @@
     var u = pdf.ui; pdf.id = id; u.formSec.textContent = ''; u.formSec.hidden = false; u.estado.textContent = ''; u.estado.className = 'ft-estado';
     var leitores = {};
     var campos = h('div');
+    if (t.dinamico === 'formulario') { var fm = pdfFormulario(api); leitores.formulario = fm.ler; campos.appendChild(fm.el); }
     (t.campos || []).forEach(function (c) { var k = pdfCampo(c); leitores[c.nome] = k.ler; campos.appendChild(k.el); });
     var estado = h('p', { class: 'ft-estado', role: 'status', 'aria-live': 'polite' });
     var res = h('div');
@@ -194,7 +310,7 @@
     ]);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (!pdf.arquivos.length) { estado.textContent = 'Escolha o PDF primeiro.'; estado.className = 'ft-estado erro'; return; }
+      if (!pdf.arquivos.length && t.precisa !== 'nenhum') { estado.textContent = 'Escolha o PDF primeiro.'; estado.className = 'ft-estado erro'; return; }
       var valores = {}; Object.keys(leitores).forEach(function (k) { valores[k] = leitores[k](); });
       ir.disabled = true; estado.textContent = 'Trabalhando neste aparelho…'; estado.className = 'ft-estado'; res.textContent = '';
       var arq = pdf.arquivos.slice();
@@ -204,7 +320,7 @@
     });
     u.formSec.appendChild(form);
     try { u.formSec.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* segue */ }
-    var primeiro = form.querySelector('input[type=text],select'); if (primeiro) { try { primeiro.focus({ preventScroll: true }); } catch (e2) { /* segue */ } } else ir.focus();
+    var primeiro = form.querySelector('input[type=text],select,textarea'); if (primeiro) { try { primeiro.focus({ preventScroll: true }); } catch (e2) { /* segue */ } } else ir.focus();
   }
 
   function pdfResultado(t, r, arq, estado, res) {
@@ -225,6 +341,16 @@
     if (r.texto) box.appendChild(h('p', { text: String(r.texto).slice(0, 700) + (String(r.texto).length > 700 ? '…' : '') }));
     var linha = h('div', { class: 'ft-linha' });
     feitos.forEach(function (a) { linha.appendChild(h('button', { type: 'button', class: 'ft-btn peq', text: '⤓ ' + a.nome + (a.paginas ? ' (' + a.paginas + ' pág.)' : ''), on: { click: function () { p.pdf.baixar(a); } } })); });
+    if (feitos.length > 1) {
+      var bz = h('button', { type: 'button', class: 'ft-btn peq', text: '⤓ Baixar tudo (.zip)' });
+      bz.addEventListener('click', function () {
+        bz.disabled = true; bz.textContent = 'Preparando o ZIP…';
+        baixarZip(feitos, t.rotulo).then(function () { bz.textContent = '✓ ZIP baixado'; }, function () {
+          bz.textContent = '⤓ Baixar tudo (.zip)'; aviso('Não consegui montar o ZIP neste aparelho. Baixe os arquivos um a um.');
+        }).then(function () { setTimeout(function () { bz.disabled = false; if (/✓/.test(bz.textContent)) bz.textContent = '⤓ Baixar tudo (.zip)'; }, 2500); });
+      });
+      linha.insertBefore(bz, linha.firstChild);
+    }
     var pdfs = feitos.filter(function (a) { return /pdf/i.test(a.tipo || '') || /\.pdf$/i.test(a.nome || ''); });
     if (pdfs.length) {
       linha.appendChild(h('button', { type: 'button', class: 'ft-btn peq pri', text: pdfs.length > 1 ? 'Usar estes ' + pdfs.length + ' PDFs no próximo passo' : 'Usar este PDF no próximo passo', on: { click: function () {
@@ -295,17 +421,23 @@
     return linha.split(d).map(function (s) { return s.replace(/^"|"$/g, '').trim(); }).filter(function (s) { return s && s.length <= 60; }).slice(0, 80);
   }
 
+  // Entrada comum do botão e do arrastar-e-soltar: só a primeira tabela (.xlsx, .csv...).
+  function gfAdicionar(lista) {
+    if (!lista || !lista.length) return;
+    var tab = lista.filter(ehTabela)[0];
+    if (!tab) { aviso('Solte uma tabela (.xlsx, .xls, .ods, .csv, .tsv ou .txt).'); return; }
+    var cc = C(); if (!cc) { aviso('Entre no Paulus e tente de novo.'); return; }
+    cc.adicionar([tab]); gfAtualizarTabela();
+  }
+
   function gfMontar() {
     if (gf.m) return;
     gf.m = moldura('gf-dialog', 'Gráficos', 'Escolha a tabela e o tipo. O gráfico é calculado e desenhado neste aparelho, sem IA e sem rede.', 'Fechar os gráficos');
     var u = gf.ui, c = gf.m.corpo;
 
     var entrada = h('input', { type: 'file', accept: '.xlsx,.xls,.ods,.csv,.tsv,.txt', hidden: true, 'aria-label': 'Escolher tabela' });
-    entrada.addEventListener('change', function () {
-      var f = entrada.files && entrada.files[0]; entrada.value = ''; if (!f) return;
-      var cc = C(); if (!cc) { aviso('Entre no Paulus e tente de novo.'); return; }
-      cc.adicionar([f]); gfAtualizarTabela();
-    });
+    entrada.addEventListener('change', function () { var l = Array.prototype.slice.call(entrada.files || []); entrada.value = ''; gfAdicionar(l); });
+    ligarSoltar(gf.m.dlg, gfAdicionar);
     u.tabela = h('p', { class: 'ft-vazio' });
     u.estado = h('p', { class: 'ft-estado', role: 'status', 'aria-live': 'polite' });
     c.appendChild(h('section', { class: 'ft-sec', 'aria-label': 'Tabela' }, [
@@ -429,6 +561,6 @@
     abrirPdf: abrirPdf, abrirGraficos: abrirGraficos,
     // pedido de abrir a tela, escrito no chat: "central de pdf" / "painel de gráficos"
     ehPedidoGraficos: function (t) { return /^(?:(?:por favor|paulus|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|a\s+)?(?:painel|central|tela|menu|ferramentas?)\s+(?:de\s+)?gr[aá]ficos?(?:\s+(?:aqui|agora|por favor))?$/i.test(String(t || '').trim()); },
-    _teste: { gfColunas: gfColunas, TIPOS: TIPOS, norm: norm }
+    _teste: { gfColunas: gfColunas, TIPOS: TIPOS, norm: norm, nomesUnicos: nomesUnicos }
   };
 })();
