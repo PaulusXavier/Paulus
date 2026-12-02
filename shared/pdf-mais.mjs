@@ -426,7 +426,8 @@ export async function textoParaPdf(deps, texto, titulo) {
   if (!t) return { ok: false, texto: 'Não há texto para virar PDF.' };
   var L = deps.PDFLib, doc = await L.PDFDocument.create(), f = await doc.embedFont(L.StandardFonts.Helvetica), tam = 11, M = 56, W = 595.28, H = 841.89;
   var pg = doc.addPage([W, H]), y = H - M;
-  maisQuebrar(t.replace(/[^\x09\x0a\x20-\x7e\u00a0-\u00ff]/g, '?'), f, tam, W - M * 2).forEach(function (l) {
+  // A Helvetica do PDF (WinAnsi) tamb\u00e9m tem aspas curvas, travess\u00f5es, retic\u00eancias, marcador e euro: texto colado do Word n\u00e3o deve virar "?".
+  maisQuebrar(t.replace(/\r\n?/g, '\n').replace(/[^\x09\x0a\x20-\x7e\u00a0-\u00ff\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u2022\u20ac\u2122]/g, '?'), f, tam, W - M * 2).forEach(function (l) {
     if (y < M) { pg = doc.addPage([W, H]); y = H - M; }
     if (l) pg.drawText(l, { x: M, y: y, size: tam, font: f });
     y -= tam * 1.45;

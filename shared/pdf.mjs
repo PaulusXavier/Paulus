@@ -567,7 +567,9 @@ function pdfPreencher(L, d, op, rel) {
   const pendencias = [];
   const nomes = function () { return campos.map(function (f) { return f.getName(); }).slice(0, 15).join(', ') + (campos.length > 15 ? '…' : ''); };
   (op.pares || []).concat((op.marcas || []).map(function (m) { return { campo: m.campo, valor: m.valor ? 'sim' : 'não', marca: true }; })).forEach(function (par) {
-    const a = pdfAcharCampo(campos, par.campo);
+    // par.exato (vem da tela de preenchimento da Central): o nome é o do próprio campo, sem adivinhar por aproximação.
+    let a = par.exato ? { campo: campos.filter(function (c) { return c.getName() === par.campo; })[0] || null } : { campo: null };
+    if (!a.campo) a = pdfAcharCampo(campos, par.campo);
     let f = a.campo;
     let opcaoDireta = '';
     if (!f && par.marca) {
@@ -609,6 +611,30 @@ function pdfPreencher(L, d, op, rel) {
   if (marcados.length) rel.feito.push(pre + 'Marquei/escolhi ' + marcados.join(', ') + '.');
   pendencias.forEach(function (p) { rel.avisos.push(p); });
   if (!feitos.length) throw pdfErro(pendencias.join(' ') || 'Não consegui preencher nenhum campo.');
+}
+
+// Campos do formulário descritos para a tela de preenchimento da Central de PDF:
+// [{ nome, tipo ('texto' | 'caixa de marcar' | 'escolha única' | 'lista suspensa' | 'lista' | 'botão' | 'assinatura' | 'campo'),
+//    opcoes, valor, marcado, multilinha, maxLen, somenteLeitura }]. Só lê; nada é alterado no documento.
+export function descreverCamposPdf(L, doc) {
+  let campos;
+  try { campos = doc.getForm().getFields(); } catch (e) { return []; }
+  return campos.map(function (f) {
+    const tipo = pdfTipoCampo(L, f);
+    const o = { nome: f.getName(), tipo: tipo, opcoes: [], valor: '', marcado: false, multilinha: false, maxLen: 0, somenteLeitura: false };
+    try { if (/escolha|lista/.test(tipo)) o.opcoes = f.getOptions().map(String); } catch (e) { /* sem opções */ }
+    try {
+      if (tipo === 'texto') {
+        o.valor = f.getText() || '';
+        try { o.multilinha = !!f.isMultiline(); } catch (e1) { /* segue */ }
+        try { o.maxLen = f.getMaxLength() || 0; } catch (e2) { /* segue */ }
+      } else if (tipo === 'caixa de marcar') o.marcado = !!f.isChecked();
+      else if (tipo === 'escolha única') o.valor = f.getSelected() || '';
+      else if (tipo === 'lista suspensa' || tipo === 'lista') o.valor = (f.getSelected() || [])[0] || '';
+    } catch (e) { /* valor atual ilegível: a tela começa vazia */ }
+    try { o.somenteLeitura = !!f.isReadOnly(); } catch (e) { /* segue */ }
+    return o;
+  });
 }
 
 function pdfListarCampos(L, d, rel) {

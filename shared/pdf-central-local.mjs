@@ -103,7 +103,11 @@ var POS = { nome: 'pos', rotulo: 'Posição', tipo: 'opcao', padrao: 'inf-centro
   ['inf-centro', 'Rodapé, centro'], ['inf-dir', 'Rodapé, direita'], ['inf-esq', 'Rodapé, esquerda'],
   ['sup-centro', 'Topo, centro'], ['sup-dir', 'Topo, direita'], ['sup-esq', 'Topo, esquerda'], ['meio-centro', 'Meio da página']] };
 
-// precisa: 'um' (1 PDF; se vierem vários usa o 1º) | 'varios' (2 ou mais) | 'dois' (exatamente 2) | 'um-ou-mais' (cada PDF é editado)
+var POS_IMG = { nome: 'pos', rotulo: 'Posição', tipo: 'opcao', padrao: 'inf-dir', opcoes: POS.opcoes.slice(0) };
+var PAG_IMG = { nome: 'paginas', rotulo: 'Páginas (vazio = última)', tipo: 'paginas', vazioTodas: true, ajuda: 'Ex.: 1 · 1 a 3 · todas · pares', padrao: '' };
+
+// precisa: 'um' (1 PDF; se vierem vários usa o 1º) | 'varios' (2 ou mais) | 'dois' (exatamente 2) | 'um-ou-mais' (cada PDF é editado) | 'nenhum' (não usa arquivo)
+// dinamico: 'formulario' = a tela lê os campos do PDF e monta o preenchimento (valores.formulario = { nomeDoCampo: texto | true | false })
 export const CENTRAL_PDF_FERRAMENTAS = [
   // ---- Organizar
   { id: 'juntar', grupo: 'organizar', rotulo: 'Unir PDFs', via: 'editar', precisa: 'varios', descricao: 'Junta os arquivos anexados, na ordem em que foram anexados (PDF e foto).', campos: [] },
@@ -139,6 +143,8 @@ export const CENTRAL_PDF_FERRAMENTAS = [
     { nome: 'texto', rotulo: 'Texto', tipo: 'texto', padrao: 'CÓPIA' }] },
   { id: 'texto', grupo: 'marcar', rotulo: 'Escrever um texto na página', via: 'editar', precisa: 'um-ou-mais', descricao: 'Escreve uma frase (visto, data, aviso) na posição escolhida.', campos: [PAG_TODAS, POS,
     { nome: 'texto', rotulo: 'Texto', tipo: 'texto', padrao: '' }] },
+  { id: 'imagem', grupo: 'marcar', rotulo: 'Colocar imagem ou assinatura', via: 'editar', precisa: 'um-ou-mais', descricao: 'Põe uma foto, logo, carimbo ou assinatura escaneada (JPG ou PNG) na página. Anexe o PDF e a imagem juntos. É só uma imagem: não tem a validade de assinatura digital.', campos: [PAG_IMG, POS_IMG,
+    { nome: 'largura', rotulo: 'Tamanho', tipo: 'opcao', padrao: '130', opcoes: [['70', 'Pequeno'], ['130', 'Médio'], ['220', 'Grande']] }] },
   { id: 'metadados', grupo: 'marcar', rotulo: 'Título, autor e assunto', via: 'editar', precisa: 'um-ou-mais', descricao: 'Muda os dados do arquivo (preencha só o que quer mudar).', campos: [
     { nome: 'titulo', rotulo: 'Título', tipo: 'texto', padrao: '' }, { nome: 'autor', rotulo: 'Autor', tipo: 'texto', padrao: '' }, { nome: 'assunto', rotulo: 'Assunto', tipo: 'texto', padrao: '' }] },
   { id: 'bates', grupo: 'marcar', rotulo: 'Numeração Bates (protocolo)', via: 'mais', precisa: 'um', descricao: 'Põe um código com prefixo e zeros em toda página (PROC-000001, PROC-000002...). Bom para processos e prestação de contas.', campos: [
@@ -199,7 +205,13 @@ export const CENTRAL_PDF_FERRAMENTAS = [
     { nome: 'formato', rotulo: 'Formato', tipo: 'opcao', padrao: 'jpeg', opcoes: [['jpeg', 'JPG (menor)'], ['png', 'PNG (mais nítido)']] }] },
   { id: 'imagensDentro', grupo: 'converter', rotulo: 'Extrair as fotos do PDF', via: 'mais', precisa: 'um', descricao: 'Tira as imagens que estão dentro do arquivo.', campos: [] },
 
+  { id: 'textoPdf', grupo: 'converter', rotulo: 'Texto → PDF', via: 'mais', precisa: 'nenhum', descricao: 'Escreva ou cole um texto e receba um PDF em A4, com letra simples. Não precisa de arquivo.', campos: [
+    { nome: 'titulo', rotulo: 'Nome do arquivo', tipo: 'texto', padrao: 'texto' },
+    { nome: 'texto', rotulo: 'Texto', tipo: 'area', ajuda: 'Cole aqui. Letras com acento valem; símbolos fora do alfabeto latino viram "?".', padrao: '' }] },
+
   // ---- Formulários
+  { id: 'preencher', grupo: 'formulario', rotulo: 'Preencher o formulário', via: 'editar', precisa: 'um', dinamico: 'formulario', descricao: 'Mostra os campos do PDF para você preencher aqui mesmo (texto, caixas de marcar e listas). Campo de texto em branco não muda o que já está no arquivo.', campos: [
+    { nome: 'achatar', rotulo: 'Depois de preencher', tipo: 'opcao', padrao: 'nao', opcoes: [['nao', 'Deixar editável'], ['sim', 'Travar (não muda mais)']] }] },
   { id: 'campos', grupo: 'formulario', rotulo: 'Listar campos do formulário', via: 'editar', precisa: 'um', descricao: 'Mostra os campos preenchíveis e seus nomes.', campos: [] },
   { id: 'achatar', grupo: 'formulario', rotulo: 'Travar o formulário', via: 'editar', precisa: 'um-ou-mais', descricao: 'O que foi preenchido vira parte da página e não muda mais.', campos: [] },
   { id: 'camposCsv', grupo: 'formulario', rotulo: 'Campos preenchidos → planilha', via: 'mais', precisa: 'um-ou-mais', descricao: 'Junta os campos de vários formulários numa tabela CSV.', campos: [] },
@@ -329,6 +341,38 @@ var CP_MONTAR = {
     if (t.length > 200) return { erro: 'O texto pode ter até 200 letras.' };
     return { via: 'editar', operacoes: [{ op: 'texto', texto: t, spec: p.spec, pos: cpPosicao(v.pos), tamanho: 12, cor: [0, 0, 0], negrito: false }] };
   },
+  imagem: function (v, ctx, f) {
+    var nImg = (ctx.nArquivos || 0) - (ctx.nPdfs != null ? ctx.nPdfs : (ctx.nArquivos || 0));
+    if (nImg < 1) return { erro: 'Anexe também a imagem (JPG ou PNG) da assinatura, do carimbo ou do logo, junto com o PDF.' };
+    var txt = cpTexto(v.paginas), spec = null;
+    if (txt) {
+      var r = lerPaginasDaCentral(txt, ctx.total);
+      if (r.erro) return { erro: r.erro };
+      spec = r.todas ? { itens: [], filtro: '', todas: true } : r.spec;   // vazio = última página; "todas" = todas as páginas
+    }
+    var larg = Number(v.largura); if ([70, 130, 220].indexOf(larg) === -1) larg = 130;
+    var pos = cpEscolhas(f, 'pos').indexOf(v.pos) !== -1 ? v.pos : 'inf-dir';
+    return { via: 'editar', operacoes: [{ op: 'imagem', spec: spec, pos: cpPosicao(pos), largura: larg }] };
+  },
+  textoPdf: function (v) {
+    var t = String(v.texto == null ? '' : v.texto).replace(/\r\n?/g, '\n');
+    if (!t.trim()) return { erro: 'Escreva ou cole o texto que vai virar PDF.' };
+    if (t.length > 200000) return { erro: 'O texto passa de 200 mil letras; divida em partes.' };
+    return { via: 'mais', pedido: { op: 'textoPdf', texto: t, titulo: cpTexto(v.titulo) || 'texto' } };
+  },
+  preencher: function (v) {
+    var obj = v && v.formulario && typeof v.formulario === 'object' ? v.formulario : {}, pares = [];
+    Object.keys(obj).slice(0, 1000).forEach(function (nome) {
+      var val = obj[nome];
+      if (typeof val === 'boolean') pares.push({ campo: nome, valor: val ? 'sim' : 'não', exato: true });
+      else {
+        var s = String(val == null ? '' : val).slice(0, 5000);
+        if (s.trim() !== '') pares.push({ campo: nome, valor: s, exato: true });
+      }
+    });
+    if (!pares.length) return { erro: 'Preencha pelo menos um campo (ou mude uma caixa de marcar).' };
+    return { via: 'editar', apenasPrimeiro: true, operacoes: [{ op: 'preencher', pares: pares, marcas: [], achatar: v.achatar === 'sim' }] };
+  },
   metadados: function (v) {
     var meta = {};
     if (cpTexto(v.titulo)) meta.titulo = cpTexto(v.titulo);
@@ -421,6 +465,7 @@ var CP_MONTAR = {
 // Confere se a quantidade de arquivos serve para a ferramenta. Devolve texto de erro ou ''.
 function cpArquivosServem(f, ctx) {
   var n = ctx && ctx.nArquivos || 0, pdfs = ctx && ctx.nPdfs != null ? ctx.nPdfs : n;
+  if (f.precisa === 'nenhum') return '';
   if (!n) return 'Anexe o PDF primeiro (botão 📎).';
   if (f.precisa === 'varios' && n < 2) return 'Para unir, anexe dois ou mais arquivos (PDF ou foto).';
   if (f.precisa === 'dois' && pdfs !== 2) return 'Esta ferramenta usa exatamente dois PDFs (anexados na ordem certa). Anexados agora: ' + pdfs + '.';
@@ -450,10 +495,11 @@ export function sugestoesDaCentral(info) {
   var pdfs = i.nPdfs != null ? i.nPdfs : (i.nArquivos || 0);
   if (i.nArquivos >= 2 && pdfs === 2) { dar('comparar', 'Dois PDFs anexados: dá para ver o que mudou.'); }
   if (i.nArquivos >= 2) dar('juntar', i.nArquivos + ' arquivos anexados: dá para unir em um só.');
+  if (pdfs >= 1 && i.nArquivos > pdfs) dar('imagem', 'Há uma foto anexada com o PDF: dá para colocá-la como assinatura, carimbo ou logo.');
   if (!pdfs) return s;
   if (i.paginas > 0 && i.comTexto === 0) dar('ocr', 'Parece escaneado (sem texto selecionável): o OCR torna o texto pesquisável.');
   else if (i.paginas > 0 && i.comTexto < i.paginas) dar('ocr', 'Algumas páginas não têm texto selecionável: o OCR resolve.');
-  if (i.campos > 0) { dar('campos', 'Tem ' + i.campos + ' campo(s) de formulário.'); dar('achatar', 'Depois de preencher, travar o formulário evita mudanças.'); }
+  if (i.campos > 0) { dar('preencher', 'Tem ' + i.campos + ' campo(s) de formulário: preencha direto aqui.'); dar('campos', 'Tem ' + i.campos + ' campo(s) de formulário.'); dar('achatar', 'Depois de preencher, travar o formulário evita mudanças.'); }
   if (i.bytes > 5 * 1048576) { dar('comprimir', 'Arquivo grande (' + (i.bytes / 1048576).toFixed(1).replace('.', ',') + ' MB): reduzir ajuda a enviar.'); dar('dividirTamanho', 'Ou dividir em partes menores.'); }
   if (i.temAutor) dar('limparmeta', 'O arquivo guarda nome de autor: limpar antes de compartilhar.');
   if (i.comTexto > 0) { dar('conferir', 'Confira dado sensível antes de enviar.'); dar('texto-extrair', 'Tem texto copiável.'); }
