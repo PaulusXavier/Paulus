@@ -35,8 +35,9 @@ var PC_TEXTOS = {
     'Se a senha foi esquecida, não há como recuperar: peça uma cópia nova a quem gerou ou enviou o arquivo.',
   'ocr': 'A Central de PDF não faz OCR (reconhecer o texto de um documento escaneado). **Extrair texto** só copia o texto de PDF que tem texto selecionável; ' +
     'página escaneada é uma foto e não tem texto para copiar. No Paulus, anexe o PDF e peça **"fazer OCR"**: eu reconheço o texto no aparelho e devolvo uma cópia pesquisável (confira no original, o OCR erra letras e números). Ou refaça o arquivo a partir do original (Word, Verbus).',
-  'paginas-branco': 'Ainda não sei achar páginas em branco sozinho. Em **Organizar** (Central de PDF) você vê todas as miniaturas e tira, gira ou duplica as páginas; ' +
-    'ou diga quais páginas excluir, por exemplo: "excluir as páginas 3 e 7".',
+  'paginas-branco': 'A Central de PDF do Argo não acha páginas em branco sozinha: lá, em **Organizar**, você vê as miniaturas e tira as páginas que quiser. ' +
+    'No Paulus, anexe o PDF e peça **"remover páginas em branco"** (ou use **Remover páginas em branco**, no grupo Organizar páginas da Central de PDF do console): eu acho as folhas sem nada desenhado e devolvo uma cópia sem elas. ' +
+    'Folha com só um rabisco ou marca d\'água muito clara pode ficar, então confira o resultado. Para só ver quais são, peça "conferir o pdf".',
   'assinatura-digital': 'Assinatura digital com certificado (ICP-Brasil, gov.br) eu não faço. Em **Editar e assinar** dá para colocar a imagem de uma assinatura escaneada ou desenhada ' +
     'na página, mas é só uma imagem e não tem a validade de um certificado digital.'
 };
