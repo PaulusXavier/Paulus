@@ -97,6 +97,48 @@
     });
   }
 
+  /* ---- baixar o gráfico da prévia (SVG, PNG e CSV). Tudo no aparelho: o arquivo nasce do SVG que já está na tela. */
+  function baixarBlob(blob, nome) {
+    var url = URL.createObjectURL(blob), a = h('a', { href: url, download: nome, rel: 'noopener' });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function nomeGrafico(r, ext) {
+    var t = (r && r.grafico && r.grafico.titulo) || 'grafico';
+    var base = String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'grafico';
+    return 'paulus-' + base + '.' + ext;
+  }
+  // SVG → PNG (fundo branco, 2x) pelo canvas do navegador; sem rede
+  function svgParaPng(svg, escala) {
+    return new Promise(function (ok, erro) {
+      var m = /viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/.exec(svg);
+      if (!m) { erro(new Error('SVG sem viewBox')); return; }
+      var w = parseFloat(m[1]), alt = parseFloat(m[2]), img = new Image();
+      img.onload = function () {
+        try {
+          var c = document.createElement('canvas'); c.width = Math.round(w * escala); c.height = Math.round(alt * escala);
+          var cx = c.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(img, 0, 0, c.width, c.height);
+          c.toBlob(function (b) { if (b) ok(b); else erro(new Error('canvas vazio')); }, 'image/png');
+        } catch (e) { erro(e); }
+      };
+      img.onerror = function () { erro(new Error('imagem não carregou')); };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg width="' + w + '" height="' + alt + '" '));
+    });
+  }
+  function gfBaixar(r, formato, btn) {
+    if (!r || !r.svg) return;
+    if (formato === 'svg') { baixarBlob(new Blob([r.svg], { type: 'image/svg+xml;charset=utf-8' }), nomeGrafico(r, 'svg')); return; }
+    if (formato === 'csv') {
+      if (!r.csv) return;
+      baixarBlob(new Blob(['\ufeff' + r.csv], { type: 'text/csv;charset=utf-8' }), r.csvNome ? 'paulus-' + String(r.csvNome) : nomeGrafico(r, 'csv')); return;
+    }
+    var rot = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Gerando PNG…'; }
+    svgParaPng(r.svg, 2).then(function (b) { baixarBlob(b, nomeGrafico(r, 'png')); }, function () {
+      aviso('Não consegui gerar o PNG neste aparelho. Baixe o SVG, que abre em qualquer navegador e no Word.');
+    }).then(function () { if (btn) { btn.disabled = false; btn.textContent = rot; } });
+  }
+
   function abrirDialogo(dlg) {
     if (!dlg.open) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } }
   }
@@ -629,6 +671,7 @@
     { g: 1, r: 'Sankey', d: 'A e B categorias (fluxo de A para B)', min: 2, a: 'cat', b: 'cat', o: 'ft', f: function (a, b) { return 'sankey de ' + a + ' para ' + b; } },
     { g: 1, r: 'Pirâmide', d: 'A = número (faixas de 10), B = 2 categorias', min: 2, a: 'num', b: 'cat', b2: true, o: 'fx', fx: true, f: function (a, b, o) { return 'pirâmide de ' + a + ' por ' + b + ' em faixas de ' + ((o && o.faixa) || 10); } },
     { g: 2, r: 'Histograma', d: '1 coluna numérica', min: 1, a: 'num', b: '', o: 'fx', f: function (a) { return 'histograma de ' + a; } },
+    { g: 2, r: 'Histograma com curva normal', d: '1 coluna numérica; a curva usa a média e o desvio padrão dos dados', min: 1, a: 'num', b: '', o: 'f', f: function (a) { return 'histograma de ' + a + ' com curva normal'; } },
     { g: 2, r: 'Densidade', d: '1 coluna numérica (2: por grupo)', min: 1, a: 'num', b: 'cat', o: 'f', f: function (a, b) { return 'densidade de ' + a + (b ? ' por ' + b : ''); } },
     { g: 2, r: 'Distribuição acumulada', d: '1 coluna numérica (2: por grupo)', min: 1, a: 'num', b: 'cat', o: 'f', f: function (a, b) { return 'distribuição acumulada de ' + a + (b ? ' por ' + b : ''); } },
     { g: 2, r: 'QQ plot', d: '1 coluna numérica (normalidade)', min: 1, a: 'num', b: 'cat', o: 'f', f: function (a, b) { return 'qq plot de ' + a + (b ? ' por ' + b : ''); } },
@@ -642,9 +685,15 @@
     { g: 3, r: 'Correlação', d: 'sem coluna: todas as numéricas', min: 0, a: '', b: '', o: 'f', f: function () { return 'matriz de correlação'; } },
     { g: 3, r: 'Mapa de calor', d: 'A e B categorias', min: 2, a: 'cat', b: 'cat', o: 'ft%', f: function (a, b) { return 'mapa de calor de ' + a + ' por ' + b; } },
     { g: 3, r: 'Curva ROC', d: 'A = escore, B = desfecho (2 valores)', min: 2, a: 'num', b: 'cat', b2: true, o: 'f', f: function (a, b) { return 'curva roc de ' + a + ' por ' + b; } },
+    { g: 3, r: 'Bland-Altman', d: 'A e B = duas medidas do mesmo fenômeno', min: 2, a: 'num', b: 'num', o: 'f', f: function (a, b) { return 'bland-altman de ' + a + ' e ' + b; } },
+    { g: 3, r: 'Mosaico', d: 'A e B categorias (largura = tamanho do grupo)', min: 2, a: 'cat', b: 'cat', o: 'f', f: function (a, b) { return 'mosaico de ' + a + ' por ' + b; } },
+    { g: 3, r: 'Coordenadas paralelas', d: 'todas as numéricas (3+); A = grupo de cor, opcional', min: 0, a: 'cat', b: '', o: 'f', f: function (a) { return a ? 'coordenadas paralelas por ' + a : 'coordenadas paralelas'; } },
+    { g: 3, r: 'Scree plot', d: 'sem coluna: todas as numéricas (3 ou mais)', min: 0, a: '', b: '', o: 'f', f: function () { return 'scree plot'; } },
     { g: 4, r: 'Linhas no tempo', d: 'contagem por mês (A = número, B = grupo)', min: 0, dt: 1, a: 'num', b: 'cat', o: 'fpmt', ms: TODAS, f: serie('gráfico de linhas') },
     { g: 4, r: 'Área', d: 'contagem por mês (A = número, opcional)', min: 0, dt: 1, a: 'num', b: '', o: 'fpm', ms: TODAS, f: serie('gráfico de área') },
     { g: 4, r: 'Área empilhada', d: 'A = grupo', min: 1, dt: 1, a: 'cat', b: '', o: 'fp', f: function (a, b, o) { return 'área empilhada de contagem ' + pgrupo(o) + ' e ' + a; } },
+    { g: 4, r: 'Pequenos múltiplos', d: 'A = grupo (um painel cada); B = número, opcional', min: 1, dt: 1, a: 'cat', b: 'num', o: 'fpm', ms: TODAS, f: function (a, b, o) { var m = b ? mt(o, 'soma') : 'contagem'; return 'pequenos múltiplos de ' + (m === 'contagem' ? 'contagem' : m + ' de ' + b) + ' ' + pgrupo(o) + ' e ' + a; } },
+    { g: 4, r: 'Barras + linha (2 eixos)', d: 'A = soma em barras, B = média em linha, por mês', min: 2, dt: 1, a: 'num', b: 'num', o: 'fp', f: function (a, b, o) { return 'barras e linha de soma de ' + a + ' e média de ' + b + ' ' + pgrupo(o); } },
     { g: 4, r: 'Degraus', d: 'contagem por mês (A = número, opcional)', min: 0, dt: 1, a: 'num', b: '', o: 'fpm', ms: TODAS, f: serie('gráfico em degraus') },
     { g: 4, r: 'Média móvel', d: 'contagem por mês (A = número, opcional)', min: 0, dt: 1, a: 'num', b: '', o: 'fpm', ms: TODAS, f: serie('média móvel') },
     { g: 4, r: 'Controle', d: 'contagem por mês (A = número, opcional)', min: 0, dt: 1, a: 'num', b: '', o: 'fpm', ms: TODAS, f: serie('gráfico de controle') },
@@ -1041,6 +1090,15 @@
     u.prev.appendChild(h('p', { class: 'ft-info ft-pedido', text: 'Pedido: ' + envio }));
     var linha = h('div', { class: 'ft-linha' });
     if (r && r.svg) linha.appendChild(h('button', { type: 'button', class: 'ft-btn pri', text: 'Enviar para a conversa', on: { click: gfEnviarConversa } }));
+    if (r && r.svg) {
+      gf.ult.res = r;
+      [['svg', '⤓ Baixar SVG', 'Imagem vetorial: abre no navegador e no Word e dá para editar'], ['png', '⤓ Baixar PNG', 'Imagem comum, boa para colar em relatório ou WhatsApp'], ['csv', '⤓ Baixar CSV', 'Os números que geraram o gráfico (abre no Excel)']].forEach(function (f) {
+        if (f[0] === 'csv' && !r.csv) return;
+        var b = h('button', { type: 'button', class: 'ft-btn', text: f[1], title: f[2] });
+        b.addEventListener('click', function () { gfBaixar(r, f[0], b); });
+        linha.appendChild(b);
+      });
+    }
     if (tipo) linha.appendChild(h('button', { type: 'button', class: 'ft-btn', text: 'Redesenhar com os ajustes atuais', on: { click: function () { gfTipo(tipo); } } }));
     u.prev.appendChild(linha);
     try { u.prev.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* segue */ }
@@ -1102,6 +1160,6 @@
     abrirPdf: abrirPdf, abrirGraficos: abrirGraficos,
     // pedido de abrir a tela, escrito no chat: "central de pdf" / "painel de gráficos"
     ehPedidoGraficos: function (t) { return /^(?:(?:por favor|paulus|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|a\s+)?(?:painel|central|tela|menu|ferramentas?)\s+(?:de\s+)?gr[aá]ficos?(?:\s+(?:aqui|agora|por favor))?$/i.test(String(t || '').trim()); },
-    _teste: { gfColunas: gfColunas, gfPerfil: gfPerfil, gfEstado: gfEstado, gfPedido: gfPedido, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, norm: norm, nomesUnicos: nomesUnicos }
+    _teste: { gfColunas: gfColunas, gfPerfil: gfPerfil, gfEstado: gfEstado, gfPedido: gfPedido, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, norm: norm, nomesUnicos: nomesUnicos, gfBaixar: gfBaixar, nomeGrafico: nomeGrafico, svgParaPng: svgParaPng }
   };
 })();
