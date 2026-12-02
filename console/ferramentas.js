@@ -844,6 +844,7 @@
     if (o.filtros && o.filtros.length) {
       if (tem('f')) { p += ' onde ' + o.filtros.join(' e '); usados.push('filtro'); } else ignorados.push('filtro');
     }
+    if (o.priv) { p += ' ocultando grupos com menos de ' + o.priv + ' casos'; usados.push('ocultar grupos com menos de ' + o.priv + ' casos'); }
     return { pedido: p, usados: usados, ignorados: ignorados };
   }
 
@@ -910,10 +911,11 @@
     u.met = gfSelect(METRICAS, 'Métrica');
     u.pct = h('input', { type: 'checkbox', 'aria-label': 'Percentual da linha' });
     u.meta = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'ex.: 40', 'aria-label': 'Meta' });
-    [u.top, u.topdir, u.faixa, u.per, u.met, u.pct, u.meta].forEach(function (i) { i.addEventListener('input', gfBotoes); i.addEventListener('change', gfBotoes); });
+    u.priv = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'ex.: 5', 'aria-label': 'Ocultar grupos com menos de quantos casos' });
+    [u.top, u.topdir, u.faixa, u.per, u.met, u.pct, u.meta, u.priv].forEach(function (i) { i.addEventListener('input', gfBotoes); i.addEventListener('change', gfBotoes); });
     var caixa = h('label', { class: 'ft-campo ft-caixa' }, [u.pct, h('span', { text: 'Percentual da linha (cada linha soma 100%)' })]);
     u.aj = h('details', { class: 'ft-aj' }, [
-      h('summary', { text: 'Ajustes: filtro, top N, faixas, período, métrica, meta' }),
+      h('summary', { text: 'Ajustes: filtro, top N, faixas, período, métrica, meta, privacidade' }),
       h('div', { class: 'ft-aj-corpo' }, [
         h('p', { class: 'ft-info', text: 'Cada ajuste só vale nos tipos que o aceitam; depois de desenhar, o painel diz o que foi usado.' }),
         h('h4', { class: 'ft-tg', text: 'Filtro (onde…)' }), u.filtros, h('div', { class: 'ft-linha' }, [u.maisFiltro]),
@@ -921,6 +923,8 @@
         h('div', { class: 'ft-dois' }, [gfCampo('Faixas de', u.faixa, 'agrupa um número em faixas'), gfCampo('Meta', u.meta, 'medidor e bala')]),
         h('div', { class: 'ft-dois' }, [gfCampo('Período no tempo', u.per), gfCampo('Métrica', u.met, 'soma e média usam a coluna A (ou B, nos tipos de categoria)')]),
         caixa,
+        h('h4', { class: 'ft-tg', text: 'Privacidade' }),
+        gfCampo('Ocultar grupos com menos de (casos)', u.priv, 'grupos, linhas e células pequenos somem ou viram “<N”, para não identificar famílias; tipos que ainda não aplicam isso não são desenhados'),
         h('div', { class: 'ft-linha' }, [h('button', { type: 'button', class: 'ft-btn peq', text: 'Limpar ajustes', on: { click: gfLimparAjustes } })])
       ])
     ]);
@@ -964,7 +968,7 @@
   }
   function gfLimparAjustes() {
     var u = gf.ui; u.filtros.textContent = ''; gfLinhaFiltro();
-    u.top.value = ''; u.topdir.value = 'desc'; u.faixa.value = ''; u.per.value = ''; u.met.value = ''; u.pct.checked = false; u.meta.value = '';
+    u.top.value = ''; u.topdir.value = 'desc'; u.faixa.value = ''; u.per.value = ''; u.met.value = ''; u.pct.checked = false; u.meta.value = ''; u.priv.value = '';
     gfBotoes();
   }
 
@@ -989,6 +993,8 @@
     if (n != null) { if (isNaN(n) || n < 1 || n > 100 || Math.round(n) !== n) o.erros.push('Top N: use um número inteiro de 1 a 100.'); else o.top = { n: n, dir: u.topdir.value }; }
     var fx = gfNum(u.faixa.value);
     if (fx != null) { if (isNaN(fx) || fx <= 0) o.erros.push('Faixas: use um número maior que zero.'); else o.faixa = fx; }
+    var pv = gfNum(u.priv.value);
+    if (pv != null) { if (isNaN(pv) || pv < 2 || pv > 50 || Math.round(pv) !== pv) o.erros.push('Privacidade: use um número inteiro de 2 a 50 (por exemplo, 5).'); else o.priv = pv; }
     var mt2 = gfNum(u.meta.value);
     if (mt2 != null) { if (isNaN(mt2)) o.erros.push('Meta: use um número.'); else o.meta = mt2; }
     return o;
