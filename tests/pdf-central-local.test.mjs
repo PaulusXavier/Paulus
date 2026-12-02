@@ -123,7 +123,7 @@ const VALORES = {
   buscar: { termo: 'Fatura' }, trechos: { termo: 'pagamento' }, resumo: { quantas: '3' }, dados: { quais: ['cpf', 'email'] }, tarjar: { padroes: ['cpf'], termos: 'Fatura' }
 };
 const SEM_RESULTADO_NO_TESTE = new Set(['tabela', 'achatar', 'camposCsv', 'campos']);   // o PDF do teste não tem tabela nem formulário: a oficina responde ok:false e isso está certo
-const SO_MONTA = new Set(['imagem', 'preencher']);   // imagem precisa de foto anexada; preencher precisa de PDF com formulário: aqui só confere que o pedido se monta
+const SO_MONTA = new Set(['imagem', 'preencher', 'fotos']);   // imagem precisa de foto anexada; preencher precisa de PDF com formulário: aqui só confere que o pedido se monta
 const PRECISA_DESENHAR = new Set(['tarjarManual', 'tarjar', 'ocr', 'imagens', 'comprimir']);          // precisam do canvas do navegador
 
 test('central local: cada ferramenta monta um pedido que a oficina executa', async () => {
@@ -131,7 +131,7 @@ test('central local: cada ferramenta monta um pedido que a oficina executa', asy
   const arq = [{ nome: 'a.pdf', bytes }], dois = [{ nome: 'a.pdf', bytes }, { nome: 'b.pdf', bytes: bytes2 }];
   for (const f of CENTRAL_PDF_FERRAMENTAS) {
     const multi = f.precisa === 'varios' || f.precisa === 'dois', iguais = [{ nome: 'a.pdf', bytes }, { nome: 'b.pdf', bytes: bytes.slice() }], lista = f.id === 'intercalar' ? iguais : multi ? dois : arq;   // intercalar exige o mesmo número de páginas
-    const m = montarPedidoCentral(f.id, VALORES[f.id] || {}, { total: 4, nArquivos: lista.length + (f.id === 'imagem' ? 1 : 0), nPdfs: lista.length });
+    const m = montarPedidoCentral(f.id, VALORES[f.id] || {}, { total: 4, nArquivos: f.id === 'fotos' ? 2 : lista.length + (f.id === 'imagem' ? 1 : 0), nPdfs: f.id === 'fotos' ? 0 : lista.length });
     assert.ok(!m.erro, f.id + ': ' + m.erro);
     assert.equal(m.via, f.via, f.id);
     if (m.via === 'senha' || m.via === 'senha-abrir' || SO_MONTA.has(f.id) || PRECISA_DESENHAR.has(f.id)) continue;
@@ -185,4 +185,36 @@ test('README: o total de ferramentas da Central de PDF confere com o catálogo',
   const m = /busca e agrupa as (\d+) ferramentas/.exec(readme);
   assert.ok(m, 'README sem a frase "busca e agrupa as N ferramentas"');
   assert.equal(Number(m[1]), CENTRAL_PDF_FERRAMENTAS.length);
+});
+
+test('central local: Fotos → PDF monta o pedido e exige foto', () => {
+  assert.equal(montarPedidoCentral('fotos', { tamanho: 'foto' }, { nArquivos: 2, nPdfs: 0 }).operacoes[0].tamanho, 'foto');
+  assert.equal(montarPedidoCentral('fotos', { tamanho: 'xx' }, { nArquivos: 1, nPdfs: 0 }).operacoes[0].tamanho, 'a4');
+  assert.match(montarPedidoCentral('fotos', {}, { nArquivos: 1, nPdfs: 1 }).erro, /foto/);
+});
+
+test('central local: Fotos → PDF gera uma página por foto, na ordem', async () => {
+  const { readFileSync } = await import('node:fs');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
+  const foto = (nome, w, h) => ({ nome, bytes: new Uint8Array(png) });
+  const arqs = () => [foto('a.png'), foto('b.png'), foto('c.png')];
+  const r = await editarPdf([{ op: 'fotos', tamanho: 'a4' }], arqs(), { PDFLib });
+  assert.equal(r.ok, true, r.texto);
+  assert.equal(r.arquivos.length, 1);
+  assert.equal(r.arquivos[0].paginas, 3);
+  assert.equal(r.arquivos[0].nome, 'a-fotos.pdf');
+  const r2 = await editarPdf([{ op: 'fotos', tamanho: 'foto' }], arqs().slice(0, 1), { PDFLib });
+  assert.equal(r2.ok, true, r2.texto);
+  const d = await PDFLib.PDFDocument.load(r2.arquivos[0].bytes);
+  assert.equal(Math.round(d.getPage(0).getWidth()), 1);
+});
+
+test('central local: Fotos → PDF respeita a orientação EXIF', async () => {
+  const { readFileSync } = await import('node:fs');
+  const bytes = new Uint8Array(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixture-exif6.jpg')));   // 80x40, EXIF 6 (deve aparecer em pé)
+  const r = await editarPdf([{ op: 'fotos', tamanho: 'foto' }], [{ nome: 'f.jpg', bytes }], { PDFLib });
+  assert.equal(r.ok, true, r.texto);
+  const d = await PDFLib.PDFDocument.load(r.arquivos[0].bytes);
+  assert.equal(Math.round(d.getPage(0).getWidth()), 40);
+  assert.equal(Math.round(d.getPage(0).getHeight()), 80);
 });
