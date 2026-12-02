@@ -97,3 +97,13 @@ test('docs.js extrai a primeira folha XLSX localmente e devolve tabela TSV', asy
   assert.match(r.texto, /jan\t10\taberto/);
   assert.match(r.texto, /fev\t20\tfechado/);
 });
+
+test('gráfico simples traz o CSV dos números (barras, pizza, histograma) e a dispersão não finge ter um', () => {
+  const tab = 'Departamento;Idade\nRH;30\nTI;40\nRH;50\nTI;20\nRH;33\nTI;41';
+  const b = graficoResponder('gráfico de barras de Departamento', tab);
+  assert.equal(b.csv, 'Departamento;Frequência\r\nRH;3\r\nTI;3\r\n'); assert.match(b.csvNome, /^grafico-.*\.csv$/);
+  assert.match(graficoResponder('pizza de Departamento', tab).csv, /^Departamento;/);
+  const h = graficoResponder('histograma de Idade', tab); assert.ok(h.csv.split('\r\n').length > 3 && /;/.test(h.csv));
+  const d = graficoResponder('dispersão de Idade e Idade', 'a;b\n1;2\n2;3\n3;5\n4;4');
+  assert.ok(!d || d.csv === undefined, 'dispersão não tem CSV de rótulos/valores');
+});

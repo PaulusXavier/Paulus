@@ -67,6 +67,7 @@ test('todo botão de tipo de gráfico gera um pedido que os gráficos locais des
   // colunas certas para cada tipo (número, categoria ou escala)
   const por = {
     'Barras': ['Departamento', ''], 'Colunas agrupadas': ['Departamento', 'Status'], 'Colunas 100%': ['Departamento', 'Status'],
+    'Histograma com curva normal': ['Idade', ''], 'Bland-Altman': ['Salário', 'Bônus'], 'Mosaico': ['Departamento', 'Status'], 'Pequenos múltiplos': ['Departamento', ''], 'Barras + linha (2 eixos)': ['Salário', 'Bônus'],
     'Média por grupo': ['Salário', 'Departamento'], 'Soma por grupo': ['Salário', 'Departamento'], 'Barras divergentes': ['Salário', 'Departamento'],
     'Cascata': ['Salário', 'Departamento'], 'Radar': ['Salário', 'Departamento'], 'Antes e depois (haltere)': ['Salário', 'Bônus'], 'Antes e depois (slope)': ['Salário', 'Bônus'],
     'Likert': ['Nota', ''], 'Sankey': ['Departamento', 'Status'], 'Pirâmide': ['Idade', 'Status'],
@@ -76,7 +77,7 @@ test('todo botão de tipo de gráfico gera um pedido que os gráficos locais des
     'Área empilhada': ['Status', ''], 'Ranking no tempo (bump)': ['Departamento', ''], 'Cronograma (Gantt)': ['Departamento', ''], 'Bala (meta por grupo)': ['Salário', 'Departamento'], 'Dispersão': ['Idade', 'Salário']
   };
   const nTipos = F._teste.TIPOS.length;
-  assert.ok(nTipos >= 46, 'o painel deve oferecer todos os tipos que o motor desenha (' + nTipos + ')');
+  assert.ok(nTipos >= 53, 'o painel deve oferecer todos os tipos que o motor desenha (' + nTipos + ')');
   for (const t of F._teste.TIPOS) {
     const [a, b] = por[t.r] || (t.min === 0 ? ['', ''] : ['Departamento', '']);
     const pedido = t.f(a, b, { meta: 5000 });
@@ -147,4 +148,63 @@ test('painel: perfil das colunas, aviso de tipo errado e escolha de aba', () => 
   const r = T.gfRenderizar(api, doc, 'gráfico de barras de contagem de Bairro na aba Visitas');
   assert.ok(r && r.svg, r && r.texto);
   assert.match(r.svg, /Bairro|Contagem/);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Baixar o gráfico da prévia (SVG, CSV e PNG), sem passar pela conversa
+
+function carregarComDownloads() {
+  const baixados = [], win = {};
+  const el = () => ({ setAttribute(k, v) { this[k] = v; }, appendChild() {}, addEventListener() {}, click() { baixados.push({ nome: this.download, href: this.href }); }, remove() {}, style: {} });
+  const doc = { readyState: 'complete', getElementById: () => null, addEventListener() {}, createElement: el, createTextNode: (t) => ({ t }), body: { appendChild() {} } };
+  class Blob { constructor(partes, o) { this.partes = partes; this.type = (o && o.type) || ''; } }
+  const URL_ = { createObjectURL: (b) => { const id = 'blob:' + baixados.length + ':' + Math.random(); URL_.mapa.set(id, b); return id; }, revokeObjectURL() {}, mapa: new Map() };
+  const ctx = vm.createContext({ window: win, document: doc, console, Blob, URL: URL_, setTimeout: () => 0 });
+  vm.runInContext(js, ctx);
+  return { F: win.PaulusFerramentas, baixados, URL: URL_ };
+}
+
+test('baixar: o nome do arquivo vem do título, sem acento nem símbolo', () => {
+  const { F } = carregarComDownloads(), n = F._teste.nomeGrafico;
+  assert.equal(n({ grafico: { titulo: 'Média de Salário por Departamento (2026)' } }, 'svg'), 'paulus-media-de-salario-por-departamento-2026.svg');
+  assert.equal(n({}, 'png'), 'paulus-grafico.png');
+  assert.ok(n({ grafico: { titulo: 'x'.repeat(200) } }, 'csv').length < 80);
+});
+
+test('baixar SVG e CSV: entrega o conteúdo do gráfico (CSV com BOM para o Excel abrir os acentos) e não chama IA nem rede', () => {
+  const { F, baixados, URL } = carregarComDownloads();
+  const r = graficoDesenhar('barras de contagem por Departamento', 'Departamento;Idade\nRH;30\nTI;40\nRH;50\nTI;20\nRH;33\nTI;41');
+  assert.ok(r && r.svg && r.csv, 'o gráfico simples traz SVG e CSV');
+  F._teste.gfBaixar(r, 'svg');
+  F._teste.gfBaixar(r, 'csv');
+  assert.equal(baixados.length, 2);
+  assert.match(baixados[0].nome, /^paulus-.*\.svg$/); assert.match(baixados[1].nome, /\.csv$/);
+  const svg = URL.mapa.get(baixados[0].href), csv = URL.mapa.get(baixados[1].href);
+  assert.equal(svg.partes[0], r.svg); assert.match(svg.type, /image\/svg\+xml/);
+  assert.equal(csv.partes[0], '\ufeff' + r.csv); assert.match(csv.type, /text\/csv/);
+});
+
+test('baixar: sem gráfico ou sem CSV não baixa nada (e não quebra)', () => {
+  const { F, baixados } = carregarComDownloads();
+  F._teste.gfBaixar(null, 'svg'); F._teste.gfBaixar({ texto: 'erro' }, 'svg'); F._teste.gfBaixar({ svg: '<svg/>' }, 'csv');
+  assert.equal(baixados.length, 0);
+});
+
+test('baixar PNG: lê o tamanho do viewBox e recusa SVG sem ele', async () => {
+  const { F } = carregarComDownloads();
+  await assert.rejects(F._teste.svgParaPng('<svg xmlns="http://www.w3.org/2000/svg"></svg>', 2), /viewBox/);
+});
+
+test('o painel mostra os três botões de baixar na prévia (SVG, PNG, CSV) e o CSV só quando existe', () => {
+  assert.match(js, /\['svg', '⤓ Baixar SVG'/); assert.match(js, /\['png', '⤓ Baixar PNG'/); assert.match(js, /\['csv', '⤓ Baixar CSV'/);
+  assert.match(js, /if \(f\[0\] === 'csv' && !r\.csv\) return;/);
+});
+
+test('o painel oferece todos os tipos que o motor sabe desenhar (paridade com a detecção)', () => {
+  const { F } = carregarComDownloads(), rotulos = F._teste.TIPOS.map((t) => t.r.toLowerCase()).join(' | ');
+  ['bland-altman', 'scree plot', 'coordenadas paralelas', 'mosaico', 'pequenos múltiplos', 'barras + linha', 'histograma com curva normal'].forEach((n) => assert.ok(rotulos.includes(n), 'falta botão: ' + n));
+  const motor = readFileSync(new URL('../shared/grafico-novos.mjs', import.meta.url), 'utf8');
+  const detectados = [...motor.matchAll(/^  \['([a-z]+)', \//gm)].map((m) => m[1]);
+  const fun = /function gnvFun\(tipo\) \{\s*return \{([^}]*)\}/.exec(motor)[1];
+  detectados.forEach((k) => assert.ok(new RegExp('\\b' + k + ':').test(fun), 'o motor detecta "' + k + '" mas não tem função que o desenhe'));
 });

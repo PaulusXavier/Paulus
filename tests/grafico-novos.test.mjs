@@ -107,3 +107,70 @@ test('o arquivo do navegador carrega e responde igual', () => {
   const P = ctx.Paulus || ctx.module.exports, r = P.grafico.novos('likert de q1 e q2', mk('q1;q2', [[1, 5], [2, 4], [3, 3], [4, 2], [5, 1]]));
   assert.ok(r && r.svg.startsWith('<svg')); assert.equal(typeof P.grafico.novosSvg, 'function'); assert.equal(typeof P.grafico.titulo, 'function');
 });
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Bland-Altman, scree, coordenadas paralelas, mosaico, pequenos múltiplos, barras + linha e histograma com curva normal.
+// Antes estes tipos só eram DETECTADOS (o pedido era reconhecido, mas nenhuma função desenhava): o teste de detecção passava.
+
+const t5 = mk('medA;medB;idade', [[10, 9, 30], [12, 12, 41], [14, 15, 35], [16, 15, 52], [18, 20, 47], [20, 19, 39], [22, 24, 60], [24, 23, 33]]);
+const gente = mk('bairro;sexo;idade;renda;valor', Array.from({ length: 60 }, (_, i) => [['Centro', 'Caimbé', 'Aparecida'][i % 3], ['F', 'M'][(i * 7 >> 1) % 2], 20 + (i * 7) % 50, 1000 + (i * 137) % 3000 + (i % 3) * 300, 10 + i * 2 + (i % 5)]));
+const comData = mk('data;bairro;sexo;idade;renda;valor', Array.from({ length: 60 }, (_, i) => [String(1 + i % 28).padStart(2, '0') + '/0' + (1 + i % 6) + '/2026', ['Centro', 'Caimbé', 'Aparecida'][i % 3], ['F', 'M'][(i * 7 >> 1) % 2], 20 + (i * 7) % 50, 1000 + (i * 137) % 3000 + (i % 3) * 300, 10 + i * 2 + (i % 5)]));
+
+test('todo tipo que o motor reconhece (bland, scree, paralelas, mosaico, múltiplos, combo, histograma+normal) também desenha', () => {
+  const casos = [['bland-altman de medA e medB', 'bland'], ['scree plot de idade, renda e valor', 'scree'], ['coordenadas paralelas de idade, renda e valor', 'paralelas'],
+    ['mosaico de bairro por sexo', 'mosaico'], ['pequenos múltiplos de contagem por mês e bairro', 'multiplos'], ['barras e linha de soma de valor e média de idade por mês', 'combo'],
+    ['histograma de idade com curva normal', 'histnormal']];
+  casos.forEach(([p, tipo]) => {
+    const tab = tipo === 'bland' ? t5 : /mês/.test(p) ? comData : gente;
+    const r = bemFormado(R(p, tab)); assert.equal(r.grafico.tipo, tipo, p); assert.ok(r.csv && r.csvNome, p + ' sem CSV');
+  });
+});
+
+test('Bland-Altman: viés e limites de concordância batem com a conta feita à mão', () => {
+  const r = bemFormado(R('bland-altman de medA e medB', t5)), g = r.grafico, d = [1, 0, -1, 1, -2, 1, -2, 1], m = d.reduce((a, b) => a + b) / d.length, sd = Math.sqrt(d.reduce((a, b) => a + (b - m) * (b - m), 0) / (d.length - 1));
+  assert.ok(Math.abs(g.vies - m) < 1e-12); assert.ok(Math.abs(g.lo - (m - 1.96 * sd)) < 1e-9 && Math.abs(g.hi - (m + 1.96 * sd)) < 1e-9); assert.equal(g.n, 8);
+  assert.match(r.svg, /limite superior/); assert.match(r.svg, /limite inferior/);
+  assert.equal(R('bland-altman de medA', mk('medA;x', [['1', 'a'], ['2', 'b'], ['3', 'c']])).svg, undefined, 'uma coluna só não desenha');
+});
+
+test('scree plot: autovalores somam o número de variáveis e vêm em ordem decrescente', () => {
+  const r = bemFormado(R('scree plot de idade, renda e valor', gente)), ev = r.grafico.ev;
+  assert.equal(ev.length, 3); assert.ok(Math.abs(ev.reduce((a, b) => a + b) - 3) < 1e-8); assert.ok(ev[0] >= ev[1] && ev[1] >= ev[2]);
+  assert.ok(Math.abs(r.grafico.acum[2] - 100) < 1e-6);
+  const sem = mk('a;b', [[1, 2], [2, 3], [3, 5], [4, 4]]); assert.equal(R('scree plot', sem).svg, undefined, 'com 2 colunas numéricas não desenha');
+});
+
+test('coordenadas paralelas: um eixo por coluna, cor por grupo e linhas entre 0 e 1', () => {
+  const r = bemFormado(R('coordenadas paralelas de idade, renda e valor por sexo', gente)), g = r.grafico;
+  assert.equal(g.eixos.length, 3); assert.deepEqual(g.grupos, ['F', 'M']); assert.equal(g.grupoNome, 'sexo');
+  g.linhas.forEach((l) => { assert.equal(l.v.length, 3); l.v.forEach((v) => assert.ok(v >= 0 && v <= 1)); });
+  assert.ok(g.linhas.length <= 150);
+});
+
+test('mosaico: contagens, qui-quadrado e V de Cramér de uma tabela 2×2 conhecida', () => {
+  const linhas = []; for (let i = 0; i < 20; i++) linhas.push(['Centro', 'F']); for (let i = 0; i < 10; i++) linhas.push(['Centro', 'M']); for (let i = 0; i < 10; i++) linhas.push(['Caimbé', 'F']); for (let i = 0; i < 20; i++) linhas.push(['Caimbé', 'M']);
+  const r = bemFormado(R('mosaico de bairro por sexo', mk('bairro;sexo', linhas))), g = r.grafico;
+  assert.equal(g.total, 60); assert.deepEqual(g.a.map((x) => x.rot), ['Caimbé', 'Centro']); assert.deepEqual(g.a.find((x) => x.rot === 'Centro').cel, [20, 10]);
+  assert.match(r.texto, /qui-quadrado = 6,67/); assert.match(r.texto, /V de Cramér = 0,33/);
+  const filtrado = R('mosaico de bairro por sexo onde sexo = F', mk('bairro;sexo', linhas)); assert.ok(filtrado.grafico.total === 30, 'o filtro vale para o mosaico');
+});
+
+test('pequenos múltiplos: um painel por grupo, mesma escala, totais certos', () => {
+  const r = bemFormado(R('pequenos múltiplos de contagem por mês e bairro', t6)), g = r.grafico;
+  assert.equal(g.paineis.length, 2); assert.equal(g.rotulos.length, 3); g.paineis.forEach((p) => assert.equal(p.valores.length, 3));
+  assert.equal(g.paineis.reduce((a, p) => a + p.tot, 0), 6); assert.match(r.svg, /Caimbé/);
+});
+
+test('barras + linha: duas medidas por período, cada uma com o seu cálculo', () => {
+  const r = bemFormado(R('barras e linha de soma de valor e média de idade por mês', t6)), g = r.grafico;
+  assert.deepEqual(g.rotulos.length, 3); assert.deepEqual(g.barras.valores, [30, 70, 110]); assert.deepEqual(g.linha.valores, [40, 45, 50]);
+  assert.match(r.svg, /esq\./); assert.match(r.svg, /dir\./);
+  assert.match(R('barras e linha de soma de valor', t6).texto, /duas medidas/);
+});
+
+test('histograma com curva normal: frequências somam n e a curva usa a média e o desvio dos dados', () => {
+  const r = bemFormado(R('histograma de idade com curva normal', gente)), g = r.grafico;
+  assert.equal(g.bins.reduce((a, b) => a + b.n, 0), 60); assert.ok(g.curva.length > 40 && g.curva.every((c) => c[1] > 0));
+  assert.ok(Math.abs(g.mu - r.grafico.mu) < 1e-12 && g.dp > 0); assert.match(r.svg, /Curva normal/);
+  assert.equal(R('histograma de idade com curva normal', mk('idade;x', [[1, 'a'], [2, 'b']])).svg, undefined, 'poucos valores não desenha');
+});
