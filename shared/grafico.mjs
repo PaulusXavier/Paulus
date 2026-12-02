@@ -83,8 +83,17 @@ function resposta(texto, g, tabela, nota) {
     tipo: 'grafico', analise: g.tipo,
     texto: `Gráfico de ${g.titulo.toLowerCase()} criado localmente. ${descr}${notaBase}\n\nA base não saiu deste aparelho e não consumiu cota de IA.`,
     svg: graficoSVG(g), grafico: g, sensivel: true, fontes: [],
-    avisos: (tabela.avisos || []).slice(), pergunta: '', docs: []
+    avisos: (tabela.avisos || []).slice(), pergunta: '', docs: [],
+    ...graficoCsvSimples(g)
   };
+}
+// CSV dos números do gráfico simples (barras, pizza, histograma, linhas): mesmo formato dos outros gráficos (; e vírgula decimal)
+function graficoCsvSimples(g) {
+  if (!g || g.tipo === 'dispersao' || !Array.isArray(g.labels) || !Array.isArray(g.values) || !g.labels.length) return {};
+  const cel = (c) => { const t = typeof c === 'number' ? String(Math.round(c * 100) / 100).replace('.', ',') : String(c == null ? '' : c); return /[;"\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const linhas = [[g.xLabel || 'categoria', g.yLabel || 'valor']].concat(g.labels.map((l, i) => [l, g.values[i]]));
+  const slug = String(g.titulo || 'grafico').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'grafico';
+  return { csv: linhas.map((l) => l.map(cel).join(';')).join('\r\n') + '\r\n', csvNome: 'grafico-' + slug + '.csv' };
 }
 
 export function graficoResponder(texto, conteudoTabela) {

@@ -10,7 +10,7 @@
 //
 // Reaproveita a leitura de pedidos do agrupamento (tabela-agrupar.mjs): colunas, filtros ("onde idade >= 60"), datas ("por mês"),
 // faixas e top N valem aqui também. Colunas que identificam pessoas já saem da tabela na leitura e nunca viram eixo nem grupo.
-import { psiLerTabela, psiNorm, psiMencoes, psiRanks } from './psicometria.mjs';
+import { psiLerTabela, psiNorm, psiMencoes, psiRanks, psiMatrizCorr, psiAutoSim, psiChiSf } from './psicometria.mjs';
 import { agruparDados, agruparIndices } from './tabela-agrupar.mjs';
 import { gnvDesenhar } from './grafico-novos-svg.mjs';
 import { gexXml, gexFin, gexFmt, gexCorta } from './grafico-extra-svg.mjs';
@@ -189,9 +189,9 @@ export function graficoNovosResponder(texto, conteudoTabela) {
   if (idx && !idx.length) return gnvResp('Nenhum registro atende ao pedido. Filtro: ' + filtroTxt + '.', null);
   try { return fun(ctx); } catch (e) { return gnvMsg('Não consegui montar esse gráfico com os dados da tabela.', tabela); }
 }
-const GNV_USA_AD = ['bala', 'combo', 'mosaico', 'multiplos'];
+const GNV_USA_AD = ['bala', 'combo', 'multiplos'];
 function gnvFun(tipo) {
-  return { likert: gnvLikert, slope: gnvAntesDepois, haltere: gnvAntesDepois, ic: gnvIc, roc: gnvRoc, bala: gnvBala, tiras: gnvTiras }[tipo] || null;
+  return { likert: gnvLikert, slope: gnvAntesDepois, haltere: gnvAntesDepois, ic: gnvIc, roc: gnvRoc, bala: gnvBala, tiras: gnvTiras, bland: gnvBland, scree: gnvScree, paralelas: gnvParalelas, mosaico: gnvMosaico, multiplos: gnvMultiplos, combo: gnvCombo, histnormal: gnvHistNormal }[tipo] || null;
 }
 
 // ------------------------------------------------------------------ Likert divergente
@@ -364,4 +364,154 @@ function gnvTiras(ctx) {
   g.descr = grupos.map((x) => x.rot + ': mediana ' + gexFmt(x.med, 2) + ' (n=' + x.n + ')').join('; ') + '. Cada ponto é um registro; a barra escura marca a mediana.';
   const csv = gnvCsv([['Grupo', 'n', 'mediana', 'média']].concat(grupos.map((x) => [x.rot, x.n, x.med, x.media])));
   return gnvFinal(ctx, g, r.usados, { csv: csv, csvNome: 'tiras-' + gnvArq(num.nome) + '.csv' });
+}
+
+
+// ------------------------------------------------------------------ apoio dos gráficos de várias colunas
+
+// colunas numéricas: as citadas no pedido (se houver ao menos "min"); senão, todas as numéricas úteis da tabela
+function gnvNumsTodas(ctx, min, max) {
+  const m = gnvNumsMenc(ctx).filter((c) => !gnvEhData(c));
+  if (m.length >= min) return m.slice(0, max);
+  return gnvUteis(ctx.tabela).filter((c) => c.tipo === 'num' && c.nUnicos > 1 && !gnvEhData(c)).slice(0, max);
+}
+// linhas (dentro do filtro) em que todas as colunas têm número
+function gnvCompletas(ctx, cols) {
+  const out = []; gnvIdx(ctx, cols[0]).forEach((i) => { const v = cols.map((c) => c.valores[i]); if (v.every(gexFin)) out.push(v); }); return out;
+}
+const gnvTop = (mp, k) => Array.from(mp.entries()).sort((a, b) => b[1] - a[1]).slice(0, k).map((e) => e[0]);
+
+// ------------------------------------------------------------------ Bland-Altman
+
+function gnvBland(ctx) {
+  const cols = gnvNumsTodas(ctx, 2, 2);
+  if (cols.length < 2) return gnvMsg('O gráfico de Bland-Altman precisa de duas colunas numéricas que medem a mesma coisa (exemplo: “bland-altman de medida1 e medida2”).', ctx.tabela);
+  const L = gnvCompletas(ctx, cols);
+  if (L.length < 3) return gnvVazio(ctx) || gnvMsg('Há poucos pares completos de ' + cols[0].nome + ' e ' + cols[1].nome + ' (preciso de ao menos 3).', ctx.tabela);
+  const pts = L.map((v) => [(v[0] + v[1]) / 2, v[0] - v[1]]), d = pts.map((q) => q[1]), vies = gnvMedia(d), dp = gnvDp(d), lo = vies - 1.96 * dp, hi = vies + 1.96 * dp;
+  const fora = d.filter((x) => x < lo || x > hi).length, notas = [];
+  const amostra = pts.length > 400 ? gnvAmostra(pts, 400) : pts; if (amostra.length < pts.length) notas.push('Desenhei 400 dos ' + pts.length + ' pares (amostra regular); viés e limites usam todos.');
+  const g = { tipo: 'bland', titulo: 'Bland-Altman: ' + cols[0].nome + ' e ' + cols[1].nome, pts: amostra, vies: vies, lo: lo, hi: hi, dp: dp, n: pts.length, nomeA: cols[0].nome, nomeB: cols[1].nome, notas: notas, sub: (ctx.filtroTxt ? ctx.filtroTxt + ' · ' : '') + pts.length + ' pares' };
+  g.descr = 'Viés (média de ' + cols[0].nome + ' − ' + cols[1].nome + ') = ' + gexFmt(vies, 2) + '; limites de concordância de 95%: ' + gexFmt(lo, 2) + ' a ' + gexFmt(hi, 2) + '. ' + fora + ' de ' + pts.length + ' pares ficam fora dos limites. Se os pontos se abrem em leque ou sobem/descem, a diferença depende do tamanho da medida.';
+  const csv = gnvCsv([['média das duas', 'diferença (' + cols[0].nome + ' − ' + cols[1].nome + ')']].concat(pts.slice(0, 2000)));
+  return gnvFinal(ctx, g, pts.length, { csv: csv, csvNome: 'bland-altman.csv' });
+}
+
+// ------------------------------------------------------------------ scree plot (autovalores da matriz de correlação)
+
+function gnvScree(ctx) {
+  const cols = gnvNumsTodas(ctx, 3, 12);
+  if (cols.length < 3) return gnvMsg('O scree plot precisa de ao menos 3 colunas numéricas (exemplo: “scree plot de q1, q2, q3, q4”).', ctx.tabela);
+  const L = gnvCompletas(ctx, cols);
+  if (L.length < cols.length + 2) return gnvVazio(ctx) || gnvMsg('Há poucas linhas completas para as ' + cols.length + ' colunas (preciso de pelo menos ' + (cols.length + 2) + ').', ctx.tabela);
+  const dados = cols.map((_, j) => L.map((r) => r[j])), R = psiMatrizCorr(dados);
+  if (R.some((r) => r.some((x) => !Number.isFinite(x)))) return gnvMsg('Alguma coluna não varia (todos os valores iguais), então não dá para calcular a correlação.', ctx.tabela);
+  const ev = psiAutoSim(R).valores.map((x) => Math.max(0, x)), tot = gnvSoma(ev) || 1, pct = ev.map((x) => x / tot * 100), kaiser = ev.filter((x) => x > 1).length;
+  let ac = 0; const acum = pct.map((x) => (ac += x));
+  const g = { tipo: 'scree', titulo: 'Scree plot de ' + cols.length + ' variáveis', ev: ev, pct: pct, acum: acum, nomes: cols.map((c) => c.nome), kaiser: kaiser, n: L.length, notas: ['O número de componentes a reter é decisão sua: junte o cotovelo da curva, o critério de Kaiser (autovalor > 1) e o sentido teórico.'], sub: (ctx.filtroTxt ? ctx.filtroTxt + ' · ' : '') + L.length + ' linhas completas' };
+  g.descr = 'O 1º componente explica ' + gexFmt(pct[0], 1) + '% da variância' + (kaiser ? '; ' + kaiser + ' componente(s) têm autovalor acima de 1 e juntos explicam ' + gexFmt(acum[kaiser - 1], 1) + '%' : '; nenhum tem autovalor acima de 1') + '.';
+  const csv = gnvCsv([['componente', 'autovalor', '% da variância', '% acumulada']].concat(ev.map((x, i) => ['CP' + (i + 1), x, pct[i], acum[i]])));
+  return gnvFinal(ctx, g, L.length, { csv: csv, csvNome: 'scree.csv' });
+}
+
+// ------------------------------------------------------------------ coordenadas paralelas
+
+function gnvParalelas(ctx) {
+  const cols = gnvNumsTodas(ctx, 3, 8);
+  if (cols.length < 3) return gnvMsg('As coordenadas paralelas precisam de ao menos 3 colunas numéricas (exemplo: “coordenadas paralelas de idade, renda e valor”).', ctx.tabela);
+  let grp = gnvGrupo(ctx, cols); if (grp && grp.nUnicos > GNV_MAX_GRUPOS) grp = null;
+  const linhas = [], notas = [];
+  gnvIdx(ctx, cols[0]).forEach((i) => { const v = cols.map((c) => c.valores[i]); if (!v.every(gexFin)) return; if (grp && grp.valores[i] == null) return; linhas.push({ v: v, k: grp ? gnvRot(grp.valores[i]) : '' }); });
+  if (linhas.length < 3) return gnvVazio(ctx) || gnvMsg('Há poucas linhas completas nas colunas escolhidas (preciso de ao menos 3).', ctx.tabela);
+  const eixos = cols.map((c, j) => { const xs = linhas.map((l) => l.v[j]); return { nome: c.nome, lo: Math.min.apply(null, xs), hi: Math.max.apply(null, xs) }; });
+  const grupos = grp ? Array.from(new Set(linhas.map((l) => l.k))).sort(gnvCmpRot) : [];
+  const amostra = gnvAmostra(linhas, GNV_MAX_PONTOS); if (amostra.length < linhas.length) notas.push('Desenhei ' + amostra.length + ' das ' + linhas.length + ' linhas (amostra regular).');
+  notas.push('Cada eixo vai do menor ao maior valor da própria coluna, por isso só se comparam formas, não alturas entre eixos.');
+  const norm = amostra.map((l) => ({ v: l.v.map((x, j) => (eixos[j].hi > eixos[j].lo ? (x - eixos[j].lo) / (eixos[j].hi - eixos[j].lo) : 0.5)), k: grp ? grupos.indexOf(l.k) : 0 }));
+  const g = { tipo: 'paralelas', titulo: 'Coordenadas paralelas de ' + cols.map((c) => c.nome).join(', '), eixos: eixos, linhas: norm, grupos: grupos, grupoNome: grp ? grp.nome : '', n: linhas.length, notas: notas, sub: (ctx.filtroTxt ? ctx.filtroTxt + ' · ' : '') + linhas.length + ' linhas' + (grp ? ' · cor: ' + grp.nome : '') };
+  g.descr = 'Cada linha é um registro que passa pelos ' + cols.length + ' eixos' + (grp ? ', colorida por ' + grp.nome : '') + '. Linhas que se cruzam entre dois eixos vizinhos indicam relação inversa entre eles.';
+  const csv = gnvCsv([cols.map((c) => c.nome).concat(grp ? [grp.nome] : [])].concat(linhas.slice(0, 2000).map((l) => l.v.concat(grp ? [l.k] : []))));
+  return gnvFinal(ctx, g, linhas.length, { csv: csv, csvNome: 'coordenadas-paralelas.csv' });
+}
+
+// ------------------------------------------------------------------ mosaico (duas categorias)
+
+function gnvMosaico(ctx) {
+  const ok = (c) => gnvEhGrupo(c) && !gnvEhData(c) && c.nUnicos <= 40;
+  let cs = gnvMenc(ctx).map((x) => x.c).filter(ok);
+  if (cs.length < 2) gnvUteis(ctx.tabela).filter((c) => ok(c) && cs.indexOf(c) < 0).forEach((c) => { if (cs.length < 2) cs.push(c); });
+  if (cs.length < 2) return gnvMsg('O mosaico precisa de duas colunas de categorias (exemplo: “mosaico de bairro por sexo”).', ctx.tabela);
+  const A = cs[0], B = cs[1], ca = new Map(), cb = new Map(), par = new Map(); let total = 0;
+  gnvIdx(ctx, A).forEach((i) => { const a = A.valores[i], b = B.valores[i]; if (a == null || b == null) return; const ra = gnvRot(a), rb = gnvRot(b); total++; ca.set(ra, (ca.get(ra) || 0) + 1); cb.set(rb, (cb.get(rb) || 0) + 1); par.set(ra + '\u0001' + rb, (par.get(ra + '\u0001' + rb) || 0) + 1); });
+  if (!total) return gnvVazio(ctx) || gnvMsg('Não há linhas com ' + A.nome + ' e ' + B.nome + ' preenchidos.', ctx.tabela);
+  const notas = [], la = gnvTop(ca, GNV_MAX_GRUPOS).sort(gnvCmpRot), lb = gnvTop(cb, GNV_MAX_GRUPOS).sort(gnvCmpRot);
+  if (ca.size > la.length) notas.push('Mostrei as ' + la.length + ' maiores categorias de ' + A.nome + ' (de ' + ca.size + ').');
+  if (cb.size > lb.length) notas.push('Mostrei as ' + lb.length + ' maiores categorias de ' + B.nome + ' (de ' + cb.size + ').');
+  const a = la.map((ra) => { const cel = lb.map((rb) => par.get(ra + '\u0001' + rb) || 0); return { rot: ra, n: gnvSoma(cel), cel: cel }; }).filter((x) => x.n > 0);
+  const usados = gnvSoma(a.map((x) => x.n)), colN = lb.map((_, j) => gnvSoma(a.map((x) => x.cel[j])));
+  let chi = 0; a.forEach((x) => x.cel.forEach((o, j) => { const e = x.n * colN[j] / usados; if (e > 0) chi += (o - e) * (o - e) / e; }));
+  const gl = (a.length - 1) * (lb.length - 1), p = gl > 0 ? psiChiSf(chi, gl) : NaN, v = gl > 0 ? Math.sqrt(chi / (usados * Math.min(a.length - 1, lb.length - 1))) : NaN;
+  const g = { tipo: 'mosaico', titulo: 'Mosaico de ' + A.nome + ' por ' + B.nome, aNome: A.nome, bNome: B.nome, a: a, b: lb, total: usados, notas: notas, sub: (ctx.filtroTxt ? ctx.filtroTxt + ' · ' : '') + usados + ' registros' };
+  g.descr = 'A largura de cada coluna é o peso de cada categoria de ' + A.nome + '; a altura dos blocos é o percentual de ' + B.nome + ' dentro dela.' + (gl > 0 ? ' Associação: qui-quadrado = ' + gexFmt(chi, 2) + ' (gl = ' + gl + '), V de Cramér = ' + gexFmt(v, 2) + (isFinite(p) ? ', p = ' + (p < 0.001 ? '< 0,001' : gexFmt(p, 3)) : '') + ' (indicativo: com muitas células pequenas, confirme com o teste apropriado).' : '');
+  const csv = gnvCsv([[A.nome + ' \\ ' + B.nome].concat(lb, ['Total'])].concat(a.map((x) => [x.rot].concat(x.cel, [x.n]))));
+  return gnvFinal(ctx, g, usados, { csv: csv, csvNome: 'mosaico.csv' });
+}
+
+// ------------------------------------------------------------------ pequenos múltiplos (um painel por grupo, mesma escala)
+
+const gnvDois = (ctx) => { const ad = ctx.ad; if (!ad || ad.semColunas || ad.erro || !ad.r || ad.r.vazio) return null; const d = ad.r.dados; return d && d.kind === '2d' && d.grade && d.grade.length && d.colunas && d.colunas.length ? d : null; };
+function gnvMultiplos(ctx) {
+  const d = gnvDois(ctx); if (!d) return gnvPedeAgrupar(ctx, 'gráfico de pequenos múltiplos', 'pequenos múltiplos de contagem por mês e bairro');
+  if (d.linhas.length < 2) return gnvResp('Preciso de ao menos 2 períodos ou categorias no eixo horizontal para desenhar as linhas.', null);
+  const notas = [], cab = String((ctx.ad.r.cab && ctx.ad.r.cab[0]) || ''), partes = cab.split(' \\ '), fun = d.fun === 'contagem' ? 'contagem' : d.fun + (d.valNome ? ' de ' + d.valNome : '');
+  let paineis = d.colunas.map((rot, j) => ({ rot: String(rot), valores: d.grade.map((r) => (gexFin(r[j]) ? r[j] : 0)) }));
+  paineis.forEach((p) => { p.tot = gnvSoma(p.valores); });
+  if (paineis.length > 9) { paineis = paineis.slice().sort((x, y) => y.tot - x.tot).slice(0, 9); notas.push('Mostrei os 9 maiores grupos de ' + d.colunas.length + '.'); }
+  const ymax = Math.max.apply(null, paineis.map((p) => Math.max.apply(null, p.valores)).concat([1e-9]));
+  const g = { tipo: 'multiplos', titulo: 'Pequenos múltiplos de ' + fun + (partes.length === 2 ? ' por ' + partes[0] + ' e ' + partes[1] : ''), rotulos: d.linhas.map(String), paineis: paineis, ymax: ymax, yNome: fun, notas: notas.concat(['Todos os painéis usam a mesma escala vertical, para comparar os grupos.']), sub: ctx.filtroTxt || '' };
+  g.descr = paineis.map((p) => p.rot + ': total ' + gexFmt(p.tot, 2)).join('; ') + '.';
+  const csv = gnvCsv([[partes[0] || 'período'].concat(paineis.map((p) => p.rot))].concat(d.linhas.map((r, i) => [r].concat(paineis.map((p) => p.valores[i])))));
+  return gnvFinal(ctx, g, gnvUsadosAd(ctx), { csv: csv, csvNome: 'pequenos-multiplos.csv' });
+}
+
+// ------------------------------------------------------------------ barras + linha (duas medidas, dois eixos)
+
+function gnvCombo(ctx) {
+  const dica = 'barras e linha de soma de valor e média de idade por mês';
+  const lim = String(ctx.limpo || '').replace(/^(?:de|do|da)\s+/i, ''), mm = /^(.*?)\s+((?:por|onde)\s.*)$/i.exec(lim), cabeca = mm ? mm[1] : lim, cauda = mm ? mm[2] : '';
+  const duas = cabeca.split(/\s+e\s+/i).map((x) => x.trim()).filter(Boolean);
+  if (duas.length !== 2 || !cauda) return gnvResp('Diga as duas medidas e como agrupar (exemplo: “' + dica + '”).', null);
+  const rodar = (q) => { let r = null; try { r = agruparDados(q, ctx.tabela); } catch (e) { r = null; } return r; };
+  const r1 = rodar(duas[0] + ' ' + cauda), r2 = rodar(duas[1] + ' ' + cauda);
+  const um = (r) => { if (!r || r.erro || r.semColunas || !r.r || r.r.vazio) return null; const d = r.r.dados; return d && d.kind === '1d' && d.series && d.series.length ? d : null; };
+  const d1 = um(r1), d2 = um(r2);
+  if (!d1 || !d2) return gnvResp((r1 && r1.erro) || (r2 && r2.erro) || 'Não consegui calcular as duas medidas (exemplo: “' + dica + '”).', null);
+  const rot = d1.rotulos.map(String), m2 = new Map(d2.rotulos.map((x, i) => [String(x), d2.series[0].valores[i]]));
+  const v1 = d1.series[0].valores, v2 = rot.map((x) => (m2.has(x) ? m2.get(x) : NaN)), cab = String((r1.r.cab && r1.r.cab[0]) || '').replace(/ \(.*$/, '');
+  if (rot.length < 2) return gnvResp('Preciso de ao menos 2 períodos ou categorias para desenhar barras e linha.', null);
+  const n1 = String(d1.series[0].nome), n2 = String(d2.series[0].nome);
+  const g = { tipo: 'combo', titulo: n1 + ' (barras) e ' + n2 + ' (linha) por ' + cab, rotulos: rot, barras: { nome: n1, valores: v1 }, linha: { nome: n2, valores: v2 }, notas: ['As barras usam o eixo da esquerda e a linha o da direita: as escalas são diferentes.'], sub: ctx.filtroTxt || '' };
+  g.descr = n1 + ' em barras (esquerda) e ' + n2 + ' em linha (direita), por ' + cab + '.';
+  const csv = gnvCsv([[cab, n1, n2]].concat(rot.map((x, i) => [x, v1[i], v2[i]])));
+  return gnvFinal(ctx, g, gnvUsadosAd({ ad: r1, total: ctx.total }), { csv: csv, csvNome: 'barras-e-linha.csv' });
+}
+
+// ------------------------------------------------------------------ histograma com curva normal
+
+function gnvHistNormal(ctx) {
+  const num = gnvNumsMenc(ctx).filter((c) => !gnvEhData(c))[0] || gnvUteis(ctx.tabela).filter((c) => c.tipo === 'num' && c.nUnicos > 2 && !gnvEhData(c))[0];
+  if (!num) return gnvMsg('O histograma com curva normal precisa de uma coluna numérica (exemplo: “histograma de idade com curva normal”).', ctx.tabela);
+  const xs = gnvIdx(ctx, num).map((i) => num.valores[i]).filter(gexFin);
+  if (xs.length < 8) return gnvVazio(ctx) || gnvMsg('Há poucos valores de ' + num.nome + ' (preciso de ao menos 8).', ctx.tabela);
+  const mu = gnvMedia(xs), dp = gnvDp(xs), lo = Math.min.apply(null, xs), hi = Math.max.apply(null, xs);
+  if (!(dp > 0)) return gnvMsg('Todos os valores de ' + num.nome + ' são iguais: não há distribuição para desenhar.', ctx.tabela);
+  const k = Math.max(5, Math.min(20, Math.ceil(Math.log2(xs.length)) + 1)), w = (hi - lo) / k, cont = new Array(k).fill(0);
+  xs.forEach((x) => { cont[Math.min(k - 1, Math.floor((x - lo) / w))]++; });
+  const bins = cont.map((n, i) => ({ lo: lo + i * w, hi: lo + (i + 1) * w, n: n }));
+  const curva = Array.from({ length: 81 }, (_, i) => { const x = lo + (hi - lo) * i / 80, z = (x - mu) / dp; return [x, xs.length * w * Math.exp(-z * z / 2) / (dp * Math.sqrt(2 * Math.PI))]; });
+  const mo = gnvMomentos(xs);
+  const g = { tipo: 'histnormal', titulo: 'Histograma de ' + num.nome + ' com curva normal', nome: num.nome, bins: bins, curva: curva, mu: mu, dp: dp, n: xs.length, assim: mo.assim, curt: mo.curt, notas: ['A curva usa a média e o desvio padrão dos próprios dados. Para decidir sobre normalidade, peça o teste de Shapiro-Wilk em texto.'], sub: (ctx.filtroTxt ? ctx.filtroTxt + ' · ' : '') + xs.length + ' valores' };
+  g.descr = 'Média ' + gexFmt(mu, 2) + ', desvio padrão ' + gexFmt(dp, 2) + ', assimetria ' + gexFmt(mo.assim, 2) + ', curtose em excesso ' + gexFmt(mo.curt, 2) + '. Barras que acompanham a curva sugerem distribuição próxima da normal.';
+  const csv = gnvCsv([['de', 'até', 'frequência', 'esperada pela normal']].concat(bins.map((b) => [b.lo, b.hi, b.n, xs.length * w * Math.exp(-Math.pow(((b.lo + b.hi) / 2 - mu) / dp, 2) / 2) / (dp * Math.sqrt(2 * Math.PI))])));
+  return gnvFinal(ctx, g, xs.length, { csv: csv, csvNome: 'histograma-normal-' + gnvArq(num.nome) + '.csv' });
 }
