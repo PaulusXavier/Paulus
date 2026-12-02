@@ -1,5 +1,6 @@
 // Gráficos de tabelas feitos inteiramente no aparelho: não usa IA, rede nem armazenamento.
 import { psiLerTabela, psiNorm, psiMencoes } from './psicometria.mjs';
+import { agruparMinimo } from './tabela-agrupar.mjs';
 
 const norm = (s) => psiNorm(String(s || '')).replace(/\s+/g, ' ');
 const xml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
@@ -38,18 +39,23 @@ function estatistica(valores, modo) {
   if (modo === 'mediana') { const s = valores.slice().sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
   return valores.reduce((a, b) => a + b, 0) / valores.length;
 }
-function agrupar(cat, num, modo, n, preservarOrdem) {
-  const grupos = new Map();
+function agrupar(cat, num, modo, n, preservarOrdem, minK) {
+  const grupos = new Map(), linhasPorGrupo = new Map();
   cat.valores.forEach((v, i) => {
     if (v == null) return;
     const chave = String(v).trim() || '(vazio)';
     if (!grupos.has(chave)) grupos.set(chave, []);
+    linhasPorGrupo.set(chave, (linhasPorGrupo.get(chave) || 0) + 1);
     if (num) { const x = num.valores[i]; if (typeof x === 'number' && Number.isFinite(x)) grupos.get(chave).push(x); }
     else grupos.get(chave).push(1);
   });
-  let a = Array.from(grupos, ([label, xs]) => ({ label, value: num ? estatistica(xs, modo) : xs.length, n: xs.length })).filter((x) => Number.isFinite(x.value));
+  let a = Array.from(grupos, ([label, xs]) => ({ label, value: num ? estatistica(xs, modo) : xs.length, n: xs.length, linhas: linhasPorGrupo.get(label) })).filter((x) => Number.isFinite(x.value));
+  // proteção: grupo com menos de minK registros sai antes de somar "Outros" ou de qualquer total
+  const antes = a.length; if (minK) a = a.filter((x) => x.linhas >= minK);
+  const ocultos = antes - a.length, exibidos = a.reduce((s, x) => s + x.linhas, 0);
   if (!preservarOrdem) a.sort((x, y) => y.value - x.value || x.label.localeCompare(y.label, 'pt-BR'));
   if (a.length > MAX_PONTOS) { const resto = a.slice(MAX_PONTOS - 1); a = a.slice(0, MAX_PONTOS - 1); a.push({ label: 'Outros', value: resto.reduce((s, x) => s + x.value, 0), n: resto.reduce((s, x) => s + x.n, 0) }); }
+  a.ocultos = ocultos; a.exibidos = exibidos;
   return a;
 }
 function histogram(col) {
@@ -108,7 +114,7 @@ export function graficoResponder(texto, conteudoTabela) {
   const mencNums = mencionadas.filter((c) => c.tipo === 'num' && c.nUnicos > 1), mencCats = mencionadas.filter((c) => c.tipo === 'cat');
   const nome = (c) => c ? c.nome : '';
   const modo = agregador(n);
-  let g = null, nota = '';
+  let g = null, nota = '', dadosAgr = null; const minK = agruparMinimo(texto);
   if (tipo === 'histograma') {
     const c = mencNums[0] || numericas[0], h = c && histogram(c);
     if (h) g = { tipo, titulo: `Distribuição de ${nome(c)}`, xLabel: nome(c), yLabel: 'Frequência', labels: h.labels, values: h.values, coluna: nome(c), observacoes: celulasValidas(c).length };
@@ -124,21 +130,21 @@ export function graficoResponder(texto, conteudoTabela) {
   } else if (tipo === 'pizza') {
     const cat = mencCats[0] || categorias[0], num = mencNums[0] || (!mencionadas.length ? numericas.find((c) => c !== cat) : null);
     if (cat) {
-      const dados = agrupar(cat, num, modo === 'contagem' ? 'contagem' : modo, n);
+      const dados = dadosAgr = agrupar(cat, num, modo === 'contagem' ? 'contagem' : modo, n, false, minK);
       if (dados.length) g = { tipo, titulo: num ? `${modo === 'soma' ? 'Soma' : modo === 'mediana' ? 'Mediana' : 'Média'} de ${nome(num)} por ${nome(cat)}` : `Frequência de ${nome(cat)}`, xLabel: nome(cat), yLabel: num ? nome(num) : 'Frequência', labels: dados.map((x) => x.label), values: dados.map((x) => x.value), observacoes: dados.reduce((s, x) => s + x.n, 0) };
     }
   } else if (tipo === 'linha') {
     const y = mencNums[0] || numericas[0], x = mencCats[0] || mencionadas.find((c) => c !== y && c.tipo === 'num') || categorias[0];
     if (y) {
       const pts = linhaRegistros(x, y);
-      const valores = x && x.tipo === 'cat' ? agrupar(x, y, modo, n, true) : null;
+      const valores = dadosAgr = x && x.tipo === 'cat' ? agrupar(x, y, modo, n, true, minK) : null;
       if (valores && valores.length) g = { tipo, titulo: `${nome(y)} ao longo de ${nome(x)}`, xLabel: nome(x), yLabel: nome(y), labels: valores.map((v) => v.label), values: valores.map((v) => v.value), observacoes: pts.length };
       else if (pts.length >= 2) g = { tipo, titulo: nome(y), xLabel: nome(x) || 'Linha da tabela', yLabel: nome(y), labels: pts.map((p, i) => x ? p.label : String(i + 1)), values: pts.map((p) => p.y), observacoes: pts.length };
     }
   } else {
     const cat = mencCats[0] || categorias[0], num = mencNums[0] || (!mencionadas.length ? numericas.find((c) => c !== cat) : null);
     if (cat) {
-      const dados = agrupar(cat, num, modo, n);
+      const dados = dadosAgr = agrupar(cat, num, modo, n, false, minK);
       if (dados.length) g = { tipo: 'barras', titulo: num ? `${modo === 'soma' ? 'Soma' : modo === 'mediana' ? 'Mediana' : 'Média'} de ${nome(num)} por ${nome(cat)}` : `Frequência de ${nome(cat)}`, xLabel: nome(cat), yLabel: num ? nome(num) : 'Frequência', labels: dados.map((x) => x.label), values: dados.map((x) => x.value), observacoes: dados.reduce((s, x) => s + x.n, 0) };
     } else {
       const col = mencNums[0] || numericas[0];
@@ -149,6 +155,10 @@ export function graficoResponder(texto, conteudoTabela) {
     }
   }
   if (!g) return resposta(texto, null, tabela);
+  if (minK && dadosAgr && ['barras', 'pizza', 'linha'].includes(g.tipo)) {
+    g.protegido = { min: minK, ocultos: dadosAgr.ocultos, exibidos: dadosAgr.exibidos };
+    if (dadosAgr.ocultos) nota = (nota ? nota + ' ' : '') + 'Proteção de privacidade: ' + dadosAgr.ocultos + ' grupo(s) com menos de ' + minK + ' casos ficaram de fora.';
+  }
   if (['media', 'mediana', 'soma'].includes(modo) && g.tipo === 'barras' && !mencNums.length && !numericas.length && categorias.length) nota = 'Exibido como frequência por categoria.';
   if (mencionadas.length === 0 && validas.length > 2) nota = `Escolhi automaticamente as colunas disponíveis. Para escolher, escreva o nome da coluna; disponíveis:\n${listaColunas(tabela)}`;
   return resposta(texto, g, tabela, nota);

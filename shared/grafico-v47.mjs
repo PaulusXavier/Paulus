@@ -9,7 +9,7 @@
 // Reaproveita a leitura de pedidos do agrupamento (tabela-agrupar.mjs): colunas, filtros ("onde idade >= 60"), datas ("por mês"), faixas e top N.
 // Colunas que identificam pessoas (pii/id) nunca viram rótulo.
 import { psiLerTabela, psiNorm } from './psicometria.mjs';
-import { agruparDados, agruparIndices } from './tabela-agrupar.mjs';
+import { agruparDados, agruparIndices, agruparMinimo, agruparProtecao, agruparUsadosTxt } from './tabela-agrupar.mjs';
 import { gexXml, gexFin, gexFmt, gexN, gexCorta, gexEscala, gexTxt, gexLegenda, gexMontar, gexTopo, gexEixos, gexCor, gexLimites, GEX_PAL, GEX_CINZA } from './grafico-extra-svg.mjs';
 import { gnvTcrit } from './grafico-novos.mjs';
 
@@ -52,10 +52,13 @@ function gv7Resp(texto, g, extra) {
     avisos: ['A tabela foi processada neste aparelho; não foi enviada à IA nem à rede.'], pergunta: '', docs: []
   }, g ? { svg: graficoV47SVG(g), grafico: g } : {}, extra || {});
 }
+// tipos que desenham o que o agrupamento já protegeu (grupos pequenos já saíram do cálculo); o cronograma (gantt) não
+const GV7_TIPOS_AD = ['previsao', 'divergente', 'bump'];
 function gv7Final(ctx, g, usados, extra) {
+  if (ctx.min && !g.protegido && GV7_TIPOS_AD.indexOf(g.tipo) >= 0) { const pr = agruparProtecao(ctx.ad); if (pr) { g.protegido = pr.protegido; g.notas = (g.notas || []).concat(pr.notas); } }
   const aviso = [].concat(g.notas || [], ctx.usaAd && ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter(Boolean);
   const texto = 'Criei localmente o gráfico “' + g.titulo + '”. ' + (g.descr || '') + '\n\n' + (ctx.filtroTxt ? 'Filtro: ' + ctx.filtroTxt + '. ' : '') +
-    usados + ' de ' + ctx.total + ' registros usados' + (usados < ctx.total ? ' (o resto ficou de fora por filtro ou por valor ausente)' : '') + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GV7_AVISO;
+    agruparUsadosTxt(usados, ctx.total, g.protegido) + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GV7_AVISO;
   const r = gv7Resp(texto, g, extra || {});
   return r.svg ? r : gv7Resp('Não consegui desenhar esse gráfico com os dados da tabela.', null);
 }
@@ -79,7 +82,7 @@ export function graficoV47Responder(texto, conteudoTabela) {
   if (usaAd) { try { ad = agruparDados(limpo, tabela); } catch (e) { ad = null; } }
   if (ad && ad.erro) return gv7Resp(ad.erro, null);
   const esp = ad ? ad.esp : null, filtroTxt = esp && esp.filtros.length ? esp.filtros.map((x) => x.texto).join(' e ') : '';
-  const ctx = { tabela: tabela, n: n, texto: texto, limpo: limpo, tipo: tipo, ad: ad, esp: esp, filtroTxt: filtroTxt, total: tabela.n, usaAd: usaAd, idx: esp ? agruparIndices(esp, tabela.n) : null };
+  const ctx = { tabela: tabela, n: n, texto: texto, limpo: limpo, tipo: tipo, ad: ad, esp: esp, filtroTxt: filtroTxt, total: tabela.n, usaAd: usaAd, idx: esp ? agruparIndices(esp, tabela.n) : null, min: agruparMinimo(texto) };
   if (ctx.idx && !ctx.idx.length) return gv7Resp('Nenhum registro atende ao pedido. Filtro: ' + filtroTxt + '.', null);
   const fun = { previsao: gv7Previsao, divergente: gv7Divergente, gantt: gv7Gantt, bump: gv7Bump }[tipo];
   try { return fun(ctx); } catch (e) { return gv7Resp('Não consegui montar esse gráfico com os dados da tabela.', null); }

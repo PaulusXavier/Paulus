@@ -11,7 +11,7 @@
 // Reaproveita a leitura de pedidos do agrupamento (tabela-agrupar.mjs): colunas, filtros ("onde idade >= 60"), datas ("por mês"),
 // faixas e top N valem aqui também. Colunas que identificam pessoas já saem da tabela na leitura e nunca viram eixo nem grupo.
 import { psiLerTabela, psiNorm, psiMencoes, psiRanks, psiMatrizCorr, psiAutoSim, psiChiSf } from './psicometria.mjs';
-import { agruparDados, agruparIndices } from './tabela-agrupar.mjs';
+import { agruparDados, agruparIndices, agruparMinimo, agruparProtecao, agruparUsadosTxt } from './tabela-agrupar.mjs';
 import { gnvDesenhar } from './grafico-novos-svg.mjs';
 import { gexXml, gexFin, gexFmt, gexCorta } from './grafico-extra-svg.mjs';
 
@@ -119,11 +119,14 @@ function gnvResp(texto, g, extra) {
     avisos: ['A tabela foi processada neste aparelho; não foi enviada à IA nem à rede.'], pergunta: '', docs: []
   }, g ? { svg: graficoNovosSVG(g), grafico: g } : {}, extra || {});
 }
+// tipos que desenham o que o agrupamento já protegeu (grupos pequenos já saíram do cálculo)
+const GNV_TIPOS_AD = ['bala', 'multiplos'];
 function gnvFinal(ctx, g, usados, extra) {
   if (!g.titulo) g.titulo = 'Gráfico';
+  if (ctx.min && !g.protegido && GNV_TIPOS_AD.indexOf(g.tipo) >= 0) { const pr = agruparProtecao(ctx.ad); if (pr) { g.protegido = pr.protegido; g.notas = (g.notas || []).concat(pr.notas); } }
   const aviso = [].concat(g.notas || [], ctx.usaAd && ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter(Boolean), total = ctx.total;
   const texto = 'Criei localmente o gráfico “' + g.titulo + '”. ' + (g.descr || '') + '\n\n' + (ctx.filtroTxt ? 'Filtro: ' + ctx.filtroTxt + '. ' : '') +
-    usados + ' de ' + total + ' registros usados' + (usados < total ? ' (o resto ficou de fora por filtro ou por valor ausente)' : '') + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GNV_AVISO;
+    agruparUsadosTxt(usados, total, g.protegido) + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GNV_AVISO;
   const r = gnvResp(texto, g, extra || {});
   if (!r.svg) return gnvResp('Não consegui desenhar esse gráfico com os dados da tabela.', null);
   return r;
@@ -159,12 +162,17 @@ const gnvCmpRot = (a, b) => { const x = parseFloat(a), y = parseFloat(b); return
 const gnvVazio = (ctx) => (ctx.filtroTxt ? gnvResp('Nenhum registro com os valores necessários atende ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : null);
 // valores de uma coluna numérica por grupo de uma coluna de categorias: { grupos: [{ rot, xs }], usados, notas }
 function gnvGruposNum(ctx, num, cat, minN) {
-  const idx = gnvIdx(ctx, num), mp = new Map(), notas = []; let usados = 0;
+  const idx = gnvIdx(ctx, num), mp = new Map(), notas = [], kP = ctx.min || 0; let usados = 0;
   idx.forEach((i) => { const v = num.valores[i], k = cat ? cat.valores[i] : num.nome; if (!gexFin(v) || k == null) return; usados++; const r = gnvRot(k); if (!mp.has(r)) mp.set(r, []); mp.get(r).push(v); });
   let grupos = Array.from(mp.entries()).map((e) => ({ rot: e[0], xs: e[1] }));
   if (grupos.length > GNV_MAX_GRUPOS) { grupos.sort((a, b) => b.xs.length - a.xs.length); grupos = grupos.slice(0, GNV_MAX_GRUPOS); notas.push('Mostrei os ' + GNV_MAX_GRUPOS + ' maiores grupos de ' + mp.size + '.'); }
   grupos.sort((a, b) => gnvCmpRot(a.rot, b.rot));
-  return { grupos: grupos.filter((g) => g.xs.length >= (minN || 1)), usados: usados, notas: notas };
+  const vis = grupos.filter((g) => g.xs.length >= Math.max(minN || 1, kP));
+  if (!kP) return { grupos: vis, usados: usados, notas: notas, prot: null };
+  const ocultos = Array.from(mp.values()).filter((xs) => xs.length < kP).length;
+  if (ocultos) notas.push('Proteção de privacidade: ' + ocultos + ' grupo(s) com menos de ' + kP + ' casos ficaram de fora.');
+  const exibidos = vis.reduce((a, g) => a + g.xs.length, 0);
+  return { grupos: vis, usados: ocultos ? exibidos : usados, notas: notas, prot: { min: kP, ocultos: ocultos, exibidos: exibidos } };
 }
 const gnvAmostra = (v, max) => { if (v.length <= max) return v; const o = [], p = v.length / max; for (let i = 0; i < max; i++) o.push(v[Math.floor(i * p)]); return o; };
 const gnvUm = (ctx) => { const ad = ctx.ad; if (!ad || ad.semColunas || ad.erro || !ad.r || ad.r.vazio) return null; const d = ad.r.dados; return d && d.kind === '1d' && d.series && d.series.length ? d : null; };
@@ -185,7 +193,7 @@ export function graficoNovosResponder(texto, conteudoTabela) {
   if (ad && ad.erro && (usaAd || /\bonde\b/.test(n))) return gnvResp(ad.erro, null);
   const esp = ad && !ad.erro ? ad.esp : null, filtroTxt = esp && esp.filtros.length ? esp.filtros.map((x) => x.texto).join(' e ') : '';
   const idx = esp ? agruparIndices(esp, tabela.n) : null;
-  const ctx = { tabela: tabela, n: n, texto: texto, limpo: limpo, tipo: tipo, ad: ad && !ad.erro ? ad : null, esp: esp, filtroTxt: filtroTxt, idx: idx, total: tabela.n, usaAd: usaAd };
+  const ctx = { tabela: tabela, n: n, texto: texto, limpo: limpo, tipo: tipo, ad: ad && !ad.erro ? ad : null, esp: esp, filtroTxt: filtroTxt, idx: idx, total: tabela.n, usaAd: usaAd, min: agruparMinimo(texto) };
   if (idx && !idx.length) return gnvResp('Nenhum registro atende ao pedido. Filtro: ' + filtroTxt + '.', null);
   try { return fun(ctx); } catch (e) { return gnvMsg('Não consegui montar esse gráfico com os dados da tabela.', tabela); }
 }
@@ -295,12 +303,13 @@ function gnvIc(ctx) {
   const modo = /\bdesvio padrao\b|\bdp\b/.test(ctx.n) ? 'dp' : /\berro padrao\b|\bep\b/.test(ctx.n) ? 'ep' : 'ic', rotM = { dp: 'desvio padrão', ep: 'erro padrão', ic: 'IC 95%' }[modo];
   let nums = gnvNumsMenc(ctx); if (!nums.length) nums = gnvUteis(ctx.tabela).filter((c) => c.tipo === 'num' && c.nUnicos > 2).slice(0, 1);
   if (!nums.length) return gnvMsg('Preciso de uma coluna numérica para a média com intervalo (exemplo: “média com IC 95% de idade por sexo”).', ctx.tabela);
-  const cat = gnvGrupo(ctx, nums); let grupos = [], usados = 0, notas = [], yNome, rotulo;
-  if (cat) { const r = gnvGruposNum(ctx, nums[0], cat, 2); grupos = r.grupos; usados = r.usados; notas = r.notas; yNome = nums[0].nome; rotulo = nums[0].nome + ' por ' + cat.nome; }
-  else { nums.slice(0, GNV_MAX_GRUPOS).forEach((c) => { const r = gnvGruposNum(ctx, c, null, 2); if (r.grupos.length) { grupos.push({ rot: c.nome, xs: r.grupos[0].xs }); usados = Math.max(usados, r.usados); } }); yNome = ''; rotulo = grupos.map((x) => x.rot).join(', '); }
+  const cat = gnvGrupo(ctx, nums); let grupos = [], usados = 0, notas = [], yNome, rotulo, protIc = null;
+  if (cat) { const r = gnvGruposNum(ctx, nums[0], cat, 2); grupos = r.grupos; usados = r.usados; notas = r.notas; protIc = r.prot; yNome = nums[0].nome; rotulo = nums[0].nome + ' por ' + cat.nome; }
+  else { nums.slice(0, GNV_MAX_GRUPOS).forEach((c) => { const r = gnvGruposNum(ctx, c, null, 2); if (r.grupos.length) { grupos.push({ rot: c.nome, xs: r.grupos[0].xs }); usados = Math.max(usados, r.usados); } }); if (ctx.min) protIc = { min: ctx.min, ocultos: Math.min(nums.length, GNV_MAX_GRUPOS) - grupos.length, exibidos: usados }; if (protIc && protIc.ocultos) notas.push('Proteção de privacidade: ' + protIc.ocultos + ' coluna(s) com menos de ' + ctx.min + ' casos ficaram de fora.'); yNome = ''; rotulo = grupos.map((x) => x.rot).join(', '); }
   if (!grupos.length) return gnvVazio(ctx) || gnvMsg('Há poucos valores de ' + nums[0].nome + (cat ? ' por ' + cat.nome : '') + ' (preciso de ao menos 2 em cada grupo).', ctx.tabela);
   const res = grupos.map((gr) => { const s = gnvResumo(gr.xs), h = modo === 'dp' ? s.sd : modo === 'ep' ? s.se : s.hi - s.m; return { rot: gr.rot, n: s.n, m: s.m, sd: s.sd, lo: s.m - h, hi: s.m + h }; });
   const g = { tipo: 'ic', titulo: 'Média e ' + rotM + ' de ' + rotulo, modo: modo, rotM: rotM, grupos: res, yNome: yNome, notas: notas, sub: ctx.filtroTxt || '' };
+  if (protIc) g.protegido = protIc;
   g.descr = res.map((x) => x.rot + ': ' + gexFmt(x.m, 2) + ' [' + gexFmt(x.lo, 2) + '; ' + gexFmt(x.hi, 2) + ']').join('; ') + '.' + (modo === 'ic' && res.length > 1 ? ' Intervalos que se sobrepõem não provam, por si sós, que não há diferença; para confirmar peça o teste t ou a ANOVA.' : '');
   const csv = gnvCsv([['Grupo', 'n', 'média', 'desvio padrão', 'limite inferior (' + rotM + ')', 'limite superior (' + rotM + ')']].concat(res.map((x) => [x.rot, x.n, x.m, x.sd, x.lo, x.hi])));
   return gnvFinal(ctx, g, usados, { csv: csv, csvNome: 'media-ic.csv' });
@@ -360,7 +369,7 @@ function gnvTiras(ctx) {
   const notas = r.notas.slice(); let cortou = false;
   const grupos = r.grupos.map((gr) => { const pts = gnvAmostra(gr.xs, GNV_MAX_PONTOS); if (pts.length < gr.xs.length) cortou = true; return { rot: gr.rot, n: gr.xs.length, med: gnvMediana(gr.xs), media: gnvMedia(gr.xs), pts: pts }; });
   if (cortou) notas.push('Desenhei no máximo ' + GNV_MAX_PONTOS + ' pontos por grupo (amostra regular); a mediana usa todos.');
-  const g = { tipo: 'tiras', titulo: 'Pontos de ' + num.nome + (cat ? ' por ' + cat.nome : ''), yNome: num.nome, grupos: grupos, notas: notas, sub: (ctx.filtroTxt ? ctx.filtroTxt + ' · ' : '') + r.usados + ' valores' };
+  const g = { protegido: r.prot || undefined, tipo: 'tiras', titulo: 'Pontos de ' + num.nome + (cat ? ' por ' + cat.nome : ''), yNome: num.nome, grupos: grupos, notas: notas, sub: (ctx.filtroTxt ? ctx.filtroTxt + ' · ' : '') + r.usados + ' valores' };
   g.descr = grupos.map((x) => x.rot + ': mediana ' + gexFmt(x.med, 2) + ' (n=' + x.n + ')').join('; ') + '. Cada ponto é um registro; a barra escura marca a mediana.';
   const csv = gnvCsv([['Grupo', 'n', 'mediana', 'média']].concat(grupos.map((x) => [x.rot, x.n, x.med, x.media])));
   return gnvFinal(ctx, g, r.usados, { csv: csv, csvNome: 'tiras-' + gnvArq(num.nome) + '.csv' });

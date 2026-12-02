@@ -274,6 +274,32 @@ function agrFiltro(cond) {
 
 // ------------------------------------------------------------------ interpretar o pedido
 
+// Proteção de grupos pequenos: "ocultando grupos com menos de 5 casos", "sem grupos com menos de 5", "mínimo de 5 casos", "ocultar grupos pequenos" (= 5).
+const AGR_MIN_LISTA = [
+  /\b(?:(?:ocult|suprim|esconde|omit|proteg|anonimiz|sigil|descart|exclu)\w*|sem)\s+(?:os |as |todos os |todas as )?(?:grupos?|celulas?|categorias?|linhas?|colunas?)\s+(?:com |de |que tenham |que tem |tendo )?(?:menos de|abaixo de|menor(?:es)? que|inferior(?:es)? a)\s*(\d{1,3})\b(?:\s+(?:casos|registros|pessoas|familias|ocorrencias|atendimentos))?/,
+  /\b(?:minimo|min)\s*(?:de\s*)?(\d{1,3})\s+(?:casos|registros|pessoas|familias|ocorrencias|atendimentos)\b(?:\s+por\s+(?:grupo|celula|categoria))?/,
+  /\bk[ -]?anonimat\w*\s*(?:de\s*)?(\d{1,3})\b/
+];
+const AGR_MIN_PADRAO = /\b(?:ocult|suprim|esconde|omit|proteg|anonimiz)\w*\s+(?:os |as )?(?:grupos?|celulas?|categorias?)\s+pequen\w+|\bsigilo estatistico\b|\bproteg\w* (?:a )?privacidade\b|\bprotecao de privacidade\b/;
+function agrMinimoLer(n) {
+  let m = null, k = 0;
+  for (let i = 0; i < AGR_MIN_LISTA.length && !m; i++) { m = AGR_MIN_LISTA[i].exec(n); if (m) k = +m[1]; }
+  if (!m && (m = AGR_MIN_PADRAO.exec(n))) k = 5;
+  if (!m) return { k: 0, n: n };
+  return { k: Math.max(2, Math.min(50, k)), n: n.replace(m[0], ' ').replace(/\s+/g, ' ') };
+}
+// Quantos casos no mínimo cada grupo precisa ter para aparecer (0 = sem proteção).
+export function agruparMinimo(texto) { return agrMinimoLer(agrNorm(texto).replace(/\bpor favor\b/g, ' ')).k; }
+// O que os gráficos copiam do cálculo quando ele aplicou a proteção: { protegido: { min, ocultos }, notas } ou null.
+// Frase de "registros usados": com grupo oculto, não diz o total (a diferença revelaria o tamanho do grupo escondido).
+export function agruparUsadosTxt(usados, total, protegido) {
+  if (protegido && protegido.ocultos) return (protegido.exibidos == null ? usados : protegido.exibidos) + ' registro(s) nos grupos exibidos';
+  return usados + ' de ' + total + ' registros usados' + (usados < total ? ' (o resto ficou de fora por filtro ou por valor ausente)' : '');
+}
+export function agruparProtecao(ad) {
+  if (!ad || ad.erro || ad.semColunas || !ad.r || !ad.r.protegido) return null;
+  return { protegido: ad.r.protegido, notas: (ad.r.notas || []).filter((x) => /^Proteção de privacidade/.test(x)) };
+}
 function agrOpcoes(n) {
   const o = { top: null, pct: null, ordem: null };
   let m = /\b(?:top|os|as)?\s*(\d{1,3})\s+(maiores|menores|primeir[oa]s?|ultim[oa]s?|principais|melhores|piores)\b/.exec(n);
@@ -323,6 +349,7 @@ function agrInterpretar(texto, tabela, direto, forcar) {
   let n = agrNorm(texto).replace(/\bpor favor\b/g, ' ');
   // plural de nome de coluna ("bairros", "sexos") vale como o próprio nome
   cols.forEach((c) => { if (c.norm && c.norm.length > 2) n = n.replace(new RegExp('(^|[^a-z0-9_])(' + agrEsc(c.norm) + ')(?:s|es)(?![a-z0-9_])', 'g'), '$1$2'); });
+  const pm = agrMinimoLer(n); n = pm.n;
   const op = agrOpcoes(n), filtros = [], avisos = [];
 
   // filtros por período ("em março de 2026", "em 2026")
@@ -425,7 +452,7 @@ function agrInterpretar(texto, tabela, direto, forcar) {
   if (funAuto && vals.length) avisos.push('Como você não disse a função, usei a média; para somar, peça “soma de ' + vals[0].nome + '”.');
   if (fx.etaria) avisos.push('Faixas etárias usadas: 0–5, 6–11, 12–17, 18–29, 30–59 e 60+. Para outras, peça “faixas de 10”.');
   if (alvoFaixa && fx.etaria) dims.forEach((d) => { if (d.tipo === 'faixa' && d.etaria) { d.cortes = AGR_ETARIAS.slice(); agrPrepararFaixa(d); } });
-  return Object.assign({ spec: { dims: dims, vals: vals, fun: fun, resumo: resumo, pct: op.pct, ordem: op.ordem, top: op.top } }, base);
+  return Object.assign({ spec: { dims: dims, vals: vals, fun: fun, resumo: resumo, pct: op.pct, ordem: op.ordem, top: op.top, min: pm.k } }, base);
 }
 
 // ------------------------------------------------------------------ cálculo
@@ -471,7 +498,7 @@ function agrPreencher(mapa, dim) {
 function agrCalcular(tabela, spec, filtros) {
   const dims = spec.dims, vals = spec.vals, f = spec.fun, val0 = vals[0] || null;
   const k0 = dims[0] ? agrChave(dims[0]) : null, k1 = dims[1] ? agrChave(dims[1]) : null;
-  const recs = [];
+  let recs = [];
   for (let i = 0; i < tabela.n; i++) {
     if (filtros.some((x) => !x.fn(i))) continue;
     const rec = { i: i, r: null, c: null };
@@ -480,6 +507,21 @@ function agrCalcular(tabela, spec, filtros) {
     recs.push(rec);
   }
   const usados = val0 ? recs.filter((r) => agrFin(val0.valores[r.i])).length : recs.length;
+  // Proteção: grupo (linha ou coluna) com menos de N registros sai inteiro, antes de qualquer total, percentual ou gráfico.
+  // Repete até estabilizar, porque tirar uma coluna pode deixar uma linha abaixo do mínimo.
+  const minK = spec.min || 0; let protegido = null;
+  if (minK) {
+    const sai = new Set(); let mudou = dims.length > 0, volta = 0;
+    while (mudou && volta++ < 10) {
+      mudou = false;
+      ['r', 'c'].slice(0, dims.length).forEach((ch) => {
+        const cont = new Map(); recs.forEach((r) => cont.set(r[ch].k, (cont.get(r[ch].k) || 0) + 1));
+        const peq = new Set(); cont.forEach((q, k) => { if (q < minK) peq.add(k); });
+        if (peq.size) { peq.forEach((k) => sai.add(ch + ':' + k)); recs = recs.filter((r) => !peq.has(r[ch].k)); mudou = true; }
+      });
+    }
+    protegido = { min: minK, ocultos: sai.size, exibidos: recs.length };
+  }
   const aditivo = f === 'contagem' || f === 'soma';
   const nomeFun = AGR_NOMES_FUN[f];
   const rotuloDims = dims.map(agrRotuloDim);
@@ -488,6 +530,11 @@ function agrCalcular(tabela, spec, filtros) {
     : nomeFun + ' de ' + vals.map((v) => v.nome).join(' e ');
   if (rotuloDims.length) titulo += ' por ' + rotuloDims.join(' e ');
   const out = { titulo: titulo, usados: usados, total: tabela.n, notas: [], cab: [], linhas: [], csvCab: [], csvLinhas: [], nota2d: '' };
+  if (protegido) {
+    out.protegido = protegido;
+    if (protegido.ocultos) out.notas.push('Proteção de privacidade: ' + protegido.ocultos + ' grupo(s) com menos de ' + minK + ' casos ficaram de fora' + (dims.length === 1 && dims[0].tipo !== 'cat' ? ' (períodos ou faixas ocultos não são preenchidos com zero)' : '') + '.');
+    if (dims.length && !recs.length) { out.vazio = true; return out; }
+  }
 
   // ---- sem agrupamento: uma linha por coluna de valor
   if (!dims.length) {
@@ -506,7 +553,7 @@ function agrCalcular(tabela, spec, filtros) {
   // ---- uma coluna de agrupamento
   if (dims.length === 1) {
     const mapa = agrAgrupar(recs, 'r');
-    if (aditivo && !vals.length || f === 'soma' || f === 'contagem') agrPreencher(mapa, dims[0]);
+    if (!minK && (aditivo && !vals.length || f === 'soma' || f === 'contagem')) agrPreencher(mapa, dims[0]);
     let lista = Array.from(mapa.values());
     if (spec.resumo) {
       lista.forEach((g) => { g.xs = agrValores(g.recs, val0); g.s = agrStats(g.xs); g.v = g.s.media; });
@@ -527,7 +574,7 @@ function agrCalcular(tabela, spec, filtros) {
     let ocultos = 0;
     if (spec.top && lista.length > spec.top.n) { ocultos = lista.length - spec.top.n; lista = lista.slice(0, spec.top.n); out.notas.push('Mostrando os ' + spec.top.n + (spec.top.dir === 'asc' ? ' menores' : ' primeiros') + ' (' + ocultos + ' grupo(s) ficaram de fora).'); }
     const todosRecs = [].concat.apply([], lista.map((g) => g.recs));
-    const totalRotulo = ocultos ? '**Total (exibidos)**' : '**Total**';
+    const totalRotulo = ocultos || protegido && protegido.ocultos ? '**Total (exibidos)**' : '**Total**';
     const cabDim = rotuloDims[0];
     if (spec.resumo) {
       out.cab = [cabDim, 'n', 'Média', 'DP', 'Mín.', 'Mediana', 'Máx.']; out.csvCab = out.cab.slice();
@@ -588,19 +635,32 @@ function agrCalcular(tabela, spec, filtros) {
   out.cab = [rotuloDims[0] + ' \\ ' + rotuloDims[1]].concat(colunas.map((c) => agrCelula(c.r.l)), ['Total']);
   out.csvCab = [rotuloDims[0] + ' \\ ' + rotuloDims[1]].concat(todasColunas.map((c) => c.r.l), ['Total']);
   if (pct) out.nota2d = pct === 'linha' ? 'Percentual sobre o total de cada linha.' : pct === 'coluna' ? 'Percentual sobre o total de cada coluna.' : 'Percentual sobre o total geral.';
-  const cel = (x, base) => agrFmt(x, f) + (pct && agrFin(x) ? ' (' + agrPct(x, base) + ')' : '');
+  // Proteção: célula com 1 a N-1 casos vira "<N"; o total da linha ou da coluna que a contém, e os percentuais que dependem dele, ficam ocultos
+  const nCel = (g, c) => (g.cel.get(c.r.k) || { recs: [] }).recs.length;
+  const peqCel = (g, c) => { const q = nCel(g, c); return !!minK && q > 0 && q < minK; };
+  const linhaPeq = (g) => !!minK && todasColunas.some((c) => peqCel(g, c)), colunaPeq = (c) => !!minK && linhas.some((g) => peqCel(g, c));
+  const algumaPeq = !!minK && linhas.some(linhaPeq);
+  const rotPeq = '<' + minK;
+  const cel = (x, base, ocultaPct) => agrFmt(x, f) + (pct && agrFin(x) && !ocultaPct ? ' (' + agrPct(x, base) + ')' : '');
   const vlDe = (g, c) => { const rs = (g.cel.get(c.r.k) || { recs: [] }).recs; return rs.length || !val0 ? (aditivo || rs.length ? valorDe(rs) : NaN) : NaN; };
+  const tot = (x, oculto) => (oculto ? '–' : agrFmt(x, f)), totCsv = (x, oculto) => (oculto ? '' : agrNumCsv(x));
   linhas.forEach((g) => {
     const vl = (c) => vlDe(g, c);
-    const l = [agrCelula(g.r.l)], cs = [g.r.l];
-    colunas.forEach((c) => { const x = vl(c), base = pct === 'linha' ? g.v : pct === 'coluna' ? colTotais.get(c.r.k) : totalGeral2; l.push(cel(x, base)); });
-    todasColunas.forEach((c) => cs.push(agrNumCsv(vl(c))));
-    l.push(agrFmt(g.v, f)); cs.push(agrNumCsv(g.v));
+    const l = [agrCelula(g.r.l)], cs = [g.r.l], lp = linhaPeq(g);
+    colunas.forEach((c) => {
+      if (peqCel(g, c)) { l.push(rotPeq); return; }
+      const x = vl(c), base = pct === 'linha' ? g.v : pct === 'coluna' ? colTotais.get(c.r.k) : totalGeral2;
+      const baseOculta = pct === 'linha' ? lp : pct === 'coluna' ? colunaPeq(c) : algumaPeq;
+      l.push(cel(x, base, baseOculta));
+    });
+    todasColunas.forEach((c) => cs.push(peqCel(g, c) ? rotPeq : agrNumCsv(vl(c))));
+    l.push(tot(g.v, lp)); cs.push(totCsv(g.v, lp));
     out.linhas.push(l); out.csvLinhas.push(cs);
   });
-  const lt = ['**Total**'].concat(colunas.map((c) => agrFmt(colTotais.get(c.r.k), f)), [agrFmt(totalGeral2, f)]);
-  out.linhas.push(lt); out.csvLinhas.push(['Total'].concat(todasColunas.map((c) => agrNumCsv(colTotais.get(c.r.k))), [agrNumCsv(totalGeral2)]));
-  out.dados = { kind: '2d', fun: f, aditivo: aditivo, linhas: linhas.map((g) => g.r.l), primeira: linhas.map((g) => (g.recs.length ? g.recs[0].i : Infinity)), naturalL: naturalL, colunas: todasColunas.map((c) => c.r.l), grade: linhas.map((g) => todasColunas.map((c) => { const x = vlDe(g, c); return agrFin(x) ? x : null; })), valNome: val0 ? val0.nome : null };
+  const lt = ['**Total**'].concat(colunas.map((c) => tot(colTotais.get(c.r.k), colunaPeq(c))), [tot(totalGeral2, algumaPeq)]);
+  out.linhas.push(lt); out.csvLinhas.push(['Total'].concat(todasColunas.map((c) => totCsv(colTotais.get(c.r.k), colunaPeq(c))), [totCsv(totalGeral2, algumaPeq)]));
+  if (algumaPeq) out.notas.push('Proteção de privacidade: células com menos de ' + minK + ' casos aparecem como “<' + minK + '”; os totais e percentuais das linhas e colunas que as contêm ficam ocultos (“–”).');
+  out.dados = { kind: '2d', fun: f, aditivo: aditivo, linhas: linhas.map((g) => g.r.l), primeira: linhas.map((g) => (g.recs.length ? g.recs[0].i : Infinity)), naturalL: naturalL, colunas: todasColunas.map((c) => c.r.l), grade: linhas.map((g) => todasColunas.map((c) => { const x = vlDe(g, c); return agrFin(x) && !peqCel(g, c) ? x : null; })), valNome: val0 ? val0.nome : null };
   return out;
 }
 
@@ -647,10 +707,11 @@ export function agruparResponder(texto, conteudoTabela) {
   if (!direto && !spec.vals.length && !spec.top && !spec.dims.some((d) => d.tipo === 'data' || d.tipo === 'faixa')) return null;
   const r = agrCalcular(tabela, spec, esp.filtros);
   const filtroTxt = esp.filtros.length ? 'Filtro: ' + esp.filtros.map((x) => x.texto).join(' e ') + '. ' : '';
+  if (r.vazio && r.protegido && r.protegido.ocultos) return agrResp('### ' + r.titulo + '\n\nTodos os grupos têm menos de ' + r.protegido.min + ' casos, então a proteção de privacidade não deixou mostrar nenhum. ' + filtroTxt + 'Use uma divisão com grupos maiores (por exemplo, menos categorias ou um período mais longo).\n\nCalculado neste aparelho; a tabela não foi enviada à IA nem à rede e não consumiu cota.');
   if (r.vazio) return agrResp('### ' + r.titulo + '\n\nNenhum registro atende ao pedido. ' + filtroTxt + '0 de ' + r.total + ' registros usados.\n\nCalculado neste aparelho; a tabela não foi enviada à IA nem à rede e não consumiu cota.');
   const nLinhas = r.linhas.length - 1, cortou = nLinhas > AGR_MAX_LINHAS;
   const notas = r.notas.slice(); if (cortou) notas.push('Mostrando as ' + AGR_MAX_LINHAS + ' primeiras linhas de ' + nLinhas + '; o CSV tem todas.');
-  const usadosTxt = r.usados + ' de ' + r.total + ' registros usados' + (r.usados < r.total ? ' (o resto ficou de fora por filtro ou por valor ausente)' : '') + '.';
+  const usadosTxt = agruparUsadosTxt(r.usados, r.total, r.protegido) + '.';
   const partes = ['### ' + r.titulo, r.nota2d ? '_' + r.nota2d + '_' : '', agrTextoTabela(r.cab, r.linhas), filtroTxt + usadosTxt + (notas.length ? ' ' + notas.join(' ') : '') + (esp.avisos.length ? ' ' + esp.avisos.join(' ') : ''), 'Calculado neste aparelho; a tabela não foi enviada à IA nem à rede e não consumiu cota.'];
   const csv = agrCsv(r);
   return agrResp(partes.filter(Boolean).join('\n\n'), {

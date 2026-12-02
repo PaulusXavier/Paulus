@@ -12,7 +12,8 @@
 // O graficoResponder (grafico.mjs) continua cuidando dos pedidos simples (barras, linha, pizza, histograma e dispersão sem recursos
 // extras); este módulo só responde quando há recurso a mais ou um tipo que o outro não desenha.
 import { psiLerTabela, psiNorm, psiMencoes, psiCorr } from './psicometria.mjs';
-import { agruparDados, agruparIndices } from './tabela-agrupar.mjs';
+import { agruparDados, agruparIndices, agruparMinimo, agruparProtecao, agruparUsadosTxt } from './tabela-agrupar.mjs';
+import { gexCsv } from './grafico-extra-svg.mjs';
 
 const gmxNorm = (s) => psiNorm(String(s == null ? '' : s)).replace(/\s+/g, ' ');
 const gmxXml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
@@ -87,7 +88,7 @@ export function graficoMaisResponder(texto, conteudoTabela) {
   const filtroTxt = esp && esp.filtros.length ? esp.filtros.map((x) => x.texto).join(' e ') : '';
   const semColunas = !ad || !!ad.semColunas;
   const idx = esp ? agruparIndices(esp, tabela.n) : null;
-  const ctx = { tabela: tabela, n: n, texto: texto, tipo: tipo, ad: ad, esp: esp, filtroTxt: filtroTxt, idx: idx, total: tabela.n };
+  const ctx = { tabela: tabela, n: n, texto: texto, tipo: tipo, ad: ad, esp: esp, filtroTxt: filtroTxt, idx: idx, total: tabela.n, min: agruparMinimo(texto) };
 
   if (tipo === 'correlacao') return gmxCorrelacao(ctx);
   if (tipo === 'histograma') {
@@ -115,8 +116,9 @@ export function graficoMaisResponder(texto, conteudoTabela) {
 }
 
 function gmxFinal(ctx, g, r) {
+  const pr = ctx.min ? agruparProtecao(ctx.ad) : null; if (pr) { g.protegido = pr.protegido; g.notas = (g.notas || []).concat(pr.notas); }
   const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
-  const usados = r.usados + ' de ' + r.total + ' registros usados' + (r.usados < r.total ? ' (o resto ficou de fora por filtro ou por valor ausente)' : '') + '.';
+  const usados = agruparUsadosTxt(r.usados, r.total, g.protegido) + '.';
   const texto = 'Gráfico de ' + g.titulo.charAt(0).toLowerCase() + g.titulo.slice(1) + ' criado localmente. ' + (g.descr || '') + '\n\n' +
     (ctx.filtroTxt ? 'Filtro: ' + ctx.filtroTxt + '. ' : '') + usados + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GMX_AVISO;
   const extra = r.csvLinhas && r.csvLinhas.length ? { csv: ctx.ad.csv, csvNome: 'grafico-' + (gmxNorm(g.titulo).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'dados') + '.csv' } : {};
@@ -179,7 +181,7 @@ function gmxMontar(ctx, spec, r, d) {
     g.notas.push('O gráfico mostra as ' + limite + ' primeiras categorias de ' + d.rotulos.length + '.');
   }
   g.series = g.series.filter((s) => s.valores.some(gmxFin));
-  if (!g.series.length) return { erro: 'Não há valores para desenhar.' };
+  if (!g.series.length) return { erro: ctx.min && ctx.ad && ctx.ad.r && ctx.ad.r.protegido ? 'A proteção de privacidade (menos de ' + ctx.min + ' casos) deixou este gráfico sem nenhum valor para mostrar. Use uma divisão com grupos maiores (menos categorias ou um período mais longo).' : 'Não há valores para desenhar.' };
   g.empilhado = gmxEmpilhado(ctx.n) && g.series.length > 1 && tipo !== 'barras';
   if (g.empilhado && g.series.some((s) => s.valores.some((v) => gmxFin(v) && v < 0))) { g.empilhado = false; g.notas.push('Há valores negativos: desenhei sem empilhar.'); }
   if (g.empilhado && !g.aditivo && !g.unidade) { g.notas.push('Empilhar só faz sentido para contagem e soma; confira a leitura.'); }
@@ -303,11 +305,11 @@ function gmxHistFinal(ctx, nome, rot, cont, nObs, xs, notas, usados, total) {
   g.descr = cont.length + ' intervalo(s); o mais frequente é ' + rot[mx] + ' (' + cont[mx] + ' registro(s)).' + (media != null ? ' Média ' + gmxFmt(media) + '; mediana ' + gmxFmt(med) + '.' : '');
   return gmxFinalBruto(ctx, g, usados, total);
 }
-function gmxFinalBruto(ctx, g, usados, total) {
+function gmxFinalBruto(ctx, g, usados, total, extra) {
   const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
   const texto = 'Gráfico de ' + g.titulo.charAt(0).toLowerCase() + g.titulo.slice(1) + ' criado localmente. ' + (g.descr || '') + '\n\n' + (ctx.filtroTxt ? 'Filtro: ' + ctx.filtroTxt + '. ' : '') +
-    usados + ' de ' + total + ' registros usados' + (usados < total ? ' (o resto ficou de fora por filtro ou por valor ausente)' : '') + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GMX_AVISO;
-  return gmxResp(texto, g);
+    agruparUsadosTxt(usados, total, g.protegido) + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GMX_AVISO;
+  return gmxResp(texto, g, extra || {});
 }
 
 function gmxCaixa(rot, xs) {
@@ -334,12 +336,15 @@ function gmxBoxplot(ctx) {
   if (caixas.length > GMX_MAX_CAIXAS) { caixas = caixas.slice().sort((a, b) => b.n - a.n).slice(0, GMX_MAX_CAIXAS); notas.push('Mostrei os ' + GMX_MAX_CAIXAS + ' maiores grupos de ' + nGrupos + '.'); }
   if (ad && !ad.semColunas && ad.spec.dims.length === 1 && ad.spec.dims[0].tipo === 'cat' && !ad.spec.ordem && !ad.spec.top) caixas.sort((a, b) => a.rot.localeCompare(b.rot, 'pt-BR'));
   if (caixas.some((c) => c.n < 5)) notas.push('Grupos com menos de 5 registros dão caixas pouco confiáveis.');
+  const prBox = ctx.min ? agruparProtecao(ad && !ad.semColunas ? ad : null) : null; if (prBox) prBox.notas.forEach((x) => notas.push(x));
   const g = {
     tipo: 'boxplot', titulo: 'Boxplot de ' + nome + (xLabel ? ' por ' + xLabel.replace(/ \(.*$/, '') : ''), xLabel: xLabel, yLabel: nome, caixas: caixas, cats: caixas.map((c) => c.rot), series: [], notas: notas,
     sub: total + ' observações' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') + ' · (n) = observações · ◆ média · pontos = valores atípicos (além de 1,5 × a amplitude interquartil)'
   };
   g.descr = caixas.map((c) => c.rot + ': mediana ' + gmxFmt(c.med) + ' (n=' + c.n + ')').slice(0, 4).join('; ') + (caixas.length > 4 ? '…' : '') + '.';
-  return gmxFinalBruto(ctx, g, total, ctx.total);
+  const csvBox = gexCsv([['Grupo', 'n', 'Mín. (bigode)', 'Q1', 'Mediana', 'Q3', 'Máx. (bigode)', 'Média', 'Valores atípicos']].concat(caixas.map((c) => [c.rot, c.n, c.min, c.q1, c.med, c.q3, c.max, c.media, c.fora.join(' ')])));
+  if (prBox) g.protegido = prBox.protegido;
+  return gmxFinalBruto(ctx, g, total, ctx.total, { csv: csvBox, csvNome: 'boxplot-' + (gmxNorm(nome).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'dados') + '.csv' });
 }
 
 function gmxCorrelacao(ctx) {
@@ -366,7 +371,7 @@ function gmxCorrelacao(ctx) {
     descr: 'Mais forte: ' + pares[0].a + ' × ' + pares[0].b + ' (r = ' + gmxFmt(pares[0].r, 2) + ', n = ' + pares[0].n + ')' + (pares[1] ? '; depois ' + pares[1].a + ' × ' + pares[1].b + ' (r = ' + gmxFmt(pares[1].r, 2) + ')' : '') + '.'
   };
   const usados = idx.length;
-  return gmxFinalBruto(ctx, g, usados, ctx.total);
+  return gmxFinalBruto(ctx, g, usados, ctx.total, { csv: gexCsv([['Coluna'].concat(g.colNomes)].concat(g.colNomes.map((nm, a) => [nm].concat(grade[a])))), csvNome: 'correlacao.csv' });
 }
 
 // ------------------------------------------------------------------ desenho (SVG)

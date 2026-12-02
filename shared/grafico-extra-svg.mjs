@@ -6,6 +6,8 @@
 export const gexXml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 export const gexFin = (x) => typeof x === 'number' && Number.isFinite(x);
 export const gexFmt = (x, dec) => (gexFin(x) ? Number(x).toLocaleString('pt-BR', { maximumFractionDigits: dec == null ? 2 : dec }) : '–');
+// CSV dos gráficos: separador ";", decimal com vírgula, aspas quando precisa. O painel acrescenta o BOM para o Excel abrir os acentos.
+export const gexCsv = (linhas) => linhas.map((l) => l.map((c) => { const t = typeof c === 'number' ? (Number.isFinite(c) ? String(Math.round(c * 10000) / 10000).replace('.', ',') : '') : String(c == null ? '' : c); return /[;"\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }).join(';')).join('\r\n') + '\r\n';
 export const gexN = (x) => String(Math.round(x * 100) / 100);
 export const gexCorta = (s, n) => { const t = String(s == null ? '' : s); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 export const GEX_PAL = ['#1769aa', '#e07621', '#339966', '#a64d79', '#7e57c2', '#008c95', '#d44a4a', '#687864'];
