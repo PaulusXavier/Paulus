@@ -1,0 +1,19 @@
+// Cadeia única que desenha um gráfico a partir de um pedido em texto e de uma tabela (no aparelho, sem IA e sem rede).
+// FONTE ÚNICA: o chat, o menu "que gráficos dá para fazer?", a prévia do painel de gráficos e os testes usam esta mesma ordem.
+// Antes cada um montava a sua cadeia, e o app esquecia o módulo v47 (previsão, ranking no tempo, gantt): o teste passava e o app não desenhava.
+//
+//   graficoDesenhar(pedido, tabelaCsv) -> resposta de gráfico ({ svg, texto, grafico, ... }) ou null (não é pedido de gráfico)
+//
+// Ordem: v47 (previsão, divergentes, gantt, bump) → novos (likert, slope, haltere, IC, ROC, bala, tiras) → extras (dispersão, bolhas,
+// violino, densidade, controle, cascata, funil, radar, medidor...) → mais (barras, colunas, áreas, mapa de calor...) → simples.
+// “com título "..."” vale para todos: o trecho sai do pedido antes de escolher o tipo e entra de volta no desenho.
+import { graficoResponder } from './grafico.mjs';
+import { graficoMaisResponder } from './grafico-mais.mjs';
+import { graficoExtraResponder } from './grafico-extra.mjs';
+import { graficoV47Responder } from './grafico-v47.mjs';
+import { graficoNovosResponder, graficoSemTitulo, graficoTituloPersonalizado } from './grafico-novos.mjs';
+
+export function graficoDesenhar(pedido, tabelaCsv) {
+  const tg = graficoSemTitulo(pedido);
+  return graficoTituloPersonalizado(pedido, graficoV47Responder(tg, tabelaCsv) || graficoNovosResponder(tg, tabelaCsv) || graficoExtraResponder(tg, tabelaCsv) || graficoMaisResponder(tg, tabelaCsv) || graficoResponder(tg, tabelaCsv));
+}
