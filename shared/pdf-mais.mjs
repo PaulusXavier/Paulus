@@ -6,7 +6,8 @@
 //     PDFLib      biblioteca pdf-lib (vendor/pdf-lib.min.js)
 //     pdfjs       biblioteca pdf.js (vendor/pdf.min.mjs), só para LER texto/posições/links
 //     renderizar  async (indicePagina0, { escala, formato:'jpeg'|'png', qualidade, tarjas:[{x,y,w,h}] }) -> Uint8Array
-//                 (só no navegador: desenha a página em canvas; as tarjas vêm em coordenadas do PDF, origem embaixo à esquerda, sem rotação)
+//                 (só no navegador: desenha a página em canvas; as tarjas vêm em coordenadas do PDF, origem embaixo à esquerda, sem rotação;
+//                  tarjasFracao [{x,y,w,h}] vêm em fração da imagem desenhada, origem em cima à esquerda, e valem para a tarja manual)
 //
 //     ocr         (opcional) async (imagemBytes) -> { largura, altura, palavras:[{ texto, x0, y0, x1, y1, linha, conf }] }  (pixels da imagem, origem em cima à esquerda)
 //                 Com `ocr` e `renderizar`, as páginas SEM texto selecionável (escaneadas) são lidas por OCR no aparelho e todas as ferramentas de texto passam a funcionar nelas.
@@ -272,6 +273,44 @@ function maisResumoTipos(ach) {
 }
 
 // ------------------------------------------------------------------ tarja real (rasteriza as páginas afetadas)
+// ------------------------------------------------------------------ tarja manual (áreas desenhadas pela pessoa sobre a miniatura)
+// pedido.areas = [{ pagina (1..n), x, y, w, h }] com x,y,w,h em FRAÇÃO (0..1) da página como ela aparece (origem em cima à esquerda, já com a rotação).
+// deps.renderizar recebe { tarjasFracao: [{x,y,w,h}] } e pinta de preto sobre a imagem; a página sai como imagem (o texto de baixo some de verdade).
+export async function tarjarAreasPdf(deps, bytes, pedido, nome) {
+  if (typeof deps.renderizar !== 'function') return { ok: false, texto: 'A tarja precisa desenhar a página; isso só funciona no navegador do app.' };
+  var brutas = pedido && Array.isArray(pedido.areas) ? pedido.areas : [];
+  if (!brutas.length) return { ok: false, texto: 'Desenhe pelo menos uma área sobre a página para tarjar.' };
+  if (brutas.length > 500) return { ok: false, texto: 'São áreas demais (o limite é 500). Tarje em duas rodadas.' };
+  var origem = await maisAbrirLib(deps, bytes), total = origem.getPageCount(), porPag = {}, n = 0;
+  for (var k = 0; k < brutas.length; k++) {
+    var a = brutas[k] || {}, pg = Math.floor(Number(a.pagina));
+    if (!(pg >= 1 && pg <= total)) return { ok: false, texto: 'Uma área está na página ' + a.pagina + ', mas o arquivo tem ' + total + '.' };
+    var x = Math.max(0, Math.min(1, Number(a.x))), y = Math.max(0, Math.min(1, Number(a.y)));
+    var w = Math.min(1 - x, Number(a.w)), h = Math.min(1 - y, Number(a.h));
+    if (!(x >= 0) || !(y >= 0) || !(w >= 0.003) || !(h >= 0.003)) continue;
+    (porPag[pg] = porPag[pg] || []).push({ x: x, y: y, w: w, h: h }); n++;
+  }
+  if (!n) return { ok: false, texto: 'As áreas desenhadas ficaram pequenas demais. Arraste sobre o trecho que quer cobrir.' };
+  var novo = await deps.PDFLib.PDFDocument.create();
+  for (var i = 0; i < total; i++) {
+    var op = origem.getPage(i), tam = op.getSize(), ang = 0;
+    try { ang = ((op.getRotation().angle % 360) + 360) % 360; } catch (e) { ang = 0; }
+    if (ang === 90 || ang === 270) tam = { width: tam.height, height: tam.width };
+    if (porPag[i + 1]) {
+      var img = await deps.renderizar(i, { escala: 2, formato: 'jpeg', qualidade: 0.9, tarjas: [], tarjasFracao: porPag[i + 1] });
+      var emb = await maisEmbutirImagem(novo, img), np = novo.addPage([tam.width, tam.height]);
+      np.drawImage(emb, { x: 0, y: 0, width: tam.width, height: tam.height });
+    } else {
+      var cp = await novo.copyPages(origem, [i]); novo.addPage(cp[0]);
+    }
+  }
+  novo.setTitle(''); novo.setAuthor(''); novo.setSubject(''); novo.setKeywords([]); novo.setProducer('Paulus'); novo.setCreator('Paulus');
+  var saida = new Uint8Array(await novo.save());
+  var npag = Object.keys(porPag).length;
+  return { ok: true, achados: n, texto: 'Tarjei ' + n + ' área(s) em ' + npag + ' página(s). Essas páginas viraram imagem: o texto por baixo foi apagado de verdade e não dá para copiar. Confira cada página tarjada antes de enviar; só some o que está sob as áreas que você desenhou.',
+    arquivos: [{ nome: maisNomeBase(nome) + '-tarjado.pdf', bytes: saida, tipo: 'application/pdf' }] };
+}
+
 export async function tarjarPdf(deps, bytes, opcoes, nome) {
   var o = opcoes || {};
   if (typeof deps.renderizar !== 'function') return { ok: false, texto: 'A tarja real precisa desenhar a página; isso só funciona no navegador do app.' };
@@ -1195,6 +1234,7 @@ async function maisDespachar(pedido, arquivos, deps, nome) {
       case 'inserirBranca': return await inserirPaginasEmBranco(deps, b, pedido, nome);
       case 'dividirBrancas': return await dividirNasBrancas(deps, b, nome);
       case 'tarjar': return await tarjarPdf(deps, b, pedido, nome);
+      case 'tarjarAreas': return await tarjarAreasPdf(deps, b, pedido, nome);
       case 'destacar': return await destacarPdf(deps, b, pedido.termos, nome);
       case 'buscar': return await buscarNoPdf(deps, b, pedido.termo);
       case 'texto': return await extrairTexto(deps, b, nome);

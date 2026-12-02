@@ -108,7 +108,9 @@ var POS_IMG = { nome: 'pos', rotulo: 'Posição', tipo: 'opcao', padrao: 'inf-di
 var PAG_IMG = { nome: 'paginas', rotulo: 'Páginas (vazio = última)', tipo: 'paginas', vazioTodas: true, ajuda: 'Ex.: 1 · 1 a 3 · todas · pares', padrao: '' };
 
 // precisa: 'um' (1 PDF; se vierem vários usa o 1º) | 'varios' (2 ou mais) | 'dois' (exatamente 2) | 'um-ou-mais' (cada PDF é editado) | 'nenhum' (não usa arquivo)
-// dinamico: 'formulario' = a tela lê os campos do PDF e monta o preenchimento (valores.formulario = { nomeDoCampo: texto | true | false })
+// dinamico: 'organizar' = miniaturas das páginas (reordenar, girar, remover; valores.organizar = { paginas: [{ orig, graus }] } na ordem final, sem as removidas)
+//            'tarja' = desenhar retângulos sobre a página (valores.tarja = { areas: [{ pagina, x, y, w, h }] }, frações 0..1)
+//            'formulario' = a tela lê os campos do PDF e monta o preenchimento (valores.formulario = { nomeDoCampo: texto | true | false })
 export const CENTRAL_PDF_FERRAMENTAS = [
   // ---- Organizar
   { id: 'juntar', grupo: 'organizar', rotulo: 'Unir PDFs', via: 'editar', precisa: 'varios', descricao: 'Junta os arquivos anexados, na ordem em que foram anexados (PDF e foto).', campos: [] },
@@ -124,6 +126,7 @@ export const CENTRAL_PDF_FERRAMENTAS = [
     { nome: 'pagina', rotulo: 'Qual página', tipo: 'numero', padrao: '' },
     { nome: 'destino', rotulo: 'Para onde', tipo: 'opcao', padrao: 'inicio', opcoes: [['inicio', 'Para o início'], ['fim', 'Para o fim'], ['antes', 'Antes da página…'], ['depois', 'Depois da página…']] },
     { nome: 'ref', rotulo: 'Página de referência (antes/depois)', tipo: 'numero', padrao: '' }] },
+  { id: 'organizar', grupo: 'organizar', rotulo: 'Organizar com miniaturas', via: 'editar', precisa: 'um', dinamico: 'organizar', descricao: 'Veja as páginas em miniatura e mude a ordem, gire ou tire páginas clicando.', campos: [] },
   { id: 'inserirBranca', grupo: 'organizar', rotulo: 'Inserir páginas em branco', via: 'mais', precisa: 'um', descricao: 'Coloca folhas em branco no início, no fim ou perto de uma página.', campos: [
     { nome: 'quantas', rotulo: 'Quantas', tipo: 'numero', padrao: '1' },
     { nome: 'onde', rotulo: 'Onde', tipo: 'opcao', padrao: 'fim', opcoes: [['fim', 'No fim'], ['inicio', 'No início'], ['antes', 'Antes da página…'], ['depois', 'Depois da página…']] },
@@ -197,6 +200,7 @@ export const CENTRAL_PDF_FERRAMENTAS = [
   { id: 'tarjar', grupo: 'privacidade', rotulo: 'Tarjar dados', via: 'mais', precisa: 'um', descricao: 'Cobre de preto e apaga o texto de baixo (a página vira imagem). Confira o resultado.', campos: [
     { nome: 'padroes', rotulo: 'O que tarjar', tipo: 'marcas', padrao: ['cpf', 'telefone'], opcoes: [['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['nis', 'NIS/NIT'], ['email', 'E-mail'], ['telefone', 'Telefone'], ['nascimento', 'Datas']] },
     { nome: 'termos', rotulo: 'Palavras (ex.: nomes)', tipo: 'termos', ajuda: 'Separe com vírgula', padrao: '' }] },
+  { id: 'tarjarManual', grupo: 'privacidade', rotulo: 'Tarjar desenhando', via: 'mais', precisa: 'um', dinamico: 'tarja', descricao: 'Arraste sobre a página para cobrir de preto assinatura, foto, nome escrito à mão ou qualquer trecho. A página vira imagem.', campos: [] },
   { id: 'limparmeta', grupo: 'privacidade', rotulo: 'Limpar dados ocultos', via: 'editar', precisa: 'um-ou-mais', descricao: 'Apaga autor, título e programa que gerou o arquivo.', campos: [] },
   { id: 'anotacoes', grupo: 'privacidade', rotulo: 'Remover comentários e anotações', via: 'mais', precisa: 'um', descricao: 'Tira balões, destaques e notas deixados no arquivo.', campos: [] },
   { id: 'anexos', grupo: 'privacidade', rotulo: 'Arquivos embutidos', via: 'mais', precisa: 'um', descricao: 'Extrai arquivos que estão escondidos dentro do PDF.', campos: [] },
@@ -261,6 +265,12 @@ function cpPaginas(valores, campo, total) {
   if (r.erro) return { erro: r.erro };
   return { spec: r.spec };
 }
+// lista de páginas (1..n) -> spec { itens: [{ de, ate }] } com faixas seguidas agrupadas
+function cpSpecDePaginas(lista) {
+  var o = lista.slice().sort(function (a, b) { return a - b; }), itens = [];
+  o.forEach(function (n) { var u = itens[itens.length - 1]; if (u && n === u.ate + 1) u.ate = n; else itens.push({ de: n, ate: n }); });
+  return { itens: itens, filtro: '', todas: false };
+}
 function cpCampoPag(f) { return f.campos.filter(function (x) { return x.tipo === 'paginas'; })[0]; }
 
 // um montador por ferramenta: devolve { via, pedido|operacoes } ou { erro }
@@ -296,6 +306,41 @@ var CP_MONTAR = {
     return { via: 'editar', operacoes: [{ op: 'girar', graus: g, spec: p.spec }] };
   },
   inverter: function () { return { via: 'editar', operacoes: [{ op: 'inverter' }] }; },
+  organizar: function (v, ctx) {
+    var lista = v && v.organizar && Array.isArray(v.organizar.paginas) ? v.organizar.paginas : null, total = ctx && ctx.total || 0;
+    if (!lista || !lista.length) return { erro: 'Deixe pelo menos uma página no arquivo.' };
+    if (!total) return { erro: 'Não consegui ler o número de páginas deste PDF. Escolha o arquivo de novo.' };
+    var vistos = {}, mantidas = [], giros = { 90: [], 180: [], 270: [] };
+    for (var i = 0; i < lista.length; i++) {
+      var o = Math.floor(Number(lista[i] && lista[i].orig));
+      if (!(o >= 1 && o <= total) || vistos[o]) return { erro: 'A lista de páginas não confere com o arquivo. Abra a tela de novo.' };
+      vistos[o] = true; mantidas.push(o);
+      var g = ((Number(lista[i].graus) || 0) % 360 + 360) % 360;
+      if (giros[g]) giros[g].push(o);
+    }
+    var ops = [];
+    [90, 180, 270].forEach(function (g) { if (giros[g].length) ops.push({ op: 'girar', graus: g, spec: cpSpecDePaginas(giros[g]) }); });
+    // Uma só operação "extrair" com as páginas na ordem final (tirar e reordenar numa vez só): encadear "remover" e "ordem" copiava páginas erradas.
+    var identidade = mantidas.length === total && mantidas.every(function (o, k) { return o === k + 1; });
+    if (!identidade) {
+      var itens = [];
+      mantidas.forEach(function (n) { var u = itens[itens.length - 1]; if (u && n === u.ate + 1) u.ate = n; else itens.push({ de: n, ate: n }); });
+      ops.push({ op: 'extrair', spec: { itens: itens, filtro: '', todas: false } });
+    }
+    if (!ops.length) return { erro: 'Você não mudou nada: reordene, gire ou tire alguma página.' };
+    return { via: 'editar', apenasPrimeiro: true, operacoes: ops };
+  },
+  tarjarManual: function (v, ctx) {
+    var areas = v && v.tarja && Array.isArray(v.tarja.areas) ? v.tarja.areas : [], total = ctx && ctx.total || 0, out = [];
+    for (var i = 0; i < areas.length && out.length < 500; i++) {
+      var a = areas[i] || {}, pg = Math.floor(Number(a.pagina)), x = Number(a.x), y = Number(a.y), w = Number(a.w), h = Number(a.h);
+      if (!(pg >= 1) || (total && pg > total)) return { erro: 'Uma área está numa página que o arquivo não tem. Abra a tela de novo.' };
+      if (!(x >= 0 && y >= 0 && w > 0 && h > 0) || x > 1 || y > 1) continue;
+      out.push({ pagina: pg, x: x, y: y, w: Math.min(w, 1 - x), h: Math.min(h, 1 - y) });
+    }
+    if (!out.length) return { erro: 'Arraste sobre a página para desenhar ao menos uma área a tarjar.' };
+    return { via: 'mais', apenasPrimeiro: true, pedido: { op: 'tarjarAreas', areas: out } };
+  },
   mover: function (v, ctx, f) {
     var pg = cpInteiro(v.pagina, 1, 3000); if (pg === null) return { erro: 'Diga qual página mover (um número).' };
     var d = cpEscolhas(f, 'destino').indexOf(v.destino) !== -1 ? v.destino : 'inicio';
