@@ -302,7 +302,7 @@
     (t.campos || []).forEach(function (c) { var k = pdfCampo(c); leitores[c.nome] = k.ler; campos.appendChild(k.el); });
     var estado = h('p', { class: 'ft-estado', role: 'status', 'aria-live': 'polite' });
     var res = h('div');
-    var ir = h('button', { type: 'submit', class: 'ft-btn pri', text: t.via === 'senha' ? 'Continuar' : 'Executar' });
+    var ir = h('button', { type: 'submit', class: 'ft-btn pri', text: (t.via === 'senha' || t.via === 'senha-abrir') ? 'Continuar' : 'Executar' });
     var form = h('form', { novalidate: true }, [
       h('h3', { text: t.rotulo }), h('p', { class: 'ft-desc', text: t.descricao }), campos,
       h('div', { class: 'ft-linha' }, [ir, h('button', { type: 'button', class: 'ft-btn', text: 'Escolher outra', on: { click: function () { pdfFechaForm(); u.busca.focus(); } } })]),
@@ -330,6 +330,10 @@
     if (!c) { estado.textContent = 'A conversa ainda não abriu. Entre no Paulus e tente de novo.'; estado.className = 'ft-estado erro'; return; }
     if (r.senha) {
       c.resultado('Central de PDF: ' + t.rotulo, { tipo: 'pdf', ok: true, texto: 'Para proteger com senha (AES-256), digite a senha no campo abaixo. Ela fica só neste aparelho e não aparece na conversa.', arquivos: [], requerSenha: true, precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] }, arq);
+      fecharDialogo(pdf.m.dlg); return;
+    }
+    if (r.senhaAbrir) {
+      c.resultado('Central de PDF: ' + t.rotulo, { tipo: 'pdf', ok: true, texto: 'Para remover a senha, digite a senha de abrir no campo abaixo. Ela fica só neste aparelho e não aparece na conversa. Não adivinho nem quebro senha; deixe em branco se o PDF abre sem senha.', arquivos: [], requerSenhaAbrir: true, precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] }, arq);
       fecharDialogo(pdf.m.dlg); return;
     }
     c.resultado('Central de PDF: ' + t.rotulo, r, null, arq.map(function (f) { return f.name; }));

@@ -585,7 +585,8 @@
   }
   function sanitizarPedidoComSenha(texto, temArquivo) {
     var p = P.pdf && P.pdf.ler && P.pdf.ler(texto, { temArquivo: !!temArquivo });
-    if (!p || !(p.operacoes || []).some(function (o) { return o.op === 'proteger'; })) return texto;
+    var tiraSenha = !!(P.pdf && P.pdf.pedeRemoverSenha && P.pdf.pedeRemoverSenha(texto, { temArquivo: !!temArquivo }));
+    if (!tiraSenha && (!p || !(p.operacoes || []).some(function (o) { return o.op === 'proteger'; }))) return texto;
     // Protege também contra alguém que digite a senha no campo errado: o texto cru não aparece, não é exportado nem chega ao Paulus.
     return String(texto).replace(/\b(senha)\b(?:\s*(?:[:=]|é|e|será|sera|de|para abrir|para acesso)\s*)?[^,;.!?\n]*/gi, '$1 [digitada somente no campo local]');
   }
@@ -617,6 +618,28 @@
         estadoPw.textContent = r.texto;
       }).catch(function () { segredo = ''; estadoPw.textContent = 'Não consegui proteger o arquivo neste aparelho. O original não foi alterado.'; })
         .then(function () { segredo = ''; senha.value = ''; confirma.value = ''; enviarPw.disabled = false; });
+    });
+    x.m.appendChild(form);
+  }
+  function formularioSenhaAbrirPdf(x, arquivos) {
+    var form = h('form', { class: 'pdfpw', autocomplete: 'off', 'aria-label': 'Remover a senha do PDF' });
+    var senha = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Senha de abrir o PDF (deixe em branco se o PDF abre sem senha)' });
+    var aviso1 = h('p', { class: 'pdfpw-warn', text: 'Digite aqui, não na conversa. A senha e o PDF ficam neste aparelho. Só funciona com a senha certa; em branco serve para PDF que abre mas trava copiar ou imprimir.' });
+    var estadoPw = h('p', { role: 'status', 'aria-live': 'polite' });
+    var enviarPw = h('button', { type: 'submit', text: 'Remover senha e baixar' });
+    form.appendChild(h('label', {}, ['Senha de abrir o PDF', senha]));
+    form.appendChild(aviso1); form.appendChild(enviarPw); form.appendChild(estadoPw);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var segredo = senha.value;
+      senha.value = ''; enviarPw.disabled = true; estadoPw.textContent = 'Removendo a senha neste aparelho… (cada página é redesenhada, pode demorar)';
+      P.pdf.removerSenha(arquivos, segredo).then(function (r) {
+        segredo = '';
+        if (!r || !r.ok) { estadoPw.textContent = r && r.texto || 'Não consegui remover a senha. O original não foi alterado.'; if (r && r.pedeSenha) senha.focus(); return; }
+        (r.arquivos || []).forEach(function (a) { P.pdf.baixar(a); });
+        estadoPw.textContent = r.texto + ((r.avisos || []).length ? ' ' + r.avisos.join(' ') : '');
+      }).catch(function () { segredo = ''; estadoPw.textContent = 'Não consegui remover a senha neste aparelho. O original não foi alterado.'; })
+        .then(function () { segredo = ''; senha.value = ''; enviarPw.disabled = false; });
     });
     x.m.appendChild(form);
   }
@@ -714,6 +737,7 @@
       if (r.precisaArquivo) ap.appendChild(btn('📎 Anexar PDF', function () { $('fi').click(); }));
       if (ap.childNodes.length) x.m.appendChild(ap);
       if (r.requerSenha && r.__pdfOrigem) formularioSenhaPdf(x, r.__pdfOrigem);
+      if (r.requerSenhaAbrir && r.__pdfOrigem) formularioSenhaAbrirPdf(x, r.__pdfOrigem);
       delete r.__pdfOrigem;
     }
     if (r.tipo === 'acao' && r.pedeConfirmacao) {
@@ -952,7 +976,7 @@
     var pedidoPdf = P.pdf && P.pdf.ler && P.pdf.ler(texto, { temArquivo: arqs.length > 0 });
     // Pedido de leitura/OCR não é edição: PDF com texto é lido localmente; se for escaneado, páginas passam pelo fluxo de visão com consentimento.
     var soLeitura = !!pedidoPdf && !(pedidoPdf.operacoes || []).length && !pedidoPdf.saida && (pedidoPdf.naoSuporta || []).every(function (c) { return c === 'ocr'; });
-    var querPdf = !!pedidoPdf && !soLeitura;
+    var querPdf = (!!pedidoPdf && !soLeitura) || !!(P.pdf && P.pdf.pedeRemoverSenha && arqs.length && P.pdf.pedeRemoverSenha(texto, { temArquivo: true }));
     var docArqs = fotos.length ? arqs.filter(function (a) { return fotos.indexOf(a) < 0; }) : arqs;
     if (!querPdf && fotos.length > 1) aviso('Leio uma foto por pergunta: usei só a primeira (' + fotos[0].name + ').');
     var leitura = (!querPdf && docArqs.length && D) ? D.ler(docArqs) : Promise.resolve(null);
@@ -974,7 +998,7 @@
       onToken: function (_p, tudo) { if (!vivo()) return; fimPensando(x); legenda(''); x.streamed = true; x.corpo.classList.add('dig'); pintar(x.corpo, tudo, true); rolar(); if (!perto()) { dn.hidden = false; dn.textContent = '↓ Resposta chegando'; } }
       }); }).then(function (r) {
       if (!vivo()) return;
-      if (r && r.requerSenha) r.__pdfOrigem = arqs.slice();
+      if (r && (r.requerSenha || r.requerSenhaAbrir)) r.__pdfOrigem = arqs.slice();
       // Foto lida: o texto que o Paulus tirou dela fica "em uso" e as próximas perguntas seguem como documento anexado (a foto não sobe de novo).
       if (r && r.imagemLida && r.imagemLida.texto) { docAtivo = { nome: r.imagemLida.nome, texto: r.imagemLida.texto }; renderAnexos(); }
       var ms = performance.now() - x.t0, tipar = !x.streamed && !reduzido && TIPA[r.tipo] && String(r.texto || '').length > 60;
@@ -1048,7 +1072,7 @@
     resultado: function (pedido, r, origem, nomes) {
       msgUsuario(pedido, nomes || []);
       var x = msgPaulus();
-      if (r && r.requerSenha && origem) r.__pdfOrigem = origem;
+      if (r && (r.requerSenha || r.requerSenhaAbrir) && origem) r.__pdfOrigem = origem;
       desenhar(x, r);
       transcricao.push({ papel: 'Paulus', texto: (r && r.texto) || '' });
       rolar(true);
