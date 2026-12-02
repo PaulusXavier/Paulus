@@ -57,6 +57,8 @@ body.claro .ft-estado.erro{color:#b3261e}
 .ft-res p{margin:0 0 8px;font-size:13px;white-space:pre-wrap}
 .ft-tipos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
 .ft-tipos button{min-height:44px;padding:4px 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--panel2);color:var(--t);font:600 13px var(--hud);cursor:pointer;text-align:left}
+.ft-tg{margin:12px 0 6px;font:600 11.5px var(--hud);letter-spacing:.05em;text-transform:uppercase;color:var(--c)}
+.ft-tgrupos>.ft-tg:first-child{margin-top:4px}
 .ft-tipos button small{display:block;font-weight:400;color:var(--mut);font-size:11px}
 .ft-tipos button:hover,.ft-tipos button:focus-visible{border-color:var(--c)}
 .ft-tipos button[disabled]{opacity:.45;cursor:default}

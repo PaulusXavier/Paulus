@@ -587,24 +587,54 @@
   /* ================================================================= GRÁFICOS */
   // Cada tipo vira um pedido completo, já testado nos gráficos locais (shared/grafico*.mjs).
   // min = quantas colunas precisa; f(a, b) devolve a frase.
+  var GRUPOS_G = ['Comparar categorias', 'Proporções', 'Distribuição', 'Relação entre números', 'Ao longo do tempo'];
   var TIPOS = [
-    { r: 'Barras', d: '1 coluna (2: empilhadas)', min: 1, f: function (a, b) { return b ? 'colunas empilhadas de ' + a + ' por ' + b : 'gráfico de barras de ' + a; } },
-    { r: 'Pizza', d: '1 coluna de categorias', min: 1, f: function (a) { return 'pizza de ' + a; } },
-    { r: 'Rosca', d: '1 coluna de categorias', min: 1, f: function (a) { return 'rosca de ' + a; } },
-    { r: 'Pareto', d: '1 coluna de categorias', min: 1, f: function (a) { return 'pareto de ' + a; } },
-    { r: 'Waffle', d: '1 coluna de categorias', min: 1, f: function (a) { return 'waffle de ' + a; } },
-    { r: 'Treemap', d: '1 coluna de categorias', min: 1, f: function (a) { return 'treemap de contagem por ' + a; } },
-    { r: 'Funil', d: '1 coluna (etapas)', min: 1, f: function (a) { return 'funil de contagem por ' + a; } },
-    { r: 'Histograma', d: '1 coluna numérica', min: 1, f: function (a) { return 'histograma de ' + a; } },
-    { r: 'Densidade', d: '1 coluna numérica', min: 1, f: function (a, b) { return 'densidade de ' + a + (b ? ' por ' + b : ''); } },
-    { r: 'Linhas no tempo', d: 'contagem por mês (2: por grupo)', min: 0, f: function (a, b) { return 'gráfico de linhas de contagem por mês' + (a ? ' e ' + a : ''); } },
-    { r: 'Média por grupo', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'barras de média de ' + a + ' por ' + b; } },
-    { r: 'Soma por grupo', d: 'A = valor, B = grupo', min: 2, f: function (a, b) { return 'barras de soma de ' + a + ' por ' + b; } },
-    { r: 'Dispersão', d: 'A e B numéricas (com tendência)', min: 2, f: function (a, b) { return 'dispersão de ' + a + ' e ' + b + ' com tendência'; } },
-    { r: 'Boxplot', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'boxplot de ' + a + ' por ' + b; } },
-    { r: 'Violino', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'violino de ' + a + ' por ' + b; } },
-    { r: 'Mapa de calor', d: 'A e B categorias', min: 2, f: function (a, b) { return 'mapa de calor de ' + a + ' por ' + b; } },
-    { r: 'Correlação', d: 'sem coluna: todas as numéricas', min: 0, f: function () { return 'matriz de correlação'; } }
+    { g: 0, r: 'Barras', d: '1 coluna (2: empilhadas)', min: 1, f: function (a, b) { return b ? 'colunas empilhadas de ' + a + ' por ' + b : 'gráfico de barras de ' + a; } },
+    { g: 0, r: 'Colunas agrupadas', d: 'A e B categorias', min: 2, f: function (a, b) { return 'colunas agrupadas de ' + a + ' por ' + b; } },
+    { g: 0, r: 'Colunas 100%', d: 'A e B categorias (% da linha)', min: 2, f: function (a, b) { return 'colunas empilhadas de ' + a + ' por ' + b + ' com percentual da linha'; } },
+    { g: 0, r: 'Média por grupo', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'barras de média de ' + a + ' por ' + b; } },
+    { g: 0, r: 'Soma por grupo', d: 'A = valor, B = grupo', min: 2, f: function (a, b) { return 'barras de soma de ' + a + ' por ' + b; } },
+    { g: 0, r: 'Barras divergentes', d: 'A = número, B = grupo (acima/abaixo da média)', min: 2, f: function (a, b) { return 'barras divergentes de média de ' + a + ' por ' + b; } },
+    { g: 0, r: 'Pareto', d: '1 coluna de categorias', min: 1, f: function (a) { return 'pareto de ' + a; } },
+    { g: 0, r: 'Pirulito', d: '1 coluna de categorias', min: 1, f: function (a) { return 'pirulito de contagem por ' + a; } },
+    { g: 0, r: 'Cascata', d: 'A = valor, B = grupo', min: 2, f: function (a, b) { return 'cascata de soma de ' + a + ' por ' + b; } },
+    { g: 0, r: 'Radar', d: 'A = número, B = grupo (3+ grupos)', min: 2, f: function (a, b) { return 'radar de média de ' + a + ' por ' + b; } },
+    { g: 0, r: 'Antes e depois (haltere)', d: 'A e B numéricas', min: 2, f: function (a, b) { return 'haltere de ' + a + ' e ' + b; } },
+    { g: 0, r: 'Antes e depois (slope)', d: 'A e B numéricas', min: 2, f: function (a, b) { return 'slope de ' + a + ' e ' + b; } },
+    { g: 0, r: 'Likert', d: 'A = escala (1 a 5 ou texto); B = grupo', min: 1, f: function (a, b) { return 'likert de ' + a + (b ? ' por ' + b : ''); } },
+    { g: 1, r: 'Pizza', d: '1 coluna de categorias', min: 1, f: function (a) { return 'pizza de ' + a; } },
+    { g: 1, r: 'Rosca', d: '1 coluna de categorias', min: 1, f: function (a) { return 'rosca de ' + a; } },
+    { g: 1, r: 'Waffle', d: '1 coluna de categorias', min: 1, f: function (a) { return 'waffle de ' + a; } },
+    { g: 1, r: 'Treemap', d: '1 coluna de categorias', min: 1, f: function (a) { return 'treemap de contagem por ' + a; } },
+    { g: 1, r: 'Funil', d: '1 coluna (etapas)', min: 1, f: function (a) { return 'funil de contagem por ' + a; } },
+    { g: 1, r: 'Rosa polar', d: '1 coluna de categorias', min: 1, f: function (a) { return 'rosa polar de ' + a; } },
+    { g: 1, r: 'Nuvem de palavras', d: '1 coluna de texto', min: 1, f: function (a) { return 'nuvem de palavras de ' + a; } },
+    { g: 1, r: 'Sankey', d: 'A e B categorias (fluxo de A para B)', min: 2, f: function (a, b) { return 'sankey de ' + a + ' para ' + b; } },
+    { g: 1, r: 'Pirâmide', d: 'A = número (faixas de 10), B = 2 categorias', min: 2, f: function (a, b) { return 'pirâmide de ' + a + ' por ' + b + ' em faixas de 10'; } },
+    { g: 2, r: 'Histograma', d: '1 coluna numérica', min: 1, f: function (a) { return 'histograma de ' + a; } },
+    { g: 2, r: 'Densidade', d: '1 coluna numérica (2: por grupo)', min: 1, f: function (a, b) { return 'densidade de ' + a + (b ? ' por ' + b : ''); } },
+    { g: 2, r: 'Distribuição acumulada', d: '1 coluna numérica (2: por grupo)', min: 1, f: function (a, b) { return 'distribuição acumulada de ' + a + (b ? ' por ' + b : ''); } },
+    { g: 2, r: 'QQ plot', d: '1 coluna numérica (normalidade)', min: 1, f: function (a, b) { return 'qq plot de ' + a + (b ? ' por ' + b : ''); } },
+    { g: 2, r: 'Boxplot', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'boxplot de ' + a + ' por ' + b; } },
+    { g: 2, r: 'Violino', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'violino de ' + a + ' por ' + b; } },
+    { g: 2, r: 'Tiras (strip plot)', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'strip plot de ' + a + ' por ' + b; } },
+    { g: 2, r: 'Média com IC 95%', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'barras de erro de ' + a + ' por ' + b; } },
+    { g: 3, r: 'Dispersão', d: 'A e B numéricas (com tendência)', min: 2, f: function (a, b) { return 'dispersão de ' + a + ' e ' + b + ' com tendência'; } },
+    { g: 3, r: 'Bolhas', d: 'A e B numéricas', min: 2, f: function (a, b) { return 'bolhas de ' + a + ' e ' + b; } },
+    { g: 3, r: 'Matriz de dispersão', d: 'sem coluna: todas as numéricas', min: 0, f: function (a, b) { return a && b ? 'matriz de dispersão de ' + a + ' e ' + b : 'matriz de dispersão'; } },
+    { g: 3, r: 'Correlação', d: 'sem coluna: todas as numéricas', min: 0, f: function () { return 'matriz de correlação'; } },
+    { g: 3, r: 'Mapa de calor', d: 'A e B categorias', min: 2, f: function (a, b) { return 'mapa de calor de ' + a + ' por ' + b; } },
+    { g: 3, r: 'Curva ROC', d: 'A = escore, B = desfecho (2 valores)', min: 2, f: function (a, b) { return 'curva roc de ' + a + ' por ' + b; } },
+    { g: 4, r: 'Linhas no tempo', d: 'contagem por mês (2: por grupo)', min: 0, f: function (a) { return 'gráfico de linhas de contagem por mês' + (a ? ' e ' + a : ''); } },
+    { g: 4, r: 'Área', d: 'contagem por mês', min: 0, f: function () { return 'gráfico de área de contagem por mês'; } },
+    { g: 4, r: 'Área empilhada', d: 'A = grupo', min: 1, f: function (a) { return 'área empilhada de contagem por mês e ' + a; } },
+    { g: 4, r: 'Degraus', d: 'contagem por mês', min: 0, f: function () { return 'gráfico em degraus de contagem por mês'; } },
+    { g: 4, r: 'Média móvel', d: 'contagem por mês', min: 0, f: function () { return 'média móvel de contagem por mês'; } },
+    { g: 4, r: 'Controle', d: 'contagem por mês', min: 0, f: function () { return 'gráfico de controle de contagem por mês'; } },
+    { g: 4, r: 'Previsão', d: 'contagem por mês, com faixa de 95%', min: 0, f: function () { return 'previsão de contagem por mês'; } },
+    { g: 4, r: 'Ranking no tempo (bump)', d: 'A = grupo', min: 1, f: function (a) { return 'bump de contagem por mês e ' + a; } },
+    { g: 4, r: 'Calendário', d: 'registros por dia (até 1 ano)', min: 0, f: function () { return 'calendário de atendimentos'; } },
+    { g: 4, r: 'Cronograma (Gantt)', d: 'precisa de colunas de início e fim', min: 0, f: function (a) { return a ? 'gantt de ' + a : 'gantt'; } }
   ];
   // "Linhas no tempo" usa a coluna A só como grupo (opcional): o recorte por mês vem da coluna de data da tabela.
 
@@ -657,7 +687,7 @@
     u.b = h('input', { type: 'text', list: 'gf-colunas', autocomplete: 'off', placeholder: 'ex.: Status', 'aria-label': 'Coluna B (opcional)' });
     u.titulo = h('input', { type: 'text', autocomplete: 'off', placeholder: 'opcional', maxlength: '80', 'aria-label': 'Título do gráfico' });
     u.cols = h('p', { class: 'ft-info' });
-    u.tipos = h('div', { class: 'ft-tipos', role: 'group', 'aria-label': 'Tipos de gráfico' });
+    u.tipos = h('div', { class: 'ft-tgrupos', role: 'group', 'aria-label': 'Tipos de gráfico' });
     [u.a, u.b].forEach(function (i) { i.addEventListener('input', gfBotoes); });
     c.appendChild(h('section', { class: 'ft-sec', 'aria-label': 'Montar o gráfico' }, [
       h('h3', { text: 'Montar o gráfico' }),
@@ -679,8 +709,14 @@
 
   function gfDesenharTipos() {
     var u = gf.ui; u.tipos.textContent = '';
-    TIPOS.forEach(function (t, i) {
-      u.tipos.appendChild(h('button', { type: 'button', 'data-i': String(i), on: { click: function () { gfTipo(t); } } }, [t.r, h('small', { text: t.d })]));
+    GRUPOS_G.forEach(function (nome, gi) {
+      var grade = h('div', { class: 'ft-tipos' });
+      TIPOS.forEach(function (t, i) {
+        if (t.g !== gi) return;
+        grade.appendChild(h('button', { type: 'button', 'data-i': String(i), on: { click: function () { gfTipo(t); } } }, [t.r, h('small', { text: t.d })]));
+      });
+      u.tipos.appendChild(h('h4', { class: 'ft-tg', text: nome }));
+      u.tipos.appendChild(grade);
     });
     gfBotoes();
   }
@@ -689,7 +725,7 @@
 
   function gfBotoes() {
     var u = gf.ui, a = u.a.value.trim(), b = u.b.value.trim(), n = (a ? 1 : 0) + (a && b ? 1 : 0), tem = gfTemTabela();
-    Array.prototype.forEach.call(u.tipos.children, function (el) {
+    Array.prototype.forEach.call(u.tipos.querySelectorAll('button[data-i]'), function (el) {
       var t = TIPOS[Number(el.getAttribute('data-i'))];
       el.disabled = !tem || n < t.min;
       el.title = !tem ? 'Escolha a tabela primeiro' : (n < t.min ? 'Preencha ' + (t.min === 1 ? 'a coluna A' : 'as colunas A e B') : t.d);
@@ -763,6 +799,6 @@
     abrirPdf: abrirPdf, abrirGraficos: abrirGraficos,
     // pedido de abrir a tela, escrito no chat: "central de pdf" / "painel de gráficos"
     ehPedidoGraficos: function (t) { return /^(?:(?:por favor|paulus|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|a\s+)?(?:painel|central|tela|menu|ferramentas?)\s+(?:de\s+)?gr[aá]ficos?(?:\s+(?:aqui|agora|por favor))?$/i.test(String(t || '').trim()); },
-    _teste: { gfColunas: gfColunas, TIPOS: TIPOS, norm: norm, nomesUnicos: nomesUnicos }
+    _teste: { gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, norm: norm, nomesUnicos: nomesUnicos }
   };
 })();
