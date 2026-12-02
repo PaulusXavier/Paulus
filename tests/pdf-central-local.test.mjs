@@ -177,3 +177,12 @@ test('central local: sugestões para o arquivo anexado', () => {
   assert.ok(ids({ nArquivos: 3, nPdfs: 3 }).includes('juntar'));
   assert.ok(sugestoesDaCentral({ nArquivos: 1, nPdfs: 1, paginas: 5, comTexto: 0, campos: 2, bytes: 9e6, temAutor: true }).length <= 6);
 });
+
+// O README cita quantas ferramentas a Central tem; este teste impede o número de ficar para trás quando o catálogo cresce.
+test('README: o total de ferramentas da Central de PDF confere com o catálogo', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const readme = await readFile(join(dirname(fileURLToPath(import.meta.url)), '..', 'README.md'), 'utf8');
+  const m = /busca e agrupa as (\d+) ferramentas/.exec(readme);
+  assert.ok(m, 'README sem a frase "busca e agrupa as N ferramentas"');
+  assert.equal(Number(m[1]), CENTRAL_PDF_FERRAMENTAS.length);
+});

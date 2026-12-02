@@ -138,7 +138,7 @@ confere('OCR: recusa explicada', r && r.recusas.some(x => x.codigo === 'ocr') &&
 r = ler('reconhecer o texto do pdf escaneado');
 confere('"reconhecer o texto": também é OCR', r && r.recusas.some(x => x.codigo === 'ocr'), r);
 r = ler('remover as páginas em branco do pdf');
-confere('páginas em branco: recusa e indica Organizar', r && r.recusas.some(x => x.codigo === 'paginas-branco') && /Organizar/.test(r.recusas[0].texto), r);
+confere('páginas em branco: aponta a ferramenta local do Paulus e o Organizar do Argo', r && r.recusas.some(x => x.codigo === 'paginas-branco') && /Organizar/.test(r.recusas[0].texto) && /remover páginas em branco/.test(r.recusas[0].texto) && !/Ainda não sei/.test(r.recusas[0].texto), r);
 r = ler('assinar o pdf com certificado digital');
 confere('assinatura digital: recusa; não vira "assinar" comum', r && r.recusas.some(x => x.codigo === 'assinatura-digital') && !r.etapas.some(e => e.ferramenta === 'Edit'), r);
 r = ler('reduzir o pdf e fazer ocr');
