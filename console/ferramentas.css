@@ -101,3 +101,23 @@ body.claro .ft-estado.erro{color:#b3261e}
 .ft-tj-a{position:absolute;background:rgba(0,0,0,.72);outline:1px solid #c00}
 .ft-tj-a.novo{background:rgba(204,0,0,.35)}
 @media(prefers-reduced-motion:reduce){.ft-org-img img{transition:none}}
+/* Gráficos (v0.52.0): ajustes do motor, aviso de coluna que não serve e prévia no painel */
+.ft-dica{display:block;min-height:16px;margin:-6px 0 8px;font-size:11.5px;color:var(--c2)}
+.ft-dica.ruim{color:#ff9b6b}
+body.claro .ft-dica.ruim{color:#9a3d00}
+.ft-aj{margin:10px 0 4px;border:1px solid var(--bd2);border-radius:10px;background:var(--bg)}
+.ft-aj>summary{padding:10px 12px;min-height:42px;font:600 13.5px var(--hud);cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ft-aj>summary::-webkit-details-marker{display:none}
+.ft-aj>summary::after{content:"▾";color:var(--mut)}
+.ft-aj[open]>summary::after{content:"▴"}
+.ft-aj-corpo{padding:0 12px 12px}
+.ft-frow{display:grid;grid-template-columns:1.2fr 1fr 1fr auto;gap:6px;margin:0 0 6px;align-items:center}
+.ft-frow input,.ft-frow select,.ft-aj-corpo .ft-campo input[type=text]{min-width:0;width:100%;min-height:40px;padding:0 8px;border-radius:9px;border:1px solid var(--bd2);background:var(--panel);color:var(--t);font:14px var(--hud);box-sizing:border-box}
+.ft-frow input[hidden]{display:none}
+.ft-tipos button .ft-mot{color:#ff9b6b}
+body.claro .ft-tipos button .ft-mot{color:#9a3d00}
+.ft-prev-img{display:block;width:100%;height:auto;margin:0 0 8px;background:#fff;border:1px solid var(--bd2);border-radius:8px}
+.ft-prev[hidden]{display:none}
+.ft-pedido{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-word}
+@media(max-width:560px){.ft-frow{grid-template-columns:1fr 1fr}.ft-frow button{grid-column:2}}
+
