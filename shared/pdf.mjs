@@ -747,6 +747,16 @@ async function pdfAplicar(L, op, ctx) {
     if (op.op === 'erro') throw pdfErro(op.mensagem);
     return;
   }
+  if (op.op === 'fotos') {
+    const fotos = ctx.fontes.filter(function (f) { return f.tipo !== 'pdf'; });
+    if (!fotos.length) throw pdfErro('Anexe pelo menos uma foto (JPG ou PNG) para virar PDF.');
+    const novo = await L.PDFDocument.create();
+    for (let i = 0; i < fotos.length; i++) await pdfPaginaDeImagem(L, novo, fotos[i], op.tamanho);
+    if (ctx.fontes.some(function (f) { return f.tipo === 'pdf'; })) rel.avisos.push('Ignorei os PDFs anexados: Fotos → PDF usa só as fotos. Para juntar PDFs e fotos, use Unir PDFs.');
+    ctx.docs = [{ nome: fotos[0].nome || 'fotos', doc: novo, sufixos: ['-fotos'], multi: false, fonte: null, juntado: true }];
+    rel.feito.push('Converti ' + fotos.length + (fotos.length === 1 ? ' foto' : ' fotos') + ' em um PDF (' + fotos.length + (fotos.length === 1 ? ' página' : ' páginas') + ', na ordem anexada).');
+    return;
+  }
   if (op.op === 'juntar') {
     const novo = await L.PDFDocument.create();
     let pags = 0, arqs = 0, comCampos = 0;
@@ -760,7 +770,7 @@ async function pdfAplicar(L, op, ctx) {
         cp.forEach(function (p) { novo.addPage(p); });
         pags += cp.length; arqs++;
       } else if (!ctx.estampa) {
-        await pdfPaginaDeImagem(L, novo, f);
+        await pdfPaginaDeImagem(L, novo, f, '');
         pags++; arqs++;
       }
     }
@@ -950,14 +960,54 @@ async function pdfAplicar(L, op, ctx) {
 
 function pdfFaixa(a, b) { const r = []; for (let i = a; i < b; i++) r.push(i); return r; }
 
-async function pdfPaginaDeImagem(L, novo, f) {
+// Orientação EXIF de um JPEG (1 a 8; 1 = sem giro). Qualquer problema na leitura: 1.
+function pdfOrientacaoExif(b) {
+  try {
+    if (b[0] !== 0xFF || b[1] !== 0xD8) return 1;
+    let p = 2;
+    while (p + 4 < b.length && b[p] === 0xFF) {
+      const m = b[p + 1], len = (b[p + 2] << 8) | b[p + 3];
+      if (m === 0xDA) break;
+      if (m === 0xE1 && b[p + 4] === 0x45 && b[p + 5] === 0x78 && b[p + 6] === 0x69 && b[p + 7] === 0x66) {
+        const t = p + 10, le = b[t] === 0x49;
+        const u16 = function (o) { return le ? b[o] | (b[o + 1] << 8) : (b[o] << 8) | b[o + 1]; };
+        const u32 = function (o) { return le ? (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0 : ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0; };
+        const ifd = t + u32(t + 4), n = u16(ifd);
+        for (let k = 0; k < n; k++) {
+          const e = ifd + 2 + k * 12;
+          if (u16(e) === 0x0112) { const v = u16(e + 8); return v >= 1 && v <= 8 ? v : 1; }
+        }
+        return 1;
+      }
+      p += 2 + len;
+    }
+  } catch (e) { /* ignora */ }
+  return 1;
+}
+
+async function pdfPaginaDeImagem(L, novo, f, modo) {
   const emb = f.tipo === 'png' ? await novo.embedPng(f.bytes) : await novo.embedJpg(f.bytes);
-  const paisagem = emb.width > emb.height;
+  const ori = f.tipo === 'png' ? 1 : pdfOrientacaoExif(f.bytes);
+  const gira = ori === 5 || ori === 6 || ori === 7 || ori === 8;
+  const vw = gira ? emb.height : emb.width, vh = gira ? emb.width : emb.height;   // tamanho como a foto aparece
+  const graus = ori === 3 ? 180 : (ori === 6 || ori === 5) ? -90 : (ori === 8 || ori === 7) ? 90 : 0;
+  // desenha a foto numa caixa (X0, Y0, esc*vw, esc*vh) já com o giro
+  const desenhar = function (page, X0, Y0, esc) {
+    const w = emb.width * esc, h = emb.height * esc;
+    let x = X0, y = Y0;
+    if (graus === -90) y = Y0 + w; else if (graus === 90) x = X0 + h; else if (graus === 180) { x = X0 + w; y = Y0 + h; }
+    page.drawImage(emb, { x: x, y: y, width: w, height: h, rotate: L.degrees(graus) });
+  };
+  if (modo === 'foto') {   // a página tem o tamanho da própria foto (sem bordas brancas)
+    const k = Math.min(1, 1190 / Math.max(vw, vh));
+    desenhar(novo.addPage([vw * k, vh * k]), 0, 0, k);
+    return;
+  }
+  const paisagem = vw > vh;
   const W = paisagem ? 841.89 : 595.28, H = paisagem ? 595.28 : 841.89;
   const page = novo.addPage([W, H]);
-  const esc = Math.min((W - 40) / emb.width, (H - 40) / emb.height);
-  const w = emb.width * esc, h = emb.height * esc;
-  page.drawImage(emb, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
+  const esc = Math.min((W - 40) / vw, (H - 40) / vh);
+  desenhar(page, (W - vw * esc) / 2, (H - vh * esc) / 2, esc);
 }
 
 export async function editarPdf(operacoes, arquivos, opcoes) {
@@ -1003,7 +1053,7 @@ export async function editarPdf(operacoes, arquivos, opcoes) {
   const ctx = { docs: docs, fontes: fontes, estampa: estampa, rel: rel, o: o };
 
   let lista = ops.slice();
-  if (!estampa && imgs.length && !lista.some(function (x) { return x.op === 'juntar'; })) {
+  if (!estampa && imgs.length && !lista.some(function (x) { return x.op === 'juntar' || x.op === 'fotos'; })) {
     if (!pdfs.length) lista.unshift({ op: 'juntar' });
     else rel.avisos.push('Ignorei as imagens anexadas. Para incluí-las no PDF, peça "juntar".');
   }

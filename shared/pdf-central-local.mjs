@@ -210,6 +210,8 @@ export const CENTRAL_PDF_FERRAMENTAS = [
   { id: 'ocr', grupo: 'converter', rotulo: 'OCR (tornar pesquisável)', via: 'mais', precisa: 'um', descricao: 'Reconhece o texto de páginas escaneadas no aparelho. Confira letras e números.', campos: [] },
   { id: 'imagens', grupo: 'converter', rotulo: 'PDF → imagens', via: 'mais', precisa: 'um', descricao: 'Cada página vira uma imagem.', campos: [
     { nome: 'formato', rotulo: 'Formato', tipo: 'opcao', padrao: 'jpeg', opcoes: [['jpeg', 'JPG (menor)'], ['png', 'PNG (mais nítido)']] }] },
+  { id: 'fotos', grupo: 'converter', rotulo: 'Fotos → PDF', via: 'editar', precisa: 'um-ou-mais', descricao: 'Transforma as fotos anexadas (JPG ou PNG) em um único PDF, uma foto por página, na ordem em que foram anexadas.', campos: [
+    { nome: 'tamanho', rotulo: 'Tamanho da página', tipo: 'opcao', padrao: 'a4', opcoes: [['a4', 'A4 (com margem)'], ['foto', 'Do tamanho da foto']] }] },
   { id: 'imagensDentro', grupo: 'converter', rotulo: 'Extrair as fotos do PDF', via: 'mais', precisa: 'um', descricao: 'Tira as imagens que estão dentro do arquivo.', campos: [] },
 
   { id: 'textoPdf', grupo: 'converter', rotulo: 'Texto → PDF', via: 'mais', precisa: 'nenhum', descricao: 'Escreva ou cole um texto e receba um PDF em A4, com letra simples. Não precisa de arquivo.', campos: [
@@ -276,6 +278,7 @@ function cpCampoPag(f) { return f.campos.filter(function (x) { return x.tipo ===
 
 // um montador por ferramenta: devolve { via, pedido|operacoes } ou { erro }
 var CP_MONTAR = {
+  fotos: function (v, ctx, f) { return { via: 'editar', operacoes: [{ op: 'fotos', tamanho: cpEscolhas(f, 'tamanho').indexOf(v.tamanho) !== -1 ? v.tamanho : 'a4' }] }; },
   juntar: function () { return { via: 'editar', operacoes: [{ op: 'juntar' }] }; },
   dividir: function (v, ctx, f) {
     var modo = cpEscolhas(f, 'modo').indexOf(v.modo) !== -1 ? v.modo : 'cada', val = cpTexto(v.valor);
@@ -526,6 +529,7 @@ function cpArquivosServem(f, ctx) {
   if (!n) return 'Anexe o PDF primeiro (botão 📎).';
   if (f.precisa === 'varios' && n < 2) return 'Para unir, anexe dois ou mais arquivos (PDF ou foto).';
   if (f.precisa === 'dois' && pdfs !== 2) return 'Esta ferramenta usa exatamente dois PDFs (anexados na ordem certa). Anexados agora: ' + pdfs + '.';
+  if (f.id === 'fotos') { if (n - pdfs < 1) return 'Anexe pelo menos uma foto (JPG ou PNG).'; return ''; }
   if (f.precisa !== 'varios' && f.id !== 'juntar' && pdfs < 1) return 'Esta ferramenta trabalha com PDF. Anexe um arquivo .pdf.';
   return '';
 }
@@ -553,6 +557,7 @@ export function sugestoesDaCentral(info) {
   if (pdfs >= 1 && i.protegido) dar('semsenha', 'Este PDF pede senha para abrir: se você a sabe, dá para gerar uma cópia sem senha.');
   if (i.nArquivos >= 2 && pdfs === 2) { dar('comparar', 'Dois PDFs anexados: dá para ver o que mudou.'); }
   if (i.nArquivos >= 2) dar('juntar', i.nArquivos + ' arquivos anexados: dá para unir em um só.');
+  if (i.nArquivos > pdfs) dar('fotos', 'Fotos anexadas: dá para transformá-las em um PDF.');
   if (pdfs >= 1 && i.nArquivos > pdfs) dar('imagem', 'Há uma foto anexada com o PDF: dá para colocá-la como assinatura, carimbo ou logo.');
   if (!pdfs) return s;
   if (i.paginas > 0 && i.comTexto === 0) dar('ocr', 'Parece escaneado (sem texto selecionável): o OCR torna o texto pesquisável.');
