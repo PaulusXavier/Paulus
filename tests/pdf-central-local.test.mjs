@@ -66,8 +66,8 @@ test('central local: catálogo coerente (ids únicos, grupos, vias, montador, ca
   const grupos = CENTRAL_PDF_GRUPOS.map(function (g) { return g.id; });
   CENTRAL_PDF_FERRAMENTAS.forEach(function (f) {
     assert.ok(grupos.includes(f.grupo), f.id + ': grupo inexistente');
-    assert.ok(['mais', 'editar', 'senha'].includes(f.via), f.id + ': via');
-    assert.ok(['um', 'varios', 'dois', 'um-ou-mais'].includes(f.precisa), f.id + ': precisa');
+    assert.ok(['mais', 'editar', 'senha', 'senha-abrir'].includes(f.via), f.id + ': via');
+    assert.ok(['um', 'varios', 'dois', 'um-ou-mais', 'nenhum'].includes(f.precisa), f.id + ': precisa');
     assert.ok(f.rotulo && f.descricao, f.id + ': sem texto');
     assert.equal(ferramentaDaCentral(f.id), f);
     const nomes = f.campos.map(function (c) { return c.nome; });
@@ -114,6 +114,7 @@ test('central local: valida o que a pessoa digitou', () => {
 
 // ---------------------------------------------------------------- execução de verdade
 const VALORES = {
+  textoPdf: { titulo: 'teste', texto: 'Texto de teste para virar PDF.' }, preencher: { formulario: { Nome: 'Maria' } },
   dividir: { modo: 'cada', valor: '2' }, extrair: { paginas: '2 a 3' }, remover: { paginas: '1' }, girar: { paginas: '1', graus: '90' },
   mover: { pagina: '3', destino: 'inicio' }, inserirBranca: { quantas: '2', onde: 'fim' }, paginasTermo: { termos: 'Fatura', modo: 'extrair' },
   numerar: { paginas: '', pos: 'inf-centro', formato: '{n}/{total}' }, marca: { paginas: '', texto: 'COPIA' }, texto: { paginas: '1', pos: 'sup-dir', texto: 'Visto' },
@@ -122,6 +123,7 @@ const VALORES = {
   buscar: { termo: 'Fatura' }, trechos: { termo: 'pagamento' }, resumo: { quantas: '3' }, dados: { quais: ['cpf', 'email'] }, tarjar: { padroes: ['cpf'], termos: 'Fatura' }
 };
 const SEM_RESULTADO_NO_TESTE = new Set(['tabela', 'achatar', 'camposCsv', 'campos']);   // o PDF do teste não tem tabela nem formulário: a oficina responde ok:false e isso está certo
+const SO_MONTA = new Set(['imagem', 'preencher']);   // imagem precisa de foto anexada; preencher precisa de PDF com formulário: aqui só confere que o pedido se monta
 const PRECISA_DESENHAR = new Set(['tarjar', 'ocr', 'imagens', 'comprimir']);          // precisam do canvas do navegador
 
 test('central local: cada ferramenta monta um pedido que a oficina executa', async () => {
@@ -129,10 +131,10 @@ test('central local: cada ferramenta monta um pedido que a oficina executa', asy
   const arq = [{ nome: 'a.pdf', bytes }], dois = [{ nome: 'a.pdf', bytes }, { nome: 'b.pdf', bytes: bytes2 }];
   for (const f of CENTRAL_PDF_FERRAMENTAS) {
     const multi = f.precisa === 'varios' || f.precisa === 'dois', iguais = [{ nome: 'a.pdf', bytes }, { nome: 'b.pdf', bytes: bytes.slice() }], lista = f.id === 'intercalar' ? iguais : multi ? dois : arq;   // intercalar exige o mesmo número de páginas
-    const m = montarPedidoCentral(f.id, VALORES[f.id] || {}, { total: 4, nArquivos: lista.length, nPdfs: lista.length });
+    const m = montarPedidoCentral(f.id, VALORES[f.id] || {}, { total: 4, nArquivos: lista.length + (f.id === 'imagem' ? 1 : 0), nPdfs: lista.length });
     assert.ok(!m.erro, f.id + ': ' + m.erro);
     assert.equal(m.via, f.via, f.id);
-    if (m.via === 'senha' || PRECISA_DESENHAR.has(f.id)) continue;
+    if (m.via === 'senha' || m.via === 'senha-abrir' || SO_MONTA.has(f.id) || PRECISA_DESENHAR.has(f.id)) continue;
     const r = m.via === 'editar'
       ? await editarPdf(m.operacoes, lista.map(function (a) { return { nome: a.nome, bytes: a.bytes.slice() }; }), { PDFLib })
       : await executarPdfMais(m.pedido, lista, deps);
