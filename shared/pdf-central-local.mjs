@@ -4,6 +4,7 @@
 //   via 'mais'   -> shared/pdf-mais.mjs  (ler texto, OCR, tarja real, comprimir, buscar, conferir, páginas em branco...)
 //   via 'editar' -> shared/pdf.mjs       (juntar, dividir, extrair, remover, girar, numerar, marca d'água, formulário...)
 //   via 'senha'  -> proteção AES-256 (o painel pede a senha em campos locais; ela nunca entra em texto de pedido)
+//   via 'senha-abrir' -> Remover senha (o painel pede a senha de abrir num campo local; cópia sem senha por removerSenhaPdfLocal, em shared/pdf.mjs)
 //
 // Diferença para shared/pdf-central.mjs: aquele arquivo lê pedidos em português e aponta para a Central de PDF do Argo SUAS.
 // Este monta a Central DENTRO do Paulus ("central de pdf" + anexo = botões do que dá para fazer aqui).
@@ -11,7 +12,7 @@
 //   ehComandoCentralPdf(texto)            -> true se a pessoa só pediu para abrir a Central ("central de pdf", "/central")
 //   CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS -> o catálogo (o painel desenha os botões a partir dele)
 //   ferramentaDaCentral(id)               -> ferramenta do catálogo ou null
-//   montarPedidoCentral(id, valores, ctx) -> { via:'mais', pedido } | { via:'editar', operacoes } | { via:'senha' } | { erro }
+//   montarPedidoCentral(id, valores, ctx) -> { via:'mais', pedido } | { via:'editar', operacoes } | { via:'senha' } | { via:'senha-abrir' } | { erro }
 //        ctx = { total (páginas do 1º PDF), nArquivos, nPdfs }
 //   lerPaginasDaCentral(texto, total)     -> { spec, todas } | { erro }   ("2, 5, 7-9", "2 a 4", "última", "pares")
 //   sugestoesDaCentral(info)              -> [{ id, motivo }]  o que vale a pena fazer neste arquivo
@@ -192,6 +193,7 @@ export const CENTRAL_PDF_FERRAMENTAS = [
 
   // ---- Privacidade
   { id: 'senha', grupo: 'privacidade', rotulo: 'Proteger com senha', via: 'senha', precisa: 'um-ou-mais', descricao: 'AES-256 neste aparelho. A senha é digitada em campo local e não pode ser recuperada.', campos: [] },
+  { id: 'semsenha', grupo: 'privacidade', rotulo: 'Remover senha', via: 'senha-abrir', precisa: 'um-ou-mais', descricao: 'Gera uma cópia que abre sem senha. Você precisa saber a senha de abrir, digitada em campo local. Cada página vira imagem com texto invisível; perde formulários e links.', campos: [] },
   { id: 'tarjar', grupo: 'privacidade', rotulo: 'Tarjar dados', via: 'mais', precisa: 'um', descricao: 'Cobre de preto e apaga o texto de baixo (a página vira imagem). Confira o resultado.', campos: [
     { nome: 'padroes', rotulo: 'O que tarjar', tipo: 'marcas', padrao: ['cpf', 'telefone'], opcoes: [['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['nis', 'NIS/NIT'], ['email', 'E-mail'], ['telefone', 'Telefone'], ['nascimento', 'Datas']] },
     { nome: 'termos', rotulo: 'Palavras (ex.: nomes)', tipo: 'termos', ajuda: 'Separe com vírgula', padrao: '' }] },
@@ -444,6 +446,7 @@ var CP_MONTAR = {
   conferir: function () { return { via: 'mais', pedido: { op: 'conferir' } }; },
   acessibilidade: function () { return { via: 'mais', pedido: { op: 'acessibilidade' } }; },
   senha: function () { return { via: 'senha' }; },
+  semsenha: function () { return { via: 'senha-abrir' }; },
   tarjar: function (v, ctx, f) {
     var pad = cpMarcas(v.padroes, cpEscolhas(f, 'padroes')), t = cpTermos(v.termos);
     if (!pad.length && !t.length) return { erro: 'Marque o que tarjar (CPF, telefone...) ou digite palavras.' };
@@ -493,6 +496,7 @@ export function sugestoesDaCentral(info) {
   var i = info || {}, s = [];
   function dar(id, motivo) { if (s.length < 6 && !s.some(function (x) { return x.id === id; })) s.push({ id: id, motivo: motivo }); }
   var pdfs = i.nPdfs != null ? i.nPdfs : (i.nArquivos || 0);
+  if (pdfs >= 1 && i.protegido) dar('semsenha', 'Este PDF pede senha para abrir: se você a sabe, dá para gerar uma cópia sem senha.');
   if (i.nArquivos >= 2 && pdfs === 2) { dar('comparar', 'Dois PDFs anexados: dá para ver o que mudou.'); }
   if (i.nArquivos >= 2) dar('juntar', i.nArquivos + ' arquivos anexados: dá para unir em um só.');
   if (pdfs >= 1 && i.nArquivos > pdfs) dar('imagem', 'Há uma foto anexada com o PDF: dá para colocá-la como assinatura, carimbo ou logo.');

@@ -15,7 +15,7 @@
 // A proteção é AES-256 no aparelho; senha entra depois, em campo local do console, nunca no pedido/histórico/IA. O original não é alterado.
 // O que faz: proteger com senha, juntar, dividir, extrair, remover, girar, inverter/reordenar, numerar páginas, marca d'água, escrever texto, carimbar imagem,
 // preencher e marcar campos de formulário, achatar formulário, título/autor, listar campos, informações do arquivo, imagens em PDF.
-// O que NÃO faz aqui (e diz): alterar o texto que já está no PDF, remover senha, assinatura digital. Tarja real, compressão, OCR, busca, resumo, etc. são da oficina (pdf-mais.mjs).
+// O que NÃO faz aqui (e diz): alterar o texto que já está no PDF, remover senha (só pela função própria, que exige a senha certa), assinatura digital. Tarja real, compressão, OCR, busca, resumo, etc. são da oficina (pdf-mais.mjs).
 // Texto novo usa a fonte Helvetica (acentos do português funcionam; símbolos fora do alfabeto latino viram "?").
 // Sem lookbehind e sem BigInt de propósito (Safari/iOS antigos quebram o arquivo inteiro). Nomes com "pdf" por causa do arquivo único do navegador.
 
@@ -466,6 +466,85 @@ function pdfSeguro(fonte, texto) {
     try { fonte.encodeText(ch); out += ch; } catch (e) { out += '?'; }
   });
   return out;
+}
+
+// Remover senha: o leitor (pdf.js, injetado em deps.abrir) abre o PDF com a senha de abrir digitada pela pessoa e o pdf-lib remonta uma cópia sem /Encrypt:
+// cada página vira imagem com o texto invisível por cima (dá para buscar e copiar). Perde formulários preenchíveis e links.
+// Não adivinha nem quebra senha. A senha só vive na pilha desta chamada; nunca a inclua em retorno/erro/log.
+// deps.abrir(bytes, senha) -> { numPaginas, pagina(i) -> { largura, altura, imagem (JPEG), itens: [{ str, x, y, tamanho }] }, destruir? }
+//   rejeita com { codigo: 'senha-necessaria' | 'senha-incorreta' } quando a senha falta ou não confere.
+export const SENHA_MAX_PAGINAS = 120;
+const SENHA_MAX_ARQUIVOS = 5;
+
+export async function removerSenhaPdfLocal(arquivos, senha, deps) {
+  const falha = function (texto, extra) { return Object.assign({ ok: false, texto: texto, arquivos: [], avisos: [] }, extra || {}); };
+  const PDFLib = deps && deps.PDFLib;
+  if (!PDFLib || !PDFLib.PDFDocument || !deps.abrir) return falha('O leitor de PDF não carregou neste aparelho. Confira a conexão e tente de novo.');
+  if (typeof senha !== 'string') return falha('A senha deve ser digitada somente no campo desta tela, nunca na conversa.');
+  if (!Array.isArray(arquivos) || !arquivos.length) return falha('Anexe o PDF que está com senha.');
+  if (arquivos.length > SENHA_MAX_ARQUIVOS) return falha('Remova a senha de até ' + SENHA_MAX_ARQUIVOS + ' PDFs por vez.');
+  const fontes = [];
+  let soma = 0;
+  for (let i = 0; i < arquivos.length; i++) {
+    const a = arquivos[i] || {};
+    let bytes;
+    try { bytes = pdfBytes(a.bytes); } catch (e) { return falha('Não consegui ler um dos arquivos. O original não foi alterado.'); }
+    soma += bytes.length;
+    if (soma > PDF_MAX_BYTES) return falha('Os PDFs somam mais de 150 MB. Use menos arquivos por vez.');
+    if (pdfTipoDe(bytes) !== 'pdf') return falha('Anexe somente arquivos PDF. O original não foi alterado.');
+    fontes.push({ nome: pdfNome(a.nome || 'documento'), bytes: bytes });
+  }
+  const saidas = [], avisos = [];
+  for (let i = 0; i < fontes.length; i++) {
+    const fonte = fontes[i];
+    let leitor = null;
+    try {
+      try { leitor = await deps.abrir(fonte.bytes, senha || undefined); } catch (e) {
+        if (e && e.codigo === 'senha-incorreta') return falha('A senha não confere com "' + fonte.nome + '.pdf". Digite de novo, com cuidado com maiúsculas e minúsculas. Não adivinho nem quebro senha.', { pedeSenha: true });
+        if (e && e.codigo === 'senha-necessaria') return falha('"' + fonte.nome + '.pdf" pede uma senha para abrir. Digite a senha de abrir no campo desta tela. Não adivinho nem quebro senha.', { pedeSenha: true });
+        return falha('Não consegui abrir "' + fonte.nome + '.pdf" neste aparelho. O original não foi alterado.');
+      }
+      const n = leitor && leitor.numPaginas;
+      if (!(n > 0)) return falha('"' + fonte.nome + '.pdf" não tem páginas para copiar.');
+      if (n > SENHA_MAX_PAGINAS) return falha('"' + fonte.nome + '.pdf" tem ' + n + ' páginas, acima do limite de ' + SENHA_MAX_PAGINAS + ' por arquivo (cada página vira imagem e pesa no aparelho). Divida o arquivo antes, se puder.');
+      const doc = await PDFLib.PDFDocument.create(), fonteTxt = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+      let semTexto = 0;
+      for (let p = 0; p < n; p++) {
+        const pg = await leitor.pagina(p);
+        const larg = Number(pg && pg.largura), alt = Number(pg && pg.altura);
+        if (!(larg > 0) || !(alt > 0) || !pg.imagem) throw new Error('pagina-invalida');
+        const img = await doc.embedJpg(pg.imagem), folha = doc.addPage([larg, alt]);
+        folha.drawImage(img, { x: 0, y: 0, width: larg, height: alt });
+        let achou = false;
+        (pg.itens || []).forEach(function (it) {
+          const t = pdfSeguro(fonteTxt, it.str || '').trim();
+          if (!t) return;
+          achou = true;
+          const tam = Math.min(Math.max(Number(it.tamanho) || 10, 1), 200);
+          folha.drawText(t, { x: Number(it.x) || 0, y: Number(it.y) || 0, size: tam, font: fonteTxt, opacity: 0 });
+        });
+        if (!achou) semTexto++;
+      }
+      if (semTexto === n) avisos.push('"' + fonte.nome + '.pdf" não tem texto selecionável (parece escaneado). Para buscar e copiar o texto, peça "fazer OCR" na cópia.');
+      const bytes = new Uint8Array(await doc.save());
+      if (pdfTipoDe(bytes) !== 'pdf') throw new Error('saida-invalida');
+      const fim = bytes.subarray(Math.max(0, bytes.length - 8192));
+      let trailer = '';
+      for (let j = 0; j < fim.length; j++) trailer += String.fromCharCode(fim[j]);
+      if (/\/Encrypt\b/.test(trailer)) throw new Error('ainda-protegido');
+      saidas.push({ nome: fonte.nome + '-sem-senha.pdf', bytes: bytes, tipo: 'application/pdf', tamanho: bytes.length, paginas: n });
+    } catch (e) {
+      return falha('Não consegui montar a cópia sem senha de "' + fonte.nome + '.pdf" neste aparelho. Nenhum arquivo foi gerado e o original não foi alterado.');
+    } finally {
+      try { if (leitor && leitor.destruir) await leitor.destruir(); } catch (e2) { /* segue */ }
+    }
+  }
+  const total = saidas.reduce(function (a, x) { return a + x.tamanho; }, 0);
+  return {
+    ok: true,
+    texto: 'Pronto: ' + (saidas.length === 1 ? 'a cópia sem senha foi gerada' : saidas.length + ' cópias sem senha foram geradas') + ' (' + pdfKb(total) + '). Cada página virou imagem com o texto invisível por cima, então dá para buscar e copiar. A cópia pode ficar **maior** que o original e **perde formulários preenchíveis e links**. A senha foi usada só neste aparelho e não foi guardada. Use só em arquivo seu ou com autorização de quem o gerou.',
+    arquivos: saidas, avisos: avisos
+  };
 }
 
 // A página pode estar girada: tudo é desenhado no sistema "visual" (como a pessoa vê) e convertido para as coordenadas reais da página.
