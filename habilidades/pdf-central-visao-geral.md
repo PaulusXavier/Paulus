@@ -8,3 +8,4 @@ quando: central de pdf; ferramentas de pdf; funcoes do pdf; aba pdf do argo; o q
 - Quadro **"Comece pelo arquivo"**: solte ou cole (Ctrl+V) um PDF, fotos ou um .docx; o app mostra páginas e tamanho, avisa se pede senha e sugere o que fazer.
 - Na **primeira vez** que se usa cada função, o app baixa uma pequena biblioteca: precisa de internet só nesse momento.
 - Meu papel: explicar cada função, ajudar a escolher a certa e indicar o caminho. Algumas edições simples eu faço direto, com o PDF anexado (juntar, dividir, girar, numerar, marca d'água, dados ocultos). Peça "abrir a central de pdf" que eu levo você até lá.
+- Quais dessas funções o **Paulus** faz sozinho no console: Remover senha entra junto com as de Privacidade (campo local de senha); PDF → Word e Word → PDF continuam só no Argo.

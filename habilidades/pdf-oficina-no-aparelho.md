@@ -9,7 +9,7 @@ quando: oficina de pdf; fazer ocr no pdf; tornar pdf pesquisavel; o que o paulus
 - **Transformar**: "tabela para CSV", "campos do formulário para planilha" (vários PDFs, uma linha cada), "converter em JPG/PNG", "extrair as imagens", "extrair os anexos", "recortar margens de 10 mm", "ajustar para A4", "4 páginas por folha", "comprimir".
 - **Criar**: `criar um PDF com o texto: ...` (sem anexo).
 - **Páginas**: `extrair`/`remover as páginas que contêm "prazo"`; "remover as duplicadas" e "as em branco"; "inserir 2 páginas em branco depois da página 3"; "dividir nas páginas em branco" ou "em partes de até 5 MB"; "intercalar frente e verso" (dois PDFs; "verso invertido").
-- **Limpar e proteger**: "remover os comentários" (links e formulário ficam); "tarjar CPF e telefone"; "comparar os PDFs".
+- **Limpar e proteger**: **"remover a senha do pdf"** (console: campo local de senha, só com a senha certa), "remover os comentários" (links e formulário ficam); "tarjar CPF e telefone"; "comparar os PDFs".
 - **Editar**: juntar, dividir, remover, girar, numerar, marca d'água, escrever texto, assinatura em imagem, preencher formulário, título e autor.
 - **Escaneado**: as ferramentas de texto (extrair, buscar, resumir, contar, dados, tabela, tarja, destacar) leem **por OCR** as páginas sem texto, até 30 por pedido, e avisam. O OCR erra letras e números: confira. Página girada no arquivo fica de fora.
 - Limites: não altero texto existente, sem assinatura com certificado. O original nunca é alterado.
