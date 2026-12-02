@@ -114,7 +114,7 @@ test('central local: valida o que a pessoa digitou', () => {
 
 // ---------------------------------------------------------------- execução de verdade
 const VALORES = {
-  textoPdf: { titulo: 'teste', texto: 'Texto de teste para virar PDF.' }, preencher: { formulario: { Nome: 'Maria' } },
+  textoPdf: { titulo: 'teste', texto: 'Texto de teste para virar PDF.' }, preencher: { formulario: { Nome: 'Maria' } }, organizar: { organizar: { paginas: [{ orig: 2, graus: 90 }, { orig: 1, graus: 0 }] } }, tarjarManual: { tarja: { areas: [{ pagina: 1, x: 0.1, y: 0.1, w: 0.3, h: 0.1 }] } },
   dividir: { modo: 'cada', valor: '2' }, extrair: { paginas: '2 a 3' }, remover: { paginas: '1' }, girar: { paginas: '1', graus: '90' },
   mover: { pagina: '3', destino: 'inicio' }, inserirBranca: { quantas: '2', onde: 'fim' }, paginasTermo: { termos: 'Fatura', modo: 'extrair' },
   numerar: { paginas: '', pos: 'inf-centro', formato: '{n}/{total}' }, marca: { paginas: '', texto: 'COPIA' }, texto: { paginas: '1', pos: 'sup-dir', texto: 'Visto' },
@@ -124,7 +124,7 @@ const VALORES = {
 };
 const SEM_RESULTADO_NO_TESTE = new Set(['tabela', 'achatar', 'camposCsv', 'campos']);   // o PDF do teste não tem tabela nem formulário: a oficina responde ok:false e isso está certo
 const SO_MONTA = new Set(['imagem', 'preencher']);   // imagem precisa de foto anexada; preencher precisa de PDF com formulário: aqui só confere que o pedido se monta
-const PRECISA_DESENHAR = new Set(['tarjar', 'ocr', 'imagens', 'comprimir']);          // precisam do canvas do navegador
+const PRECISA_DESENHAR = new Set(['tarjarManual', 'tarjar', 'ocr', 'imagens', 'comprimir']);          // precisam do canvas do navegador
 
 test('central local: cada ferramenta monta um pedido que a oficina executa', async () => {
   const bytes = await fazer(PAGS), bytes2 = await fazer(PAGS.slice(0, 2));
