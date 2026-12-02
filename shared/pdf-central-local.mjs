@@ -167,7 +167,8 @@ export const CENTRAL_PDF_FERRAMENTAS = [
 
   // ---- Tamanho e formato
   { id: 'comprimir', grupo: 'tamanho', rotulo: 'Reduzir tamanho', via: 'mais', precisa: 'um', descricao: 'Deixa o arquivo mais leve para enviar.', campos: [
-    { nome: 'nivel', rotulo: 'Nível', tipo: 'opcao', padrao: 'texto', opcoes: [['texto', 'Mantém o texto copiável'], ['imagem', 'Bem menor (páginas viram imagem)']] }] },
+    { nome: 'nivel', rotulo: 'Nível', tipo: 'opcao', padrao: 'texto', opcoes: [['texto', 'Mantém o texto copiável'], ['imagem', 'Bem menor (páginas viram imagem)']] },
+    { nome: 'alvo', rotulo: 'Tamanho-alvo em MB (opcional)', tipo: 'numero', padrao: '', ajuda: 'Ex.: 2. Em "páginas viram imagem", testa qualidades em sequência e fica com a melhor que cabe. Em "mantém o texto", só limpa o arquivo e avisa se não coube.' }] },
   { id: 'dividirTamanho', grupo: 'tamanho', rotulo: 'Dividir por tamanho', via: 'mais', precisa: 'um', descricao: 'Parte em arquivos de até N MB (para limite de e-mail ou sistema).', campos: [
     { nome: 'mb', rotulo: 'Até quantos MB', tipo: 'numero', padrao: '5' }] },
   { id: 'recortar', grupo: 'tamanho', rotulo: 'Recortar margens', via: 'mais', precisa: 'um', descricao: 'Tira a borda em branco das páginas.', campos: [
@@ -455,7 +456,15 @@ var CP_MONTAR = {
     var t = cpTermos(v.termos); if (!t.length) return { erro: 'Digite as palavras a destacar.' };
     return { via: 'mais', pedido: { op: 'destacar', termos: t } };
   },
-  comprimir: function (v) { return { via: 'mais', pedido: { op: 'comprimir', imagem: v.nivel === 'imagem' } }; },
+  comprimir: function (v) {
+    var s = cpTexto(v.alvo).replace(',', '.'), ped = { op: 'comprimir', imagem: v.nivel === 'imagem' };
+    if (s) {
+      var n = Number(s);
+      if (!/^\d+(?:\.\d+)?$/.test(s) || !(n >= 0.05 && n <= 500)) return { erro: 'Diga o tamanho-alvo em MB (de 0,05 a 500), ou deixe em branco.' };
+      ped.alvoMB = n;
+    }
+    return { via: 'mais', pedido: ped };
+  },
   dividirTamanho: function (v) {
     var s = cpTexto(v.mb).replace(',', '.'), n = Number(s);
     if (!/^\d+(?:\.\d+)?$/.test(s) || !(n >= 0.2 && n <= 500)) return { erro: 'Diga o tamanho máximo de cada parte em MB (de 0,2 a 500).' };

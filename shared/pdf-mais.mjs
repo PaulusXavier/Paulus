@@ -526,29 +526,63 @@ export async function tabelaParaCsv(deps, bytes, nome) {
 }
 
 // ------------------------------------------------------------------ comprimir
+// Escada de qualidades (da melhor para a mais agressiva) usada quando há tamanho-alvo: testa uma a uma e para na primeira que cabe,
+// ou seja, entrega a MELHOR qualidade que respeita o limite. O 1º degrau é o mesmo do modo "imagem" sem alvo (escala 1,3, qualidade 0,6).
+export const MAIS_ESCADA_COMPRESSAO = [
+  { escala: 1.6, qualidade: 0.75 }, { escala: 1.3, qualidade: 0.6 }, { escala: 1.1, qualidade: 0.5 },
+  { escala: 1.0, qualidade: 0.4 }, { escala: 0.85, qualidade: 0.35 }, { escala: 0.7, qualidade: 0.3 }
+];
+
+function maisMB(n) { return (Math.round(n * 100) / 100).toString().replace('.', ','); }
+function maisTam(b) { return b >= 1048576 ? (b / 1048576).toFixed(2).replace('.', ',') + ' MB' : (b / 1024).toFixed(0) + ' KB'; }
+
+async function maisPdfPorImagens(deps, doc, degrau) {
+  var novo = await deps.PDFLib.PDFDocument.create(), n = doc.getPageCount();
+  for (var i = 0; i < n; i++) {
+    var t = doc.getPage(i).getSize(), ang = 0;
+    try { ang = ((doc.getPage(i).getRotation().angle % 360) + 360) % 360; } catch (e) { ang = 0; }
+    if (ang === 90 || ang === 270) t = { width: t.height, height: t.width };
+    var img = await deps.renderizar(i, { escala: degrau.escala, formato: 'jpeg', qualidade: degrau.qualidade, tarjas: [] });
+    var emb = await maisEmbutirImagem(novo, img), pg = novo.addPage([t.width, t.height]);
+    pg.drawImage(emb, { x: 0, y: 0, width: t.width, height: t.height });
+  }
+  return new Uint8Array(await novo.save({ useObjectStreams: true }));
+}
+
+// opcoes: { imagem: bool, alvoMB: número (opcional), escala, qualidade }
+// Com alvoMB: 1) limpeza estrutural (mantém o texto); se já cabe, para aí. 2) só se imagem=true, testa a escada de qualidades em sequência
+// até caber. Sem imagem=true o texto nunca é sacrificado em silêncio: se não coube, o resultado diz isso e como prosseguir.
 export async function comprimirPdf(deps, bytes, opcoes, nome) {
   var o = opcoes || {}, orig = maisBytes(bytes).length, doc = await maisAbrirLib(deps, bytes), melhor;
+  var alvo = Number(o.alvoMB) > 0 ? Math.round(Number(o.alvoMB) * 1048576) : 0;
+  var avisa = function (t) { if (typeof deps.progresso === 'function') { try { deps.progresso(t); } catch (e) { /* ignora */ } } };
+  if (alvo && orig <= alvo) return { ok: true, texto: 'O arquivo já tem ' + maisTam(orig) + ', dentro do limite de ' + maisMB(o.alvoMB) + ' MB. Não precisei mexer nele.', arquivos: [], coube: true };
   doc.setTitle(''); doc.setAuthor(''); doc.setSubject(''); doc.setKeywords([]); doc.setCreator('Paulus'); doc.setProducer('Paulus');
   melhor = new Uint8Array(await doc.save({ useObjectStreams: true }));
-  var modo = 'estrutural';
-  if (o.imagem) {
+  var modo = 'estrutural', testadas = 0;
+  var precisaImagem = o.imagem && (!alvo || melhor.length > alvo);
+  if (precisaImagem) {
     if (typeof deps.renderizar !== 'function') return { ok: false, texto: 'Comprimir por imagem só funciona no navegador do app.' };
-    var novo = await deps.PDFLib.PDFDocument.create(), n = doc.getPageCount();
-    for (var i = 0; i < n; i++) {
-      var t = doc.getPage(i).getSize(), ang = 0;
-      try { ang = ((doc.getPage(i).getRotation().angle % 360) + 360) % 360; } catch (e) { ang = 0; }
-      if (ang === 90 || ang === 270) t = { width: t.height, height: t.width };
-      var img = await deps.renderizar(i, { escala: o.escala || 1.3, formato: 'jpeg', qualidade: o.qualidade || 0.6, tarjas: [] });
-      var emb = await maisEmbutirImagem(novo, img), pg = novo.addPage([t.width, t.height]);
-      pg.drawImage(emb, { x: 0, y: 0, width: t.width, height: t.height });
+    var passos = alvo ? MAIS_ESCADA_COMPRESSAO : [{ escala: o.escala || 1.3, qualidade: o.qualidade || 0.6 }];
+    for (var k = 0; k < passos.length; k++) {
+      if (alvo) avisa('Testando qualidade ' + (k + 1) + ' de ' + passos.length + ' (meta: até ' + maisMB(o.alvoMB) + ' MB)…');
+      var viaImg = await maisPdfPorImagens(deps, doc, passos[k]);
+      testadas++;
+      if (viaImg.length < melhor.length) { melhor = viaImg; modo = 'imagem'; }
+      if (alvo && viaImg.length <= alvo) break;
     }
-    var viaImg = new Uint8Array(await novo.save({ useObjectStreams: true }));
-    if (viaImg.length < melhor.length) { melhor = viaImg; modo = 'imagem'; }
   }
-  if (melhor.length >= orig) return { ok: true, texto: 'Não consegui reduzir este arquivo (já está compacto)' + (o.imagem ? '.' : '. Diga "comprimir forte" para converter as páginas em imagem (perde o texto selecionável).'), arquivos: [] };
+  var coube = !alvo || melhor.length <= alvo;
+  if (melhor.length >= orig) return { ok: true, texto: 'Não consegui reduzir este arquivo (já está compacto)' + (o.imagem ? '.' : '. Diga "comprimir forte" para converter as páginas em imagem (perde o texto selecionável).'), arquivos: [], coube: false };
   var pct = Math.round((1 - melhor.length / orig) * 100);
-  return { ok: true, texto: 'De ' + (orig / 1024).toFixed(0) + ' KB para ' + (melhor.length / 1024).toFixed(0) + ' KB (−' + pct + '%).' + (modo === 'imagem' ? ' As páginas viraram imagem: o texto não é mais selecionável.' : ' Limpei dados ocultos e reorganizei o arquivo; texto e imagens ficaram como eram.'),
-    arquivos: [{ nome: maisNomeBase(nome) + '-menor.pdf', bytes: melhor, tipo: 'application/pdf' }], modo: modo };
+  var txt = 'De ' + maisTam(orig) + ' para ' + maisTam(melhor.length) + ' (−' + pct + '%).';
+  if (alvo) {
+    if (coube) txt += ' Coube na meta de ' + maisMB(o.alvoMB) + ' MB' + (modo === 'imagem' ? ' com a melhor qualidade que testei (' + testadas + ' tentativa' + (testadas > 1 ? 's' : '') + ').' : ' só limpando e reorganizando o arquivo, sem perder nada.');
+    else if (o.imagem) txt += ' Não chegou à meta de ' + maisMB(o.alvoMB) + ' MB nem na qualidade mais baixa (' + testadas + ' tentativas). Esta é a menor versão possível; para ficar abaixo disso, divida o PDF em partes ("dividir em partes de até ' + maisMB(o.alvoMB) + ' MB").';
+    else txt += ' Mantendo o texto copiável não chegou à meta de ' + maisMB(o.alvoMB) + ' MB. Para tentar, escolha o nível "páginas viram imagem" com a mesma meta (perde o texto selecionável), ou divida em partes.';
+  }
+  txt += modo === 'imagem' ? ' As páginas viraram imagem: o texto não é mais selecionável.' : (alvo ? '' : ' Limpei dados ocultos e reorganizei o arquivo; texto e imagens ficaram como eram.');
+  return { ok: true, texto: txt, arquivos: [{ nome: maisNomeBase(nome) + '-menor.pdf', bytes: melhor, tipo: 'application/pdf' }], modo: modo, coube: coube, tentativas: testadas };
 }
 
 // ------------------------------------------------------------------ PDF → imagens
@@ -1173,7 +1207,7 @@ export function lerPedidoPdfMais(texto, opcoes) {
   if (T(/\btabelas?\b.*\b(csv|excel|planilha)|\b(csv|excel|planilha)\b.*\btabelas?\b|\bpdf (?:em|para) (?:csv|excel|planilha)\b/)) return { op: 'tabela' };
   if (T(/\b(inspecion\w+|analis\w+|informac\w+|propriedades|metadados|detalhes)\b.*\b(pdf|arquivo)\b|\bdados ocultos\b|\bquantas paginas\b/)) return { op: 'inspecionar' };
   if (T(/\bcompar\w+\b.*\b(pdfs?|arquivos?|versoes|documentos)\b|\bdiferenca\w* entre\b/)) return { op: 'comparar' };
-  if (T(/\b(comprim\w+|reduz\w+|dimin\w+|encolh\w+)\b.*\b(pdf|arquivo|tamanho)\b|\b(pdf|arquivo)\b.*\b(menor|leve)\b/)) return { op: 'comprimir', imagem: /\b(forte|muito|maximo|imagem)\b/.test(n) };
+  if (T(/\b(comprim\w+|reduz\w+|dimin\w+|encolh\w+)\b.*\b(pdf|arquivo|tamanho)\b|\b(pdf|arquivo)\b.*\b(menor|leve)\b/)) { var al = /\b(?:ate|menos de|abaixo de|no maximo|maximo de|limite de|caber em|menor que)\s+(\d+(?:[.,]\d+)?)\s*(mb|megas?|megabytes?|kb|kbs)\b/.exec(n), ped = { op: 'comprimir', imagem: /\b(forte|muito|maximo|imagem)\b/.test(n) }; if (al) { var vv = Number(al[1].replace(',', '.')); if (vv > 0) ped.alvoMB = /^k/.test(al[2]) ? Math.max(0.01, Math.round(vv / 1024 * 100) / 100) : vv; } return ped; }
   if (T(/\b(pdf|paginas?)\b.*\b(em|para|como|viram?)\b.*\b(imagens?|jpe?g|png|fotos?)\b|\b(converta|transforme|exporte)\b.*\b(imagens?|jpe?g|png)\b/)) return { op: 'imagens', formato: /\bpng\b/.test(n) ? 'png' : 'jpeg' };
   if (T(/\bpaginas? em branco\b|\bfolhas? em branco\b|\bpaginas? vazias?\b/)) return { op: 'brancas' };
   if (T(/\b(recort\w+|cort\w+|apar\w+|tire|tirar|remov\w+)\b.*\bmargens?\b/)) { var mg = /(\d+(?:[.,]\d+)?)\s*mm/.exec(n); return { op: 'recortar', mm: mg ? Number(mg[1].replace(',', '.')) : 10 }; }
@@ -1241,7 +1275,7 @@ async function maisDespachar(pedido, arquivos, deps, nome) {
       case 'links': return await extrairLinks(deps, b);
       case 'tabela': return await tabelaParaCsv(deps, b, nome);
       case 'inspecionar': return await inspecionarPdf(deps, b);
-      case 'comprimir': return await comprimirPdf(deps, b, { imagem: pedido.imagem }, nome);
+      case 'comprimir': return await comprimirPdf(deps, b, { imagem: pedido.imagem, alvoMB: pedido.alvoMB }, nome);
       case 'imagens': return await pdfParaImagens(deps, b, { formato: pedido.formato }, nome);
       case 'brancas': return await removerPaginasEmBranco(deps, b, nome);
       case 'recortar': return await recortarMargens(deps, b, pedido.mm, nome);
