@@ -508,7 +508,7 @@
     ]);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (!pdf.arquivos.length && t.precisa !== 'nenhum') { estado.textContent = 'Escolha o PDF primeiro.'; estado.className = 'ft-estado erro'; return; }
+      if (!pdf.arquivos.length && t.precisa !== 'nenhum') { estado.textContent = t.id === 'fotos' ? 'Escolha as fotos primeiro.' : 'Escolha o PDF primeiro.'; estado.className = 'ft-estado erro'; return; }
       var valores = {}; Object.keys(leitores).forEach(function (k) { valores[k] = leitores[k](); });
       ir.disabled = true; estado.textContent = 'Trabalhando neste aparelho…'; estado.className = 'ft-estado'; res.textContent = '';
       var arq = pdf.arquivos.slice();
