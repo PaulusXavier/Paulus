@@ -60,24 +60,41 @@ test('colunas do cabeçalho são lidas de CSV com ponto e vírgula, tab e vírgu
 
 test('todo botão de tipo de gráfico gera um pedido que os gráficos locais desenham', () => {
   const F = carregar();
-  const nomes = ['Ana', 'Bruno', 'Camila', 'Daniel', 'Eduarda', 'Fábio', 'Gabi', 'Hugo', 'Ines', 'João', 'Lia', 'Marco'];
+  const nomes = ['Ana', 'Bruno', 'Camila', 'Daniel', 'Eduarda', 'Fábio', 'Gabi', 'Hugo', 'Ines', 'João', 'Lia', 'Marco', 'Nara', 'Otto', 'Paula', 'Quim', 'Rita', 'Saulo', 'Tati', 'Ugo', 'Vera', 'Wilson', 'Xuxa', 'Yara'];
   const deps = ['Tecnologia', 'Vendas', 'RH', 'Financeiro'];
-  const linhas = nomes.map((n, i) => [i + 1, n + ' Silva', deps[i % 4], i % 3 === 0 ? 'Inativo' : 'Ativo', 45672 + i * 40, 25 + i * 2, 3000 + i * 500].join('\t'));
-  const tab = tabelaLimpar(['ID\tNome\tDepartamento\tStatus\tData de Cadastro\tIdade\tSalário', ...linhas].join('\n')).texto;
+  const cab = 'ID\tNome\tDepartamento\tStatus\tData de Cadastro\tIdade\tSalário\tBônus\tNota\tInício\tFim';
+  const linhas = nomes.map((n, i) => [i + 1, n + ' Silva', deps[i % 4], i % 3 === 0 ? 'Inativo' : 'Ativo', 45672 + i * 9, 25 + (i * 7) % 30, 3000 + i * 500, 2800 + i * 430 + (i % 5) * 100, 1 + (i * 2) % 5,
+    '0' + (1 + i % 9) + '/03/2026', '1' + (i % 9) + '/04/2026'].join('\t'));
+  const tab = tabelaLimpar([cab, ...linhas].join('\n')).texto;
   const desenhar = (p) => { const tg = graficoSemTitulo(p); return graficoTituloPersonalizado(p, graficoV47Responder(tg, tab) || graficoNovosResponder(tg, tab) || graficoExtraResponder(tg, tab) || graficoMaisResponder(tg, tab) || graficoResponder(tg, tab)); };
-  const entradas = { 0: [''], 1: ['Departamento', ''] , 2: ['Salário', 'Departamento'] };
+  // colunas certas para cada tipo (número, categoria ou escala)
+  const por = {
+    'Barras': ['Departamento', ''], 'Colunas agrupadas': ['Departamento', 'Status'], 'Colunas 100%': ['Departamento', 'Status'],
+    'Média por grupo': ['Salário', 'Departamento'], 'Soma por grupo': ['Salário', 'Departamento'], 'Barras divergentes': ['Salário', 'Departamento'],
+    'Cascata': ['Salário', 'Departamento'], 'Radar': ['Salário', 'Departamento'], 'Antes e depois (haltere)': ['Salário', 'Bônus'], 'Antes e depois (slope)': ['Salário', 'Bônus'],
+    'Likert': ['Nota', ''], 'Sankey': ['Departamento', 'Status'], 'Pirâmide': ['Idade', 'Status'],
+    'Histograma': ['Idade', ''], 'Densidade': ['Idade', ''], 'Distribuição acumulada': ['Salário', ''], 'QQ plot': ['Idade', ''],
+    'Boxplot': ['Salário', 'Departamento'], 'Violino': ['Salário', 'Departamento'], 'Tiras (strip plot)': ['Salário', 'Departamento'], 'Média com IC 95%': ['Salário', 'Departamento'],
+    'Dispersão': ['Idade', 'Salário'], 'Bolhas': ['Idade', 'Salário'], 'Mapa de calor': ['Departamento', 'Status'], 'Curva ROC': ['Idade', 'Status'],
+    'Área empilhada': ['Status', ''], 'Ranking no tempo (bump)': ['Departamento', ''], 'Cronograma (Gantt)': ['Departamento', '']
+  };
+  const nTipos = F._teste.TIPOS.length;
+  assert.ok(nTipos >= 40, 'o painel deve oferecer todos os tipos que o motor desenha (' + nTipos + ')');
   for (const t of F._teste.TIPOS) {
-    const [a, b] = t.min === 0 ? ['', ''] : t.min === 1 ? entradas[1] : ['Idade', 'Salário'];
-    let args = [a, b];
-    // tipos que misturam número e grupo precisam da ordem certa
-    if (/Média|Soma|Boxplot|Violino/.test(t.r)) args = ['Salário', 'Departamento'];
-    if (/Mapa de calor/.test(t.r)) args = ['Departamento', 'Status'];
-    if (t.r === 'Histograma' || t.r === 'Densidade') args = ['Idade', ''];
-    if (t.r === 'Pizza' || t.r === 'Rosca') args = ['Status', ''];
-    const pedido = t.f(args[0], args[1]);
+    const [a, b] = por[t.r] || (t.min === 0 ? ['', ''] : ['Departamento', '']);
+    const pedido = t.f(a, b);
     const r = desenhar(pedido);
     assert.ok(r && r.svg, t.r + ' → "' + pedido + '" não gerou gráfico: ' + (r && r.texto));
+    assert.ok(!/NaN|undefined|Infinity/.test(r.svg), t.r + ' com NaN/undefined no desenho');
   }
+});
+
+test('cada tipo do painel pertence a um grupo existente e não há rótulo repetido', () => {
+  const F = carregar();
+  const T = F._teste.TIPOS, G = F._teste.GRUPOS_G;
+  assert.equal(new Set(T.map((t) => t.r)).size, T.length);
+  T.forEach((t) => assert.ok(Number.isInteger(t.g) && t.g >= 0 && t.g < G.length, t.r + ' sem grupo'));
+  G.forEach((_, gi) => assert.ok(T.some((t) => t.g === gi), 'grupo vazio ' + gi));
 });
 
 test('Central de PDF: o catálogo tem ferramentas em todos os grupos e cada uma tem rótulo e descrição para o painel', () => {
