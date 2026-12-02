@@ -173,7 +173,7 @@
     var u = pdf.ui; u.lista.textContent = '';
     // a tela de preencher lê os campos do arquivo: se o arquivo mudou, ela precisa ser refeita
     var fer = pdf.id && pdfApi() ? pdfApi().ferramenta(pdf.id) : null;
-    if (fer && fer.dinamico) pdfFechaForm();
+    if (fer && (fer.dinamico || (fer.campos || []).some(function (c) { return c.tipo === 'paginas'; }))) pdfFechaForm();
     if (!pdf.arquivos.length) u.lista.appendChild(h('p', { class: 'ft-vazio', text: 'Nenhum arquivo ainda. Escolha ou arraste um PDF (ou várias fotos, para virar PDF).' }));
     pdf.arquivos.forEach(function (f, i) {
       u.lista.appendChild(h('div', { class: 'ft-chip' }, [h('span', { text: f.name + ' · ' + fmtBytes(f.size || 0), title: f.name }),
@@ -215,7 +215,198 @@
     if (!algum) u.grupos.appendChild(h('p', { class: 'ft-vazio', text: 'Nenhuma ferramenta com esse nome. Tente "unir", "página", "senha" ou "texto".' }));
   }
 
-  function pdfFechaForm() { pdf.id = ''; pdf.ui.formSec.hidden = true; pdf.ui.formSec.textContent = ''; }
+  function pdfFechaForm() { pdfMiniFechar(); pdf.id = ''; pdf.ui.formSec.hidden = true; pdf.ui.formSec.textContent = ''; }
+
+  // ---- miniaturas das páginas (v0.50.0): escolher páginas, organizar (ordem, giro, remover) e tarjar desenhando. Tudo no aparelho.
+  // O leitor de miniaturas abre sob demanda e fecha ao trocar de ferramenta ou de arquivo (libera memória e links de imagem).
+  function pdfMiniFechar() {
+    pdf.miniTk = (pdf.miniTk || 0) + 1;
+    (pdf.mini || []).forEach(function (f) { try { f(); } catch (e) { /* segue */ } });
+    pdf.mini = [];
+  }
+  function pdfMiniAbrir(api) {
+    if (!api || !api.miniaturas) return Promise.reject(new Error('sem miniaturas'));
+    var tk = pdf.miniTk || 0;
+    return api.miniaturas(pdf.arquivos).then(function (l) {
+      if (tk !== (pdf.miniTk || 0)) { try { l.fechar(); } catch (e) { /* segue */ } throw new Error('fechado'); }
+      (pdf.mini = pdf.mini || []).push(l.fechar);
+      return l;
+    });
+  }
+  function pdfMiniErro(e) {
+    return e && e.codigo === 'senha' ? 'Este PDF pede senha para abrir. Use "Remover senha" antes.' : 'Não consegui desenhar as miniaturas neste aparelho. Dá para digitar os números das páginas.';
+  }
+  // Desenha as miniaturas uma a uma (não trava o celular). tarefas: [{ i, pronta(m), falha() }]
+  function pdfMiniFila(leitor, tarefas, largura, vivo) {
+    var k = 0;
+    (function prox() {
+      if (k >= tarefas.length || !vivo()) return;
+      var t = tarefas[k++];
+      leitor.pagina(t.i, largura).then(function (m) { if (vivo()) t.pronta(m); }, function () { if (vivo()) t.falha(); }).then(prox);
+    })();
+  }
+  // [1,2,3,5] -> "1 a 3, 5"
+  function pdfListaTexto(nums) {
+    var o = nums.slice().sort(function (a, b) { return a - b; }), partes = [], i = 0;
+    while (i < o.length) { var j = i; while (j + 1 < o.length && o[j + 1] === o[j] + 1) j++; partes.push(j > i ? (j > i + 1 ? o[i] + ' a ' + o[j] : o[i] + ', ' + o[j]) : String(o[i])); i = j + 1; }
+    return partes.join(', ');
+  }
+  // "2, 5 e 7 a 9" -> [2,5,7,8,9]; devolve [] se o texto tiver outra coisa (última, pares...)
+  function pdfTextoLista(txt, total) {
+    var t = norm(txt); if (!t || !/^[\d\s,;e\-a]+$/.test(t)) return [];
+    var out = [];
+    t.split(/\s*[,;]\s*|\s+e\s+/).forEach(function (p) {
+      var m = /^(\d+)\s*(?:-|a)\s*(\d+)$/.exec(p.trim()), n = /^(\d+)$/.exec(p.trim());
+      if (m) { for (var k = +m[1]; k <= Math.min(+m[2], total); k++) if (k >= 1 && out.indexOf(k) < 0) out.push(k); }
+      else if (n && +n[1] >= 1 && +n[1] <= total && out.indexOf(+n[1]) < 0) out.push(+n[1]);
+    });
+    return out;
+  }
+
+  // Botão "Escolher nas miniaturas" ao lado de um campo de páginas: clicar marca a página e o campo é preenchido sozinho.
+  function pdfSeletorPaginas(ctl) {
+    var api = pdfApi(), aberto = false, sel = {}, montado = false, tiles = [], total = 0, gtk = 0;
+    var btn = h('button', { type: 'button', class: 'ft-btn peq', text: 'Escolher nas miniaturas', 'aria-expanded': 'false' });
+    var info = h('span', { class: 'ft-mini-n', role: 'status', 'aria-live': 'polite' });
+    var grade = h('div', { class: 'ft-mini-grade', role: 'group', 'aria-label': 'Páginas do PDF' });
+    var todas = h('button', { type: 'button', class: 'ft-btn peq', text: 'Todas' }), nenhuma = h('button', { type: 'button', class: 'ft-btn peq', text: 'Limpar' });
+    var painel = h('div', { class: 'ft-mini', hidden: true }, [h('div', { class: 'ft-linha' }, [todas, nenhuma, info]), grade]);
+    function escrever() {
+      var nums = Object.keys(sel).filter(function (k) { return sel[k]; }).map(Number);
+      ctl.value = pdfListaTexto(nums); info.textContent = nums.length ? nums.length + ' selecionada(s)' : 'Nenhuma selecionada';
+      tiles.forEach(function (t) { t.btn.setAttribute('aria-pressed', sel[t.n] ? 'true' : 'false'); t.btn.className = 'ft-tile' + (sel[t.n] ? ' on' : ''); });
+    }
+    todas.addEventListener('click', function () { tiles.forEach(function (t) { sel[t.n] = true; }); escrever(); });
+    nenhuma.addEventListener('click', function () { sel = {}; escrever(); });
+    function montar() {
+      montado = true; gtk = pdf.miniTk || 0; info.textContent = 'Desenhando as miniaturas…';
+      pdfMiniAbrir(api).then(function (l) {
+        total = l.total; var lim = Math.min(total, 300), tarefas = [];
+        pdfTextoLista(ctl.value, total).forEach(function (n) { sel[n] = true; });
+        for (var n = 1; n <= lim; n++) (function (n) {
+          var img = h('img', { alt: '', width: '110', height: '150' }), b = h('button', { type: 'button', class: 'ft-tile', 'aria-pressed': 'false', 'aria-label': 'Página ' + n }, [img, h('span', { text: String(n) })]);
+          b.addEventListener('click', function () { sel[n] = !sel[n]; escrever(); });
+          tiles.push({ n: n, btn: b }); grade.appendChild(b);
+          tarefas.push({ i: n - 1, pronta: function (m) { img.src = m.url; img.setAttribute('width', String(Math.round(110))); img.removeAttribute('height'); }, falha: function () { img.alt = 'sem miniatura'; } });
+        })(n);
+        if (total > lim) grade.appendChild(h('p', { class: 'ft-info', text: 'Mostrei as primeiras ' + lim + ' de ' + total + ' páginas. As demais você pode digitar no campo.' }));
+        escrever();
+        pdfMiniFila(l, tarefas, 150, function () { return gtk === (pdf.miniTk || 0); });
+      }, function (e) { montado = false; info.textContent = pdfMiniErro(e); });
+    }
+    btn.addEventListener('click', function () {
+      if (aberto) { aberto = false; painel.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.textContent = 'Escolher nas miniaturas'; return; }
+      if (!pdf.arquivos.length) { aviso('Escolha o PDF primeiro (em "Arquivos", acima).'); return; }
+      aberto = true; painel.hidden = false; btn.setAttribute('aria-expanded', 'true'); btn.textContent = 'Fechar as miniaturas';
+      if (!montado) montar();
+    });
+    return h('div', { class: 'ft-mini-caixa' }, [btn, painel]);
+  }
+
+  // Tela "Organizar com miniaturas": cada página tem ◀ ▶ (ordem), ↻ (girar 90°) e ✕ (tirar). Devolve { el, ler }.
+  // ler() = { paginas: [{ orig, graus }] } na ordem final, sem as páginas tiradas.
+  function pdfOrganizar() {
+    var api = pdfApi(), itens = [], foco = null, total = 0;
+    var estado = h('p', { class: 'ft-info', role: 'status', 'aria-live': 'polite', text: pdf.arquivos.length ? 'Desenhando as miniaturas…' : 'Escolha primeiro o PDF (em "Arquivos", acima).' });
+    var grade = h('div', { class: 'ft-org', role: 'list', 'aria-label': 'Páginas na ordem do novo arquivo' });
+    var volta = h('button', { type: 'button', class: 'ft-btn peq', text: 'Voltar ao original', hidden: true });
+    var caixa = h('div', { class: 'ft-formcampos' }, [estado, h('div', { class: 'ft-linha' }, [volta]), grade]);
+    function resumo() {
+      var fora = itens.filter(function (x) { return x.fora; }).length, giros = itens.filter(function (x) { return !x.fora && x.graus; }).length;
+      var movidas = itens.filter(function (x) { return !x.fora; }).some(function (x, k, a) { return a.filter(function (y) { return y.orig < x.orig; }).length !== k; });
+      estado.textContent = (itens.length - fora) + ' página(s) ficam' + (fora ? ' · ' + fora + ' será(ão) tirada(s)' : '') + (giros ? ' · ' + giros + ' girada(s)' : '') + (movidas ? ' · ordem mudada' : '') + '.';
+      volta.hidden = !(fora || giros || movidas);
+    }
+    function btn(rot, ajuda, fn, off) { var b = h('button', { type: 'button', text: rot, title: ajuda, 'aria-label': ajuda, disabled: !!off }); b.addEventListener('click', fn); return b; }
+    function desenhar() {
+      grade.textContent = '';
+      itens.forEach(function (it, pos) {
+        var img = h('img', { alt: '', class: 'g' + it.graus }); if (it.url) img.src = it.url; it.img = img;
+        var caixaImg = h('div', { class: 'ft-org-img' }, [img]);
+        var nome = 'página ' + it.orig;
+        var acoes = h('div', { class: 'ft-org-acoes' }, [
+          btn('◀', 'Mover a ' + nome + ' para antes', function () { var o = itens[pos - 1]; itens[pos - 1] = it; itens[pos] = o; foco = [it.orig, 0]; desenhar(); }, pos === 0),
+          btn('▶', 'Mover a ' + nome + ' para depois', function () { var o = itens[pos + 1]; itens[pos + 1] = it; itens[pos] = o; foco = [it.orig, 1]; desenhar(); }, pos === itens.length - 1),
+          btn('↻', 'Girar a ' + nome + ' 90° para a direita', function () { it.graus = (it.graus + 90) % 360; foco = [it.orig, 2]; desenhar(); }, it.fora),
+          btn(it.fora ? '↺' : '✕', (it.fora ? 'Manter a ' : 'Tirar a ') + nome, function () { it.fora = !it.fora; foco = [it.orig, 3]; desenhar(); })
+        ]);
+        var t = h('div', { class: 'ft-org-t' + (it.fora ? ' fora' : ''), role: 'listitem' }, [caixaImg, h('div', { class: 'ft-org-n', text: (it.fora ? 'Tirada · ' : 'Pág. ') + it.orig + (it.graus ? ' · ' + it.graus + '°' : '') }), acoes]);
+        grade.appendChild(t);
+        if (foco && foco[0] === it.orig) { var bs = acoes.querySelectorAll('button'); var alvo = bs[foco[1]]; if (alvo && alvo.disabled) alvo = bs[foco[1] === 0 ? 1 : 0]; if (alvo) { try { alvo.focus(); } catch (e) { /* segue */ } } }
+      });
+      foco = null; resumo();
+    }
+    volta.addEventListener('click', function () { itens.sort(function (a, b) { return a.orig - b.orig; }); itens.forEach(function (x) { x.graus = 0; x.fora = false; }); desenhar(); });
+    if (pdf.arquivos.length) {
+      var gtk = pdf.miniTk || 0;
+      pdfMiniAbrir(api).then(function (l) {
+        total = l.total;
+        if (total > 300) { estado.textContent = 'Este PDF tem ' + total + ' páginas, mais do que a tela de miniaturas aguenta (300). Use "Extrair páginas", "Remover páginas" ou "Mover uma página".'; return; }
+        var tarefas = [];
+        for (var n = 1; n <= total; n++) itens.push({ orig: n, graus: 0, fora: false, url: '', img: null });
+        desenhar();
+        itens.forEach(function (it) { tarefas.push({ i: it.orig - 1, pronta: function (m) { it.url = m.url; if (it.img) it.img.src = m.url; }, falha: function () { /* fica sem figura, o número continua */ } }); });
+        pdfMiniFila(l, tarefas, 150, function () { return gtk === (pdf.miniTk || 0); });
+      }, function (e) { estado.textContent = pdfMiniErro(e); });
+    }
+    return { el: caixa, ler: function () { return { paginas: itens.filter(function (x) { return !x.fora; }).map(function (x) { return { orig: x.orig, graus: x.graus }; }) }; } };
+  }
+
+  // Tela "Tarjar desenhando": arraste sobre a página para cobrir uma área. Devolve { el, ler }.
+  // ler() = { areas: [{ pagina, x, y, w, h }] }, frações da página como aparece (origem em cima à esquerda).
+  function pdfTarja() {
+    var api = pdfApi(), leitor = null, atual = 0, areas = {}, total = 0, gtk = pdf.miniTk || 0, rascunho = null;
+    var estado = h('p', { class: 'ft-info', role: 'status', 'aria-live': 'polite', text: pdf.arquivos.length ? 'Abrindo a página…' : 'Escolha primeiro o PDF (em "Arquivos", acima).' });
+    var seletor = h('select', { 'aria-label': 'Ir para a página', disabled: true });
+    var ant = h('button', { type: 'button', class: 'ft-btn peq', text: '◀ Anterior', disabled: true }), prox = h('button', { type: 'button', class: 'ft-btn peq', text: 'Próxima ▶', disabled: true });
+    var desfazer = h('button', { type: 'button', class: 'ft-btn peq', text: 'Desfazer a última' }), limpar = h('button', { type: 'button', class: 'ft-btn peq', text: 'Limpar esta página' });
+    var img = h('img', { alt: 'Página para tarjar', draggable: 'false' }), camada = h('div', { class: 'ft-tj-camada' });
+    var palco = h('div', { class: 'ft-tj', hidden: true }, [img, camada]);
+    var caixa = h('div', { class: 'ft-formcampos' }, [
+      h('p', { class: 'ft-desc', text: 'Para tarjar CPF, telefone ou palavras sem desenhar, use "Tarjar dados".' }),
+      h('div', { class: 'ft-linha' }, [ant, seletor, prox]), palco, h('div', { class: 'ft-linha' }, [desfazer, limpar]), estado
+    ]);
+    function lista() { return areas[atual] || (areas[atual] = []); }
+    function contar() { var n = 0, p = 0; Object.keys(areas).forEach(function (k) { if (areas[k].length) { n += areas[k].length; p++; } }); return [n, p]; }
+    function pintar() {
+      camada.textContent = '';
+      lista().forEach(function (a) { var d = h('div', { class: 'ft-tj-a' }); d.style.cssText = 'left:' + a.x * 100 + '%;top:' + a.y * 100 + '%;width:' + a.w * 100 + '%;height:' + a.h * 100 + '%'; camada.appendChild(d); });
+      var c = contar(); estado.textContent = 'Página ' + (atual + 1) + ' de ' + total + ' · ' + (c[0] ? c[0] + ' área(s) em ' + c[1] + ' página(s)' : 'nenhuma área ainda');
+    }
+    function ir(i) {
+      if (!leitor || i < 0 || i >= total) return;
+      atual = i; seletor.value = String(i); palco.hidden = false; estado.textContent = 'Abrindo a página ' + (i + 1) + '…';
+      leitor.pagina(i, 560).then(function (m) {
+        if (gtk !== (pdf.miniTk || 0) || atual !== i) return;
+        img.src = m.url; palco.style.aspectRatio = m.largura + ' / ' + m.altura; pintar();
+      }, function () { estado.textContent = 'Não consegui desenhar esta página.'; });
+      ant.disabled = i === 0; prox.disabled = i === total - 1;
+    }
+    ant.addEventListener('click', function () { ir(atual - 1); }); prox.addEventListener('click', function () { ir(atual + 1); });
+    seletor.addEventListener('change', function () { ir(Number(seletor.value)); });
+    desfazer.addEventListener('click', function () { lista().pop(); pintar(); });
+    limpar.addEventListener('click', function () { areas[atual] = []; pintar(); });
+    function ponto(e) { var r = camada.getBoundingClientRect(); return { x: Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1))), y: Math.max(0, Math.min(1, (e.clientY - r.top) / (r.height || 1))) }; }
+    camada.addEventListener('pointerdown', function (e) {
+      if (!leitor || (e.button != null && e.button > 0)) return;
+      e.preventDefault(); try { camada.setPointerCapture(e.pointerId); } catch (x) { /* segue */ }
+      var p = ponto(e); rascunho = { x0: p.x, y0: p.y, el: h('div', { class: 'ft-tj-a novo' }) }; camada.appendChild(rascunho.el);
+    });
+    camada.addEventListener('pointermove', function (e) {
+      if (!rascunho) return; var p = ponto(e), x = Math.min(rascunho.x0, p.x), y = Math.min(rascunho.y0, p.y), w = Math.abs(p.x - rascunho.x0), hh = Math.abs(p.y - rascunho.y0);
+      rascunho.el.style.cssText = 'left:' + x * 100 + '%;top:' + y * 100 + '%;width:' + w * 100 + '%;height:' + hh * 100 + '%'; rascunho.a = { x: x, y: y, w: w, h: hh };
+    });
+    function soltar() { if (!rascunho) return; var a = rascunho.a; rascunho = null; if (a && a.w >= 0.01 && a.h >= 0.005) lista().push({ pagina: atual + 1, x: a.x, y: a.y, w: a.w, h: a.h }); pintar(); }
+    camada.addEventListener('pointerup', soltar); camada.addEventListener('pointercancel', soltar);
+    if (pdf.arquivos.length) {
+      pdfMiniAbrir(api).then(function (l) {
+        leitor = l; total = l.total;
+        for (var n = 1; n <= total && n <= 500; n++) seletor.appendChild(h('option', { value: String(n - 1), text: 'Página ' + n }));
+        seletor.disabled = false; ir(0);
+      }, function (e) { estado.textContent = pdfMiniErro(e); });
+    }
+    return { el: caixa, ler: function () { var out = []; Object.keys(areas).forEach(function (k) { areas[k].forEach(function (a) { out.push(a); }); }); return { areas: out }; } };
+  }
 
   function pdfCampo(c) {
     var ctl, rot = h('span', { text: c.rotulo });
@@ -239,6 +430,10 @@
       return { el: h('label', { class: 'ft-campo' }, [rot, ctl, dica]), ler: function () { return ctl.value; } };
     }
     ctl = h('input', { type: 'text', name: c.nome, value: c.padrao == null ? '' : String(c.padrao), autocomplete: 'off', inputmode: c.tipo === 'numero' ? 'decimal' : 'text', placeholder: c.tipo === 'paginas' ? 'ex.: 2, 5 e 7 a 9' : '' });
+    if (c.tipo === 'paginas' && pdfApi() && pdfApi().miniaturas) {
+      ctl.setAttribute('aria-label', c.rotulo);
+      return { el: h('div', { class: 'ft-campo' }, [rot, ctl, dica, pdfSeletorPaginas(ctl)]), ler: function () { return ctl.value; } };
+    }
     return { el: h('label', { class: 'ft-campo' }, [rot, ctl, dica]), ler: function () { return ctl.value; } };
   }
 
@@ -295,9 +490,12 @@
   function pdfEscolher(id) {
     var api = pdfApi(); if (!api) return;
     var t = api.ferramenta(id); if (!t) return;
+    pdfMiniFechar();
     var u = pdf.ui; pdf.id = id; u.formSec.textContent = ''; u.formSec.hidden = false; u.estado.textContent = ''; u.estado.className = 'ft-estado';
     var leitores = {};
     var campos = h('div');
+    if (t.dinamico === 'organizar') { var og = pdfOrganizar(); leitores.organizar = og.ler; campos.appendChild(og.el); }
+    if (t.dinamico === 'tarja') { var tj = pdfTarja(); leitores.tarja = tj.ler; campos.appendChild(tj.el); }
     if (t.dinamico === 'formulario') { var fm = pdfFormulario(api); leitores.formulario = fm.ler; campos.appendChild(fm.el); }
     (t.campos || []).forEach(function (c) { var k = pdfCampo(c); leitores[c.nome] = k.ler; campos.appendChild(k.el); });
     var estado = h('p', { class: 'ft-estado', role: 'status', 'aria-live': 'polite' });
