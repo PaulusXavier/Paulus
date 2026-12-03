@@ -610,6 +610,7 @@
     { g: 1, r: 'Pizza', d: '1 coluna de categorias', min: 1, f: function (a) { return 'pizza de ' + a; } },
     { g: 1, r: 'Rosca', d: '1 coluna de categorias', min: 1, f: function (a) { return 'rosca de ' + a; } },
     { g: 1, r: 'Waffle', d: '1 coluna de categorias', min: 1, f: function (a) { return 'waffle de ' + a; } },
+    { g: 1, r: 'Mapa em blocos (bairros)', d: '1 coluna de bairros ou zonas (mais escuro = mais)', min: 1, f: function (a) { return 'mapa em blocos de contagem por ' + a; } },
     { g: 1, r: 'Treemap', d: '1 coluna de categorias', min: 1, f: function (a) { return 'treemap de contagem por ' + a; } },
     { g: 1, r: 'Funil', d: '1 coluna (etapas)', min: 1, f: function (a) { return 'funil de contagem por ' + a; } },
     { g: 1, r: 'Rosa polar', d: '1 coluna de categorias', min: 1, f: function (a) { return 'rosa polar de contagem por ' + a; } },
