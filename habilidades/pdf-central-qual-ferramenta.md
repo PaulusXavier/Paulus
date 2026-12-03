@@ -10,5 +10,5 @@ quando: qual ferramenta pdf; qual funcao pdf; como fazer com pdf; pdf muito gran
 - **Escaneou de lado** → Girar. **Bordas em branco** → Recortar margens.
 - **Preencher, escrever, assinar, realçar** → Editar PDF. **Numerar um processo** → Numerar páginas.
 - **Enviar para fora sem revelar autor** → Limpar dados ocultos. **Proteger o arquivo** → Proteger com senha. **PDF que pede senha para abrir (e você sabe a senha)** → Remover senha (no console Paulus).
-- **Texto para colar em outro lugar** → Extrair texto. **Editar o conteúdo** → PDF → Word (essa conversão, e Word → PDF, ainda é só da Central de PDF do Argo SUAS; o Paulus não faz).
+- **Texto para colar em outro lugar** → Extrair texto. **Editar o conteúdo** → PDF → Word (grupo Converter da Central de PDF; Word → PDF fica no mesmo grupo).
 - Antes de enviar documento com dado de família, lembre: tudo roda no aparelho, mas confira o resultado e cuide de onde baixa e guarda.
