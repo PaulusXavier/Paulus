@@ -689,6 +689,124 @@ export async function removerAnotacoes(deps, bytes, nome) {
   return { ok: true, texto: 'Removi ' + tirou + ' anotação(ões): ' + lista + '. Links e campos de formulário foram mantidos.', arquivos: [maisPdfSaida(nome, '-sem-anotacoes', new Uint8Array(await doc.save()))] };
 }
 
+// ------------------------------------------------------------------ Reparar PDF
+// Degraus, do que mantém mais para o que mantém menos:
+//   1) reconstruir: o pdf-lib lê o arquivo objeto por objeto (sem confiar na tabela de endereços, que é o que costuma quebrar) e copia cada página
+//      para um arquivo novo e limpo. Mantém texto, imagens, links e comentários das páginas. Se a árvore de páginas estiver quebrada, acha as páginas soltas.
+//   2) só quando o degrau 1 não dá certo e o leitor (pdf.js) ainda abre o arquivo: cada página vira imagem, com o texto invisível por cima.
+// Nunca mexe no original e não tenta abrir arquivo com senha.
+var MAIS_REPARO_MAX_IMAGEM = 120;
+
+function maisAchaCabecalho(b) {
+  var n = Math.min(b.length - 5, 1024);
+  for (var i = 0; i <= n; i++) if (b[i] === 0x25 && b[i + 1] === 0x50 && b[i + 2] === 0x44 && b[i + 3] === 0x46 && b[i + 4] === 0x2d) return i;
+  return -1;
+}
+function maisErroSenhaReparo() { return maisErro('Este PDF tem senha. Use "Remover senha" (você precisa saber a senha) e repare a cópia depois.'); }
+function maisEhErroDeSenha(e) { return !!e && (e.name === 'EncryptedPDFError' || /encrypted/i.test(String(e.message || ''))); }
+function maisSoCodificavel(fonte, t) {
+  var o = '', s = String(t == null ? '' : t);
+  for (var i = 0; i < s.length; i++) { var c = s.charAt(i); try { fonte.encodeText(c); o += c; } catch (e) { o += ' '; } }
+  return o.replace(/\s+/g, ' ').trim();
+}
+
+// Quando a árvore de páginas está quebrada: junta todo objeto "Page" solto numa árvore nova e devolve os bytes dessa versão.
+async function maisVarrerPaginas(L, src) {
+  var ctx = src.context, refs = [];
+  ctx.enumerateIndirectObjects().forEach(function (par) {
+    var ref = par[0], o = par[1];
+    if (!(o instanceof L.PDFDict)) return;
+    var t = o.get(L.PDFName.of('Type'));
+    if (t && t.toString() === '/Page') refs.push(ref);
+  });
+  if (!refs.length) return null;
+  refs.sort(function (a, b) { return a.objectNumber - b.objectNumber; });
+  var kids = ctx.obj(refs), arvore = ctx.obj({ Type: 'Pages', Kids: kids, Count: refs.length }), arvoreRef = ctx.register(arvore);
+  refs.forEach(function (r) { ctx.lookup(r).set(L.PDFName.of('Parent'), arvoreRef); });
+  var raiz = ctx.register(ctx.obj({ Type: 'Catalog', Pages: arvoreRef }));
+  ctx.trailerInfo.Root = raiz;
+  return await L.PDFWriter.forContext(ctx, 50).serializeToBuffer();
+}
+
+// Degrau 1. Devolve { bytes, total, copiadas, falhas:[n°], varredura }. Lança se o pdf-lib não abre de jeito nenhum.
+async function maisReconstruir(deps, b) {
+  var L = deps.PDFLib, opc = { throwOnInvalidObject: false, updateMetadata: false }, src, total = 0, varredura = false;
+  try { src = await L.PDFDocument.load(maisCopia(b), opc); } catch (e) { if (maisEhErroDeSenha(e)) throw maisErroSenhaReparo(); throw e; }
+  try { total = src.getPageCount(); } catch (e) { total = 0; }
+  if (!(total > 0)) {
+    var varrido = await maisVarrerPaginas(L, src);
+    if (!varrido) throw new Error('sem-paginas');
+    src = await L.PDFDocument.load(varrido, opc);
+    total = src.getPageCount();
+    varredura = true;
+  }
+  var novo = await L.PDFDocument.create(), copiadas = 0, falhas = [];
+  for (var i = 0; i < total; i++) {
+    try { var cp = await novo.copyPages(src, [i]); novo.addPage(cp[0]); copiadas++; } catch (e) { falhas.push(i + 1); }
+  }
+  if (!copiadas) throw new Error('nenhuma-pagina');
+  novo.setCreator('Paulus'); novo.setProducer('Paulus');
+  return { bytes: new Uint8Array(await novo.save({ useObjectStreams: false })), total: total, copiadas: copiadas, falhas: falhas, varredura: varredura };
+}
+
+// Degrau 2: cada página que o leitor consegue desenhar vira imagem, com o texto que existir por cima, invisível.
+async function maisReconstruirPorImagem(deps, b) {
+  var L = deps.PDFLib, paginas = await lerPaginasComTexto(deps, b, { ocr: false }), n = paginas.length;
+  if (!n) throw new Error('sem-paginas');
+  if (n > MAIS_REPARO_MAX_IMAGEM) throw maisErro('Este PDF danificado tem ' + n + ' páginas; o limite do reparo por imagem é ' + MAIS_REPARO_MAX_IMAGEM + '. Divida o arquivo de origem, se puder, e tente de novo.');
+  var novo = await L.PDFDocument.create(), fonte = await novo.embedFont(L.StandardFonts.Helvetica), ok = 0, falhas = [];
+  for (var i = 0; i < n; i++) {
+    var p = paginas[i];
+    try {
+      var img = await deps.renderizar(i, { escala: 2, formato: 'jpeg', qualidade: 0.85, tarjas: [] });
+      var emb = await maisEmbutirImagem(novo, img), pg = novo.addPage([p.largura, p.altura]);
+      pg.drawImage(emb, { x: 0, y: 0, width: p.largura, height: p.altura });
+      (p.itens || []).forEach(function (it) {
+        var t = maisSoCodificavel(fonte, it.str);
+        if (!t) return;
+        try { pg.drawText(t, { x: it.x - (p.origemX || 0), y: it.y - (p.origemY || 0), size: Math.min(Math.max(it.h || 10, 1), 200), font: fonte, opacity: 0 }); } catch (e) { /* segue */ }
+      });
+      ok++;
+    } catch (e) { falhas.push(i + 1); }
+  }
+  if (!ok) throw new Error('nenhuma-pagina');
+  novo.setCreator('Paulus'); novo.setProducer('Paulus');
+  return { bytes: new Uint8Array(await novo.save()), total: n, copiadas: ok, falhas: falhas, varredura: false, porImagem: true };
+}
+
+async function maisConfereSaida(deps, bytes) {
+  if (!deps.pdfjs) return true;
+  try { var d = await deps.pdfjs.getDocument({ data: maisCopia(bytes), isEvalSupported: false }).promise; var n = d.numPages; try { d.destroy(); } catch (e) { /* segue */ } return n > 0; } catch (e) { return false; }
+}
+
+export async function repararPdf(deps, bytes, nome) {
+  var b = maisBytes(bytes), orig = b.length;
+  if (!deps || !deps.PDFLib) return { ok: false, texto: 'O editor de PDF não carregou neste aparelho. Tente de novo com internet.', arquivos: [] };
+  if (!orig) return { ok: false, texto: 'Este arquivo está vazio (0 KB). Não há o que reparar; peça o arquivo de novo a quem enviou.', arquivos: [] };
+  if (maisAchaCabecalho(b) < 0) return { ok: false, texto: 'Isto não parece um PDF: não achei o começo do arquivo (%PDF). Confira se não é outro tipo de arquivo com a extensão trocada ou se o download terminou.', arquivos: [] };
+  var abriaAntes = false;
+  if (deps.pdfjs) {
+    try { var d0 = await deps.pdfjs.getDocument({ data: maisCopia(b), isEvalSupported: false }).promise; abriaAntes = d0.numPages > 0; try { d0.destroy(); } catch (e) { /* segue */ } }
+    catch (e) { if (e && e.name === 'PasswordException') throw maisErroSenhaReparo(); }
+  }
+  var r = null;
+  try { r = await maisReconstruir(deps, b); } catch (e) { if (e && e.pdf) throw e; r = null; }
+  if (r && !(await maisConfereSaida(deps, r.bytes))) r = null;
+  if (!r && deps.pdfjs && typeof deps.renderizar === 'function') {
+    try { r = await maisReconstruirPorImagem(deps, b); } catch (e) { if (e && e.pdf) throw e; r = null; }
+    if (r && !(await maisConfereSaida(deps, r.bytes))) r = null;
+  }
+  if (!r) return { ok: false, texto: 'Não consegui recuperar este PDF: a estrutura está danificada demais para ler. O original não foi alterado. Se puder, peça o arquivo de novo a quem enviou ou use o documento de origem (Word, Verbus).', arquivos: [] };
+  var txt = r.porImagem
+    ? 'Recuperei ' + r.copiadas + ' de ' + r.total + ' página(s). A estrutura estava danificada demais para copiar direto, então cada página virou imagem (com o texto invisível por cima, quando havia). Perdeu formulários e links.'
+    : 'Reconstruí o arquivo com ' + r.copiadas + ' de ' + r.total + ' página(s), mantendo texto, imagens e links.';
+  if (r.varredura) txt += ' O índice de páginas estava quebrado; achei as páginas soltas dentro do arquivo e conferi a ordem (pode estar diferente do original).';
+  if (r.falhas.length) txt += ' Não deu para recuperar a(s) página(s) ' + maisListaPag(r.falhas.map(function (n) { return n - 1; })) + '.';
+  else if (abriaAntes && !r.porImagem) txt += ' Este arquivo já abria no leitor; a cópia saiu limpa, mas confira se o problema que você via sumiu.';
+  txt += ' O original não foi alterado. Abra a cópia e confira se o conteúdo está completo.';
+  return { ok: true, texto: txt, arquivos: [maisPdfSaida(nome, '-reparado', r.bytes)], paginas: r.copiadas, perdidas: r.falhas };
+}
+
 // Lista os marcadores (sumário) do PDF, com a página de cada um.
 export async function listarMarcadores(deps, bytes) {
   var js = await maisAbrirJs(deps, bytes), out = await js.getOutline();
@@ -1192,6 +1310,7 @@ export function lerPedidoPdfMais(texto, opcoes) {
     return { op: 'paginasTermo', termos: aspas, modo: /\b(remov\w+|exclu\w+|apag\w+|tire|tirar|retir\w+|elimin\w+)\b/.test(n) ? 'remover' : 'extrair' };
   if (T(/\bfrente\b/) && T(/\bverso\b/) && T(/\b(intercal\w+|alternad\w+|alterne|junt\w+|unir|unifi\w+|mescl\w+|combin\w+|monte|montar)\b/))
     return { op: 'intercalar', versoInvertido: /invertid|de tras para frente|ordem contraria|ao contrario|reversa|de tras pra frente/.test(n) };
+  if (T(/\b(repar\w+|conserta\w*|consert\w+|recuper\w+|restaur\w+|arrum\w+|concert\w+|corrig\w+)\b.*\b(pdf|arquivo|documento)\b.*\b(corromp\w+|danific\w+|quebrad\w+|estragad\w+|defeito|nao abre|nao consigo abrir|nao abriu|com erro|truncad\w+|incompleto)\b|\b(pdf|arquivo|documento)\b.*\b(corromp\w+|danific\w+|quebrad\w+|estragad\w+|truncad\w+|nao abre|nao consigo abrir|nao abriu)\b|\b(repar\w+|conserta\w*|consert\w+)\b.*\bpdf\b/)) return { op: 'reparar' };
   if (T(/\b(remov\w+|tir\w+|apag\w+|limp\w+|elimin\w+|retir\w+)\b.*\b(anotac\w+|comentarios?|rabisc\w+|destaques?|grifos?|marcacoes)\b/)) return { op: 'anotacoes' };
   // ---- v0.47: Bates, papel timbrado, página ao meio, criar marcadores
   if (T(/\bbates\b/)) {
@@ -1292,6 +1411,7 @@ async function maisDespachar(pedido, arquivos, deps, nome) {
       case 'duplicadas': return await removerPaginasDuplicadas(deps, b, nome);
       case 'paginasTermo': return await paginasPorTermo(deps, b, pedido.termos, pedido.modo, nome);
       case 'anotacoes': return await removerAnotacoes(deps, b, nome);
+      case 'reparar': return await repararPdf(deps, b, nome);
       case 'marcadores': return await listarMarcadores(deps, b);
       case 'imagensDentro': return await extrairImagensDoPdf(deps, b, nome);
       case 'contar': return await contarPalavras(deps, b);

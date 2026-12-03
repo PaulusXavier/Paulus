@@ -194,6 +194,7 @@ export const CENTRAL_PDF_FERRAMENTAS = [
   { id: 'inspecionar', grupo: 'ler', rotulo: 'Informações do arquivo', via: 'mais', precisa: 'um', descricao: 'Páginas, texto selecionável, formulário, autor e tamanho.', campos: [] },
   { id: 'conferir', grupo: 'ler', rotulo: 'Conferir antes de enviar', via: 'mais', precisa: 'um', descricao: 'Procura dado sensível, dado oculto e problemas antes de você mandar o arquivo.', campos: [] },
   { id: 'acessibilidade', grupo: 'ler', rotulo: 'Verificar acessibilidade', via: 'mais', precisa: 'um', descricao: 'Diz se leitores de tela conseguem ler o arquivo.', campos: [] },
+  { id: 'reparar', grupo: 'ler', rotulo: 'Reparar PDF danificado', via: 'mais', precisa: 'um', descricao: 'Tenta recuperar um PDF que não abre ou abre com erro: gera uma cópia nova com as páginas que der para salvar. O original não é alterado.', campos: [] },
 
   // ---- Privacidade
   { id: 'senha', grupo: 'privacidade', rotulo: 'Proteger com senha', via: 'senha', precisa: 'um-ou-mais', descricao: 'AES-256 neste aparelho. A senha é digitada em campo local e não pode ser recuperada.', campos: [] },
@@ -514,6 +515,7 @@ var CP_MONTAR = {
   },
   limparmeta: function () { return { via: 'editar', operacoes: [{ op: 'limparmeta' }] }; },
   anotacoes: function () { return { via: 'mais', pedido: { op: 'anotacoes' } }; },
+  reparar: function () { return { via: 'mais', pedido: { op: 'reparar' } }; },
   anexos: function () { return { via: 'mais', pedido: { op: 'anexos' } }; },
   ocr: function () { return { via: 'mais', pedido: { op: 'ocr' } }; },
   imagens: function (v) { return { via: 'mais', pedido: { op: 'imagens', formato: v.formato === 'png' ? 'png' : 'jpeg' } }; },
@@ -567,6 +569,7 @@ export function sugestoesDaCentral(info) {
   if (i.nArquivos > pdfs) dar('fotos', 'Fotos anexadas: dá para transformá-las em um PDF.');
   if (pdfs >= 1 && i.nArquivos > pdfs) dar('imagem', 'Há uma foto anexada com o PDF: dá para colocá-la como assinatura, carimbo ou logo.');
   if (!pdfs) return s;
+  if (i.danificado) dar('reparar', 'Este PDF não abriu direito no leitor: dá para tentar recuperar as páginas numa cópia nova.');
   if (i.paginas > 0 && i.comTexto === 0) dar('ocr', 'Parece escaneado (sem texto selecionável): o OCR torna o texto pesquisável.');
   else if (i.paginas > 0 && i.comTexto < i.paginas) dar('ocr', 'Algumas páginas não têm texto selecionável: o OCR resolve.');
   if (i.campos > 0) { dar('preencher', 'Tem ' + i.campos + ' campo(s) de formulário: preencha direto aqui.'); dar('campos', 'Tem ' + i.campos + ' campo(s) de formulário.'); dar('achatar', 'Depois de preencher, travar o formulário evita mudanças.'); }
