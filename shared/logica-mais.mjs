@@ -5,9 +5,11 @@
 // Condição necessária e/ou suficiente ("p é condição suficiente para q"); consistência de um conjunto de afirmações
 // (podem ser todas verdadeiras? se não, qual é o grupo mínimo que se contradiz); conjuntos por inclusão-exclusão (2 e 3 conjuntos,
 // com um valor desconhecido); probabilidade condicional de Bayes (prevalência, sensibilidade, especificidade); catálogo de falácias informais.
-// Reusa o leitor de fórmulas de logica.mjs. Nomes com prefixo "lgm". Tudo conferido por enumeração ou por conta: nunca "de cabeça".
+// Também encaminha para logica-pred.mjs (quantificadores) e logica-ordem.mjs (ordenação). Reusa o leitor de fórmulas de logica.mjs. Nomes com prefixo "lgm". Tudo conferido por enumeração ou por conta: nunca "de cabeça".
 
 import { LGC_AVISO, LGC_VARS_MAX, lgcSA, lgcVF, lgcCap, lgcLimpaFim, lgcNovoCtx, lgcReservar, lgcLer, lgcTenta, lgcPareceFormula, lgcAval, lgcStr, lgcVariaveis, lgcOrdenar, lgcLinhas, lgcMd, lgcLegenda, lgcEmPortugues, lgcTirarEnfeite, lgcTabelaResp } from './logica.mjs';
+import { lgpResponder } from './logica-pred.mjs';
+import { lgoResponder } from './logica-ordem.mjs';
 
 const lgmNum = function (x) { const r = Math.round(x * 1e6) / 1e6; return String(r).replace('.', ','); };
 const lgmPct = function (x, d) { return (x * 100).toFixed(d == null ? 2 : d).replace('.', ',') + '%'; };
@@ -213,6 +215,8 @@ export function lgmResponder(texto) {
   if (!orig || orig.length > 4000) return null;
   const feito = function (t, analise) { return { texto: t, analise: analise, avisos: [LGC_AVISO] }; };
   const etapas = [['logica-condicao', lgmCondicao], ['logica-consistencia', lgmConsistencia], ['logica-bayes', lgmBayes], ['logica-conjuntos', lgmConjuntos], ['logica-falacia', lgmFalacia]];
+  const ext = lgcTenta(function () { return lgpResponder(orig) || lgoResponder(orig); });
+  if (ext && ext.texto) return ext;
   for (const e of etapas) {
     const r = lgcTenta(function () { return e[1](orig); });
     if (typeof r === 'string') return feito(r, e[0]);
