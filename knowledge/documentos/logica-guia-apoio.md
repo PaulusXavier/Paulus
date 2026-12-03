@@ -43,6 +43,26 @@ Negação de "todo A é B" é "nem todo A é B"; de "nenhum A é B", "algum A é
 
 Cavaleiro só diz verdade, patife só mente. Enumere quem é quem e confira cada fala; pode haver uma solução, nenhuma ou várias.
 
+## Condição necessária e suficiente
+
+"A é condição suficiente para B" é A → B. "A é condição necessária para B" é B → A. Necessária e suficiente é A ↔ B. "A somente se B" é A → B. "A, a menos que B" é ¬B → A. Trocar necessária por suficiente é erro frequente.
+
+## Consistência de afirmações
+
+Um conjunto de afirmações é consistente quando existe ao menos uma situação em que todas são verdadeiras. Se não existe, é inconsistente; de um conjunto inconsistente decorre qualquer conclusão, o que não serve de prova.
+
+## Conjuntos e inclusão-exclusão
+
+n(A ∪ B) = n(A) + n(B) − n(A ∩ B). Para três conjuntos: soma dos três, menos as interseções duas a duas, mais a interseção dos três. Total = união + elementos fora de todos.
+
+## Probabilidade condicional de Bayes
+
+Com prevalência, sensibilidade e especificidade, o valor preditivo positivo é VP ÷ (VP + FP). Com condição rara, a maior parte dos positivos é falso positivo (falácia da taxa-base). É conta, não diagnóstico.
+
+## Falácias informais
+
+Ad hominem, espantalho, falsa dicotomia, apelo à autoridade, apelo à popularidade, ladeira escorregadia, petição de princípio, falsa causa, generalização apressada. Dependem do conteúdo; não se conferem por tabela-verdade.
+
 ## Limites
 
-O aparelho lê frases simples. Frase sobre indivíduo ("Sócrates é homem"), tempo, quantidade exata ou lógica de predicados completa não são lidas. Frases escritas diferentes viram proposições diferentes; confira a legenda.
+O aparelho lê frases simples. Frase sobre indivíduo ("Sócrates é homem"), tempo, quantidade exata ou lógica de predicados completa não são lidas. Afirmações com todo/nenhum/sempre/nunca não entram na checagem de consistência. Frases escritas diferentes viram proposições diferentes; confira a legenda.
