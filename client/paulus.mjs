@@ -33,6 +33,7 @@ import { respostaDeSaudacao } from '../shared/saudacao-local.mjs';
 import { respostaDeContagem, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
 import { respostaDeMatematicaLocal } from '../shared/matematica-local.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
+import { lgmResponder } from '../shared/logica-mais.mjs';
 import { psiLerTabela, psiRespostaDoPedido, psiSemBase } from '../shared/psicometria.mjs';
 import { graficoResponder, graficoSVG } from '../shared/grafico.mjs';
 import { agruparResponder } from '../shared/tabela-agrupar.mjs';
@@ -1627,7 +1628,7 @@ async function perguntarFluxo(texto, opcoes) {
 
   // Lógica (tabela-verdade, argumento válido ou não, negação, silogismo, quem mente): no aparelho, sem IA e sem rede. Gatilhos estritos; não entra no histórico.
   if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
-    let lg = null; try { lg = lgcResponder(t); } catch (e) { lg = null; }
+    let lg = null; try { lg = lgcResponder(t) || lgmResponder(t); } catch (e) { lg = null; }
     if (lg) return { tipo: 'logica', texto: lg.texto, analise: lg.analise, sensivel: true, fontes: [], avisos: lg.avisos, pergunta: '', docs: [] };
   }
 
