@@ -79,6 +79,8 @@ function gmCandidatos(cl) {
   if (cats[0] && nums[0]) add('Comparar grupos', `Barras: média de ${nums[0].nome} por ${cats[0].nome}`, `gráfico de barras de média de ${nums[0].nome} por ${cats[0].nome}`);
   if (cl.somavel) add('Comparar grupos', `Barras: soma de ${cl.somavel.nome} por ${(cats[1] || cats[0] || {}).nome}`, `gráfico de barras de soma de ${cl.somavel.nome} por ${(cats[1] || cats[0] || {}).nome}`);
   if (cats[0]) add('Comparar grupos', 'Pareto: ' + cats[0].nome, `pareto de ${cats[0].nome}`);
+  // coluna de bairro costuma ter mais de 12 nomes (fora de `cats`): o mapa pintado de Boa Vista é testado de verdade e só vira botão se os nomes baterem com o contorno
+  cl.util.filter((c) => c.tipo === 'cat' && c.nUnicos >= 3 && /(^| )(bairros?|localidades?)( |$)/.test(c.norm || '')).slice(0, 1).forEach((c) => add('Proporções', 'Mapa de Boa Vista: ' + c.nome, `mapa de Boa Vista de contagem por ${c.nome}`));
   cats.filter((c) => c.nUnicos <= 8).slice(0, 2).forEach((c) => add('Proporções', 'Pizza: ' + c.nome, `gráfico de pizza de ${c.nome}`));
   cats.filter((c) => c.nUnicos <= 8).slice(0, 1).forEach((c) => add('Proporções', 'Rosca: ' + c.nome, `rosca de ${c.nome}`));
   cats.filter((c) => c.nUnicos <= 10).slice(0, 1).forEach((c) => add('Proporções', 'Treemap: ' + c.nome, `treemap de contagem por ${c.nome}`));

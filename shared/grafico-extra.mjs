@@ -1,5 +1,5 @@
 // Gráficos extras de tabelas (dispersão com tendência, bolhas, violino, densidade, ECDF, QQ, controle, cascata, funil, pirâmide,
-// radar, medidor, waffle, treemap, rosa, nuvem, calendário, sankey etc.), feitos inteiramente no aparelho: sem IA, sem rede.
+// radar, medidor, waffle, treemap, rosa, nuvem, calendário, sankey, mapa de bairros de Boa Vista etc.), feitos inteiramente no aparelho: sem IA, sem rede.
 // FONTE ÚNICA: navegador (via build) e testes. Nomes com prefixo "gex"/"GEX".
 //
 //   graficoExtraEhPedido(texto)              -> true se o texto pede um dos tipos deste módulo
@@ -12,6 +12,7 @@ import { psiLerTabela, psiNorm, psiMencoes, psiNormInv, psiCorr } from './psicom
 import { agruparDados, agruparIndices, agruparMinimo, agruparProtecao, agruparUsadosTxt } from './tabela-agrupar.mjs';
 import { gexDesenhar, gexFin, gexFmt, gexCsv } from './grafico-extra-svg.mjs';
 import { MAPA_BAIRROS } from './mapa-bairros.mjs';
+import { MAPA_BAIRROS_GEO } from './mapa-bairros-geo.mjs';
 
 const gexNorm = (s) => psiNorm(String(s == null ? '' : s)).replace(/\s+/g, ' ');
 const gexSoma = (a) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
@@ -24,7 +25,8 @@ const GEX_MAX_PONTOS = 600, GEX_MAX_GRUPOS = 8;
 // ------------------------------------------------------------------ detecção
 
 const GEX_TIPOS = [
-  ['blocos', /\bcoropletic\w*\b|\bmapa (?:tematico )?em blocos\b|\bmapa (?:de |dos |por )(?:bairros?|zonas?|regioes)\b|\bmapa de blocos (?:de|por|dos) (?:bairros?|zonas?)\b|\bblocos? (?:de|por) (?:bairros?|zonas?)\b/],
+  ['mapabv', /\bcoropletic\w*\b|\bmapa (?:tematico )?(?:de |dos |por )bairros?\b|\bmapa (?:de |da |do )?boa vista\b(?=.*\b(?:contagem|soma|quantidade|total|bairros?|por)\b)/],
+  ['blocos', /\bmapa (?:tematico )?em blocos\b|\bmapa (?:de |dos |por )(?:zonas?|regioes)\b|\bmapa de blocos (?:de|por|dos) (?:bairros?|zonas?)\b|\bblocos? (?:de|por) (?:bairros?|zonas?)\b/],
   ['matrizdisp', /\b(?:matriz|painel) de dispersao\b|\bscatter ?matrix\b|\bpares de dispersao\b/],
   ['violino', /\bviolin\w*\b/],
   ['densidade', /\b(?:grafico de |curva de )?densidade\b|\bkde\b/],
@@ -63,7 +65,7 @@ function gexResp(texto, g, extra) {
   }, g ? { svg: graficoExtraSVG(g), grafico: g } : {}, extra || {});
 }
 // tipos que desenham o que o agrupamento já protegeu (grupos pequenos já saíram do cálculo)
-const GEX_TIPOS_AD = ['blocos', 'linhas', 'pirulito', 'cascata', 'funil', 'piramide', 'radar', 'waffle', 'treemap', 'rosa', 'bolhasmatriz'];
+const GEX_TIPOS_AD = ['mapabv', 'blocos', 'linhas', 'pirulito', 'cascata', 'funil', 'piramide', 'radar', 'waffle', 'treemap', 'rosa', 'bolhasmatriz'];
 function gexFinal(ctx, g, usados, extra) {
   if (!g.titulo) g.titulo = 'Gráfico';
   if (ctx.min && !g.protegido && GEX_TIPOS_AD.indexOf(g.tipo) >= 0) { const pr = agruparProtecao(ctx.ad); if (pr) { g.protegido = pr.protegido; g.notas = (g.notas || []).concat(pr.notas); } }
@@ -157,7 +159,7 @@ export function graficoExtraResponder(texto, conteudoTabela) {
   if (tipo === 'dispersao' && !/\b(tendencia|regressao|ajuste|reta|por|segundo|cor|bolha)\b/.test(n) && !filtroTxt && gexNums(ctx, 2).length === 2 && !gexGrupo(ctx)) return null;
   const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, controle: gexControle,
     degraus: gexLinhas, mediamovel: gexLinhas, pirulito: gexPirulito, cascata: gexCascata, funil: gexFunil, piramide: gexPiramide, radar: gexRadar, medidor: gexMedidor,
-    waffle: gexWaffle, blocos: gexBlocos, treemap: gexTreemap, rosa: gexRosa, nuvem: gexNuvem, calendario: gexCalendario, sankey: gexSankey }[tipo];
+    waffle: gexWaffle, blocos: gexBlocos, mapabv: gexMapaBV, treemap: gexTreemap, rosa: gexRosa, nuvem: gexNuvem, calendario: gexCalendario, sankey: gexSankey }[tipo];
   try { return f(ctx); } catch (e) { return gexMsg('Não consegui montar esse gráfico com os dados da tabela.', tabela); }
 }
 
@@ -371,8 +373,8 @@ function gexWaffle(ctx) {
   g.descr = par.length + ' categoria(s); maior: ' + par[0].rot + ' (' + gexFmt(par[0].v / tot * 100, 1) + '%).';
   return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'waffle.csv' });
 }
-// ------------------------------------------------------------------ mapa em blocos (bairros ou zonas)
-// Sem contorno real dos bairros no Paulus: cada bairro é um bloco do mesmo tamanho, colorido pela quantidade (mais escuro = mais).
+// ------------------------------------------------------------------ mapa em blocos (zonas, ou bairros fora de Boa Vista)
+// Sem contorno: cada bairro é um bloco do mesmo tamanho, colorido pela quantidade (mais escuro = mais).
 // O nome é conferido com a lista de bairros do mapa de Boa Vista (shared/mapa-bairros.mjs) só para avisar de grafia diferente.
 const GEX_NUM_EXT = [[/\btrinta e um\b/g, '31'], [/\btreze\b/g, '13'], [/\bonze\b/g, '11'], [/\bquinze\b/g, '15']];
 function gexBairroChave(s) {
@@ -393,10 +395,56 @@ function gexBlocos(ctx) {
     if (desc.length && desc.length < par.length) notas.push('Não achei na lista de bairros do mapa de Boa Vista: ' + desc.slice(0, 6).join(', ') + (desc.length > 6 ? ' e mais ' + (desc.length - 6) : '') + ' (confira a grafia).');
   }
   const tot = par.reduce((a, b) => a + b.v, 0) || 1; par.forEach((p) => { p.p = p.v / tot * 100; });
-  notas.push('Não é mapa geográfico: os blocos não seguem a posição dos bairros. O Paulus não tem o contorno deles.');
+  notas.push('Não é mapa geográfico: os blocos não seguem a posição dos bairros. Para o mapa pintado de Boa Vista com o contorno real, peça “mapa de Boa Vista de contagem por bairro”.');
   const g = { tipo: 'blocos', titulo: 'Mapa em blocos de ' + d.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx), itens: par, max: Math.max.apply(null, par.map((p) => p.v)), unidade: d.series[0].nome, notas: notas, sub: 'mais escuro = mais' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
   g.descr = par.length + ' bloco(s); maior: ' + [].concat(par).sort((a, b) => b.v - a.v)[0].rot + ' (' + gexFmt(Math.max.apply(null, par.map((p) => p.v))) + ').';
   return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'mapa-blocos.csv' });
+}
+// ------------------------------------------------------------------ mapa de Boa Vista (coroplético de bairros)
+// Contorno real dos bairros (shared/mapa-bairros-geo.mjs, do OpenStreetMap); cada bairro é pintado pela contagem ou pela soma.
+// O nome da tabela é ligado ao contorno pelo nome (sem acento, caixa ou "bairro" na frente), pelas grafias conhecidas (13 de Setembro =
+// Treze de Setembro) e por nada além disso: "Jardim X" nunca vira "X" sozinho, para não pintar o bairro errado. O que não achar vai para as notas.
+const gexGeoChave = (s) => {
+  let t = gexNorm(s).replace(/[^a-z0-9 ]/g, ' ');
+  GEX_NUM_EXT.forEach((x) => { t = t.replace(x[0], x[1]); });
+  return t.replace(/\s+/g, ' ').trim().replace(/^bairro (?:d[aeo]s? )?/, '');
+};
+let GEX_GEO_IDX = null;
+function gexGeoIndice() {
+  if (GEX_GEO_IDX) return GEX_GEO_IDX;
+  const m = new Map(), lista = (MAPA_BAIRROS_GEO && MAPA_BAIRROS_GEO.bairros) || [];
+  lista.forEach((b, i) => { [b.n].concat(b.a || []).forEach((nome) => { const k = gexGeoChave(nome); if (k && !m.has(k)) m.set(k, i); }); });
+  GEX_GEO_IDX = m; return m;
+}
+function gexMapaBV(ctx) {
+  const d = gexUm(ctx); if (!d) return gexResp(gexPedeAgrupar(ctx, 'mapa de Boa Vista'), null);
+  if (d.aditivo === false) return gexResp('O mapa de Boa Vista colore cada bairro pela contagem ou pela soma; para média, use barras.', null);
+  const geo = (MAPA_BAIRROS_GEO && MAPA_BAIRROS_GEO.bairros) || [];
+  if (!geo.length) return gexResp('O contorno dos bairros de Boa Vista não está disponível nesta versão; use o mapa em blocos.', null);
+  const par = d.rotulos.map((r, i) => ({ rot: String(r), v: d.series[0].valores[i] })).filter((p) => gexFin(p.v) && p.v >= 0), idx = gexGeoIndice(), soma = new Map(), sem = [], notas = [];
+  par.forEach((p) => {
+    const i = idx.get(gexGeoChave(p.rot)); if (i == null) { sem.push(p); return; }
+    const e = soma.get(i) || { v: 0, orig: [] }; e.v += p.v; e.orig.push(p.rot); soma.set(i, e);
+  });
+  if (soma.size < 2) return gexResp('Não reconheci bairros de Boa Vista nessa coluna (achei ' + soma.size + ' de ' + par.length + ' nomes). Confira a grafia ou use o mapa em blocos, que não depende do contorno.', null);
+  const tot = par.reduce((a, b) => a + b.v, 0) || 1, itens = [], fora = [];
+  soma.forEach((e, i) => { const b = geo[i]; (b.f ? fora : itens).push({ rot: b.n, v: e.v, p: e.v / tot * 100, orig: e.orig }); });
+  if (itens.length < 2) return gexResp('Só achei um bairro de Boa Vista com contorno nessa coluna; use o mapa em blocos.', null);
+  if (!/\balfabetic/.test(ctx.n)) itens.sort((a, b) => b.v - a.v); else itens.sort((a, b) => a.rot.localeCompare(b.rot, 'pt-BR'));
+  const juntos = itens.filter((it) => it.orig.length > 1).map((it) => it.orig.join(' + ') + ' → ' + it.rot);
+  if (juntos.length) notas.push('Somei grafias do mesmo bairro: ' + juntos.slice(0, 4).join('; ') + (juntos.length > 4 ? ' e mais ' + (juntos.length - 4) : '') + '.');
+  if (sem.length) {
+    const ord = sem.slice().sort((a, b) => b.v - a.v), reg = sem.reduce((a, b) => a + b.v, 0);
+    notas.push('Sem contorno no mapa (' + sem.length + ' de ' + par.length + ' nomes, somando ' + gexFmt(reg, 0) + '): ' + ord.slice(0, 8).map((p) => p.rot + ' (' + gexFmt(p.v, 0) + ')').join(', ') + (ord.length > 8 ? ' e mais ' + (ord.length - 8) : '') + '. Confira a grafia; loteamentos e conjuntos pequenos podem estar dentro de um bairro.');
+  }
+  if (fora.length) notas.push('Fora do quadro do mapa (longe da área urbana): ' + fora.map((f) => f.rot + ' (' + gexFmt(f.v, 0) + ')').join(', ') + '.');
+  notas.push('Contorno do OpenStreetMap (© colaboradores, ODbL), simplificado: não é o limite oficial da Prefeitura.');
+  const mx = Math.max.apply(null, itens.map((p) => p.v)), pos = itens.map((p) => p.v).filter((v) => v > 0).sort((a, b) => a - b), med = pos.length ? pos[Math.floor(pos.length / 2)] : 0;
+  const raiz = med > 0 && mx > 4 * med;   // um bairro muito maior que os demais deixaria o resto todo claro: a cor passa a seguir a raiz quadrada
+  if (raiz) notas.push('Escala de cor em raiz quadrada: um bairro tem valor bem maior que a maioria, e assim os demais não ficam todos claros. A cor não é proporcional ao valor; leia os números.');
+  const g = { tipo: 'mapabv', escala: raiz ? 'raiz' : 'linear', titulo: 'Mapa de Boa Vista: ' + d.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx), itens: itens, max: mx, unidade: d.series[0].nome, notas: notas, sub: 'mais escuro = mais' + (raiz ? ' (escala em raiz quadrada)' : '') + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = itens.length + ' bairro(s) pintado(s); maior: ' + itens.slice().sort((a, b) => b.v - a.v)[0].rot + ' (' + gexFmt(mx) + ').';
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: gexCsv([['Bairro no mapa', d.series[0].nome, '% do total', 'Nome(s) na tabela']].concat(itens.map((it) => [it.rot, it.v, it.p, it.orig.join(' + ')]), fora.map((f) => [f.rot + ' (fora do quadro)', f.v, f.p, f.orig.join(' + ')]), sem.map((p) => ['(sem contorno)', p.v, p.v / tot * 100, p.rot]))), csvNome: 'mapa-boa-vista.csv' });
 }
 function gexTreemap(ctx) {
   const d1 = gexUm(ctx), d2 = gexDois(ctx); let itens = [], grupos = [], titulo; const notas = [];
