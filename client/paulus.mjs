@@ -1113,13 +1113,9 @@ function pdfRenderizador(pdfjs, bytes) {
   };
 }
 
-// Aceita lixo antes do %PDF- (até 1 KB), como os leitores de PDF: é o caso de arquivo baixado com cabeçalho extra, que o "Reparar PDF" resolve.
 function pdfEhPdf(a) {
   const b = a && a.bytes;
-  if (!b || b.length <= 4) return false;
-  const n = Math.min(b.length - 4, 1024);
-  for (let i = 0; i < n; i++) if (b[i] === 0x25 && b[i + 1] === 0x50 && b[i + 2] === 0x44 && b[i + 3] === 0x46) return true;
-  return false;
+  return !!(b && b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46);
 }
 
 // Arquivo Word: pelo nome (.docx/.doc) ou, sem extensão, pelos bytes de um ZIP (PK) que não seja PDF.
@@ -1372,7 +1368,7 @@ async function pdfCentralInfo(arquivos) {
   try {
     const pdfjs = await pdfCarregarJs();
     let doc;
-    try { doc = await pdfjs.getDocument({ data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e0) { if (e0 && e0.name === 'PasswordException') { info.protegido = true; return info; } if (e0 && /invalid pdf|missing pdf|unexpected server response|formaterror|invalidpdf/i.test(String(e0.name || '') + ' ' + String(e0.message || ''))) { info.danificado = true; info.comTexto = 0; return info; } throw e0; }
+    try { doc = await pdfjs.getDocument({ data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e0) { if (e0 && e0.name === 'PasswordException') { info.protegido = true; return info; } throw e0; }
     const total = doc.numPages, olhar = Math.min(total, 40);
     let com = 0;
     for (let i = 1; i <= olhar; i++) {
@@ -1992,7 +1988,7 @@ const Paulus = { init, perguntar,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.54.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.55.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
