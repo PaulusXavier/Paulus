@@ -77,7 +77,7 @@ test('todo botão de tipo de gráfico gera um pedido que os gráficos locais des
     'Área empilhada': ['Status', ''], 'Ranking no tempo (bump)': ['Departamento', ''], 'Cronograma (Gantt)': ['Departamento', ''], 'Bala (meta por grupo)': ['Salário', 'Departamento'], 'Dispersão': ['Idade', 'Salário']
   };
   const nTipos = F._teste.TIPOS.length;
-  assert.ok(nTipos >= 53, 'o painel deve oferecer todos os tipos que o motor desenha (' + nTipos + ')');
+  assert.ok(nTipos >= 54, 'o painel deve oferecer todos os tipos que o motor desenha (' + nTipos + ')');
   for (const t of F._teste.TIPOS) {
     const [a, b] = por[t.r] || (t.min === 0 ? ['', ''] : ['Departamento', '']);
     const pedido = t.f(a, b, { meta: 5000 });
