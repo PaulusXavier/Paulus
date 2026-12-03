@@ -15,7 +15,8 @@ globalThis.DOMMatrix = globalThis.DOMMatrix || class DOMMatrix {};
 globalThis.Path2D = globalThis.Path2D || class Path2D {};
 const pdfjs = await import(pathToFileURL(join(VENDOR, 'pdf.min.mjs')).href);
 pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(join(VENDOR, 'pdf.worker.min.mjs')).href;
-const deps = { PDFLib, pdfjs };
+await import(pathToFileURL(join(VENDOR, 'jszip.min.js')).href);
+const deps = { PDFLib, pdfjs, JSZip: globalThis.JSZip };
 
 async function fazer(paginas) {
   const doc = await PDFLib.PDFDocument.create(), f = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
@@ -123,7 +124,7 @@ const VALORES = {
   buscar: { termo: 'Fatura' }, trechos: { termo: 'pagamento' }, resumo: { quantas: '3' }, dados: { quais: ['cpf', 'email'] }, tarjar: { padroes: ['cpf'], termos: 'Fatura' }
 };
 const SEM_RESULTADO_NO_TESTE = new Set(['tabela', 'achatar', 'camposCsv', 'campos']);   // o PDF do teste não tem tabela nem formulário: a oficina responde ok:false e isso está certo
-const SO_MONTA = new Set(['imagem', 'preencher', 'fotos']);   // imagem precisa de foto anexada; preencher precisa de PDF com formulário: aqui só confere que o pedido se monta
+const SO_MONTA = new Set(['imagem', 'preencher', 'fotos', 'wordPdf']);   // imagem precisa de foto anexada; preencher precisa de PDF com formulário: aqui só confere que o pedido se monta
 const PRECISA_DESENHAR = new Set(['tarjarManual', 'tarjar', 'ocr', 'imagens', 'comprimir']);          // precisam do canvas do navegador
 
 test('central local: cada ferramenta monta um pedido que a oficina executa', async () => {
@@ -131,7 +132,7 @@ test('central local: cada ferramenta monta um pedido que a oficina executa', asy
   const arq = [{ nome: 'a.pdf', bytes }], dois = [{ nome: 'a.pdf', bytes }, { nome: 'b.pdf', bytes: bytes2 }];
   for (const f of CENTRAL_PDF_FERRAMENTAS) {
     const multi = f.precisa === 'varios' || f.precisa === 'dois', iguais = [{ nome: 'a.pdf', bytes }, { nome: 'b.pdf', bytes: bytes.slice() }], lista = f.id === 'intercalar' ? iguais : multi ? dois : arq;   // intercalar exige o mesmo número de páginas
-    const m = montarPedidoCentral(f.id, VALORES[f.id] || {}, { total: 4, nArquivos: f.id === 'fotos' ? 2 : lista.length + (f.id === 'imagem' ? 1 : 0), nPdfs: f.id === 'fotos' ? 0 : lista.length });
+    const m = montarPedidoCentral(f.id, VALORES[f.id] || {}, { total: 4, nArquivos: f.id === 'fotos' ? 2 : lista.length + (f.id === 'imagem' ? 1 : 0), nPdfs: f.id === 'fotos' || f.id === 'wordPdf' ? 0 : lista.length, nWords: f.id === 'wordPdf' ? 1 : 0 });
     assert.ok(!m.erro, f.id + ': ' + m.erro);
     assert.equal(m.via, f.via, f.id);
     if (m.via === 'senha' || m.via === 'senha-abrir' || SO_MONTA.has(f.id) || PRECISA_DESENHAR.has(f.id)) continue;
