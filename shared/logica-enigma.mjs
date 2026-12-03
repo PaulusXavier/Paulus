@@ -41,7 +41,7 @@ function lgeCortar(texto) {
 }
 
 function lgeCategorias(txt) {
-  const a = lgeCategoriasCom(txt, /(?:^|[\s*•\-])(\p{Lu}[\p{L}]*(?:\s+(?:de|do|da)?\s*\p{L}+){0,2}?)\s*:\s*/gu);
+  const a = lgeCategoriasCom(txt, /(?:^|[\s*•\-])(\p{Lu}[\p{L}]*(?:\s+(?:de|do|da)\s+\p{L}+)?)\s*:\s*/gu);
   // sem maiúscula nos rótulos ("cor: azul, verde..."): só vale no começo de linha ou depois de marcador
   return a.length >= 2 ? a : lgeCategoriasCom(txt, /(?:^|\n|[*•]\s*|-\s+)(\p{L}[\p{L}]*(?:\s+(?:de|do|da)\s+\p{L}+)?)\s*:\s*/gu);
 }
@@ -51,7 +51,7 @@ function lgeCategoriasCom(txt, re) {
   const cats = [];
   marcas.forEach(function (mk, i) {
     const fim = i + 1 < marcas.length ? marcas[i + 1].ini : txt.length;
-    let lista = txt.slice(mk.fim, fim).replace(/[*•]+/g, ' ').replace(/\s+/g, ' ').replace(/[\s.;]+$/g, '').trim();
+    let lista = txt.slice(mk.fim, fim).replace(/[*•]+/g, ' ').replace(/\s+/g, ' ').replace(/[\s.;\-–—#]+$/g, '').trim();
     if (!lista) return;
     let vals = lista.split(/\s*[,;]\s*/);
     if (vals.length === 1) vals = lista.split(/\s+e\s+/);
