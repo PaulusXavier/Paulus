@@ -71,6 +71,30 @@ Ad hominem, espantalho, falsa dicotomia, apelo à autoridade, apelo à popularid
 
 Cada frase vira uma relação "A antes de B" numa única dimensão (altura, idade, chegada...). Testam-se todas as ordens possíveis: uma só serve (ordem única), várias (faltam dados) ou nenhuma (dados contraditórios, há ciclo).
 
+## Dedução passo a passo
+
+Provar é encadear regras de inferência, cada uma justificando uma linha: modus ponens, modus tollens, silogismo hipotético e disjuntivo, dilema construtivo, simplificação, conjunção, adição, De Morgan e contraposição. Duas técnicas abrem hipótese: a prova condicional (supõe A, chega a B, conclui A → B) e a redução ao absurdo (supõe a negação, chega a uma contradição). A hipótese só vale dentro do seu bloco. Só se prova o que é válido; se há contraexemplo, não há prova. O aparelho confere cada linha por tabela-verdade.
+
+## Valores lógicos a partir de premissas
+
+Dado que certas fórmulas são verdadeiras ou falsas, descobre-se o valor das proposições listando as situações compatíveis. Uma condicional falsa fixa antecedente V e consequente F; uma conjunção verdadeira fixa os dois V; uma disjunção falsa fixa os dois F. O que as situações compatíveis não decidem é indeterminado. Dados incompatíveis indicam engano no enunciado.
+
+## Sequências lógicas
+
+Para achar o próximo termo: diferenças (PA, polinômio), razões (PG), soma dos anteriores (Fibonacci), sequências conhecidas (quadrados, cubos, triangulares, primos, fatoriais), "×k + c", intercaladas e operações alternadas. Toda sequência finita admite infinitas continuações; a regra mais simples é uma escolha, e vale avisar quando outra regra também encaixa com resultado diferente.
+
+## Dedução passo a passo
+
+Provar é encadear regras: modus ponens, modus tollens, silogismos, dilema, simplificação, conjunção, adição, De Morgan, contraposição. Para uma condicional, a prova condicional (supor o antecedente); para o resto, a redução ao absurdo (supor o contrário). O aparelho monta a prova linha por linha e confere cada linha por tabela-verdade; argumento inválido recebe contraexemplo, não prova.
+
+## Valores lógicos e "o que se conclui"
+
+Dados como "p → q é falsa" e "r ∨ q é verdadeira" restringem as situações possíveis. Um valor só está decidido quando é igual em todas elas; senão é indeterminado. Se nenhuma situação satisfaz os dados, eles se contradizem.
+
+## Sequências lógicas
+
+Diferenças constantes: PA; razões constantes: PG; segunda diferença constante: polinômio de grau 2; soma dos anteriores: Fibonacci; padrões intercalados ou com operações alternadas. A regra mais simples que reproduz os termos é uma escolha: sempre existem outras continuações possíveis.
+
 ## Limites
 
 O aparelho lê frases simples. Frase sobre indivíduo ("Sócrates é homem"), tempo ou quantidade exata não são lidas; a lógica de predicados é lida só com predicados escritos como P(x), sem igualdade nem funções. Afirmações com todo/nenhum/sempre/nunca não entram na checagem de consistência. Frases escritas diferentes viram proposições diferentes; confira a legenda.
