@@ -13,12 +13,16 @@ import { graficoExtraResponder } from './grafico-extra.mjs';
 import { graficoV47Responder } from './grafico-v47.mjs';
 import { graficoNovosResponder, graficoSemTitulo, graficoTituloPersonalizado } from './grafico-novos.mjs';
 import { agruparMinimo } from './tabela-agrupar.mjs';
+import { aparenciaLer, aparenciaAplicar } from './grafico-aparencia.mjs';
 
 // Proteção de grupos pequenos ("ocultando grupos com menos de 5 casos"): só entrega o desenho de quem aplicou a proteção
 // (o gráfico vem marcado com `protegido`). Os demais não são desenhados: é melhor avisar do que mostrar grupo pequeno em silêncio.
 export function graficoDesenhar(pedido, tabelaCsv) {
-  const tg = graficoSemTitulo(pedido);
-  const r = graficoTituloPersonalizado(pedido, graficoV47Responder(tg, tabelaCsv) || graficoNovosResponder(tg, tabelaCsv) || graficoExtraResponder(tg, tabelaCsv) || graficoMaisResponder(tg, tabelaCsv) || graficoResponder(tg, tabelaCsv));
+  // “com aparência (paleta=...; orientação=...)” sai do pedido antes de escolher o tipo e é aplicada ao desenho pronto (shared/grafico-aparencia.mjs)
+  const ap = aparenciaLer(pedido);
+  const base = ap ? ap.pedido : pedido;
+  const tg = graficoSemTitulo(base);
+  const r = graficoTituloPersonalizado(base, graficoV47Responder(tg, tabelaCsv) || graficoNovosResponder(tg, tabelaCsv) || graficoExtraResponder(tg, tabelaCsv) || graficoMaisResponder(tg, tabelaCsv) || graficoResponder(tg, tabelaCsv));
   const k = agruparMinimo(tg);
   if (k && r && r.svg && !(r.grafico && r.grafico.protegido)) {
     return {
@@ -26,5 +30,5 @@ export function graficoDesenhar(pedido, tabelaCsv) {
       texto: 'Você pediu para ocultar grupos com menos de ' + k + ' casos, mas este tipo de gráfico ainda não aplica essa proteção, então não o desenhei. Aplicam: barras, colunas, pizza, linhas, áreas, mapa de calor, pareto, treemap, waffle, funil, cascata, radar, pirâmide, boxplot, violino, densidade, acumulada, QQ, sankey, nuvem, tiras e média com IC. Para os demais, tire a proteção e confira os grupos pequenos antes de compartilhar.'
     };
   }
-  return r;
+  return ap && r && r.svg ? aparenciaAplicar(r, ap.opcoes, tabelaCsv) : r;
 }

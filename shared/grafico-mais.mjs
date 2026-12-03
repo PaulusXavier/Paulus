@@ -428,14 +428,15 @@ const gmxTopo = (lg) => 70 + (lg.h ? lg.h + 6 : 10);
 
 function gmxSvgColunas(g) {
   const S = g.series, nS = S.length, n = g.cats.length, cores = S.map((_, i) => GMX_PAL[i % GMX_PAL.length]);
-  const lg = gmxLegenda(nS > 1 ? S.map((s) => s.nome) : [], cores, 80);
+  const ap = g.ap || {}, lg = gmxLegenda(nS > 1 && ap.legenda !== false ? S.map((s) => s.nome) : [], cores, 80);
   let vals = S.map((s) => s.valores.slice()), ymin = 0, ymax = 0, totais = null;
   if (g.pct100) { totais = g.cats.map((_, i) => gmxSoma(vals.map((v) => (gmxFin(v[i]) ? v[i] : 0)))); vals = vals.map((v) => v.map((x, i) => (gmxFin(x) && totais[i] > 0 ? x / totais[i] * 100 : null))); ymax = 100; }
   else if (g.empilhado) { totais = g.cats.map((_, i) => gmxSoma(vals.map((v) => (gmxFin(v[i]) ? v[i] : 0)))); ymax = Math.max.apply(null, totais.concat([0])); }
   else vals.forEach((v) => v.forEach((x) => { if (gmxFin(x)) { ymin = Math.min(ymin, x); ymax = Math.max(ymax, x); } }));
-  const pl = gmxPlano({ cats: g.cats, ymin: ymin, ymax: ymax || 1, xLabel: g.xLabel, yLabel: g.yLabel, top: gmxTopo(lg), fmt: g.pct100 ? (v) => gmxFmt(v, 0) + '%' : null });
-  let s = pl.s;
-  const y0 = pl.y(0);
+  if (!g.pct100) { if (gmxFin(ap.ymin)) ymin = ap.ymin; if (gmxFin(ap.ymax)) ymax = ap.ymax; }
+  const pl = gmxPlano({ cats: g.cats, ymin: ymin, ymax: ymax || 1, xLabel: g.xLabel, yLabel: g.yLabel, top: gmxTopo(lg), hiExato: !g.pct100 && gmxFin(ap.ymax), fmt: g.pct100 ? (v) => gmxFmt(v, 0) + '%' : null });
+  let s = pl.s, b = '', t = '';
+  const y0 = pl.y(0), dentro = (v) => v <= pl.esc.hi + 1e-9 && v >= pl.esc.lo - 1e-9;
   if (g.empilhado) {
     const bw = Math.min(70, pl.band * 0.66);
     g.cats.forEach((c, i) => {
@@ -443,33 +444,35 @@ function gmxSvgColunas(g) {
       vals.forEach((v, j) => {
         const x = v[i]; if (!gmxFin(x) || x <= 0) return;
         const ya = pl.y(base + x), yb = pl.y(base), h = yb - ya;
-        s += '<rect x="' + gmxN(pl.xc(i) - bw / 2) + '" y="' + gmxN(ya) + '" width="' + gmxN(bw) + '" height="' + gmxN(Math.max(0.5, h)) + '" fill="' + cores[j] + '" stroke="#fff" stroke-width="1"><title>' + gmxXml(c + ' · ' + S[j].nome + ': ' + (g.pct100 ? gmxFmt(x, 1) + '% (' + gmxFmt(S[j].valores[i]) + ')' : gmxFmt(x))) + '</title></rect>';
-        if (g.pct100 && h >= 15 && bw >= 34) s += gmxTxt(pl.xc(i), ya + h / 2 + 4, gmxFmt(x, 0) + '%', 'branco', 'middle');
+        b += '<rect x="' + gmxN(pl.xc(i) - bw / 2) + '" y="' + gmxN(ya) + '" width="' + gmxN(bw) + '" height="' + gmxN(Math.max(0.5, h)) + '" fill="' + cores[j] + '" stroke="#fff" stroke-width="1"><title>' + gmxXml(c + ' · ' + S[j].nome + ': ' + (g.pct100 ? gmxFmt(x, 1) + '% (' + gmxFmt(S[j].valores[i]) + ')' : gmxFmt(x))) + '</title></rect>';
+        if (ap.valores !== false && g.pct100 && h >= 15 && bw >= 34) t += gmxTxt(pl.xc(i), ya + h / 2 + 4, gmxFmt(x, 0) + '%', 'branco', 'middle');
         base += x;
       });
-      if (!g.pct100 && n <= 24 && totais[i] > 0) s += gmxTxt(pl.xc(i), pl.y(totais[i]) - 5, gmxFmt(totais[i]), 'val', 'middle');
+      if (!g.pct100 && ap.valores !== false && (n <= 24 || ap.valores === true) && totais[i] > 0 && dentro(totais[i])) t += gmxTxt(pl.xc(i), pl.y(totais[i]) - 5, gmxFmt(totais[i]), 'val', 'middle');
     });
   } else {
-    const gw = Math.min(nS * 56, pl.band * 0.78), bw = gw / nS, rotulos = n * nS <= 30;
+    const gw = Math.min(nS * 56, pl.band * 0.78), bw = gw / nS, rotulos = ap.valores === true ? true : ap.valores === false ? false : n * nS <= 30;
     vals.forEach((v, j) => v.forEach((x, i) => {
       if (!gmxFin(x)) return;
       const bx = pl.xc(i) - gw / 2 + j * bw, ya = pl.y(Math.max(x, 0)), yb = pl.y(Math.min(x, 0));
-      s += '<rect x="' + gmxN(bx + 0.5) + '" y="' + gmxN(ya) + '" width="' + gmxN(Math.max(1, bw - 1.5)) + '" height="' + gmxN(Math.max(0.5, yb - ya)) + '" rx="2" fill="' + cores[j] + '"><title>' + gmxXml(g.cats[i] + ' · ' + S[j].nome + ': ' + gmxFmt(x)) + '</title></rect>';
-      const t = gmxFmt(x); if (rotulos && t.length * 6 <= bw + 16) s += gmxTxt(bx + bw / 2, x >= 0 ? ya - 4 : yb + 12, t, 'val', 'middle');
+      b += '<rect x="' + gmxN(bx + 0.5) + '" y="' + gmxN(ya) + '" width="' + gmxN(Math.max(1, bw - 1.5)) + '" height="' + gmxN(Math.max(0.5, yb - ya)) + '" rx="2" fill="' + cores[j] + '"><title>' + gmxXml(g.cats[i] + ' · ' + S[j].nome + ': ' + gmxFmt(x)) + '</title></rect>';
+      const tx = gmxFmt(x); if (rotulos && dentro(x) && (ap.valores === true || tx.length * 6 <= bw + 16)) t += gmxTxt(bx + bw / 2, x >= 0 ? ya - 4 : yb + 12, tx, 'val', 'middle');
     }));
   }
   void y0;
+  s += '<clipPath id="recorte"><rect x="' + pl.left + '" y="' + gmxN(pl.top) + '" width="' + gmxN(pl.right - pl.left) + '" height="' + gmxN(pl.bottom - pl.top) + '"/></clipPath><g clip-path="url(#recorte)">' + b + '</g>' + t;
   return gmxMontarSvg(g, pl.H, lg.s, s);
 }
 
 function gmxSvgBarrasH(g) {
   const S = g.series, nS = S.length, n = g.cats.length, cores = S.map((_, i) => GMX_PAL[i % GMX_PAL.length]);
-  const lg = gmxLegenda(nS > 1 ? S.map((s) => s.nome) : [], cores, 80), top = gmxTopo(lg), rowH = nS > 1 ? 12 * nS + 14 : 28;
+  const ap = g.ap || {}, lg = gmxLegenda(nS > 1 && ap.legenda !== false ? S.map((s) => s.nome) : [], cores, 80), top = gmxTopo(lg), rowH = nS > 1 ? 12 * nS + 14 : 28;
   const H = Math.max(300, Math.round(top + n * rowH + 74)), maxLen = Math.min(30, Math.max.apply(null, g.cats.map((c) => String(c).length).concat([1])));
   const left = Math.min(280, 30 + maxLen * 6.8), right = 900, bottom = top + n * rowH;
   let mn = 0, mx = 0; S.forEach((s) => s.valores.forEach((v) => { if (gmxFin(v)) { mn = Math.min(mn, v); mx = Math.max(mx, v); } }));
-  const esc = gmxEscala(mn, mx || 1, 5), x = (v) => left + (v - esc.lo) / (esc.hi - esc.lo) * (right - left);
-  let s = '';
+  if (gmxFin(ap.ymin)) mn = ap.ymin; if (gmxFin(ap.ymax)) mx = ap.ymax;
+  const esc = gmxEscala(mn, mx || 1, 5, gmxFin(ap.ymax)), x = (v) => left + (v - esc.lo) / (esc.hi - esc.lo) * (right - left), dentro = (v) => v <= esc.hi + 1e-9 && v >= esc.lo - 1e-9;
+  let s = '', b = '', tv = '';
   esc.ticks.forEach((t) => { s += '<line class="grid" x1="' + gmxN(x(t)) + '" y1="' + top + '" x2="' + gmxN(x(t)) + '" y2="' + bottom + '"/>' + gmxTxt(x(t), bottom + 16, gmxFmt(t), 'small', 'middle'); });
   s += '<line class="axis" x1="' + gmxN(x(0)) + '" y1="' + top + '" x2="' + gmxN(x(0)) + '" y2="' + bottom + '"/>';
   g.cats.forEach((c, i) => {
@@ -478,10 +481,11 @@ function gmxSvgBarrasH(g) {
     S.forEach((sr, j) => {
       const v = sr.valores[i]; if (!gmxFin(v)) return;
       const xa = x(Math.min(v, 0)), xb = x(Math.max(v, 0)), by = y + 4 + j * bh;
-      s += '<rect x="' + gmxN(xa) + '" y="' + gmxN(by) + '" width="' + gmxN(Math.max(1, xb - xa)) + '" height="' + gmxN(Math.max(4, bh - 2)) + '" rx="2" fill="' + cores[j] + '"><title>' + gmxXml(c + ' · ' + sr.nome + ': ' + gmxFmt(v)) + '</title></rect>';
-      s += gmxTxt(v >= 0 ? xb + 6 : xa - 6, by + Math.max(4, bh - 2) / 2 + 4, gmxFmt(v), 'val', v >= 0 ? 'start' : 'end');
+      b += '<rect x="' + gmxN(xa) + '" y="' + gmxN(by) + '" width="' + gmxN(Math.max(1, xb - xa)) + '" height="' + gmxN(Math.max(4, bh - 2)) + '" rx="2" fill="' + cores[j] + '"><title>' + gmxXml(c + ' · ' + sr.nome + ': ' + gmxFmt(v)) + '</title></rect>';
+      if (ap.valores !== false && dentro(v)) tv += gmxTxt(v >= 0 ? xb + 6 : xa - 6, by + Math.max(4, bh - 2) / 2 + 4, gmxFmt(v), 'val', v >= 0 ? 'start' : 'end');
     });
   });
+  s += '<clipPath id="recorte"><rect x="' + left + '" y="' + top + '" width="' + (right - left) + '" height="' + (bottom - top) + '"/></clipPath><g clip-path="url(#recorte)">' + b + '</g>' + tv;
   s += gmxTxt((left + right) / 2, bottom + 36, g.yLabel || '', 'label', 'middle');
   return gmxMontarSvg(g, H, lg.s, s);
 }
