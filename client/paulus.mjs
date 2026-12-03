@@ -41,6 +41,7 @@ import { graficoExtraResponder, graficoExtraSVG } from '../shared/grafico-extra.
 import { graficoNovosResponder, graficoNovosSVG, graficoTituloPersonalizado, graficoSemTitulo } from '../shared/grafico-novos.mjs';
 import { tabelaLimpar, tabelaEscolherAba } from '../shared/tabela-limpa.mjs';
 import { graficoMenuResponder } from '../shared/grafico-menu.mjs';
+import { graficoDesenhar } from '../shared/grafico-cadeia.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
 import { spssRespostaDoPedido } from '../shared/est-spss.mjs';
@@ -1637,12 +1638,10 @@ async function perguntarFluxo(texto, opcoes) {
     const escolha = tabelaEscolherAba(o.documento, t), tx = escolha.pergunta;
     const tabelaGrafico = o.documento && typeof o.documento.texto === 'string' ? tabelaLimpar(escolha.texto).texto : '';
     // só "gráficos" (ou "que gráficos dá para fazer?") com tabela anexada: abre o menu de opções para esta tabela, cada botão já testado
-    const menuGraficos = graficoMenuResponder(tx, tabelaGrafico, function (p) { const tp = graficoSemTitulo(p); return graficoTituloPersonalizado(p, graficoNovosResponder(tp, tabelaGrafico) || graficoExtraResponder(tp, tabelaGrafico) || graficoMaisResponder(tp, tabelaGrafico) || graficoResponder(tp, tabelaGrafico)); }, { aba: escolha.aba, abas: escolha.abas });
+    const menuGraficos = graficoMenuResponder(tx, tabelaGrafico, function (p) { return graficoDesenhar(p, tabelaGrafico); }, { aba: escolha.aba, abas: escolha.abas });
     if (menuGraficos) return menuGraficos;
-    // gráficos extras (dispersão com tendência, bolhas, violino, densidade, controle, cascata, funil, radar, medidor, treemap, sankey, calendário...) vêm primeiro; depois os de barras/áreas/mapa de calor; o simples cuida do resto
-    // “com título "..."” vale para todos os gráficos: o trecho sai do pedido antes de escolher o tipo e entra de volta no desenho
-    const tg = graficoSemTitulo(tx);
-    const grafico = graficoTituloPersonalizado(tx, graficoNovosResponder(tg, tabelaGrafico) || graficoExtraResponder(tg, tabelaGrafico) || graficoMaisResponder(tg, tabelaGrafico) || graficoResponder(tg, tabelaGrafico));
+    // cadeia única (shared/grafico-cadeia.mjs): previsão, divergentes, gantt, ranking no tempo, novos, extras, mais e simples, com título e proteção de grupos pequenos
+    const grafico = graficoDesenhar(tx, tabelaGrafico);
     if (grafico) { if (escolha.aba && grafico.svg) grafico.sugestoes = ['quais outros gráficos dá para fazer na aba ' + escolha.aba + '?']; return grafico; }
     // Tabela agrupada (contagem/soma/média por coluna, tabela cruzada, faixas, datas, filtros, top N, CSV): no aparelho, sem IA.
     const agrupada = agruparResponder(tx, tabelaGrafico);
@@ -1959,7 +1958,7 @@ const Paulus = { init, perguntar,
   // Psicometria/estatística no aparelho, sem IA: ler(csv) -> tabela ou null; responder(texto, tabela) -> { texto, analise, avisos } ou null
   psicometria: { ler: psiLerTabela, responder: function (t, tb) { return spss2RespostaDoPedido(t, tb) || spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
-  grafico: { responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar },
+  grafico: { responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba },
   consulta: { responder: consultaResponder },
   // Tabela agrupada no aparelho: agrupar(texto, csv) -> { tipo:'tabela', texto, csv, csvNome, tabela } ou null
   tabela: { agrupar: agruparResponder },
