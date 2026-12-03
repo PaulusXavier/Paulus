@@ -62,3 +62,41 @@ test('um bairro muito maior que os demais liga a escala em raiz quadrada; o CSV 
   assert.equal(graficoDesenhar('mapa de Boa Vista de contagem por Bairro', csv).grafico.escala, 'linear');
   assert.match(graficoDesenhar('mapa de Boa Vista de contagem por Bairro', csv).svg, /\.bv path:hover/);
 });
+test('"em quintis" pinta em cinco faixas com legenda de intervalos; bairro fora do quadro ganha um quadro à parte', () => {
+  const nomes = bairros.slice(0, 7).concat(['Colina Park']);
+  let c = 'Bairro;Idade\n'; nomes.forEach((b, i) => { for (let j = 0; j <= i * 2; j++) c += b + ';30\n'; });
+  const r = graficoDesenhar('mapa de Boa Vista em quintis de contagem por Bairro', c);
+  assert.equal(r.grafico.tipo, 'mapabv');
+  assert.equal(r.grafico.escala, 'faixas');
+  assert.equal(r.grafico.cortes.length, 4);
+  assert.match(r.svg, /sem registro/);
+  assert.match(r.svg, /≤ /);
+  assert.match(r.svg, /Colina Park: /);
+  assert.match(r.texto, /quintis/);
+  assert.ok(!/NaN|undefined|Infinity/.test(r.svg));
+});
+test('visão 3D: "mapa 3D de Boa Vista" desenha prismas (paredes e topo), com altura pela quantidade, e o plano continua igual', () => {
+  const r = graficoDesenhar('mapa 3D de Boa Vista de contagem por Bairro', csv);
+  assert.equal(r.grafico.tipo, 'mapabv');
+  assert.equal(r.grafico.vista, '3d');
+  assert.match(r.grafico.titulo, /^Mapa 3D de Boa Vista/);
+  assert.match(r.svg, /class="tp"/);
+  assert.ok((r.svg.match(/class="tp"/g) || []).length >= MAPA_BAIRROS_GEO.bairros.filter((b) => !b.f).length);
+  assert.ok(!/NaN|undefined|Infinity/.test(r.svg));
+  assert.match(r.texto, /Visão 3D/);
+  assert.equal(graficoDesenhar('mapa de Boa Vista em 3D de soma de Idade por Bairro', csv).grafico.vista, '3d');
+  assert.equal(graficoDesenhar('mapa de Boa Vista de contagem por Bairro', csv).grafico.vista, '2d');
+  const q = graficoDesenhar('mapa 3D de Boa Vista em quintis de contagem por Bairro', csv);
+  assert.equal(q.grafico.escala, 'faixas'); assert.equal(q.grafico.vista, '3d'); assert.match(q.svg, /≤ /);
+});
+test('nomes em destaque: bairros pequenos ganham rótulo ao lado com linha até o bairro, sem sobrepor e dentro do mapa', () => {
+  let c = 'Bairro;Idade\n'; MAPA_BAIRROS_GEO.bairros.filter((b) => !b.f).forEach((b, i) => { for (let j = 0; j <= (i * 7) % 30; j++) c += b.n + ';30\n'; });
+  const r = graficoDesenhar('mapa de Boa Vista de contagem por Bairro', c);
+  assert.ok((r.svg.match(/<circle /g) || []).length >= 5, 'há rótulos ao lado com ponto no bairro');
+  const nomes = r.grafico.itens.filter((i) => i.v > 0).length;
+  const comNome = (r.svg.match(/font-size:1[01](?:\.5)?px;font-weight:700/g) || []).length;
+  assert.ok(comNome >= Math.min(nomes, 20), 'a maioria dos bairros mostra o nome (' + comNome + ' de ' + nomes + ')');
+  const ret = [...r.svg.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="3" fill="#fff" fill-opacity="\.82"/g)].map((m) => m.slice(1).map(Number));
+  for (let i = 0; i < ret.length; i++) for (let j = i + 1; j < ret.length; j++) { const [a, b, w, h] = ret[i], [x, y, w2, h2] = ret[j]; assert.ok(a + w <= x + 0.2 || x + w2 <= a + 0.2 || b + h <= y + 0.2 || y + h2 <= b + 0.2, 'rótulos sobrepostos'); }
+  assert.ok(!/NaN|undefined|Infinity/.test(r.svg));
+});

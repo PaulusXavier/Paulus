@@ -74,7 +74,7 @@ test('todo botão de tipo de gráfico gera um pedido que os gráficos locais des
     'Likert': ['Nota', ''], 'Sankey': ['Departamento', 'Status'], 'Pirâmide': ['Idade', 'Status'],
     'Histograma': ['Idade', ''], 'Densidade': ['Idade', ''], 'Distribuição acumulada': ['Salário', ''], 'QQ plot': ['Idade', ''],
     'Boxplot': ['Salário', 'Departamento'], 'Violino': ['Salário', 'Departamento'], 'Tiras (strip plot)': ['Salário', 'Departamento'], 'Média com IC 95%': ['Salário', 'Departamento'],
-    'Dispersão': ['Idade', 'Salário'], 'Bolhas': ['Idade', 'Salário'], 'Mapa de calor': ['Departamento', 'Status'], 'Mapa de Boa Vista (bairros)': ['Bairro', ''], 'Curva ROC': ['Idade', 'Status'],
+    'Dispersão': ['Idade', 'Salário'], 'Bolhas': ['Idade', 'Salário'], 'Mapa de calor': ['Departamento', 'Status'], 'Mapa de Boa Vista (bairros)': ['Bairro', ''], 'Mapa 3D de Boa Vista (bairros)': ['Bairro', ''], 'Curva ROC': ['Idade', 'Status'],
     'Área empilhada': ['Status', ''], 'Ranking no tempo (bump)': ['Departamento', ''], 'Cronograma (Gantt)': ['Departamento', ''], 'Bala (meta por grupo)': ['Salário', 'Departamento'], 'Dispersão': ['Idade', 'Salário']
   };
   const nTipos = F._teste.TIPOS.length;
