@@ -612,6 +612,7 @@
     { g: 1, r: 'Waffle', d: '1 coluna de categorias', min: 1, f: function (a) { return 'waffle de ' + a; } },
     { g: 1, r: 'Mapa de Boa Vista (bairros)', d: '1 coluna de bairros (contorno real; mais escuro = mais)', min: 1, f: function (a) { return 'mapa de Boa Vista de contagem por ' + a; } },
     { g: 1, r: 'Mapa 3D de Boa Vista (bairros)', d: '1 coluna de bairros (prismas: altura e cor = quantidade)', min: 1, f: function (a) { return 'mapa de Boa Vista em 3D de contagem por ' + a; } },
+    { g: 1, r: 'Mapa de Roraima (municípios)', d: '1 coluna de municípios (15 contornos; mais escuro = mais)', min: 1, f: function (a) { return 'mapa de Roraima de contagem por ' + a; } },
     { g: 1, r: 'Mapa em blocos (bairros ou zonas)', d: '1 coluna de bairros ou zonas, sem contorno (blocos iguais)', min: 1, f: function (a) { return 'mapa em blocos de contagem por ' + a; } },
     { g: 1, r: 'Treemap', d: '1 coluna de categorias', min: 1, f: function (a) { return 'treemap de contagem por ' + a; } },
     { g: 1, r: 'Funil', d: '1 coluna (etapas)', min: 1, f: function (a) { return 'funil de contagem por ' + a; } },
