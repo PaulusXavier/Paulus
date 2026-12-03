@@ -98,3 +98,24 @@ Dicas:
 Pergunta: qual a cor da casa de Beto?`);
   assert.match(ou.texto, /Resposta: Azul/);
 });
+
+test('formatos de colagem: marcador "-", "•", sem marcador, negrito, títulos com #, CRLF, espaço não separável', () => {
+  const plano = EINSTEIN.replace(/\s+/g, ' ');
+  const variantes = [
+    EINSTEIN.replace(/^\* /gm, '- '),
+    plano.replace(/ \* /g, ' - '),
+    plano.replace(/ \* /g, ' • '),
+    plano.replace(/ \* /g, ' '),
+    EINSTEIN.replace('As Variáveis:', '**As Variáveis:**').replace('As Dicas:', '**As Dicas:**').replace('A Pergunta:', '**A Pergunta:**'),
+    EINSTEIN.replace('As Variáveis:', '## As Variáveis:').replace('As Dicas:', '## As Dicas:'),
+    EINSTEIN.replace(/\n/g, '\r\n'),
+    EINSTEIN.replace(/ /g, ' '),
+    EINSTEIN.replace(/^(\d+)\./gm, '$1)'),
+  ];
+  variantes.forEach((v, i) => {
+    const r = R(v);
+    assert.ok(r, 'variante ' + i + ' não foi reconhecida');
+    assert.match(r.texto, /Resposta: Alemão/, 'variante ' + i);
+    assert.doesNotMatch(r.texto, /Não consegui ler/, 'variante ' + i);
+  });
+});
