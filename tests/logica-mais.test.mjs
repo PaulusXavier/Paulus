@@ -49,3 +49,26 @@ test('não invade conversa comum nem o módulo antigo', () => {
   assert.equal(R('tabela-verdade de p → q'), null);
   assert.ok(C('tabela-verdade de p → q'));
 });
+
+test('predicados: negação, contramodelo, validade exata e equivalência', () => {
+  assert.match(t('negação de ∀x ∃y R(x,y)'), /Negação:\*\* ∃x ∀y ¬R\(x, y\)[\s\S]*Conferido/);
+  assert.match(t('∀x ∃y R(x,y) ⊢ ∃y ∀x R(x,y)'), /INVÁLIDO[\s\S]*Contramodelo[\s\S]*R = \{\(1, 2\), \(2, 1\)\}/);
+  assert.match(t('∀x (P(x) → Q(x)); P(a) ⊢ Q(a)'), /VÁLIDO[\s\S]*Resultado de prova/);
+  assert.match(t('∀x (P(x) → Q(x)); ∃x P(x) ⊢ ∃x Q(x)'), /VÁLIDO/);
+  assert.match(t('∀x P(x) → ∃x P(x) é válida?'), /\*\*Válida\*\*/);
+  assert.match(t('∃x P(x) → ∀x P(x) é válida?'), /Contingente/);
+  assert.match(t('∀x (P(x) → Q(x)) ≡ ¬∃x (P(x) ∧ ¬Q(x))'), /São equivalentes/);
+  assert.match(t('∀x (P(x) → Q(x)) ≡ ∃x (P(x) ∧ Q(x))'), /NÃO são equivalentes/);
+  assert.match(t('para todo x, P(x)'), /Análise de ∀x P\(x\)/);
+  assert.equal(a('∀x ∃y R(x,y) ⊢ ∃y ∀x R(x,y)'), 'logica-predicados-argumento');
+  assert.equal(R('existe uma ajuda para isso?'), null);
+});
+test('ordenação: ordem única, dados insuficientes, ciclo e dimensões misturadas', () => {
+  assert.match(t('Ana é mais alta que Bia. Bia é mais alta que Carla. Quem é a mais baixa?'), /Ana > Bia > Carla[\s\S]*Resposta:\*\* Carla/);
+  assert.match(t('Ana é mais alta que Bia. Carla é mais alta que Bia. Quem é a mais alta?'), /NÃO é única[\s\S]*não dá para saber/);
+  assert.match(t('Luís chegou antes de Maria. Maria chegou antes de João. João chegou antes de Luís.'), /se contradizem/);
+  assert.match(t('Ana é mais alta que Bia. Bia é mais velha que Carla.'), /mais de uma dimensão/);
+  assert.match(t('Pedro está à esquerda de Rui. Rui está à esquerda de Sara. Quem está mais à direita?'), /Resposta:\*\* Sara/);
+  assert.equal(a('Ana é mais alta que Bia. Bia é mais alta que Carla.'), 'logica-ordem');
+  assert.equal(R('Qual é a capital do Brasil?'), null);
+});
