@@ -59,9 +59,10 @@ test('todo botão de tipo de gráfico gera um pedido que os gráficos locais des
   const F = carregar();
   const nomes = ['Ana', 'Bruno', 'Camila', 'Daniel', 'Eduarda', 'Fábio', 'Gabi', 'Hugo', 'Ines', 'João', 'Lia', 'Marco', 'Nara', 'Otto', 'Paula', 'Quim', 'Rita', 'Saulo', 'Tati', 'Ugo', 'Vera', 'Wilson', 'Xuxa', 'Yara'];
   const deps = ['Tecnologia', 'Vendas', 'RH', 'Financeiro'];
-  const cab = 'ID\tNome\tDepartamento\tStatus\tData de Cadastro\tIdade\tSalário\tBônus\tNota\tInício\tFim';
+  const cab = 'ID\tNome\tDepartamento\tStatus\tData de Cadastro\tIdade\tSalário\tBônus\tNota\tInício\tFim\tBairro';
+  const bairrosBV = ['Centro', 'Pricumã', 'Caçari', 'Mecejana', 'Treze de Setembro', 'Asa Branca'];
   const linhas = nomes.map((n, i) => [i + 1, n + ' Silva', deps[i % 4], i % 3 === 0 ? 'Inativo' : 'Ativo', 45672 + i * 9, 25 + (i * 7) % 30, 3000 + i * 500, 2800 + i * 430 + (i % 5) * 100, 1 + (i * 2) % 5,
-    '0' + (1 + i % 9) + '/03/2026', '1' + (i % 9) + '/04/2026'].join('\t'));
+    '0' + (1 + i % 9) + '/03/2026', '1' + (i % 9) + '/04/2026', bairrosBV[i % 6]].join('\t'));
   const tab = tabelaLimpar([cab, ...linhas].join('\n')).texto;
   const desenhar = (p) => graficoDesenhar(p, tab);   // a mesma cadeia do app
   // colunas certas para cada tipo (número, categoria ou escala)
@@ -73,7 +74,7 @@ test('todo botão de tipo de gráfico gera um pedido que os gráficos locais des
     'Likert': ['Nota', ''], 'Sankey': ['Departamento', 'Status'], 'Pirâmide': ['Idade', 'Status'],
     'Histograma': ['Idade', ''], 'Densidade': ['Idade', ''], 'Distribuição acumulada': ['Salário', ''], 'QQ plot': ['Idade', ''],
     'Boxplot': ['Salário', 'Departamento'], 'Violino': ['Salário', 'Departamento'], 'Tiras (strip plot)': ['Salário', 'Departamento'], 'Média com IC 95%': ['Salário', 'Departamento'],
-    'Dispersão': ['Idade', 'Salário'], 'Bolhas': ['Idade', 'Salário'], 'Mapa de calor': ['Departamento', 'Status'], 'Curva ROC': ['Idade', 'Status'],
+    'Dispersão': ['Idade', 'Salário'], 'Bolhas': ['Idade', 'Salário'], 'Mapa de calor': ['Departamento', 'Status'], 'Mapa de Boa Vista (bairros)': ['Bairro', ''], 'Curva ROC': ['Idade', 'Status'],
     'Área empilhada': ['Status', ''], 'Ranking no tempo (bump)': ['Departamento', ''], 'Cronograma (Gantt)': ['Departamento', ''], 'Bala (meta por grupo)': ['Salário', 'Departamento'], 'Dispersão': ['Idade', 'Salário']
   };
   const nTipos = F._teste.TIPOS.length;
