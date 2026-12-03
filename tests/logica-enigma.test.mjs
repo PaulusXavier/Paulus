@@ -68,3 +68,33 @@ test('não responde a mensagens que não são enigma', () => {
   assert.equal(R('quanto é 15% de 1200?'), null);
   assert.equal(R('As dicas: leia o manual.'), null);
 });
+
+test('mensagem curta pedindo o enigma de Einstein usa a versão clássica', () => {
+  const r = R('resolva o enigma de Einstein: quem tem o peixe?');
+  assert.match(r.texto, /versão clássica/);
+  assert.match(r.texto, /Resposta: Alemão/);
+});
+test('dicas com "ou" e "entre", rótulos em minúscula e passo a passo', () => {
+  const r = R(`Categorias:
+cor: vermelha, verde, azul
+nome: Ana, Beto, Caio
+Pistas:
+1. Ana mora na casa vermelha.
+2. Beto mora entre Ana e Caio.
+3. Caio mora na casa azul.
+4. Ana mora na primeira casa.
+Pergunta: qual a cor da casa de Beto?`);
+  assert.match(r.texto, /Resposta: Verde/);
+  assert.match(r.texto, /Passo a passo/);
+  const ou = R(`Variáveis:
+* Cor: vermelha, verde, azul
+* Nome: Ana, Beto, Caio
+Dicas:
+1. Ana mora na casa vermelha.
+2. Beto mora na casa azul ou na casa verde.
+3. Caio mora na primeira casa.
+4. Ana mora na terceira casa.
+5. Caio mora na casa verde.
+Pergunta: qual a cor da casa de Beto?`);
+  assert.match(ou.texto, /Resposta: Azul/);
+});
