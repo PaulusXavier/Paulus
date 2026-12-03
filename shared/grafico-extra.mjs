@@ -25,7 +25,7 @@ const GEX_MAX_PONTOS = 600, GEX_MAX_GRUPOS = 8;
 // ------------------------------------------------------------------ detecção
 
 const GEX_TIPOS = [
-  ['mapabv', /\bcoropletic\w*\b|\bmapa (?:tematico )?(?:de |dos |por )bairros?\b|\bmapa (?:de |da |do )?boa vista\b(?=.*\b(?:contagem|soma|quantidade|total|bairros?|por)\b)/],
+  ['mapabv', /\bcoropletic\w*\b|\bmapa (?:tematico |3 ?d |em 3 ?d |em relevo )?(?:de |dos |por )bairros?\b|\bmapa (?:3 ?d |tridimensional |em 3 ?d |em relevo )?(?:de |da |do )?boa vista\b(?=.*\b(?:contagem|soma|quantidade|total|bairros?|por)\b)/],
   ['blocos', /\bmapa (?:tematico )?em blocos\b|\bmapa (?:de |dos |por )(?:zonas?|regioes)\b|\bmapa de blocos (?:de|por|dos) (?:bairros?|zonas?)\b|\bblocos? (?:de|por) (?:bairros?|zonas?)\b/],
   ['matrizdisp', /\b(?:matriz|painel) de dispersao\b|\bscatter ?matrix\b|\bpares de dispersao\b/],
   ['violino', /\bviolin\w*\b/],
@@ -437,13 +437,17 @@ function gexMapaBV(ctx) {
     const ord = sem.slice().sort((a, b) => b.v - a.v), reg = sem.reduce((a, b) => a + b.v, 0);
     notas.push('Sem contorno no mapa (' + sem.length + ' de ' + par.length + ' nomes, somando ' + gexFmt(reg, 0) + '): ' + ord.slice(0, 8).map((p) => p.rot + ' (' + gexFmt(p.v, 0) + ')').join(', ') + (ord.length > 8 ? ' e mais ' + (ord.length - 8) : '') + '. Confira a grafia; loteamentos e conjuntos pequenos podem estar dentro de um bairro.');
   }
-  if (fora.length) notas.push('Fora do quadro do mapa (longe da área urbana): ' + fora.map((f) => f.rot + ' (' + gexFmt(f.v, 0) + ')').join(', ') + '.');
+  if (fora.length) notas.push('Fora do quadro principal (desenhado num quadro à parte, sem a mesma escala de tamanho): ' + fora.map((f) => f.rot + ' (' + gexFmt(f.v, 0) + ')').join(', ') + '.');
   notas.push('Contorno do OpenStreetMap (© colaboradores, ODbL), simplificado: não é o limite oficial da Prefeitura.');
   const mx = Math.max.apply(null, itens.map((p) => p.v)), pos = itens.map((p) => p.v).filter((v) => v > 0).sort((a, b) => a - b), med = pos.length ? pos[Math.floor(pos.length / 2)] : 0;
-  const raiz = med > 0 && mx > 4 * med;   // um bairro muito maior que os demais deixaria o resto todo claro: a cor passa a seguir a raiz quadrada
+  const faixas = /\b(?:quintis?|quantis?|em classes|por classes)\b/.test(ctx.n), raiz = !faixas && med > 0 && mx > 4 * med;
+  const cortes = faixas ? [0.2, 0.4, 0.6, 0.8].map((q) => gexQuantil(itens.map((p) => p.v).sort((a, b) => a - b), q)) : null;
+  if (faixas) notas.push('Cinco faixas com o mesmo número de bairros (quintis): bairros com o mesmo valor ficam na mesma faixa, então as faixas podem ter tamanhos diferentes.');   // um bairro muito maior que os demais deixaria o resto todo claro: a cor passa a seguir a raiz quadrada
   if (raiz) notas.push('Escala de cor em raiz quadrada: um bairro tem valor bem maior que a maioria, e assim os demais não ficam todos claros. A cor não é proporcional ao valor; leia os números.');
-  const g = { tipo: 'mapabv', escala: raiz ? 'raiz' : 'linear', titulo: 'Mapa de Boa Vista: ' + d.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx), itens: itens, max: mx, unidade: d.series[0].nome, notas: notas, sub: 'mais escuro = mais' + (raiz ? ' (escala em raiz quadrada)' : '') + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
-  g.descr = itens.length + ' bairro(s) pintado(s); maior: ' + itens.slice().sort((a, b) => b.v - a.v)[0].rot + ' (' + gexFmt(mx) + ').';
+  const tres = /\b(?:3 ?d|tridimensional|em relevo|extrudid\w*|prismas?)\b/.test(ctx.n);
+  const g = { tipo: 'mapabv', vista: tres ? '3d' : '2d', escala: faixas ? 'faixas' : raiz ? 'raiz' : 'linear', cortes: cortes, fora: fora, titulo: 'Mapa' + (tres ? ' 3D' : '') + ' de Boa Vista: ' + d.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx), itens: itens, max: mx, unidade: d.series[0].nome, notas: notas, sub: (tres ? 'altura e cor = quantidade (mais alto e escuro = mais)' : 'mais escuro = mais') + (raiz ? ' (escala em raiz quadrada)' : faixas ? ' (cinco faixas)' : '') + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  if (tres) notas.push('Visão 3D em perspectiva: bairros altos na frente podem esconder os de trás; o mapa plano mostra todos sem esconder nada.');
+  g.descr = itens.length + ' bairro(s) ' + (tres ? 'em 3D' : 'pintado(s)') + '; maior: ' + itens.slice().sort((a, b) => b.v - a.v)[0].rot + ' (' + gexFmt(mx) + ').';
   return gexFinal(ctx, g, gexUsados(ctx), { csv: gexCsv([['Bairro no mapa', d.series[0].nome, '% do total', 'Nome(s) na tabela']].concat(itens.map((it) => [it.rot, it.v, it.p, it.orig.join(' + ')]), fora.map((f) => [f.rot + ' (fora do quadro)', f.v, f.p, f.orig.join(' + ')]), sem.map((p) => ['(sem contorno)', p.v, p.v / tot * 100, p.rot]))), csvNome: 'mapa-boa-vista.csv' });
 }
 function gexTreemap(ctx) {

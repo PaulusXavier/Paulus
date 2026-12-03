@@ -296,10 +296,35 @@ function gexCentroAnel(r) {
   if (!a) { let sx = 0, sy = 0; for (let i = 0; i < n; i++) { sx += r[2 * i]; sy += r[2 * i + 1]; } return [sx / n, sy / n]; }
   return [cx / (3 * a), cy / (3 * a)];
 }
+const gexMapaCc = (g) => { const raiz = g.escala === 'raiz', faixas = g.escala === 'faixas' && g.cortes; return (v) => (faixas ? g.cortes.filter((c) => v > c).length / 4 : g.max > 0 ? (raiz ? Math.sqrt(v / g.max) : v / g.max) : 0); };
+function gexMapaLateral(g, cc, x0, y0, MH) {
+  const raiz = g.escala === 'raiz', faixas = g.escala === 'faixas' && g.cortes; let s = '';
+  // lista dos maiores valores, com a mesma cor do mapa
+  const xp = 710, topo = g.itens.slice().sort((a, b) => b.v - a.v).slice(0, 15); let yp = y0 + 14;
+  s += gexTxt(xp, yp, 'Maiores valores', 'label', 'start', ' style="font-weight:700"'); yp += 12;
+  topo.forEach((it) => {
+    yp += 22; s += '<rect x="' + xp + '" y="' + (yp - 11) + '" width="12" height="12" rx="2" fill="' + gexRampa(cc(it.v)) + '" stroke="#8fa3ad" stroke-width=".6"/>' + gexTxt(xp + 18, yp, gexCorta(it.rot, 17), 'small', 'start') + gexTxt(xp + 210, yp, gexFmt(it.v) + ' · ' + gexFmt(it.p, 1) + '%', 'val', 'end');
+  });
+  if (g.itens.length > topo.length) s += gexTxt(xp, yp + 22, 'e mais ' + (g.itens.length - topo.length) + ' (passe o mouse no mapa)', 'small', 'start');
+  const yb = y0 + MH + 16;
+  s += gexTxt(x0, yb + 12, 'menos', 'small', 'start');
+  if (faixas) {
+    const c = g.cortes, rot = ['≤ ' + gexFmt(c[0]), gexFmt(c[0]) + ' a ' + gexFmt(c[1]), gexFmt(c[1]) + ' a ' + gexFmt(c[2]), gexFmt(c[2]) + ' a ' + gexFmt(c[3]), '> ' + gexFmt(c[3])];
+    rot.forEach((r, k) => { const xx = x0 + 48 + k * 92; s += '<rect x="' + xx + '" y="' + yb + '" width="14" height="14" fill="' + gexRampa(k / 4) + '" stroke="#8fa3ad" stroke-width=".6"/>' + gexTxt(xx + 19, yb + 12, r, 'small', 'start'); });
+    s += '<rect x="' + (x0 + 520) + '" y="' + yb + '" width="14" height="14" fill="#eceff1" stroke="#8fa3ad" stroke-width=".6"/>' + gexTxt(x0 + 540, yb + 12, 'sem registro', 'small', 'start');
+  } else {
+    for (let i = 0; i < 10; i++) s += '<rect x="' + (x0 + 48 + i * 22) + '" y="' + yb + '" width="22" height="14" fill="' + gexRampa(i / 9) + '"/>';
+    s += gexTxt(x0 + 48 + 220 + 8, yb + 12, 'mais (' + gexFmt(g.max) + ')' + (raiz ? ' · raiz quadrada' : ''), 'small', 'start');
+    s += '<rect x="' + (x0 + 440) + '" y="' + yb + '" width="14" height="14" fill="#eceff1" stroke="#8fa3ad" stroke-width=".6"/>' + gexTxt(x0 + 460, yb + 12, 'sem registro na tabela', 'small', 'start');
+  }
+  s += gexTxt(x0, yb + 34, 'Contorno: © colaboradores do OpenStreetMap (ODbL), simplificado; não é o limite oficial da Prefeitura.', 'small', 'start');
+  return s;
+}
 function gexSvgMapaBV(g) {
+  if (g.vista === '3d') return gexSvgMapaBV3D(g);
   const geo = ((MAPA_BAIRROS_GEO && MAPA_BAIRROS_GEO.bairros) || []).filter((b) => !b.f), cx = MAPA_BAIRROS_GEO.caixa, x0 = 40, y0 = 74, MW = 640;
   const esc = MW / (cx[2] - cx[0]), MH = Math.round((cx[3] - cx[1]) * esc), r1 = (x) => Math.round(x * 10) / 10, X = (x) => r1(x0 + (x - cx[0]) * esc), Y = (y) => r1(y0 + (y - cx[1]) * esc);
-  const val = new Map(g.itens.map((it) => [it.rot, it])), raiz = g.escala === 'raiz', cc = (v) => (g.max > 0 ? (raiz ? Math.sqrt(v / g.max) : v / g.max) : 0); let s = '<style>.bv path{transition:stroke-width .1s}.bv path:hover{stroke:#0b2a3d;stroke-width:2}</style><g class="bv">', rotulos = [];
+  const val = new Map(g.itens.map((it) => [it.rot, it])), raiz = g.escala === 'raiz', faixas = g.escala === 'faixas' && g.cortes, cc = gexMapaCc(g); let s = '<style>.bv path{transition:stroke-width .1s}.bv path:hover{stroke:#0b2a3d;stroke-width:2}</style><g class="bv">', rotulos = [];
   geo.forEach((b) => {
     const it = val.get(b.n), t = it ? cc(it.v) : 0;
     const d = b.p.map((parte) => parte.map((r) => { let q = ''; for (let i = 0; i < r.length; i += 2) q += (i ? 'L' : 'M') + X(r[i]) + ' ' + Y(r[i + 1]); return q + 'Z'; }).join('')).join('');
@@ -310,29 +335,89 @@ function gexSvgMapaBV(g) {
       rotulos.push({ nome: b.n, v: it.v, t: t, x: X(c[0]), y: Y(c[1]), w: (xb - xa) * esc, h: (yb - ya) * esc });
     }
   });
-  // rótulos: o valor cabe em bairro de uns 30 px; o nome também, quando sobra largura. Sem sobrepor (os maiores valores têm prioridade).
-  const ocup = []; const livre = (r) => ocup.every((o) => r.x + r.w < o.x || r.x > o.x + o.w || r.y + r.h < o.y || r.y > o.y + o.h);
+  // rótulos com nome em destaque: dentro do bairro quando cabe; senão ao lado, com uma linha fina até o bairro. Sem sobrepor (maiores valores primeiro).
+  const ocup = [{ x: x0 + MW - 32, y: y0, w: 34, h: 42 }]; (g.fora || []).slice(0, 2).forEach((f, k) => ocup.push({ x: x0 + MW - 154, y: y0 + MH - 96 * (k + 1) - 8 * k - 4, w: 150, h: 96 }));
+  const livre = (r) => ocup.every((o) => r.x + r.w < o.x || r.x > o.x + o.w || r.y + r.h < o.y || r.y > o.y + o.h);
+  const dentroMapa = (r) => r.x >= x0 - 6 && r.x + r.w <= x0 + MW + 24 && r.y >= y0 - 4 && r.y + r.h <= y0 + MH + 4;
+  const HALO = ' style="paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round" pointer-events="none"';
+  let fora = 0;
   rotulos.sort((a, b) => b.v - a.v).forEach((q) => {
-    const nome = gexCorta(q.nome, 16), wn = nome.length * 5.6 + 4, vt = gexFmt(q.v, 0), wv = vt.length * 6.2 + 4, com = q.t > 0.5 ? 'branco' : 'val', est = q.t > 0.5 ? '' : ' style="paint-order:stroke;stroke:#fff;stroke-width:2.2px"';
-    const nomeCabe = q.w >= wn * 1.5 && q.h >= 30, valorCabe = q.w >= wv + 6 && q.h >= 14;
-    if (nomeCabe) { const r = { x: q.x - wn / 2, y: q.y - 13, w: wn, h: 24 }; if (livre(r)) { ocup.push(r); s += gexTxt(q.x, q.y - 2, nome, com, 'middle', est + ' pointer-events="none"') + gexTxt(q.x, q.y + 9, vt, com, 'middle', est + ' pointer-events="none"'); return; } }
-    if (valorCabe) { const r = { x: q.x - wv / 2, y: q.y - 9, w: wv, h: 13 }; if (livre(r)) { ocup.push(r); s += gexTxt(q.x, q.y + 3, vt, com, 'middle', est + ' pointer-events="none"'); } }
+    const nome = gexCorta(q.nome, 16), vt = gexFmt(q.v, 0), wn = Math.max(nome.length * 5.7, vt.length * 6) + 6, wv = vt.length * 6.4 + 4, claro = q.t <= 0.5;
+    const nomeFonte = ' style="font-size:11px;font-weight:700' + (claro ? ';paint-order:stroke;stroke:#fff;stroke-width:2.4px;stroke-linejoin:round' : '') + '" pointer-events="none"', valFonte = nomeFonte.replace('11px', '10.5px').replace(';font-weight:700', '');
+    const cor = claro ? 'label' : 'branco', corV = claro ? 'val' : 'branco';
+    if (q.w >= wn * 1.15 && q.h >= 30) { const r = { x: q.x - wn / 2, y: q.y - 14, w: wn, h: 26 }; if (livre(r)) { ocup.push(r); s += gexTxt(q.x, q.y - 3, nome, cor, 'middle', nomeFonte) + gexTxt(q.x, q.y + 9, vt, corV, 'middle', valFonte); return; } }
+    if (fora < 18) {
+      const W = wn, H = 24;
+      for (const raio of [26, 42, 62, 86]) {
+        for (const ang of [-40, -140, 40, 140, 0, 180, -90, 90, -20, -160, 20, 160, -65, -115, 65, 115]) {
+          const px = q.x + raio * Math.cos(ang * Math.PI / 180), py = q.y + raio * Math.sin(ang * Math.PI / 180), r = { x: px - W / 2, y: py - H / 2, w: W, h: H };
+          if (!dentroMapa(r) || !livre(r)) continue;
+          ocup.push(r); fora++;
+          const ex = Math.max(r.x, Math.min(q.x, r.x + r.w)), ey = Math.max(r.y, Math.min(q.y, r.y + r.h));
+          s += '<path d="M' + r1(q.x) + ' ' + r1(q.y) + 'L' + r1(ex) + ' ' + r1(ey) + '" stroke="#37474f" stroke-width=".8" fill="none" pointer-events="none"/><circle cx="' + r1(q.x) + '" cy="' + r1(q.y) + '" r="2" fill="#37474f" stroke="#fff" stroke-width=".8" pointer-events="none"/>' +
+            '<rect x="' + r1(r.x) + '" y="' + r1(r.y) + '" width="' + r1(r.w) + '" height="' + r1(r.h) + '" rx="3" fill="#fff" fill-opacity=".8" stroke="#b0bec5" stroke-width=".5" pointer-events="none"/>' +
+            gexTxt(px, py - 2, nome, 'label', 'middle', ' style="font-size:10.5px;font-weight:700" pointer-events="none"') + gexTxt(px, py + 8.5, vt, 'val', 'middle', ' style="font-size:10px" pointer-events="none"');
+          return;
+        }
+      }
+    }
+    if (q.w >= wv + 6 && q.h >= 14) { const r = { x: q.x - wv / 2, y: q.y - 9, w: wv, h: 13 }; if (livre(r)) { ocup.push(r); s += gexTxt(q.x, q.y + 3, vt, corV, 'middle', valFonte); } }
+  });
+  // bairros longe da área urbana (f = 1) vão num quadro pequeno no canto, com a própria escala de desenho
+  (g.fora || []).slice(0, 2).forEach((f, k) => {
+    const b = (MAPA_BAIRROS_GEO.bairros || []).find((q) => q.n === f.rot); if (!b) return;
+    const pts = b.p.flat(2); let xa = 1e9, xb = -1e9, ya = 1e9, yb2 = -1e9; for (let i = 0; i < pts.length; i += 2) { xa = Math.min(xa, pts[i]); xb = Math.max(xb, pts[i]); ya = Math.min(ya, pts[i + 1]); yb2 = Math.max(yb2, pts[i + 1]); }
+    const bw = 150, bh = 96, e2 = Math.min((bw - 16) / Math.max(1, xb - xa), (bh - 34) / Math.max(1, yb2 - ya)), bx = x0 + MW - bw - 4, by = y0 + MH - bh * (k + 1) - 8 * k - 4;
+    const d = b.p.map((parte) => parte.map((r) => { let q = ''; for (let i = 0; i < r.length; i += 2) q += (i ? 'L' : 'M') + r1(bx + 8 + (r[i] - xa) * e2) + ' ' + r1(by + 24 + (r[i + 1] - ya) * e2); return q + 'Z'; }).join('')).join('');
+    s += '<rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="' + bh + '" rx="6" fill="#fff" stroke="#b0bec5" stroke-dasharray="4 3"/>' + gexTxt(bx + 8, by + 15, gexCorta(f.rot, 20) + ': ' + gexFmt(f.v), 'small', 'start', ' style="font-weight:700"') +
+      '<path d="' + d + '" fill-rule="evenodd" fill="' + gexRampa(cc(f.v)) + '" stroke="#8fa3ad" stroke-width=".6"><title>' + gexXml(f.rot + ': ' + gexFmt(f.v) + ' · ' + gexFmt(f.p, 1) + '%') + '</title></path>' + gexTxt(bx + bw - 6, by + bh - 6, 'fora de escala', 'small', 'end', ' style="font-size:10px"');
   });
   s += '</g>' + gexTxt(x0 + MW - 14, y0 + 30, 'N', 'small', 'middle', ' style="font-weight:700"') + '<path d="M' + (x0 + MW - 14) + ' ' + (y0 + 2) + 'L' + (x0 + MW - 20) + ' ' + (y0 + 16) + 'L' + (x0 + MW - 14) + ' ' + (y0 + 12) + 'L' + (x0 + MW - 8) + ' ' + (y0 + 16) + 'Z" fill="#455a64"/>';
-  // lista dos maiores valores, com a mesma cor do mapa
-  const xp = 710, topo = g.itens.slice().sort((a, b) => b.v - a.v).slice(0, 15); let yp = y0 + 14;
-  s += gexTxt(xp, yp, 'Maiores valores', 'label', 'start', ' style="font-weight:700"'); yp += 12;
-  topo.forEach((it) => {
-    yp += 22; s += '<rect x="' + xp + '" y="' + (yp - 11) + '" width="12" height="12" rx="2" fill="' + gexRampa(cc(it.v)) + '" stroke="#8fa3ad" stroke-width=".6"/>' + gexTxt(xp + 18, yp, gexCorta(it.rot, 17), 'small', 'start') + gexTxt(xp + 210, yp, gexFmt(it.v) + ' · ' + gexFmt(it.p, 1) + '%', 'val', 'end');
+  s += gexMapaLateral(g, cc, x0, y0, MH);
+  return gexMontar(g, y0 + MH + 16 + 62, s);
+}
+// Visão 3D: cada bairro vira um prisma (altura e cor = quantidade) numa perspectiva fixa vista do sul, girada 22°, desenhada de trás para a frente.
+function gexSvgMapaBV3D(g) {
+  const geo = ((MAPA_BAIRROS_GEO && MAPA_BAIRROS_GEO.bairros) || []).filter((b) => !b.f), cx = MAPA_BAIRROS_GEO.caixa, x0 = 40, y0 = 74, MW = 640, MAXH = 480, HM = 100, K = 0.6;
+  const yaw = 22 * Math.PI / 180, ca = Math.cos(yaw), sa = Math.sin(yaw), mx = (cx[0] + cx[2]) / 2, my = (cx[1] + cx[3]) / 2, cc = gexMapaCc(g), val = new Map(g.itens.map((it) => [it.rot, it]));
+  const U = (x, y) => (x - mx) * ca + (y - my) * sa, D = (x, y) => -(x - mx) * sa + (y - my) * ca;
+  let ua = 1e9, ub = -1e9, da = 1e9, db = -1e9;
+  geo.forEach((b) => b.p.forEach((pt) => pt.forEach((r) => { for (let i = 0; i < r.length; i += 2) { const u = U(r[i], r[i + 1]), d = D(r[i], r[i + 1]); ua = Math.min(ua, u); ub = Math.max(ub, u); da = Math.min(da, d); db = Math.max(db, d); } })));
+  const esc = Math.min(MW / (ub - ua), (MAXH - HM) / ((db - da) * K)), MH = Math.round(HM + (db - da) * esc * K), r0 = (x) => Math.round(x);
+  const SX = (x, y) => r0(x0 + (U(x, y) - ua) * esc), SY = (x, y, h) => r0(y0 + HM + (D(x, y) - da) * esc * K - h);
+  const sombra = (rgb, f) => 'rgb(' + rgb.map((c) => Math.round(c * f)).join(',') + ')', rgbDe = (t) => [Math.round(222 - t * 200), Math.round(235 - t * 150), Math.round(247 - t * 95)];
+  const lista = geo.map((b) => {
+    const it = val.get(b.n), t = it ? cc(it.v) : 0, h = it && it.v > 0 ? 6 + (HM - 6) * t : 0, maior = b.p.slice().sort((p, q) => q[0].length - p[0].length)[0][0], c = gexCentroAnel(maior);
+    return { b: b, it: it, t: t, h: h, prof: D(c[0], c[1]), c: c };
+  }).sort((p, q) => p.prof - q.prof);
+  let s = '<style>.bv path{transition:opacity .1s}.bv path.tp:hover{stroke:#0b2a3d;stroke-width:1.8}</style><g class="bv">'; const rotulos = [];
+  lista.forEach((q) => {
+    const b = q.b, it = q.it, base = it ? rgbDe(q.t) : [236, 239, 241];
+    if (q.h > 0.5) {
+      const paredes = [[], [], []];
+      b.p.forEach((parte) => { const r = parte[0], n = r.length / 2; let ar = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += r[2 * i] * r[2 * j + 1] - r[2 * j] * r[2 * i + 1]; }
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n, px = r[2 * i], py = r[2 * i + 1], qx = r[2 * j], qy = r[2 * j + 1], dx = qx - px, dy = qy - py, len = Math.hypot(dx, dy) || 1, nx = (ar > 0 ? dy : -dy) / len, ny = (ar > 0 ? -dx : dx) / len, nd = -nx * sa + ny * ca, nu = nx * ca + ny * sa;
+          if (nd <= 0.02) continue;
+          paredes[nu < -0.35 ? 0 : nu > 0.35 ? 2 : 1].push('M' + SX(px, py) + ' ' + SY(px, py, 0) + 'L' + SX(qx, qy) + ' ' + SY(qx, qy, 0) + 'L' + SX(qx, qy) + ' ' + SY(qx, qy, q.h) + 'L' + SX(px, py) + ' ' + SY(px, py, q.h) + 'Z');
+        } });
+      [0.82, 0.68, 0.54].forEach((f, k) => { if (paredes[k].length) s += '<path d="' + paredes[k].join('') + '" fill="' + sombra(base, f) + '" stroke="' + sombra(base, f) + '" stroke-width=".5" stroke-linejoin="round"/>'; });
+    }
+    const d = b.p.map((parte) => parte.map((r) => { let z = ''; for (let i = 0; i < r.length; i += 2) z += (i ? 'L' : 'M') + SX(r[i], r[i + 1]) + ' ' + SY(r[i], r[i + 1], q.h); return z + 'Z'; }).join('')).join('');
+    s += '<path class="tp" d="' + d + '" fill-rule="evenodd" fill="rgb(' + base.join(',') + ')" stroke="#8fa3ad" stroke-width=".5" stroke-linejoin="round"><title>' + gexXml(b.n + ': ' + (it ? gexFmt(it.v) + ' · ' + gexFmt(it.p, 1) + '%' : 'sem registro na tabela')) + '</title></path>';
+    if (it) rotulos.push({ nome: b.n, v: it.v, t: q.t, x: SX(q.c[0], q.c[1]), y: SY(q.c[0], q.c[1], q.h) });
   });
-  if (g.itens.length > topo.length) s += gexTxt(xp, yp + 22, 'e mais ' + (g.itens.length - topo.length) + ' (passe o mouse no mapa)', 'small', 'start');
-  const yb = y0 + MH + 16;
-  s += gexTxt(x0, yb + 12, 'menos', 'small', 'start');
-  for (let i = 0; i < 10; i++) s += '<rect x="' + (x0 + 48 + i * 22) + '" y="' + yb + '" width="22" height="14" fill="' + gexRampa(i / 9) + '"/>';
-  s += gexTxt(x0 + 48 + 220 + 8, yb + 12, 'mais (' + gexFmt(g.max) + ')' + (raiz ? ' · raiz quadrada' : ''), 'small', 'start');
-  s += '<rect x="' + (x0 + 440) + '" y="' + yb + '" width="14" height="14" fill="#eceff1" stroke="#8fa3ad" stroke-width=".6"/>' + gexTxt(x0 + 460, yb + 12, 'sem registro na tabela', 'small', 'start');
-  s += gexTxt(x0, yb + 34, 'Contorno: © colaboradores do OpenStreetMap (ODbL), simplificado; não é o limite oficial da Prefeitura.', 'small', 'start');
-  return gexMontar(g, yb + 62, s);
+  // rótulos no alto dos prismas: os maiores valores primeiro, sem sobrepor
+  const ocup = []; let n = 0;
+  rotulos.sort((a, b) => b.v - a.v).forEach((q) => {
+    if (n >= 20) return; const nome = gexCorta(q.nome, 16), comNome = n < 12, w = Math.max(gexFmt(q.v, 0).length * 6.4, comNome ? nome.length * 5.6 : 0) + 6, h = comNome ? 24 : 13, cxr = Math.max(8 + w / 2, Math.min(q.x, 700 - w / 2)), r = { x: cxr - w / 2, y: q.y - (comNome ? 20 : 11), w: w, h: h }; q.x = cxr;
+    if (ocup.some((o) => r.x + r.w < o.x || r.x > o.x + o.w || r.y + r.h < o.y || r.y > o.y + o.h ? false : true)) return;
+    ocup.push(r); n++; const est = ' style="paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round" pointer-events="none"', estN = ' style="font-size:11px;font-weight:700;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round" pointer-events="none"';
+    s += (comNome ? gexTxt(q.x, q.y - 9, nome, 'label', 'middle', estN) : '') + gexTxt(q.x, q.y + 2, gexFmt(q.v, 0), 'val', 'middle', est);
+  });
+  s += '</g>' + gexTxt(x0 + MW - 14, y0 + 30, 'N', 'small', 'middle', ' style="font-weight:700"') + '<path d="M' + (x0 + MW - 14) + ' ' + (y0 + 2) + 'L' + (x0 + MW - 20) + ' ' + (y0 + 16) + 'L' + (x0 + MW - 14) + ' ' + (y0 + 12) + 'L' + (x0 + MW - 8) + ' ' + (y0 + 16) + 'Z" fill="#455a64" transform="rotate(' + (-22) + ' ' + (x0 + MW - 14) + ' ' + (y0 + 14) + ')"/>';
+  s += gexMapaLateral(g, cc, x0, y0, MH);
+  return gexMontar(g, y0 + MH + 16 + 62, s);
 }
 function gexSvgTreemap(g) {
   const lg = g.grupos.length > 1 ? gexLegenda(g.grupos, 78) : { s: '', h: 0 }, top = gexTopo(lg), H = 600; let s = lg.s;
