@@ -24,9 +24,9 @@ const lgePosDe = function (m) { let p = 0; while (!((m >> p) & 1)) p++; return p
 
 function lgeCortar(texto) {
   const t = String(texto).replace(/\r/g, '').replace(/[ \t]+/g, ' ');
-  const iDicas = t.search(/(?:^|[\s*•\-])(?:as\s+)?(?:dicas?|pistas?)\s*:/i);
+  const iDicas = t.search(/(?:^|[\s*•\-])(?:as\s+)?(?:dicas?|pistas?|regras?|condi[çc][õo]es|informa[çc][õo]es)\s*:/i);
   if (iDicas < 0) return null;
-  const mDicas = /(?:as\s+)?(?:dicas?|pistas?)\s*:/i.exec(t.slice(iDicas));
+  const mDicas = /(?:as\s+)?(?:dicas?|pistas?|regras?|condi[çc][õo]es|informa[çc][õo]es)\s*:/i.exec(t.slice(iDicas));
   const aposDicas = iDicas + mDicas.index + mDicas[0].length;
   const resto = t.slice(aposDicas);
   const iPerg = resto.search(/(?:^|[\s*•\-])(?:a\s+)?pergunta\s*:/i);
@@ -41,7 +41,11 @@ function lgeCortar(texto) {
 }
 
 function lgeCategorias(txt) {
-  const re = /(?:^|[\s*•\-])(\p{Lu}[\p{L}]*(?:\s+(?:de|do|da)?\s*\p{L}+){0,2}?)\s*:\s*/gu;
+  const a = lgeCategoriasCom(txt, /(?:^|[\s*•\-])(\p{Lu}[\p{L}]*(?:\s+(?:de|do|da)?\s*\p{L}+){0,2}?)\s*:\s*/gu);
+  // sem maiúscula nos rótulos ("cor: azul, verde..."): só vale no começo de linha ou depois de marcador
+  return a.length >= 2 ? a : lgeCategoriasCom(txt, /(?:^|\n|[*•]\s*|-\s+)(\p{L}[\p{L}]*(?:\s+(?:de|do|da)\s+\p{L}+)?)\s*:\s*/gu);
+}
+function lgeCategoriasCom(txt, re) {
   const marcas = []; let m;
   while ((m = re.exec(txt))) marcas.push({ nome: m[1].trim(), ini: m.index, fim: m.index + m[0].length });
   const cats = [];
@@ -132,6 +136,7 @@ function lgeRestricao(frase, ind, n) {
     if (ms.length > 1 && !neg) for (let i = 1; i < ms.length; i++) out.push({ kind: 'same', a: nome(ms[0]), b: nome(ms[i]), neg: false });
     return out;
   }
+  if (/(?<![a-z])entre(?![a-z])/.test(norm) && ms.length === 3) return [{ kind: 'between', a: nome(ms[0]), b: nome(ms[1]), c: nome(ms[2]), neg: neg }];
   const imediato = /lado\s+(?:esquerdo|direito)|imediatamente|logo\s+(?:a|à)\s+(?:esquerda|direita)|ao\s+lado\s+(?:esquerdo|direito)/.test(norm);
   let kind = null;
   if (/esquerda|esquerdo/.test(norm) && !/direita|direito/.test(norm)) kind = imediato ? 'left' : 'before';
@@ -141,6 +146,7 @@ function lgeRestricao(frase, ind, n) {
     if (ms.length !== 2) return null;
     return [{ kind: kind, a: nome(ms[0]), b: nome(ms[1]), neg: neg }];
   }
+  if (ms.length === 3 && /(?<![a-z])ou(?![a-z])/.test(norm) && !neg) return [{ kind: 'oneof', a: nome(ms[0]), b: nome(ms[1]), c: nome(ms[2]), neg: false }];
   if (ms.length < 2) return null;
   for (let i = 1; i < ms.length; i++) out.push({ kind: 'same', a: nome(ms[0]), b: nome(ms[i]), neg: neg });
   return out;
@@ -162,12 +168,15 @@ function lgeResolver(cats, n, restricoes, opcoes) {
   const C = cats.length, V = C * n;
   const id = function (ci, vi) { return ci * n + vi; };
   const R = restricoes.map(function (r) {
-    const a = id(r.a[0], r.a[1]), b = r.b ? id(r.b[0], r.b[1]) : -1;
-    return { clue: r.clue, kind: r.kind, a: a, b: b, k: r.k, neg: r.neg };
+    const a = id(r.a[0], r.a[1]), b = r.b ? id(r.b[0], r.b[1]) : -1, c = r.c ? id(r.c[0], r.c[1]) : -1;
+    return { clue: r.clue, kind: r.kind, a: a, b: b, c: c, k: r.k, neg: r.neg };
   });
-  const ok = function (r, pa, pb) {
+  const ok = function (r, pa, pb, pc) {
     let v;
-    if (r.kind === 'pos') v = pa === r.k - 1; else v = LGE_TESTE[r.kind](pa, pb);
+    if (r.kind === 'pos') v = pa === r.k - 1;
+    else if (r.kind === 'between') v = (pb < pa && pa < pc) || (pc < pa && pa < pb);
+    else if (r.kind === 'oneof') v = pa === pb || pa === pc;
+    else v = LGE_TESTE[r.kind](pa, pb);
     return r.neg ? !v : v;
   };
   const cheio = lgeBits(n);
@@ -191,6 +200,10 @@ function lgeResolver(cats, n, restricoes, opcoes) {
         if (r.kind === 'pos') {
           let m = 0; for (let p = 0; p < n; p++) if (((D[r.a] >> p) & 1) && ok(r, p, 0)) m |= 1 << p;
           if (!poe(r.a, m, 'dica ' + r.clue)) return false;
+        } else if (r.c >= 0) {
+          let ma = 0, mb = 0, mc = 0;
+          for (let pa = 0; pa < n; pa++) if ((D[r.a] >> pa) & 1) for (let pb = 0; pb < n; pb++) if ((D[r.b] >> pb) & 1) for (let pc = 0; pc < n; pc++) if (((D[r.c] >> pc) & 1) && ok(r, pa, pb, pc)) { ma |= 1 << pa; mb |= 1 << pb; mc |= 1 << pc; }
+          if (!poe(r.a, ma, 'dica ' + r.clue) || !poe(r.b, mb, 'dica ' + r.clue) || !poe(r.c, mc, 'dica ' + r.clue)) return false;
         } else {
           let ma = 0, mb = 0;
           for (let pa = 0; pa < n; pa++) if ((D[r.a] >> pa) & 1) for (let pb = 0; pb < n; pb++) if (((D[r.b] >> pb) & 1) && ok(r, pa, pb)) { ma |= 1 << pa; mb |= 1 << pb; }
@@ -270,11 +283,18 @@ function lgeResposta(cats, n, ind, perguntaTxt, sol) {
   return { principal: null, detalhe: 'O que você citou está na casa ' + (p + 1) + ': ' + linhaCasa.join(', ') + '.', casa: p + 1 };
 }
 
+const LGE_CLASSICO = 'As Variáveis: * Cor: amarela, azul, branca, verde, vermelha * Nacionalidade: alemão, dinamarquês, inglês, norueguês, sueco * Bebida: água, café, chá, cerveja, leite * Cigarro: Blends, Blue Master, Dunhill, Pall Mall, Prince * Animal: cachorros, cavalos, gatos, pássaros, peixes As Dicas: 1. O Inglês vive na casa Vermelha. 2. O Sueco tem Cachorros como animais de estimação. 3. O Dinamarquês bebe Chá. 4. A casa Verde fica do lado esquerdo da casa Branca. 5. O homem que vive na casa Verde bebe Café. 6. O homem que fuma Pall Mall cria Pássaros. 7. O homem que vive na casa Amarela fuma Dunhill. 8. O homem que vive na casa do meio bebe Leite. 9. O Norueguês vive na primeira casa. 10. O homem que fuma Blends vive ao lado do que tem Gatos. 11. O homem que cria Cavalos vive ao lado do que fuma Dunhill. 12. O homem que fuma Blue Master bebe Cerveja. 13. O Alemão fuma Prince. 14. O Norueguês vive ao lado da casa Azul. 15. O homem que fuma Blends é vizinho do que bebe Água. A Pergunta: ';
 function lgeEnigma(orig) {
-  const partes = lgeCortar(orig);
+  let partes = lgeCortar(orig);
+  // "resolva o enigma de Einstein" sem dados: usa a versão clássica (a pergunta pode vir na própria mensagem: "quem tem o peixe?")
+  if (!partes && /(?:enigma|problema|desafio|charada)\s+(?:d[eo]\s+)?(?:albert\s+)?(?:einstein|zebra)|(?:einstein|zebra)'?s?\s+(?:puzzle|riddle)/i.test(lgcSA(orig)) && orig.length < 300) {
+    const q = /(?:quem|qual|onde|em\s+que)[^?]*\?/i.exec(orig);
+    partes = lgeCortar(LGE_CLASSICO + (q ? q[0] : 'Quem cria os Peixes?'));
+    if (partes) partes.classico = true;
+  }
   if (!partes) return null;
   const cats = lgeCategorias(partes.cats);
-  if (cats.length < 3) return null;
+  if (cats.length < 2) return null;
   const n = cats[0].vals.length;
   if (n < LGE_N_MIN || n > LGE_N_MAX || cats.some(function (c) { return c.vals.length !== n; })) return null;
   const dicas = lgeDicas(partes.dicas);
@@ -292,7 +312,7 @@ function lgeEnigma(orig) {
   if (naoLi.length === dicas.length) return null;
   const ctx = { cats: cats, n: n };
   const res = lgeResolver(cats, n, restr, { max: LGE_SOLUCOES_MAX });
-  let t = '### Enigma de lógica: ' + cats.length + ' categorias, ' + n + ' casas, ' + dicas.length + ' dicas\n\n';
+  let t = '### Enigma de lógica: ' + cats.length + ' categorias, ' + n + ' casas, ' + dicas.length + ' dicas\n\n' + (partes.classico ? '(Você não mandou o enunciado, então usei a versão clássica do enigma de Einstein, com as 15 dicas de sempre. Se o seu for diferente, cole-o aqui.)\n\n' : '');
   const avisoNaoLi = naoLi.length ? '**Não consegui ler ' + (naoLi.length === 1 ? 'a dica' : 'as dicas') + ' ' + naoLi.map(function (x) { return x.i; }).join(', ') + '** (' + naoLi.map(function (x) { return '"' + x.txt + '"'; }).join('; ') + '). Eu entendo: "X vive na casa Y / tem / bebe / fuma Y" (mesma casa), "ao lado / vizinho", "do lado esquerdo / direito" (imediato), "à esquerda / direita de" (em algum lugar), "primeira / última / do meio" e negações ("não"). Reescreva essa dica nesses moldes se quiser que eu a use.\n\n' : '';
   if (res.estourou && !res.solucoes.length) return t + 'A busca passou do limite que eu me imponho (' + LGE_NOS_MAX.toLocaleString('pt-BR') + ' tentativas) sem fechar. Confira se as dicas foram lidas certo ou simplifique o enigma.';
   if (!res.solucoes.length) {
@@ -326,14 +346,18 @@ function lgeEnigma(orig) {
   t += '**Conferência das dicas' + (unica ? '' : ' (na primeira solução)') + ':**\n' + dicas.map(function (d, i) {
     const rs = porDica[i + 1];
     if (!rs) return '- ' + (i + 1) + '. ' + d + ' — (não lida)';
-    const casas = []; rs.forEach(function (r) { [r.a, r.b].forEach(function (v) { if (v >= 0) { const s = nomeV(v) + ' = casa ' + (sol[v] + 1); if (casas.indexOf(s) < 0) casas.push(s); } }); });
-    const certo = rs.every(function (r) { return res.ok(r, sol[r.a], r.b >= 0 ? sol[r.b] : 0); });
+    const casas = []; rs.forEach(function (r) { [r.a, r.b, r.c].forEach(function (v) { if (v >= 0) { const s = nomeV(v) + ' = casa ' + (sol[v] + 1); if (casas.indexOf(s) < 0) casas.push(s); } }); });
+    const certo = rs.every(function (r) { return res.ok(r, sol[r.a], r.b >= 0 ? sol[r.b] : 0, r.c >= 0 ? sol[r.c] : 0); });
     return '- ' + (i + 1) + '. ' + d + ' — ' + casas.join('; ') + (certo ? ' ✓' : ' ✗');
   }).join('\n') + '\n\n';
   t += '**Como cheguei:** leio cada dica como uma regra sobre "em que casa está" cada valor. Só ligando as regras e a ideia de que cada casa tem um de cada categoria, já fixei ' + res.fixadas + ' de ' + res.total + ' valores' + (res.fixadas < res.total ? '; o resto exigiu testar hipóteses e descartar as que se contradizem (' + res.nos + ' tentativas no total)' : '') + '.';
   if (res.log.length) {
-    const nomeCasa = function (e) { return nomeV(e.v) + ' → casa ' + (e.pos + 1) + ' (' + e.causa + ')'; };
-    t += '\n\nPrimeiras deduções diretas:\n' + res.log.slice(0, 8).map(function (e) { return '- ' + nomeCasa(e); }).join('\n');
+    t += '\n\n**Passo a passo (na ordem em que as deduções saem):**\n' + res.log.map(function (e, i) {
+      const m = /^dica (\d+)$/.exec(e.causa);
+      const why = m ? 'pela dica ' + m[1] + ' ("' + dicas[+m[1] - 1].replace(/[.\s]+$/, '') + '")' : e.causa === 'cada casa tem um de cada' ? 'porque cada casa tem um valor de cada categoria e as outras casas já estão ocupadas' : 'porque só essa casa ainda cabia para ele na categoria';
+      return (i + 1) + '. ' + nomeV(e.v) + ' fica na casa ' + (e.pos + 1) + ' ' + why + '.';
+    }).join('\n');
+    if (res.fixadas < res.total) t += '\n\nDaí em diante as dicas sozinhas não fecham: testei a hipótese de cada casa possível para a incógnita mais restrita e descartei as que quebram alguma dica.';
   }
   t += '\n\nLeituras que fiz: "do lado esquerdo/direito" = imediatamente ao lado (sem casa no meio); "ao lado" e "vizinho" valem para os dois lados; "primeira casa" = ponta esquerda; "casa do meio" = a central.';
   return t;
