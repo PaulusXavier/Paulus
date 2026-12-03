@@ -63,6 +63,14 @@ Com prevalência, sensibilidade e especificidade, o valor preditivo positivo é 
 
 Ad hominem, espantalho, falsa dicotomia, apelo à autoridade, apelo à popularidade, ladeira escorregadia, petição de princípio, falsa causa, generalização apressada. Dependem do conteúdo; não se conferem por tabela-verdade.
 
+## Quantificadores e lógica de predicados
+
+∀x (P(x) → Q(x)) é "todo P é Q"; ∃x (P(x) ∧ Q(x)) é "algum P é Q". Negações: ¬∀x φ ≡ ∃x ¬φ e ¬∃x φ ≡ ∀x ¬φ. A ordem dos quantificadores muda o sentido: ∀x ∃y R(x,y) não implica ∃y ∀x R(x,y). Um contramodelo (domínio, interpretação dos predicados e das constantes) prova que um argumento é inválido. Não existe método que decida todos os casos; com predicados de um só argumento e sem igualdade basta examinar modelos com até 2^k elementos (k predicados).
+
+## Problemas de ordenação
+
+Cada frase vira uma relação "A antes de B" numa única dimensão (altura, idade, chegada...). Testam-se todas as ordens possíveis: uma só serve (ordem única), várias (faltam dados) ou nenhuma (dados contraditórios, há ciclo).
+
 ## Limites
 
-O aparelho lê frases simples. Frase sobre indivíduo ("Sócrates é homem"), tempo, quantidade exata ou lógica de predicados completa não são lidas. Afirmações com todo/nenhum/sempre/nunca não entram na checagem de consistência. Frases escritas diferentes viram proposições diferentes; confira a legenda.
+O aparelho lê frases simples. Frase sobre indivíduo ("Sócrates é homem"), tempo ou quantidade exata não são lidas; a lógica de predicados é lida só com predicados escritos como P(x), sem igualdade nem funções. Afirmações com todo/nenhum/sempre/nunca não entram na checagem de consistência. Frases escritas diferentes viram proposições diferentes; confira a legenda.
