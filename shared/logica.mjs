@@ -11,23 +11,29 @@
 // Puzzles: "A diz: B mente. B diz: ..." (cavaleiros e patifes), resolvidos por enumeração.
 // Nomes com prefixo "lgc" (no navegador os módulos viram um arquivo só). Tudo é conferido por enumeração: nunca "de cabeça".
 
-const LGC_VARS_MAX = 6;
+export const LGC_VARS_MAX = 6;
 const LGC_LETRAS = 'pqrstuvwxyzabcdefghijklmno';
-const LGC_AVISO = 'Resposta feita neste aparelho, sem IA e sem gastar cota. Confira se as frases foram lidas do jeito que você quis dizer.';
+export const LGC_AVISO = 'Resposta feita neste aparelho, sem IA e sem gastar cota. Confira se as frases foram lidas do jeito que você quis dizer.';
 
-const lgcSA = function (s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); };
-const lgcW = function (x) { return new RegExp('(?<![\\p{L}\\p{N}])(?:' + x + ')(?![\\p{L}\\p{N}])', 'giu'); };
-const lgcVF = function (b) { return b ? 'V' : 'F'; };
-const lgcCap = function (s) { s = String(s); return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; };
-const lgcMin1 = function (s) { s = String(s); return s ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
-const lgcLimpaFim = function (s) { return String(s == null ? '' : s).replace(/^[\s.,;:!?"“”]+|[\s.,;:!?"“”]+$/g, '').trim(); };
+export const lgcSA = function (s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); };
+export const lgcW = function (x) { return new RegExp('(?<![\\p{L}\\p{N}])(?:' + x + ')(?![\\p{L}\\p{N}])', 'giu'); };
+export const lgcVF = function (b) { return b ? 'V' : 'F'; };
+export const lgcCap = function (s) { s = String(s); return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; };
+export const lgcMin1 = function (s) { s = String(s); return s ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
+export const lgcLimpaFim = function (s) { return String(s == null ? '' : s).replace(/^[\s.,;:!?"“”]+|[\s.,;:!?"“”]+$/g, '').trim(); };
 
 // ------------------------------------------------------------------ leitura (lexer e parser)
 
 function lgcLexar(texto) {
   const s = String(texto).replace(/["“”‘’']/g, '')
     .replace(lgcW('n[ãa]o\\s+[ée]\\s+verdade\\s+que'), ' ¬ ').replace(lgcW('[ée]\\s+falso\\s+que'), ' ¬ ')
-    .replace(lgcW('se\\s+e\\s+somente\\s+se'), ' ↔ ').replace(lgcW('sse'), ' ↔ ').replace(lgcW('xor'), ' ⊕ ');
+    .replace(lgcW('se\\s+e\\s+somente\\s+se'), ' ↔ ').replace(lgcW('sse'), ' ↔ ').replace(lgcW('xor'), ' ⊕ ')
+    // v0.53: "p somente se q" (p → q); "p a menos que q" (¬q → p); "p desde que q" (q → p); "nem p nem q"; "ou p ou q"
+    .replace(lgcW('(?:somente|s[óo]|apenas|unicamente)\\s+se'), ' → ')
+    .replace(lgcW('(?:a\\s+menos\\s+que|exceto\\s+se|salvo\\s+se|a\\s+n[ãa]o\\s+ser\\s+que)'), ' __unless__ ')
+    .replace(lgcW('(?:desde\\s+que|contanto\\s+que)'), ' __prov__ ')
+    .replace(/^\s*nem\s+(.+?)\s+nem\s+/iu, 'não $1 e não ')
+    .replace(/^\s*ou\s+(.+?)\s+ou\s+/iu, '$1 ⊕ ');
   const re = /<->|<=>|->|=>|&&|\|\||[\p{L}\p{N}_]+|[¬~!∧&∨|→↔⇒⇔⊕⊢⊨∴()]/gu;
   const toks = []; let m;
   const SIM = { '¬': 'not', '~': 'not', '!': 'not', '∧': 'and', '&': 'and', '&&': 'and', '∨': 'or', '|': 'or', '||': 'or', '→': 'imp', '->': 'imp', '=>': 'imp', '⇒': 'imp', '↔': 'iff', '<->': 'iff', '<=>': 'iff', '⇔': 'iff', '⊕': 'xor', '(': 'lp', ')': 'rp' };
@@ -36,6 +42,8 @@ function lgcLexar(texto) {
     if (v === '⊢' || v === '⊨' || v === '∴') throw new Error('Marcador de conclusão no meio da fórmula.');
     if (SIM[v]) { toks.push({ k: SIM[v] }); continue; }
     const w = v.toLowerCase();
+    if (w === '__unless__') { toks.push({ k: 'unless' }); continue; }
+    if (w === '__prov__') { toks.push({ k: 'prov' }); continue; }
     if (w === 'e' || w === 'mas') toks.push({ k: 'and' });
     else if (w === 'ou') toks.push({ k: 'or' });
     else if (w === 'se') toks.push({ k: 'if' });
@@ -52,8 +60,8 @@ function lgcLexar(texto) {
   return toks;
 }
 
-function lgcNovoCtx() { return { leg: {}, mapa: {}, ordem: [], usadas: {}, nl: false }; }
-function lgcReservar(ctx, textos) {
+export function lgcNovoCtx() { return { leg: {}, mapa: {}, ordem: [], usadas: {}, nl: false }; }
+export function lgcReservar(ctx, textos) {
   textos.forEach(function (t) { lgcLexar(t).forEach(function (k) { if (k.k === 'atom' && /^[A-Za-z]$/.test(k.t)) ctx.usadas[k.t.toLowerCase()] = 1; }); });
 }
 function lgcNomear(ctx, texto) {
@@ -72,7 +80,13 @@ function lgcParse(toks, ctx) {
   const peek = function () { return toks[i]; };
   const falta = function (x) { throw new Error('Não consegui ler a fórmula: ' + x); };
   function iff() { let a = imp(); while (peek() && peek().k === 'iff') { i++; a = { t: 'iff', a: a, b: imp() }; } return a; }
-  function imp() { const a = orr(); if (peek() && peek().k === 'imp') { i++; return { t: 'imp', a: a, b: imp() }; } return a; }
+  function imp() {
+    const a = orr();
+    if (peek() && peek().k === 'imp') { i++; return { t: 'imp', a: a, b: imp() }; }
+    if (peek() && peek().k === 'unless') { i++; return { t: 'imp', a: { t: 'not', a: orr() }, b: a }; }
+    if (peek() && peek().k === 'prov') { i++; return { t: 'imp', a: orr(), b: a }; }
+    return a;
+  }
   function orr() { let a = andd(); while (peek() && (peek().k === 'or' || peek().k === 'xor')) { const k = toks[i++].k; a = { t: k, a: a, b: andd() }; } return a; }
   function andd() { let a = nao(); while (peek() && peek().k === 'and') { i++; a = { t: 'and', a: a, b: nao() }; } return a; }
   function nao() {
@@ -87,15 +101,15 @@ function lgcParse(toks, ctx) {
   if (i < toks.length) falta('sobrou texto no fim da fórmula.');
   return r;
 }
-function lgcLer(texto, ctx) {
+export function lgcLer(texto, ctx) {
   const toks = lgcLexar(String(texto).replace(/,/g, ' '));
   if (!toks.length) throw new Error('Não encontrei a fórmula.');
   return lgcParse(toks, ctx || lgcNovoCtx());
 }
-function lgcTenta(f) { try { return f(); } catch (e) { return { erro: e && e.message ? e.message : String(e) }; } }
+export function lgcTenta(f) { try { return f(); } catch (e) { return { erro: e && e.message ? e.message : String(e) }; } }
 
 // A mensagem "parece fórmula": tem símbolo lógico ou só letras soltas ligadas por conectivos.
-function lgcPareceFormula(s) {
+export function lgcPareceFormula(s) {
   s = String(s || '');
   if (/[¬∧∨→↔⊕⇒⇔]|->|<->|=>/.test(s)) return true;
   const w = s.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
@@ -105,7 +119,7 @@ function lgcPareceFormula(s) {
 
 // ------------------------------------------------------------------ avaliação e impressão
 
-function lgcAval(a, e) {
+export function lgcAval(a, e) {
   switch (a.t) {
     case 'var': return !!e[a.n];
     case 'not': return !lgcAval(a.a, e);
@@ -117,21 +131,21 @@ function lgcAval(a, e) {
   }
 }
 const LGC_SIM = { and: '∧', or: '∨', xor: '⊕', imp: '→', iff: '↔' };
-function lgcStr(a) {
+export function lgcStr(a) {
   if (a.t === 'var') return a.n;
   if (a.t === 'not') return '¬' + (a.a.t === 'var' || a.a.t === 'not' ? lgcStr(a.a) : '(' + lgcStr(a.a) + ')');
   const f = function (c) { return c.t === 'var' || c.t === 'not' || (c.t === a.t && (a.t === 'and' || a.t === 'or')) ? lgcStr(c) : '(' + lgcStr(c) + ')'; };
   return f(a.a) + ' ' + LGC_SIM[a.t] + ' ' + f(a.b);
 }
-function lgcVariaveis(a, acc) {
+export function lgcVariaveis(a, acc) {
   acc = acc || {};
   if (a.t === 'var') acc[a.n] = 1; else { lgcVariaveis(a.a, acc); if (a.b) lgcVariaveis(a.b, acc); }
   return acc;
 }
-const lgcOrdenar = function (obj) {
+export const lgcOrdenar = function (obj) {
   return Object.keys(obj).sort(function (x, y) { const i = LGC_LETRAS.indexOf(x), j = LGC_LETRAS.indexOf(y); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || (x < y ? -1 : 1); });
 };
-function lgcLinhas(vs) {
+export function lgcLinhas(vs) {
   const n = vs.length, out = [];
   for (let i = 0; i < (1 << n); i++) { const e = {}; vs.forEach(function (v, k) { e[v] = !((i >> (n - 1 - k)) & 1); }); out.push(e); }
   return out;
@@ -142,7 +156,7 @@ function lgcSubs(a, acc, vistos) {
   const s = lgcStr(a); if (!vistos[s]) { vistos[s] = 1; acc.push(a); }
   return acc;
 }
-function lgcMd(cols, linhas) {
+export function lgcMd(cols, linhas) {
   return '| ' + cols.join(' | ') + ' |\n|' + cols.map(function () { return ':-:'; }).join('|') + '|\n' + linhas.map(function (l) { return '| ' + l.join(' | ') + ' |'; }).join('\n');
 }
 function lgcClasse(a, linhas) {
@@ -154,12 +168,12 @@ function lgcExplicaClasse(c) {
   if (c.tipo === 'contradicao') return 'Contradição: é falsa em todas as linhas, quaisquer que sejam os valores das proposições.';
   return 'Contingência: às vezes verdadeira, às vezes falsa (V em ' + c.v + ' de ' + c.total + ' linhas); depende dos valores das proposições.';
 }
-function lgcLegenda(ctx) {
+export function lgcLegenda(ctx) {
   if (!ctx || !ctx.nl) return '';
   return '**Legenda** (cada oração virou uma proposição):\n' + ctx.ordem.filter(function (n) { return !ctx.leg[n].simples; }).map(function (n) { return '- ' + n + ': ' + ctx.leg[n].texto; }).join('\n') +
     '\n\n> Frases escritas de jeitos diferentes viram proposições diferentes: se "molha" e "molhou" querem dizer a mesma coisa, escreva igual e peça de novo.\n\n';
 }
-function lgcLongo(vs) { return 'Esta fórmula tem ' + vs.length + ' proposições (' + (1 << vs.length) + ' linhas). Eu monto tabela de até ' + LGC_VARS_MAX + ' proposições; para mais, divida a fórmula ou use uma planilha.'; }
+export function lgcLongo(vs) { return 'Esta fórmula tem ' + vs.length + ' proposições (' + (1 << vs.length) + ' linhas). Eu monto tabela de até ' + LGC_VARS_MAX + ' proposições; para mais, divida a fórmula ou use uma planilha.'; }
 
 // ------------------------------------------------------------------ tabela-verdade, classificação, equivalência
 
@@ -170,7 +184,7 @@ function lgcTabelaMd(ast, vs, linhas) {
     return vs.map(function (v) { return lgcVF(e[v]); }).concat(subs.map(function (s, k) { const b = lgcVF(lgcAval(s, e)); return k === subs.length - 1 ? '**' + b + '**' : b; }));
   }));
 }
-function lgcTabelaResp(ast, ctx, modo) {
+export function lgcTabelaResp(ast, ctx, modo) {
   const vs = lgcOrdenar(lgcVariaveis(ast));
   if (!vs.length) return null;
   if (vs.length > LGC_VARS_MAX) return lgcLongo(vs);
@@ -215,7 +229,7 @@ const LGC_REGRA_NEG = {
   xor: 'Negação do "ou exclusivo": ¬(p ⊕ q) ≡ (p ∧ q) ∨ (¬p ∧ ¬q) (os dois têm o mesmo valor).',
   not: 'Dupla negação: ¬¬p ≡ p.', var: 'Basta negar a proposição.'
 };
-function lgcEmPortugues(a, ctx) {
+export function lgcEmPortugues(a, ctx) {
   const L = function (n) { return ctx.leg[n] ? ctx.leg[n].texto : n; };
   const fold = function (x, neg) {
     if (x.t === 'var') return neg ? 'não é verdade que ' + lgcMin1(L(x.n)) : lgcMin1(L(x.n));
@@ -589,7 +603,7 @@ function lgcPuzzle(orig) {
 // ------------------------------------------------------------------ pedido
 
 const LGC_ENFEITE = /^(?:[\s:;,\-–]*(?:por\s+favor|pode|poderia|consegue|monte|fa[çc]a|fazer|gere|gerar|calcule|mostre|d[êe]|diga\s+se|veja\s+se|verifique\s+se|confira\s+se|verifique|confira|analise|me|para|pra|de|da|do|das|dos|(?:a|esta|essa|esse|este|o)\s+(?:f[óo]rmula|express[ãa]o|proposi[çc][ãa]o|senten[çc]a|frase|seguinte)|f[óo]rmula|express[ãa]o|seguinte)(?![\p{L}]))+[\s:;,\-–]*/iu;
-const lgcTirarEnfeite = function (s) {
+export const lgcTirarEnfeite = function (s) {
   let x = String(s || '').replace(/[?!]+\s*$/, ''), ant;
   do { ant = x; x = x.replace(LGC_ENFEITE, ''); x = x.replace(/^[\s:;,\-–]+/, ''); } while (x !== ant);
   return lgcLimpaFim(x);
