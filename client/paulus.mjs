@@ -39,7 +39,6 @@ import { agruparResponder } from '../shared/tabela-agrupar.mjs';
 import { graficoMaisResponder, graficoMaisSVG } from '../shared/grafico-mais.mjs';
 import { graficoExtraResponder, graficoExtraSVG } from '../shared/grafico-extra.mjs';
 import { graficoNovosResponder, graficoNovosSVG, graficoTituloPersonalizado, graficoSemTitulo } from '../shared/grafico-novos.mjs';
-import { graficoDesenhar } from '../shared/grafico-cadeia.mjs';
 import { tabelaLimpar, tabelaEscolherAba } from '../shared/tabela-limpa.mjs';
 import { graficoMenuResponder } from '../shared/grafico-menu.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
@@ -84,6 +83,7 @@ const PADRAO = {
   pdfJsUrl: '',            // onde está o pdf.min.mjs (padrão: na mesma pasta do paulus.v1.js); usado só nas ferramentas "mais" de PDF (ler texto, buscar, tarja real...)
   ocrUrl: '',              // pasta do OCR local (tesseract.js + idioma; padrão: tesseract/, ao lado do paulus.v1.js); carregado só quando um PDF escaneado precisa ser lido
   pdfLibUrl: '',           // onde está o pdf-lib.min.js (padrão: na mesma pasta do paulus.v1.js); carregado só no primeiro pedido de PDF
+  jszipUrl: '',            // onde está o jszip.min.js (padrão: na mesma pasta do paulus.v1.js); só PDF → Word e Word → PDF
   pdfEncryptUrl: '',       // biblioteca local AES-256; carregada só para proteger PDFs
   pdfProtegerLocal: false, // exige interface local própria para senha; true apenas no console
   cidade: '',              // 'Boa Vista, RR': acrescentada ao nome nos links de rota feitos só com texto
@@ -987,6 +987,8 @@ const memoria = {
 const PDF_URL_PADRAO = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*([?#].*)?$/, 'pdf-lib.min.js') : '';
 const PDF_ENCRYPT_URL_PADRAO = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*([?#].*)?$/, 'pdf-encrypt.umd.js') : '';
 const PDFJS_URL_PADRAO = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*([?#].*)?$/, 'pdf.min.mjs') : '';
+const JSZIP_URL_PADRAO = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*([?#].*)?$/, 'jszip.min.js') : '';
+let pdfZipPromessa = null;
 let pdfLibPromessa = null;
 let pdfJsPromessa = null;
 let pdfEncryptPromessa = null;
@@ -1006,6 +1008,24 @@ function pdfCarregarLib() {
     document.head.appendChild(s);
   }).catch(function (e) { pdfLibPromessa = null; throw e; });
   return pdfLibPromessa;
+}
+
+// JSZip (vendor/jszip.min.js): um .docx é um ZIP. Carregado só em PDF → Word e Word → PDF.
+function pdfCarregarZip() {
+  const g = typeof globalThis !== 'undefined' ? globalThis : self;
+  if (cfg.JSZip) return Promise.resolve(cfg.JSZip);
+  if (g.JSZip) return Promise.resolve(g.JSZip);
+  if (pdfZipPromessa) return pdfZipPromessa;
+  const url = cfg.jszipUrl || JSZIP_URL_PADRAO;
+  if (!url || typeof document === 'undefined') return Promise.reject(new Error('jszip indisponível'));
+  pdfZipPromessa = new Promise(function (resolve, reject) {
+    const s = document.createElement('script');
+    s.src = url; s.async = true;
+    s.onload = function () { g.JSZip ? resolve(g.JSZip) : reject(new Error('jszip não carregou')); };
+    s.onerror = function () { reject(new Error('jszip não carregou')); };
+    document.head.appendChild(s);
+  }).catch(function (e) { pdfZipPromessa = null; throw e; });
+  return pdfZipPromessa;
 }
 
 // pdf.js (leitor): ES module carregado só quando um pedido "mais" precisa ler texto ou desenhar a página.
@@ -1095,8 +1115,16 @@ function pdfEhPdf(a) {
   return !!(b && b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46);
 }
 
+// Arquivo Word: pelo nome (.docx/.doc) ou, sem extensão, pelos bytes de um ZIP (PK) que não seja PDF.
+function pdfEhWord(a) {
+  if (!a) return false;
+  if (/\.(docx?|docm|dotx?)$/i.test(a.nome || a.name || '')) return true;
+  const b = a.bytes;
+  return !!(b && b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04 && !/\.(zip|xlsx|pptx|jpe?g|png)$/i.test(a.nome || a.name || ''));
+}
+
 // Liga o OCR só quando o pedido lê texto E o PDF tem página sem texto (PDF digitado nunca baixa o OCR). Se o OCR não carregar, segue sem ele e a resposta explica.
-const PDF_OPS_COM_TEXTO = { ocr: 1, texto: 1, buscar: 1, trechos: 1, resumo: 1, dados: 1, contar: 1, tabela: 1, tarjar: 1, destacar: 1, paginasTermo: 1, duplicadas: 1 };
+const PDF_OPS_COM_TEXTO = { pdfParaWord: 1, ocr: 1, texto: 1, buscar: 1, trechos: 1, resumo: 1, dados: 1, contar: 1, tabela: 1, tarjar: 1, destacar: 1, paginasTermo: 1, duplicadas: 1 };
 async function pdfLigarOcr(deps, bytes, pedido) {
   if (!pedido || !PDF_OPS_COM_TEXTO[pedido.op] || !deps.pdfjs) return;
   try {
@@ -1324,7 +1352,7 @@ async function pdfRemoverSenha(arquivos, senha) {
 // pdfCentralInfo lê só o necessário para sugerir ferramentas e devolve números (páginas, com texto, campos, autor, tamanho), nunca conteúdo.
 async function pdfCentralInfo(arquivos) {
   const lidos = await pdfLerArquivos(arquivos), pdfs = lidos.filter(pdfEhPdf);
-  const info = { nArquivos: lidos.length, nPdfs: pdfs.length, paginas: 0, comTexto: 0, campos: 0, temAutor: false, bytes: 0 };
+  const info = { nArquivos: lidos.length, nPdfs: pdfs.length, nWords: lidos.filter(pdfEhWord).length, paginas: 0, comTexto: 0, campos: 0, temAutor: false, bytes: 0 };
   if (!pdfs.length) return info;
   info.bytes = pdfs[0].bytes.length;
   try {
@@ -1388,27 +1416,28 @@ async function pdfCentralMiniaturas(arquivos) {
 // Executa o botão escolhido. Devolve { erro } (valor digitado inválido), { senha: true } (o console abre o formulário local) ou um resultado no formato do console.
 async function pdfCentralExecutar(id, valores, arquivos, info) {
   const inf = info || await pdfCentralInfo(arquivos);
-  const m = montarPedidoCentral(id, valores, { total: inf.paginas, nArquivos: inf.nArquivos, nPdfs: inf.nPdfs });
+  const m = montarPedidoCentral(id, valores, { total: inf.paginas, nArquivos: inf.nArquivos, nPdfs: inf.nPdfs, nWords: inf.nWords });
   if (m.erro) return { erro: m.erro };
   if (m.via === 'senha') return { senha: true, rotulo: m.rotulo };
   if (m.via === 'senha-abrir') return { senhaAbrir: true, rotulo: m.rotulo };
   let lidos = await pdfLerArquivos(arquivos);
   // Ferramenta de um PDF só (preencher): se vierem vários, usa o primeiro, como diz a descrição.
-  if (m.apenasPrimeiro) { const um = lidos.filter(pdfEhPdf)[0]; lidos = um ? [um] : lidos; }
+  if (m.apenasPrimeiro) { const um = (m.pedido && m.pedido.op === 'wordParaPdf' ? lidos.filter(pdfEhWord) : lidos.filter(pdfEhPdf))[0]; lidos = um ? [um] : lidos; }
   let r;
   try {
     if (m.via === 'editar') {
       const PDFLib = await pdfCarregarLib();
       r = await editarPdf(m.operacoes, lidos, { PDFLib: PDFLib, converterImagem: pdfImagemParaPng });
     } else {
-      const pdfs = lidos.filter(pdfEhPdf);
-      let PDFLib = null, pdfjs = null;
+      const doWord = !!(m.pedido && m.pedido.op === 'wordParaPdf'), pdfs = doWord ? lidos.filter(pdfEhWord) : lidos.filter(pdfEhPdf);
+      let PDFLib = null, pdfjs = null, JSZip = null;
       try { PDFLib = await pdfCarregarLib(); } catch (e) { PDFLib = null; }
-      try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; }
+      if (!doWord) { try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; } }
+      if (m.pedido && (m.pedido.op === 'pdfParaWord' || doWord)) { try { JSZip = await pdfCarregarZip(); } catch (e) { JSZip = null; } }
       if (!PDFLib) return { tipo: 'pdf', ok: false, texto: 'O editor de PDF não carregou neste aparelho. Tente de novo com internet.', arquivos: [], precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] };
-      const deps = { PDFLib: PDFLib, pdfjs: pdfjs };
-      if (pdfs.length && pdfjs && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, pdfs[0].bytes);
-      if (deps.renderizar) await pdfLigarOcr(deps, pdfs[0].bytes, m.pedido);
+      const deps = { PDFLib: PDFLib, pdfjs: pdfjs, JSZip: JSZip };
+      if (!doWord && pdfs.length && pdfjs && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, pdfs[0].bytes);
+      if (!doWord && deps.renderizar) await pdfLigarOcr(deps, pdfs[0].bytes, m.pedido);
       r = await executarPdfMais(m.pedido, pdfs, deps);
     }
   } catch (e) {
@@ -1608,11 +1637,12 @@ async function perguntarFluxo(texto, opcoes) {
     const escolha = tabelaEscolherAba(o.documento, t), tx = escolha.pergunta;
     const tabelaGrafico = o.documento && typeof o.documento.texto === 'string' ? tabelaLimpar(escolha.texto).texto : '';
     // só "gráficos" (ou "que gráficos dá para fazer?") com tabela anexada: abre o menu de opções para esta tabela, cada botão já testado
-    const menuGraficos = graficoMenuResponder(tx, tabelaGrafico, function (p, t) { return graficoDesenhar(p, t || tabelaGrafico); }, { aba: escolha.aba, abas: escolha.abas });
+    const menuGraficos = graficoMenuResponder(tx, tabelaGrafico, function (p) { const tp = graficoSemTitulo(p); return graficoTituloPersonalizado(p, graficoNovosResponder(tp, tabelaGrafico) || graficoExtraResponder(tp, tabelaGrafico) || graficoMaisResponder(tp, tabelaGrafico) || graficoResponder(tp, tabelaGrafico)); }, { aba: escolha.aba, abas: escolha.abas });
     if (menuGraficos) return menuGraficos;
     // gráficos extras (dispersão com tendência, bolhas, violino, densidade, controle, cascata, funil, radar, medidor, treemap, sankey, calendário...) vêm primeiro; depois os de barras/áreas/mapa de calor; o simples cuida do resto
     // “com título "..."” vale para todos os gráficos: o trecho sai do pedido antes de escolher o tipo e entra de volta no desenho
-    const grafico = graficoDesenhar(tx, tabelaGrafico);
+    const tg = graficoSemTitulo(tx);
+    const grafico = graficoTituloPersonalizado(tx, graficoNovosResponder(tg, tabelaGrafico) || graficoExtraResponder(tg, tabelaGrafico) || graficoMaisResponder(tg, tabelaGrafico) || graficoResponder(tg, tabelaGrafico));
     if (grafico) { if (escolha.aba && grafico.svg) grafico.sugestoes = ['quais outros gráficos dá para fazer na aba ' + escolha.aba + '?']; return grafico; }
     // Tabela agrupada (contagem/soma/média por coluna, tabela cruzada, faixas, datas, filtros, top N, CSV): no aparelho, sem IA.
     const agrupada = agruparResponder(tx, tabelaGrafico);
@@ -1929,7 +1959,7 @@ const Paulus = { init, perguntar,
   // Psicometria/estatística no aparelho, sem IA: ler(csv) -> tabela ou null; responder(texto, tabela) -> { texto, analise, avisos } ou null
   psicometria: { ler: psiLerTabela, responder: function (t, tb) { return spss2RespostaDoPedido(t, tb) || spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
-  grafico: { responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba },
+  grafico: { responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar },
   consulta: { responder: consultaResponder },
   // Tabela agrupada no aparelho: agrupar(texto, csv) -> { tipo:'tabela', texto, csv, csvNome, tabela } ou null
   tabela: { agrupar: agruparResponder },
