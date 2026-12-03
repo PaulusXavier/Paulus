@@ -5,8 +5,9 @@ import { pathToFileURL } from 'node:url';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { carregarPDFLib } from './pdflib-carregar.mjs';
+import { sugestoesDaCentral, montarPedidoCentral } from '../shared/pdf-central-local.mjs';
 import { lerPedidoPdfMais, executarPdfMais, extrairTexto, buscarNoPdf, localizarSensiveis, tarjarPdf, acharPaginasEmBranco,
-  removerPaginasEmBranco, recortarMargens, ajustarParaA4, paginasPorFolha, compararPdfs, tabelaParaCsv, textoParaPdf, comprimirPdf, extrairLinks } from '../shared/pdf-mais.mjs';
+  removerPaginasEmBranco, recortarMargens, ajustarParaA4, paginasPorFolha, compararPdfs, tabelaParaCsv, textoParaPdf, comprimirPdf, extrairLinks, repararPdf } from '../shared/pdf-mais.mjs';
 
 const PDFLib = carregarPDFLib();
 const VENDOR = join(dirname(fileURLToPath(import.meta.url)), '..', 'vendor');
@@ -410,4 +411,94 @@ test('v4: leitor de pedidos dos comandos novos, sem o pdf.mjs roubar', () => {
   assert.equal(m('como conferir um pdf antes de enviar?'), null);
   const p = lerPedidoDePdf('juntar os formulários preenchidos em uma planilha csv', c); assert.equal(!!(p && (p.operacoes || []).length), false);
   assert.ok(lerPedidoDePdf('listar os campos do pdf', c).operacoes.length, 'listar campos continua no pdf.mjs');
+});
+
+
+// ---- Reparar PDF: amostras quebradas de jeitos diferentes
+// Sem object streams: o texto do PDF fica legível byte a byte, como nos arquivos simples que a gente corrompe nos testes.
+async function fazerSimples(paginas) {
+  const doc = await PDFLib.PDFDocument.create(), f = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+  paginas.forEach(function (linhas) {
+    const pg = doc.addPage([300, 400]);
+    (linhas || []).forEach(function (l, i) { pg.drawText(l, { x: 20, y: 360 - i * 20, size: 12, font: f }); });
+  });
+  return new Uint8Array(await doc.save({ useObjectStreams: false }));
+}
+async function amostrasQuebradas() {
+  const bom = await fazerSimples([['Pagina 1 texto'], ['Pagina 2 texto'], ['Pagina 3 texto']]);
+  const txt = Buffer.from(bom).toString('latin1'), mk = (t) => Uint8Array.from(Buffer.from(t, 'latin1'));
+  return {
+    bom,
+    lixoAntes: mk('GARBAGE\r\n\r\n' + txt),
+    truncado: bom.slice(0, bom.length - 250),
+    xrefQuebrado: mk(txt.replace(/startxref\s+\d+/, 'startxref\n99999').replace(/xref\n0 \d+/, 'xref\n0 9')),
+    semTrailer: mk(txt.slice(0, txt.indexOf('xref\n'))),
+    semRoot: mk(txt.replace(/\/Root \d+ 0 R/, ''))
+  };
+}
+async function textoDe(bytes) {
+  const d = await pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+  let t = '';
+  for (let i = 1; i <= d.numPages; i++) t += (await (await d.getPage(i)).getTextContent()).items.map((x) => x.str).join('') + '|';
+  return t;
+}
+
+test('lerPedidoPdfMais entende pedido de reparo e não rouba "extrair texto"', () => {
+  const m = (t) => lerPedidoPdfMais(t, { temArquivo: true });
+  assert.equal(m('reparar este pdf danificado').op, 'reparar');
+  assert.equal(m('consertar o pdf corrompido').op, 'reparar');
+  assert.equal(m('meu pdf não abre').op, 'reparar');
+  assert.equal(m('extrair texto do pdf').op, 'texto');
+  assert.equal(m('recuperar o texto do pdf').op, 'texto');
+});
+
+test('repararPdf recupera PDFs com tabela de endereços, trailer ou raiz quebrados', async () => {
+  const a = await amostrasQuebradas();
+  for (const k of ['bom', 'lixoAntes', 'truncado', 'xrefQuebrado', 'semTrailer', 'semRoot']) {
+    const r = await repararPdf(deps, a[k], 'quebrado.pdf');
+    assert.equal(r.ok, true, k + ': ' + r.texto);
+    assert.equal(r.arquivos[0].nome, 'quebrado-reparado.pdf', k);
+    assert.equal(await textoDe(r.arquivos[0].bytes), 'Pagina 1 texto|Pagina 2 texto|Pagina 3 texto|', k);
+  }
+});
+
+test('repararPdf recupera só as páginas que sobraram num arquivo cortado', async () => {
+  const bom = await fazerSimples([['Pagina 1 texto'], ['Pagina 2 texto'], ['Pagina 3 texto']]);
+  const r = await repararPdf(deps, bom.slice(0, Math.floor(bom.length * 0.6)), 'metade.pdf');
+  assert.equal(r.ok, true, r.texto);
+  assert.ok(r.paginas >= 1 && r.paginas < 3);
+  assert.equal((await PDFLib.PDFDocument.load(r.arquivos[0].bytes)).getPageCount(), r.paginas);
+});
+
+test('repararPdf explica o que houve com arquivo vazio, não-PDF e só cabeçalho', async () => {
+  const mk = (t) => Uint8Array.from(Buffer.from(t, 'latin1'));
+  const vazio = await repararPdf(deps, new Uint8Array(0), 'a.pdf');
+  assert.equal(vazio.ok, false); assert.match(vazio.texto, /vazio/);
+  const nao = await repararPdf(deps, mk('hello world, not a pdf'), 'a.pdf');
+  assert.equal(nao.ok, false); assert.match(nao.texto, /não parece um PDF/);
+  const cab = await repararPdf(deps, mk('%PDF-1.4\n'), 'a.pdf');
+  assert.equal(cab.ok, false); assert.match(cab.texto, /danificada demais/); assert.deepEqual(cab.arquivos, []);
+});
+
+test('repararPdf não mexe no original e funciona pelo executarPdfMais', async () => {
+  const a = await amostrasQuebradas(), antes = Buffer.from(a.truncado).toString('hex');
+  const r = await executarPdfMais({ op: 'reparar' }, [{ nome: 'x.pdf', bytes: a.truncado }], deps);
+  assert.equal(r.ok, true, r.texto);
+  assert.equal(Buffer.from(a.truncado).toString('hex'), antes);
+});
+
+test('repararPdf diz a verdade quando o arquivo cortado perdeu objetos comprimidos', async () => {
+  const comprimido = await fazer([['Pagina 1 texto'], ['Pagina 2 texto']]);
+  const r = await repararPdf(deps, comprimido.slice(0, comprimido.length - 250), 'cortado.pdf');
+  assert.equal(r.ok, false); assert.deepEqual(r.arquivos, []);
+  assert.match(r.texto, /danificada demais|original não foi alterado/);
+});
+
+test('Central: PDF que não abre ganha a sugestão "Reparar", e a ferramenta monta o pedido', () => {
+  const s = sugestoesDaCentral({ nArquivos: 1, nPdfs: 1, paginas: 0, comTexto: 0, danificado: true, bytes: 1000 });
+  assert.equal(s[0].id, 'reparar');
+  assert.ok(!sugestoesDaCentral({ nArquivos: 1, nPdfs: 1, paginas: 2, comTexto: 2, bytes: 1000 }).some((x) => x.id === 'reparar'));
+  const m = montarPedidoCentral('reparar', {}, { nArquivos: 1, nPdfs: 1 });
+  assert.equal(m.via, 'mais'); assert.equal(m.pedido.op, 'reparar');
+  assert.ok(montarPedidoCentral('reparar', {}, { nArquivos: 0, nPdfs: 0 }).erro);
 });
