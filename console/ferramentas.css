@@ -121,3 +121,6 @@ body.claro .ft-tipos button .ft-mot{color:#9a3d00}
 .ft-pedido{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-word}
 @media(max-width:560px){.ft-frow{grid-template-columns:1fr 1fr}.ft-frow button{grid-column:2}}
 
+
+.ft-gtit{margin:14px 0 6px;font:700 12px var(--hud);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.ft-gtit:first-child{margin-top:4px}
