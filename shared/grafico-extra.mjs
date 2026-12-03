@@ -11,6 +11,7 @@
 import { psiLerTabela, psiNorm, psiMencoes, psiNormInv, psiCorr } from './psicometria.mjs';
 import { agruparDados, agruparIndices, agruparMinimo, agruparProtecao, agruparUsadosTxt } from './tabela-agrupar.mjs';
 import { gexDesenhar, gexFin, gexFmt, gexCsv } from './grafico-extra-svg.mjs';
+import { MAPA_BAIRROS } from './mapa-bairros.mjs';
 
 const gexNorm = (s) => psiNorm(String(s == null ? '' : s)).replace(/\s+/g, ' ');
 const gexSoma = (a) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
@@ -23,6 +24,7 @@ const GEX_MAX_PONTOS = 600, GEX_MAX_GRUPOS = 8;
 // ------------------------------------------------------------------ detecção
 
 const GEX_TIPOS = [
+  ['blocos', /\bcoropletic\w*\b|\bmapa (?:tematico )?em blocos\b|\bmapa (?:de |dos |por )(?:bairros?|zonas?|regioes)\b|\bmapa de blocos (?:de|por|dos) (?:bairros?|zonas?)\b|\bblocos? (?:de|por) (?:bairros?|zonas?)\b/],
   ['matrizdisp', /\b(?:matriz|painel) de dispersao\b|\bscatter ?matrix\b|\bpares de dispersao\b/],
   ['violino', /\bviolin\w*\b/],
   ['densidade', /\b(?:grafico de |curva de )?densidade\b|\bkde\b/],
@@ -61,7 +63,7 @@ function gexResp(texto, g, extra) {
   }, g ? { svg: graficoExtraSVG(g), grafico: g } : {}, extra || {});
 }
 // tipos que desenham o que o agrupamento já protegeu (grupos pequenos já saíram do cálculo)
-const GEX_TIPOS_AD = ['linhas', 'pirulito', 'cascata', 'funil', 'piramide', 'radar', 'waffle', 'treemap', 'rosa', 'bolhasmatriz'];
+const GEX_TIPOS_AD = ['blocos', 'linhas', 'pirulito', 'cascata', 'funil', 'piramide', 'radar', 'waffle', 'treemap', 'rosa', 'bolhasmatriz'];
 function gexFinal(ctx, g, usados, extra) {
   if (!g.titulo) g.titulo = 'Gráfico';
   if (ctx.min && !g.protegido && GEX_TIPOS_AD.indexOf(g.tipo) >= 0) { const pr = agruparProtecao(ctx.ad); if (pr) { g.protegido = pr.protegido; g.notas = (g.notas || []).concat(pr.notas); } }
@@ -155,7 +157,7 @@ export function graficoExtraResponder(texto, conteudoTabela) {
   if (tipo === 'dispersao' && !/\b(tendencia|regressao|ajuste|reta|por|segundo|cor|bolha)\b/.test(n) && !filtroTxt && gexNums(ctx, 2).length === 2 && !gexGrupo(ctx)) return null;
   const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, controle: gexControle,
     degraus: gexLinhas, mediamovel: gexLinhas, pirulito: gexPirulito, cascata: gexCascata, funil: gexFunil, piramide: gexPiramide, radar: gexRadar, medidor: gexMedidor,
-    waffle: gexWaffle, treemap: gexTreemap, rosa: gexRosa, nuvem: gexNuvem, calendario: gexCalendario, sankey: gexSankey }[tipo];
+    waffle: gexWaffle, blocos: gexBlocos, treemap: gexTreemap, rosa: gexRosa, nuvem: gexNuvem, calendario: gexCalendario, sankey: gexSankey }[tipo];
   try { return f(ctx); } catch (e) { return gexMsg('Não consegui montar esse gráfico com os dados da tabela.', tabela); }
 }
 
@@ -368,6 +370,33 @@ function gexWaffle(ctx) {
   const g = { tipo: 'waffle', titulo: 'Waffle de ' + d.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx), celulas: celulas, itens: par.map((p) => ({ rot: p.rot, v: p.v, p: p.v / tot * 100 })), porQuadrado: tot / 100, unidade: d.series[0].nome, notas: notas, sub: ctx.filtroTxt || '' };
   g.descr = par.length + ' categoria(s); maior: ' + par[0].rot + ' (' + gexFmt(par[0].v / tot * 100, 1) + '%).';
   return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'waffle.csv' });
+}
+// ------------------------------------------------------------------ mapa em blocos (bairros ou zonas)
+// Sem contorno real dos bairros no Paulus: cada bairro é um bloco do mesmo tamanho, colorido pela quantidade (mais escuro = mais).
+// O nome é conferido com a lista de bairros do mapa de Boa Vista (shared/mapa-bairros.mjs) só para avisar de grafia diferente.
+const GEX_NUM_EXT = [[/\btrinta e um\b/g, '31'], [/\btreze\b/g, '13'], [/\bonze\b/g, '11'], [/\bquinze\b/g, '15']];
+function gexBairroChave(s) {
+  let t = gexNorm(s).replace(/[^a-z0-9 ]/g, ' ');
+  GEX_NUM_EXT.forEach((x) => { t = t.replace(x[0], x[1]); });
+  return t.replace(/\b(?:bairro|conjunto|loteamento|residencial|jardim|parque|vila)\b/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function gexBlocos(ctx) {
+  const d = gexUm(ctx); if (!d) return gexResp(gexPedeAgrupar(ctx, 'mapa em blocos'), null);
+  if (d.aditivo === false) return gexResp('O mapa em blocos colore cada bairro pela contagem ou pela soma; para média, use barras.', null);
+  let par = d.rotulos.map((r, i) => ({ rot: String(r), v: d.series[0].valores[i] })).filter((p) => gexFin(p.v) && p.v >= 0); const notas = [];
+  if (par.length < 2) return gexResp('Preciso de pelo menos 2 bairros (ou zonas) com valor para o mapa em blocos.', null);
+  if (!/\balfabetic/.test(ctx.n)) par.sort((a, b) => b.v - a.v); else par.sort((a, b) => a.rot.localeCompare(b.rot, 'pt-BR'));
+  if (par.length > 60) { par.sort((a, b) => b.v - a.v); par = par.slice(0, 60); notas.push('Mostrei os 60 maiores blocos.'); }
+  const lista = (MAPA_BAIRROS && MAPA_BAIRROS.bairros) ? Object.keys(MAPA_BAIRROS.bairros) : [];
+  if (lista.length) {
+    const conhecidos = new Set(lista.map(gexBairroChave)), desc = par.filter((p) => !conhecidos.has(gexBairroChave(p.rot))).map((p) => p.rot);
+    if (desc.length && desc.length < par.length) notas.push('Não achei na lista de bairros do mapa de Boa Vista: ' + desc.slice(0, 6).join(', ') + (desc.length > 6 ? ' e mais ' + (desc.length - 6) : '') + ' (confira a grafia).');
+  }
+  const tot = par.reduce((a, b) => a + b.v, 0) || 1; par.forEach((p) => { p.p = p.v / tot * 100; });
+  notas.push('Não é mapa geográfico: os blocos não seguem a posição dos bairros. O Paulus não tem o contorno deles.');
+  const g = { tipo: 'blocos', titulo: 'Mapa em blocos de ' + d.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx), itens: par, max: Math.max.apply(null, par.map((p) => p.v)), unidade: d.series[0].nome, notas: notas, sub: 'mais escuro = mais' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = par.length + ' bloco(s); maior: ' + [].concat(par).sort((a, b) => b.v - a.v)[0].rot + ' (' + gexFmt(Math.max.apply(null, par.map((p) => p.v))) + ').';
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: ctx.ad.csv, csvNome: 'mapa-blocos.csv' });
 }
 function gexTreemap(ctx) {
   const d1 = gexUm(ctx), d2 = gexDois(ctx); let itens = [], grupos = [], titulo; const notas = [];

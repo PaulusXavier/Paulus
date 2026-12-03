@@ -271,6 +271,22 @@ function gexQuadrado(itens, x, y, w, h) {
   }
   return saida;
 }
+function gexSvgBlocos(g) {
+  const n = g.itens.length, cols = Math.min(n, n <= 6 ? n : n <= 12 ? 4 : n <= 24 ? 6 : 8), lin = Math.ceil(n / cols), x0 = 40, y0 = 80, W = 880, gap = 6;
+  const w = (W - gap * (cols - 1)) / cols, h = Math.min(86, Math.max(58, w * 0.62)); let s = '';
+  g.itens.forEach((it, k) => {
+    const t = g.max > 0 ? it.v / g.max : 0, c = k % cols, r = Math.floor(k / cols), x = x0 + c * (w + gap), y = y0 + r * (h + gap);
+    const R = Math.round(222 - t * 200), G = Math.round(235 - t * 150), B = Math.round(247 - t * 95), claro = t <= 0.5;
+    s += '<rect x="' + gexN(x) + '" y="' + gexN(y) + '" width="' + gexN(w) + '" height="' + gexN(h) + '" rx="6" fill="rgb(' + R + ',' + G + ',' + B + ')" stroke="#fff" stroke-width="1.5"/>';
+    s += gexTxt(x + 8, y + 20, gexCorta(it.rot, Math.max(5, Math.floor(w / 7.4))), claro ? 'label' : 'branco', 'start', ' style="font-size:13px;font-weight:700"');
+    s += gexTxt(x + 8, y + 40, gexFmt(it.v) + ' · ' + gexFmt(it.p, 1) + '%', claro ? 'val' : 'branco', 'start');
+  });
+  const yb = y0 + lin * (h + gap) + 16;
+  s += gexTxt(x0, yb + 12, 'menos', 'small', 'start');
+  for (let i = 0; i < 10; i++) { const t = i / 9; s += '<rect x="' + (x0 + 48 + i * 22) + '" y="' + yb + '" width="22" height="14" fill="rgb(' + Math.round(222 - t * 200) + ',' + Math.round(235 - t * 150) + ',' + Math.round(247 - t * 95) + ')"/>'; }
+  s += gexTxt(x0 + 48 + 220 + 8, yb + 12, 'mais (' + gexFmt(g.max) + ')', 'small', 'start');
+  return gexMontar(g, yb + 44, s);
+}
 function gexSvgTreemap(g) {
   const lg = g.grupos.length > 1 ? gexLegenda(g.grupos, 78) : { s: '', h: 0 }, top = gexTopo(lg), H = 600; let s = lg.s;
   gexQuadrado(g.itens.slice().sort((a, b) => b.v - a.v), 40, top, 880, H - top - 36).forEach((q) => {
@@ -336,7 +352,7 @@ function gexSvgSankey(g) {
 
 export function gexDesenhar(g) {
   if (!g) return '';
-  const f = { dispersao: gexSvgDispersao, matrizdisp: gexSvgMatrizDisp, bolhasmatriz: gexSvgBolhasMatriz, violino: gexSvgViolino, densidade: gexSvgDensidade, ecdf: gexSvgEcdf, qq: gexSvgQQ, controle: gexSvgControle, linhas: gexSvgLinhas, pirulito: gexSvgPirulito, cascata: gexSvgCascata, funil: gexSvgFunil, piramide: gexSvgPiramide, radar: gexSvgRadar, medidor: gexSvgMedidor, waffle: gexSvgWaffle, treemap: gexSvgTreemap, rosa: gexSvgRosa, nuvem: gexSvgNuvem, calendario: gexSvgCalendario, sankey: gexSvgSankey }[g.tipo];
+  const f = { dispersao: gexSvgDispersao, matrizdisp: gexSvgMatrizDisp, bolhasmatriz: gexSvgBolhasMatriz, violino: gexSvgViolino, densidade: gexSvgDensidade, ecdf: gexSvgEcdf, qq: gexSvgQQ, controle: gexSvgControle, linhas: gexSvgLinhas, pirulito: gexSvgPirulito, cascata: gexSvgCascata, funil: gexSvgFunil, piramide: gexSvgPiramide, radar: gexSvgRadar, medidor: gexSvgMedidor, waffle: gexSvgWaffle, blocos: gexSvgBlocos, treemap: gexSvgTreemap, rosa: gexSvgRosa, nuvem: gexSvgNuvem, calendario: gexSvgCalendario, sankey: gexSvgSankey }[g.tipo];
   if (!f) return '';
   try { return f(g); } catch (e) { return ''; }
 }
