@@ -34,6 +34,7 @@ import { respostaDeContagem, respostaDeFatoBoaVista, respostaDePolitica, respost
 import { respostaDeMatematicaLocal } from '../shared/matematica-local.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
 import { lgmResponder } from '../shared/logica-mais.mjs';
+import { lgeResponder } from '../shared/logica-enigma.mjs';
 import { psiLerTabela, psiRespostaDoPedido, psiSemBase } from '../shared/psicometria.mjs';
 import { graficoResponder, graficoSVG } from '../shared/grafico.mjs';
 import { agruparResponder } from '../shared/tabela-agrupar.mjs';
@@ -1628,7 +1629,9 @@ async function perguntarFluxo(texto, opcoes) {
 
   // Lógica (tabela-verdade, argumento válido ou não, negação, silogismo, quem mente): no aparelho, sem IA e sem rede. Gatilhos estritos; não entra no histórico.
   if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
-    let lg = null; try { lg = lgcResponder(t) || lgmResponder(t); } catch (e) { lg = null; }
+    // Enigma de lógica (casas, cores, quem cria os peixes): o enunciado passa de maxPergunta, então lê o texto inteiro (até 8000), só para este atalho.
+    const tLongo = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim().slice(0, 8000);
+    let lg = null; try { lg = (tLongo.length > t.length ? lgeResponder(tLongo) : null) || lgeResponder(t) || lgcResponder(t) || lgmResponder(t); } catch (e) { lg = null; }
     if (lg) return { tipo: 'logica', texto: lg.texto, analise: lg.analise, sensivel: true, fontes: [], avisos: lg.avisos, pergunta: '', docs: [] };
   }
 
