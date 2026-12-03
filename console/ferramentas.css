@@ -124,3 +124,5 @@ body.claro .ft-tipos button .ft-mot{color:#9a3d00}
 
 .ft-gtit{margin:14px 0 6px;font:700 12px var(--hud);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 .ft-gtit:first-child{margin-top:4px}
+.ft-previa .ft-img{display:block;width:100%;height:auto;background:#fff;border-radius:9px;border:1px solid var(--bd2);margin:6px 0 10px}
+.ft-previa[hidden]{display:none}

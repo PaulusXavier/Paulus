@@ -654,7 +654,7 @@
   ];
   // "Linhas no tempo", "Área empilhada" e afins usam a coluna de data da tabela; a coluna A é só o grupo.
 
-  var gf = { m: null, ui: {}, colunas: [], token: 0, perfil: null, doc: null, aviso: '' };
+  var gf = { m: null, ui: {}, colunas: [], token: 0, perfil: null, doc: null, aviso: '', ultimo: null, urlPrevia: '' };
 
   function gfDelim(l) {
     var melhor = '\t', n = 0;
@@ -734,9 +734,11 @@
       u.cols, u.ajustes, u.tipos
     ]));
 
+    u.previa = h('section', { class: 'ft-sec ft-previa', 'aria-label': 'Prévia do gráfico', hidden: true });
+    c.appendChild(u.previa);
     u.livre = h('input', { type: 'text', autocomplete: 'off', placeholder: 'ex.: boxplot de idade por sexo onde idade >= 18', 'aria-label': 'Pedido de gráfico com suas palavras' });
     var livreForm = h('form', { class: 'ft-linha', novalidate: true }, [h('div', { style: 'flex:1;min-width:200px' }, [u.livre]), h('button', { type: 'submit', class: 'ft-btn', text: 'Desenhar' })]);
-    livreForm.addEventListener('submit', function (e) { e.preventDefault(); var t = u.livre.value.trim(); if (t) gfEnviar(t); });
+    livreForm.addEventListener('submit', function (e) { e.preventDefault(); var t = u.livre.value.trim(); if (t && !gfPrevia(t)) gfEnviar(t); });
     u.livre.style.cssText = 'width:100%;min-height:42px;padding:0 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--bg);color:var(--t);font:14px var(--hud)';
     c.appendChild(h('section', { class: 'ft-sec', 'aria-label': 'Com suas palavras' }, [h('h3', { text: 'Ou diga com suas palavras' }), livreForm,
       h('p', { class: 'ft-info', text: 'Aceita filtros, faixas e top N: "barras de soma de valor por bairro top 5 onde idade >= 60".' }), u.estado]));
@@ -873,6 +875,77 @@
     return api.desenhar(esc.pergunta || pedido, tab);
   }
 
+  // ---- baixar o gráfico da prévia (SVG, PNG, CSV): tudo no aparelho ----
+  function nomeGrafico(r, ext) {
+    var t = r && r.grafico && r.grafico.titulo ? norm(r.grafico.titulo) : '';
+    var slug = t.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
+    return 'paulus-' + (slug || 'grafico') + '.' + ext;
+  }
+  function baixarBlob(blob, nome) {
+    var url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = nome; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) { /* segue */ } }, 4000);
+  }
+  // SVG → PNG pelo canvas do navegador, com fundo branco; o tamanho vem do viewBox
+  function svgParaPng(svg, escala) {
+    return new Promise(function (ok, falha) {
+      var m = /viewBox\s*=\s*"\s*([-\d.]+)[\s,]+([-\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/.exec(String(svg || ''));
+      if (!m) { falha(new Error('SVG sem viewBox: não dá para saber o tamanho do PNG.')); return; }
+      var k = escala > 0 ? escala : 2, w = Math.round(Number(m[3]) * k), hh = Math.round(Number(m[4]) * k);
+      if (!(w > 0 && hh > 0) || w * hh > 40000000) { falha(new Error('Tamanho do gráfico fora do limite para PNG.')); return; }
+      var fonte = String(svg); if (!/<svg[^>]*\bwidth=/.test(fonte)) fonte = fonte.replace(/<svg\b/, '<svg width="' + w + '" height="' + hh + '"');
+      var url = URL.createObjectURL(new Blob([fonte], { type: 'image/svg+xml;charset=utf-8' })), img = new Image();
+      img.onload = function () {
+        try {
+          var cv = document.createElement('canvas'); cv.width = w; cv.height = hh;
+          var cx = cv.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, w, hh); cx.drawImage(img, 0, 0, w, hh);
+          URL.revokeObjectURL(url);
+          cv.toBlob(function (b) { b ? ok(b) : falha(new Error('Não consegui gerar o PNG.')); }, 'image/png');
+        } catch (e) { falha(e); }
+      };
+      img.onerror = function () { try { URL.revokeObjectURL(url); } catch (e) { /* segue */ } falha(new Error('O navegador não conseguiu abrir o desenho.')); };
+      img.src = url;
+    });
+  }
+  function gfBaixar(r, tipo) {
+    if (!r || !r.svg) return Promise.resolve(false);
+    if (tipo === 'svg') { baixarBlob(new Blob([r.svg], { type: 'image/svg+xml;charset=utf-8' }), nomeGrafico(r, 'svg')); return Promise.resolve(true); }
+    if (tipo === 'csv') { if (!r.csv) return Promise.resolve(false); baixarBlob(new Blob(['﻿' + r.csv], { type: 'text/csv;charset=utf-8' }), nomeGrafico(r, 'csv')); return Promise.resolve(true); }
+    return svgParaPng(r.svg, 2).then(function (b) { baixarBlob(b, nomeGrafico(r, 'png')); return true; });
+  }
+
+  // ---- prévia no painel ----
+  function gfPrevia(pedido) {
+    var u = gf.ui, api = P() && P().grafico, r = null;
+    try { r = gf.doc && api && api.desenhar ? gfRenderizar({ desenhar: api.desenhar, abas: api.abas, limpar: api.limpar }, gf.doc, pedido) : null; } catch (e) { r = null; }
+    if (!r) return false;              // sem tabela lida ou sem motor: o chamador manda para a conversa
+    u.previa.textContent = ''; if (gf.urlPrevia) { try { URL.revokeObjectURL(gf.urlPrevia); } catch (e) { /* segue */ } gf.urlPrevia = ''; }
+    u.previa.hidden = false; gf.ultimo = { pedido: pedido, r: r };
+    if (!r.svg) {
+      u.previa.appendChild(h('h3', { text: 'Prévia' }));
+      u.previa.appendChild(h('p', { class: 'ft-estado erro', text: String(r.texto || 'Não consegui desenhar este gráfico.').replace(/[#*_`]/g, '') }));
+    } else {
+      gf.urlPrevia = URL.createObjectURL(new Blob([r.svg], { type: 'image/svg+xml;charset=utf-8' }));
+      var barra = h('div', { class: 'ft-linha' });
+      [['svg', '⤓ Baixar SVG'], ['png', '⤓ Baixar PNG'], ['csv', '⤓ Baixar CSV']].forEach(function (f) {
+        if (f[0] === 'csv' && !r.csv) return;
+        barra.appendChild(h('button', { type: 'button', class: 'ft-btn', text: f[1], on: { click: function () {
+          u.estado.textContent = ''; u.estado.className = 'ft-estado';
+          gfBaixar(r, f[0]).catch(function (e) { u.estado.textContent = 'Não consegui baixar: ' + (e && e.message ? e.message : e); u.estado.className = 'ft-estado erro'; });
+        } } }));
+      });
+      barra.appendChild(h('button', { type: 'button', class: 'ft-btn pri', text: 'Enviar para a conversa', on: { click: function () { gfEnviar(pedido); } } }));
+      u.previa.appendChild(h('h3', { text: 'Prévia' }));
+      u.previa.appendChild(h('img', { class: 'ft-img', src: gf.urlPrevia, alt: (r.grafico && r.grafico.titulo ? r.grafico.titulo + '. ' : 'Gráfico. ') + 'Desenhado neste aparelho.' }));
+      u.previa.appendChild(barra);
+      var nt = String(r.texto || '').replace(/[#*_`]/g, '').trim();
+      if (nt) u.previa.appendChild(h('details', { class: 'ft-ajustes' }, [h('summary', { text: 'Notas do gráfico' }), h('p', { class: 'ft-info', text: nt })]));
+    }
+    setTimeout(function () { try { u.previa.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* segue */ } }, 0);
+    return true;
+  }
+
   function gfTemTabela() { var c = C(); return !!(c && (c.docAtivo() || c.anexos().some(ehTabela))); }
 
   function gfOpcoes() {
@@ -942,6 +1015,7 @@
     if (!est.ok) { u.estado.textContent = est.motivo; u.estado.className = 'ft-estado erro'; return; }
     var r = gfPedido(t, a, b, u.titulo.value, o, gf.perfil);
     gf.aviso = r.ignorados.length ? 'Não se aplica a ' + t.r + ' e ficou de fora: ' + r.ignorados.join(', ') + '.' : '';
+    if (gfPrevia(r.pedido)) { u.estado.textContent = gf.aviso; u.estado.className = 'ft-estado'; gf.aviso = ''; return; }
     gfEnviar(r.pedido);
   }
 
@@ -984,6 +1058,6 @@
     abrirPdf: abrirPdf, abrirGraficos: abrirGraficos,
     // pedido de abrir a tela, escrito no chat: "central de pdf" / "painel de gráficos"
     ehPedidoGraficos: function (t) { return /^(?:(?:por favor|paulus|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|a\s+)?(?:painel|central|tela|menu|ferramentas?)\s+(?:de\s+)?gr[aá]ficos?(?:\s+(?:aqui|agora|por favor))?$/i.test(String(t || '').trim()); },
-    _teste: { gfPerfil: gfPerfil, gfPedido: gfPedido, gfEstado: gfEstado, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, norm: norm, nomesUnicos: nomesUnicos }
+    _teste: { nomeGrafico: nomeGrafico, gfBaixar: gfBaixar, svgParaPng: svgParaPng, gfPrevia: gfPrevia, gfPerfil: gfPerfil, gfPedido: gfPedido, gfEstado: gfEstado, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, norm: norm, nomesUnicos: nomesUnicos }
   };
 })();
