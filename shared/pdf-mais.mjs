@@ -11,11 +11,14 @@
 //
 //     ocr         (opcional) async (imagemBytes) -> { largura, altura, palavras:[{ texto, x0, y0, x1, y1, linha, conf }] }  (pixels da imagem, origem em cima à esquerda)
 //                 Com `ocr` e `renderizar`, as páginas SEM texto selecionável (escaneadas) são lidas por OCR no aparelho e todas as ferramentas de texto passam a funcionar nelas.
+//     JSZip       (opcional; só PDF → Word) biblioteca JSZip (vendor/jszip.min.js): um .docx é um ZIP. Word → PDF também a usa para ler o .docx.
 //     progresso   (opcional) (texto) => void, para avisar "lendo a página 3 de 12 por OCR".
 //
 // Todas recebem bytes (Uint8Array) e devolvem { ok, texto, arquivos:[{nome,bytes,tipo}], ... }. Erros de uso viram { ok:false, texto }.
 // Tarja REAL: a página tarjada é rasterizada (vira imagem com as caixas pretas já pintadas), então o texto de baixo deixa de existir no arquivo.
 // Limite honesto: página tarjada perde o texto selecionável. Sem lookbehind e sem BigInt de propósito (Safari/iOS antigos).
+
+import { montarDocx, docxParaPdf, DOCX_TIPO } from './pdf-word.mjs';
 
 var MAIS_MAX_PAGINAS = 3000;
 
@@ -166,6 +169,28 @@ export async function extrairTexto(deps, bytes, nome) {
   var enc = new TextEncoder().encode(saida);
   return { ok: true, texto: 'Extraí o texto de ' + com.length + ' de ' + ps.length + ' página(s).' + (com.length < ps.length ? ' As demais não têm texto selecionável.' : ''),
     arquivos: [{ nome: maisNomeBase(nome) + '-texto.txt', bytes: enc, tipo: 'text/plain' }], conteudo: saida };
+}
+
+// ------------------------------------------------------------------ PDF -> Word e Word -> PDF (lógica em shared/pdf-word.mjs)
+export async function pdfParaWord(deps, bytes, nome) {
+  if (!deps || !deps.JSZip) return { ok: false, texto: 'A biblioteca que monta arquivos Word (ZIP) não está disponível neste aparelho agora. Tente de novo com a internet ligada.' };
+  var ps = await lerPaginasComTexto(deps, bytes);
+  if (!ps.some(function (p) { return p.texto; })) return { ok: false, texto: maisSemTexto(deps, '') };
+  var r = await montarDocx(deps.JSZip, ps, maisNomeBase(nome));
+  var nota = [];
+  if (r.semTexto) nota.push(r.semTexto + ' página(s) sem texto ficaram em branco no Word.');
+  if (r.giradas) nota.push(r.giradas + ' página(s) estão giradas no PDF; confira a ordem das linhas.');
+  return { ok: true,
+    texto: 'Converti ' + ps.length + ' página(s) em um Word editável (' + r.paragrafos + ' parágrafo(s)). O texto, os títulos, os recuos e as colunas foram reconstruídos pela posição; fonte vira Arial, e imagens, desenhos e linhas de tabela não vêm junto. Abra o Word e confira o resultado.' + (nota.length ? ' ' + nota.join(' ') : ''),
+    arquivos: [{ nome: maisNomeBase(nome) + '.docx', bytes: r.bytes, tipo: DOCX_TIPO, paginas: ps.length }] };
+}
+
+export async function wordParaPdf(deps, bytes, nome) {
+  var r = await docxParaPdf(deps, maisBytes(bytes));
+  var avisos = (r.avisos || []).filter(Boolean);
+  return { ok: true,
+    texto: 'Converti o Word em PDF (' + r.paginas + ' página(s)).' + (avisos.length ? ' ' + avisos.join(' ') : ''),
+    arquivos: [{ nome: maisNomeBase(nome) + '.pdf', bytes: r.bytes, tipo: 'application/pdf', paginas: r.paginas }] };
 }
 
 // ------------------------------------------------------------------ OCR: cópia pesquisável
@@ -1248,10 +1273,15 @@ async function maisDespachar(pedido, arquivos, deps, nome) {
       if (!arquivos || arquivos.length < 2) return { ok: false, texto: 'Para intercalar, anexe dois PDFs: primeiro o da frente e depois o do verso.' };
       return await intercalarFrenteVerso(deps, arquivos[0].bytes, arquivos[1].bytes, { versoInvertido: pedido.versoInvertido }, nome);
     }
+    if (pedido.op === 'wordParaPdf') {
+      if (!arquivos || !arquivos.length) return { ok: false, texto: 'Anexe o arquivo Word (.docx) para converter.' };
+      return await wordParaPdf(deps, arquivos[0].bytes, arquivos[0].nome || nome);
+    }
     if (!arquivos || !arquivos.length) return { ok: false, texto: 'Anexe o PDF para eu trabalhar nele.' };
     var b = arquivos[0].bytes;
     switch (pedido.op) {
       case 'ocr': return await ocrPdf(deps, b, nome);
+      case 'pdfParaWord': return await pdfParaWord(deps, b, nome);
       case 'conferir': return await conferirAntesDeEnviar(deps, b);
       case 'acessibilidade': return await verificarAcessibilidade(deps, b);
       case 'anexos': return await extrairAnexos(deps, b, nome);

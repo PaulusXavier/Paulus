@@ -13,7 +13,7 @@
 //   CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS -> o catálogo (o painel desenha os botões a partir dele)
 //   ferramentaDaCentral(id)               -> ferramenta do catálogo ou null
 //   montarPedidoCentral(id, valores, ctx) -> { via:'mais', pedido } | { via:'editar', operacoes } | { via:'senha' } | { via:'senha-abrir' } | { erro }
-//        ctx = { total (páginas do 1º PDF), nArquivos, nPdfs }
+//        ctx = { total (páginas do 1º PDF), nArquivos, nPdfs, nWords (arquivos Word .docx anexados; só Word → PDF usa) }
 //   lerPaginasDaCentral(texto, total)     -> { spec, todas } | { erro }   ("2, 5, 7-9", "2 a 4", "última", "pares")
 //   sugestoesDaCentral(info)              -> [{ id, motivo }]  o que vale a pena fazer neste arquivo
 //        info = { paginas, comTexto, campos, nPdfs, nArquivos, temAutor, bytes }
@@ -213,6 +213,9 @@ export const CENTRAL_PDF_FERRAMENTAS = [
   { id: 'fotos', grupo: 'converter', rotulo: 'Fotos → PDF', via: 'editar', precisa: 'um-ou-mais', descricao: 'Transforma as fotos anexadas (JPG ou PNG) em um único PDF, uma foto por página, na ordem em que foram anexadas.', campos: [
     { nome: 'tamanho', rotulo: 'Tamanho da página', tipo: 'opcao', padrao: 'a4', opcoes: [['a4', 'A4 (com margem)'], ['foto', 'Do tamanho da foto']] }] },
   { id: 'imagensDentro', grupo: 'converter', rotulo: 'Extrair as fotos do PDF', via: 'mais', precisa: 'um', descricao: 'Tira as imagens que estão dentro do arquivo.', campos: [] },
+
+  { id: 'pdfWord', grupo: 'converter', rotulo: 'PDF → Word', via: 'mais', precisa: 'um', descricao: 'Gera um .docx editável com o texto do PDF (títulos, recuos e colunas reconstruídos pela posição). Imagens, desenhos e linhas de tabela não vêm junto. Em PDF escaneado, usa OCR. Confira o resultado.', campos: [] },
+  { id: 'wordPdf', grupo: 'converter', rotulo: 'Word → PDF', via: 'mais', precisa: 'um', descricao: 'Anexe um arquivo Word (.docx) e receba um PDF: texto, negrito, listas, tabelas e imagens PNG/JPG. A fonte vira Helvetica e a paginação pode mudar. Confira o resultado.', campos: [] },
 
   { id: 'textoPdf', grupo: 'converter', rotulo: 'Texto → PDF', via: 'mais', precisa: 'nenhum', descricao: 'Escreva ou cole um texto e receba um PDF em A4, com letra simples. Não precisa de arquivo.', campos: [
     { nome: 'titulo', rotulo: 'Nome do arquivo', tipo: 'texto', padrao: 'texto' },
@@ -517,6 +520,8 @@ var CP_MONTAR = {
   imagensDentro: function () { return { via: 'mais', pedido: { op: 'imagensDentro' } }; },
   campos: function () { return { via: 'editar', operacoes: [{ op: 'campos' }] }; },
   achatar: function () { return { via: 'editar', operacoes: [{ op: 'achatar' }] }; },
+  pdfWord: function () { return { via: 'mais', apenasPrimeiro: true, pedido: { op: 'pdfParaWord' } }; },
+  wordPdf: function () { return { via: 'mais', apenasPrimeiro: true, pedido: { op: 'wordParaPdf' } }; },
   camposCsv: function () { return { via: 'mais', pedido: { op: 'camposCsv' } }; },
   comparar: function () { return { via: 'mais', pedido: { op: 'comparar' } }; },
   intercalar: function (v) { return { via: 'mais', pedido: { op: 'intercalar', versoInvertido: v.versoInvertido === 'sim' } }; }
@@ -526,6 +531,7 @@ var CP_MONTAR = {
 function cpArquivosServem(f, ctx) {
   var n = ctx && ctx.nArquivos || 0, pdfs = ctx && ctx.nPdfs != null ? ctx.nPdfs : n;
   if (f.precisa === 'nenhum') return '';
+  if (f.id === 'wordPdf') { if (!n) return 'Anexe o arquivo Word (.docx) primeiro.'; return (ctx && ctx.nWords) ? '' : 'Anexe um arquivo Word (.docx). Para .doc antigo, abra no Word e use "Salvar como" .docx.'; }
   if (!n) return 'Anexe o PDF primeiro (botão 📎).';
   if (f.precisa === 'varios' && n < 2) return 'Para unir, anexe dois ou mais arquivos (PDF ou foto).';
   if (f.precisa === 'dois' && pdfs !== 2) return 'Esta ferramenta usa exatamente dois PDFs (anexados na ordem certa). Anexados agora: ' + pdfs + '.';
@@ -554,6 +560,7 @@ export function sugestoesDaCentral(info) {
   var i = info || {}, s = [];
   function dar(id, motivo) { if (s.length < 6 && !s.some(function (x) { return x.id === id; })) s.push({ id: id, motivo: motivo }); }
   var pdfs = i.nPdfs != null ? i.nPdfs : (i.nArquivos || 0);
+  if (i.nWords) dar('wordPdf', 'Arquivo Word anexado: dá para converter em PDF.');
   if (pdfs >= 1 && i.protegido) dar('semsenha', 'Este PDF pede senha para abrir: se você a sabe, dá para gerar uma cópia sem senha.');
   if (i.nArquivos >= 2 && pdfs === 2) { dar('comparar', 'Dois PDFs anexados: dá para ver o que mudou.'); }
   if (i.nArquivos >= 2) dar('juntar', i.nArquivos + ' arquivos anexados: dá para unir em um só.');
@@ -565,6 +572,7 @@ export function sugestoesDaCentral(info) {
   if (i.campos > 0) { dar('preencher', 'Tem ' + i.campos + ' campo(s) de formulário: preencha direto aqui.'); dar('campos', 'Tem ' + i.campos + ' campo(s) de formulário.'); dar('achatar', 'Depois de preencher, travar o formulário evita mudanças.'); }
   if (i.bytes > 5 * 1048576) { dar('comprimir', 'Arquivo grande (' + (i.bytes / 1048576).toFixed(1).replace('.', ',') + ' MB): reduzir ajuda a enviar.'); dar('dividirTamanho', 'Ou dividir em partes menores.'); }
   if (i.temAutor) dar('limparmeta', 'O arquivo guarda nome de autor: limpar antes de compartilhar.');
+  if (i.comTexto > 0) dar('pdfWord', 'Dá para converter em Word editável.');
   if (i.comTexto > 0) { dar('conferir', 'Confira dado sensível antes de enviar.'); dar('texto-extrair', 'Tem texto copiável.'); }
   if (i.paginas > 1) dar('numerar', 'Numerar as páginas.');
   return s;
