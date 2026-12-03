@@ -3,6 +3,7 @@
 // Tipos: dispersao, matrizdisp, bolhasmatriz, violino, densidade, ecdf, qq, controle, linhas (degraus e média móvel), pirulito,
 // cascata, funil, piramide, radar, medidor, waffle, treemap, rosa, nuvem, calendario, sankey, blocos e mapabv (mapa de bairros de Boa Vista).
 import { MAPA_BAIRROS_GEO } from './mapa-bairros-geo.mjs';
+import { MAPA_RR_GEO } from './mapa-rr-geo.mjs';
 
 export const gexXml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 export const gexFin = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -317,7 +318,7 @@ function gexMapaLateral(g, cc, x0, y0, MH) {
     s += gexTxt(x0 + 48 + 220 + 8, yb + 12, 'mais (' + gexFmt(g.max) + ')' + (raiz ? ' · raiz quadrada' : ''), 'small', 'start');
     s += '<rect x="' + (x0 + 440) + '" y="' + yb + '" width="14" height="14" fill="#eceff1" stroke="#8fa3ad" stroke-width=".6"/>' + gexTxt(x0 + 460, yb + 12, 'sem registro na tabela', 'small', 'start');
   }
-  s += gexTxt(x0, yb + 34, 'Contorno: © colaboradores do OpenStreetMap (ODbL), simplificado; não é o limite oficial da Prefeitura.', 'small', 'start');
+  s += gexTxt(x0, yb + 34, g.credito || 'Contorno: © colaboradores do OpenStreetMap (ODbL), simplificado; não é o limite oficial da Prefeitura.', 'small', 'start');
   return s;
 }
 function gexSvgMapaBV(g) {
@@ -373,6 +374,21 @@ function gexSvgMapaBV(g) {
       '<path d="' + d + '" fill-rule="evenodd" fill="' + gexRampa(cc(f.v)) + '" stroke="#8fa3ad" stroke-width=".6"><title>' + gexXml(f.rot + ': ' + gexFmt(f.v) + ' · ' + gexFmt(f.p, 1) + '%') + '</title></path>' + gexTxt(bx + bw - 6, by + bh - 6, 'fora de escala', 'small', 'end', ' style="font-size:10px"');
   });
   s += '</g>' + gexTxt(x0 + MW - 14, y0 + 30, 'N', 'small', 'middle', ' style="font-weight:700"') + '<path d="M' + (x0 + MW - 14) + ' ' + (y0 + 2) + 'L' + (x0 + MW - 20) + ' ' + (y0 + 16) + 'L' + (x0 + MW - 14) + ' ' + (y0 + 12) + 'L' + (x0 + MW - 8) + ' ' + (y0 + 16) + 'Z" fill="#455a64"/>';
+  s += gexMapaLateral(g, cc, x0, y0, MH);
+  return gexMontar(g, y0 + MH + 16 + 62, s);
+}
+// Mapa de Roraima: cada município pintado pela quantidade, com a mesma paleta, escala e lateral do mapa de Boa Vista.
+function gexSvgMapaRR(g) {
+  const geo = (MAPA_RR_GEO && MAPA_RR_GEO.municipios) || [], cx = MAPA_RR_GEO.caixa, x0 = 40, y0 = 74, MW = 600;
+  const esc = MW / (cx[2] - cx[0]), MH = Math.round((cx[3] - cx[1]) * esc), r1 = (x) => Math.round(x * 10) / 10, X = (x) => r1(x0 + (x - cx[0]) * esc), Y = (y) => r1(y0 + (y - cx[1]) * esc);
+  const val = new Map(g.itens.map((it) => [it.rot, it])), cc = gexMapaCc(g);
+  let s = '<style>.rr path{transition:stroke-width .1s}.rr path:hover{stroke:#0b2a3d;stroke-width:2}</style><g class="rr">', rot = '';
+  geo.forEach((b) => {
+    const it = val.get(b.n), d = b.p.map((parte) => parte.map((r) => { let q = ''; for (let i = 0; i < r.length; i += 2) q += (i ? 'L' : 'M') + X(r[i]) + ' ' + Y(r[i + 1]); return q + 'Z'; }).join('')).join('');
+    s += '<path d="' + d + '" fill-rule="evenodd" fill="' + (it ? gexRampa(cc(it.v)) : '#eceff1') + '" stroke="#8fa3ad" stroke-width=".7" stroke-linejoin="round"><title>' + gexXml(b.n + ': ' + (it ? gexFmt(it.v) + ' · ' + gexFmt(it.p, 1) + '%' : 'sem registro na tabela')) + '</title></path>';
+    if (it) { const t = cc(it.v), claro = t <= 0.5, est = ' style="font-size:10.5px;font-weight:700' + (claro ? ';paint-order:stroke;stroke:#fff;stroke-width:2.4px;stroke-linejoin:round' : '') + '" pointer-events="none"'; rot += gexTxt(X(b.c[0]), Y(b.c[1]) - 2, gexCorta(b.n, 14), claro ? 'label' : 'branco', 'middle', est) + gexTxt(X(b.c[0]), Y(b.c[1]) + 10, gexFmt(it.v, 0), claro ? 'val' : 'branco', 'middle', est.replace('font-weight:700', 'font-weight:400')); }
+  });
+  s += '</g>' + rot + gexTxt(x0 + MW - 14, y0 + 30, 'N', 'small', 'middle', ' style="font-weight:700"') + '<path d="M' + (x0 + MW - 14) + ' ' + (y0 + 2) + 'L' + (x0 + MW - 20) + ' ' + (y0 + 16) + 'L' + (x0 + MW - 14) + ' ' + (y0 + 12) + 'L' + (x0 + MW - 8) + ' ' + (y0 + 16) + 'Z" fill="#455a64"/>';
   s += gexMapaLateral(g, cc, x0, y0, MH);
   return gexMontar(g, y0 + MH + 16 + 62, s);
 }
@@ -484,7 +500,7 @@ function gexSvgSankey(g) {
 
 export function gexDesenhar(g) {
   if (!g) return '';
-  const f = { dispersao: gexSvgDispersao, matrizdisp: gexSvgMatrizDisp, bolhasmatriz: gexSvgBolhasMatriz, violino: gexSvgViolino, densidade: gexSvgDensidade, ecdf: gexSvgEcdf, qq: gexSvgQQ, controle: gexSvgControle, linhas: gexSvgLinhas, pirulito: gexSvgPirulito, cascata: gexSvgCascata, funil: gexSvgFunil, piramide: gexSvgPiramide, radar: gexSvgRadar, medidor: gexSvgMedidor, waffle: gexSvgWaffle, blocos: gexSvgBlocos, mapabv: gexSvgMapaBV, treemap: gexSvgTreemap, rosa: gexSvgRosa, nuvem: gexSvgNuvem, calendario: gexSvgCalendario, sankey: gexSvgSankey }[g.tipo];
+  const f = { dispersao: gexSvgDispersao, matrizdisp: gexSvgMatrizDisp, bolhasmatriz: gexSvgBolhasMatriz, violino: gexSvgViolino, densidade: gexSvgDensidade, ecdf: gexSvgEcdf, qq: gexSvgQQ, controle: gexSvgControle, linhas: gexSvgLinhas, pirulito: gexSvgPirulito, cascata: gexSvgCascata, funil: gexSvgFunil, piramide: gexSvgPiramide, radar: gexSvgRadar, medidor: gexSvgMedidor, waffle: gexSvgWaffle, blocos: gexSvgBlocos, mapabv: gexSvgMapaBV, maparr: gexSvgMapaRR, treemap: gexSvgTreemap, rosa: gexSvgRosa, nuvem: gexSvgNuvem, calendario: gexSvgCalendario, sankey: gexSvgSankey }[g.tipo];
   if (!f) return '';
   try { return f(g); } catch (e) { return ''; }
 }

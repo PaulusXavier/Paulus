@@ -13,6 +13,7 @@ import { agruparDados, agruparIndices, agruparMinimo, agruparProtecao, agruparUs
 import { gexDesenhar, gexFin, gexFmt, gexCsv } from './grafico-extra-svg.mjs';
 import { MAPA_BAIRROS } from './mapa-bairros.mjs';
 import { MAPA_BAIRROS_GEO } from './mapa-bairros-geo.mjs';
+import { MAPA_RR_GEO } from './mapa-rr-geo.mjs';
 
 const gexNorm = (s) => psiNorm(String(s == null ? '' : s)).replace(/\s+/g, ' ');
 const gexSoma = (a) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
@@ -25,6 +26,7 @@ const GEX_MAX_PONTOS = 600, GEX_MAX_GRUPOS = 8;
 // ------------------------------------------------------------------ detecção
 
 const GEX_TIPOS = [
+  ['maparr', /\bmapa (?:tematico )?(?:de |do |dos |por )?municipios?\b|\bmapa (?:tematico )?(?:de |do )?(?:estado de )?roraima\b(?=.*\b(?:contagem|soma|quantidade|total|municipios?|por)\b)|\bcoropletic\w*\b(?=.*\b(?:municipios?|roraima)\b)/],
   ['mapabv', /\bcoropletic\w*\b|\bmapa (?:tematico |3 ?d |em 3 ?d |em relevo )?(?:de |dos |por )bairros?\b|\bmapa (?:3 ?d |tridimensional |em 3 ?d |em relevo )?(?:de |da |do )?boa vista\b(?=.*\b(?:contagem|soma|quantidade|total|bairros?|por)\b)/],
   ['blocos', /\bmapa (?:tematico )?em blocos\b|\bmapa (?:de |dos |por )(?:zonas?|regioes)\b|\bmapa de blocos (?:de|por|dos) (?:bairros?|zonas?)\b|\bblocos? (?:de|por) (?:bairros?|zonas?)\b/],
   ['matrizdisp', /\b(?:matriz|painel) de dispersao\b|\bscatter ?matrix\b|\bpares de dispersao\b/],
@@ -65,7 +67,7 @@ function gexResp(texto, g, extra) {
   }, g ? { svg: graficoExtraSVG(g), grafico: g } : {}, extra || {});
 }
 // tipos que desenham o que o agrupamento já protegeu (grupos pequenos já saíram do cálculo)
-const GEX_TIPOS_AD = ['mapabv', 'blocos', 'linhas', 'pirulito', 'cascata', 'funil', 'piramide', 'radar', 'waffle', 'treemap', 'rosa', 'bolhasmatriz'];
+const GEX_TIPOS_AD = ['maparr', 'mapabv', 'blocos', 'linhas', 'pirulito', 'cascata', 'funil', 'piramide', 'radar', 'waffle', 'treemap', 'rosa', 'bolhasmatriz'];
 function gexFinal(ctx, g, usados, extra) {
   if (!g.titulo) g.titulo = 'Gráfico';
   if (ctx.min && !g.protegido && GEX_TIPOS_AD.indexOf(g.tipo) >= 0) { const pr = agruparProtecao(ctx.ad); if (pr) { g.protegido = pr.protegido; g.notas = (g.notas || []).concat(pr.notas); } }
@@ -159,7 +161,7 @@ export function graficoExtraResponder(texto, conteudoTabela) {
   if (tipo === 'dispersao' && !/\b(tendencia|regressao|ajuste|reta|por|segundo|cor|bolha)\b/.test(n) && !filtroTxt && gexNums(ctx, 2).length === 2 && !gexGrupo(ctx)) return null;
   const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, controle: gexControle,
     degraus: gexLinhas, mediamovel: gexLinhas, pirulito: gexPirulito, cascata: gexCascata, funil: gexFunil, piramide: gexPiramide, radar: gexRadar, medidor: gexMedidor,
-    waffle: gexWaffle, blocos: gexBlocos, mapabv: gexMapaBV, treemap: gexTreemap, rosa: gexRosa, nuvem: gexNuvem, calendario: gexCalendario, sankey: gexSankey }[tipo];
+    waffle: gexWaffle, blocos: gexBlocos, mapabv: gexMapaBV, maparr: gexMapaRR, treemap: gexTreemap, rosa: gexRosa, nuvem: gexNuvem, calendario: gexCalendario, sankey: gexSankey }[tipo];
   try { return f(ctx); } catch (e) { return gexMsg('Não consegui montar esse gráfico com os dados da tabela.', tabela); }
 }
 
@@ -449,6 +451,49 @@ function gexMapaBV(ctx) {
   if (tres) notas.push('Visão 3D em perspectiva: bairros altos na frente podem esconder os de trás; o mapa plano mostra todos sem esconder nada.');
   g.descr = itens.length + ' bairro(s) ' + (tres ? 'em 3D' : 'pintado(s)') + '; maior: ' + itens.slice().sort((a, b) => b.v - a.v)[0].rot + ' (' + gexFmt(mx) + ').';
   return gexFinal(ctx, g, gexUsados(ctx), { csv: gexCsv([['Bairro no mapa', d.series[0].nome, '% do total', 'Nome(s) na tabela']].concat(itens.map((it) => [it.rot, it.v, it.p, it.orig.join(' + ')]), fora.map((f) => [f.rot + ' (fora do quadro)', f.v, f.p, f.orig.join(' + ')]), sem.map((p) => ['(sem contorno)', p.v, p.v / tot * 100, p.rot]))), csvNome: 'mapa-boa-vista.csv' });
+}
+// ------------------------------------------------------------------ mapa de Roraima (coroplético de municípios)
+// Contorno dos 15 municípios (shared/mapa-rr-geo.mjs, IBGE via geodata-br). Mesmo método do mapa de Boa Vista: o nome da tabela é ligado ao contorno
+// pelo nome (sem acento, caixa ou "município de" na frente) e pelas grafias conhecidas (São Luís = São Luiz); o que não achar vai para as notas.
+const gexRRChave = (s) => gexGeoChave(s).replace(/^(?:municipio|mun) (?:d[aeo]s? )?/, '');
+let GEX_RR_IDX = null;
+function gexRRIndice() {
+  if (GEX_RR_IDX) return GEX_RR_IDX;
+  const m = new Map(), lista = (MAPA_RR_GEO && MAPA_RR_GEO.municipios) || [];
+  lista.forEach((b, i) => { [b.n].concat(b.a || []).forEach((nome) => { const k = gexRRChave(nome); if (k && !m.has(k)) m.set(k, i); }); });
+  GEX_RR_IDX = m; return m;
+}
+function gexMapaRR(ctx) {
+  const d = gexUm(ctx); if (!d) return gexResp(gexPedeAgrupar(ctx, 'mapa de Roraima'), null);
+  if (d.aditivo === false) return gexResp('O mapa de Roraima colore cada município pela contagem ou pela soma; para média, use barras.', null);
+  const geo = (MAPA_RR_GEO && MAPA_RR_GEO.municipios) || [];
+  if (!geo.length) return gexResp('O contorno dos municípios de Roraima não está disponível nesta versão; use barras.', null);
+  const par = d.rotulos.map((r, i) => ({ rot: String(r), v: d.series[0].valores[i] })).filter((p) => gexFin(p.v) && p.v >= 0), idx = gexRRIndice(), soma = new Map(), sem = [], notas = [];
+  par.forEach((p) => {
+    const i = idx.get(gexRRChave(p.rot)); if (i == null) { sem.push(p); return; }
+    const e = soma.get(i) || { v: 0, orig: [] }; e.v += p.v; e.orig.push(p.rot); soma.set(i, e);
+  });
+  if (soma.size < 2) return gexResp('Não reconheci municípios de Roraima nessa coluna (achei ' + soma.size + ' de ' + par.length + ' nomes). Confira a grafia; para bairros de Boa Vista, peça “mapa de Boa Vista”.', null);
+  const tot = par.reduce((a, b) => a + b.v, 0) || 1, itens = [];
+  soma.forEach((e, i) => { itens.push({ rot: geo[i].n, v: e.v, p: e.v / tot * 100, orig: e.orig }); });
+  if (!/\balfabetic/.test(ctx.n)) itens.sort((a, b) => b.v - a.v); else itens.sort((a, b) => a.rot.localeCompare(b.rot, 'pt-BR'));
+  const juntos = itens.filter((it) => it.orig.length > 1).map((it) => it.orig.join(' + ') + ' → ' + it.rot);
+  if (juntos.length) notas.push('Somei grafias do mesmo município: ' + juntos.slice(0, 4).join('; ') + (juntos.length > 4 ? ' e mais ' + (juntos.length - 4) : '') + '.');
+  if (sem.length) {
+    const ord = sem.slice().sort((a, b) => b.v - a.v), reg = sem.reduce((a, b) => a + b.v, 0);
+    notas.push('Sem contorno no mapa (' + sem.length + ' de ' + par.length + ' nomes, somando ' + gexFmt(reg, 0) + '): ' + ord.slice(0, 8).map((p) => p.rot + ' (' + gexFmt(p.v, 0) + ')').join(', ') + (ord.length > 8 ? ' e mais ' + (ord.length - 8) : '') + '. Só os 15 municípios de Roraima têm contorno; confira a grafia.');
+  }
+  const ausentes = geo.filter((b, i) => !soma.has(i)).map((b) => b.n);
+  if (ausentes.length) notas.push('Sem registro na tabela (ficam em cinza): ' + ausentes.join(', ') + '.');
+  notas.push('Contorno dos municípios: IBGE, via geodata-br (CC0), simplificado; não serve para medir área nem fronteira.');
+  const mx = Math.max.apply(null, itens.map((p) => p.v)), pos = itens.map((p) => p.v).filter((v) => v > 0).sort((a, b) => a - b), med = pos.length ? pos[Math.floor(pos.length / 2)] : 0;
+  const faixas = /\b(?:quintis?|quantis?|em classes|por classes)\b/.test(ctx.n), raiz = !faixas && med > 0 && mx > 4 * med;
+  const cortes = faixas ? [0.2, 0.4, 0.6, 0.8].map((q) => gexQuantil(itens.map((p) => p.v).sort((a, b) => a - b), q)) : null;
+  if (faixas) notas.push('Cinco faixas com o mesmo número de municípios (quintis): municípios com o mesmo valor ficam na mesma faixa, então as faixas podem ter tamanhos diferentes.');
+  if (raiz) notas.push('Escala de cor em raiz quadrada: um município tem valor bem maior que a maioria (em geral Boa Vista), e assim os demais não ficam todos claros. A cor não é proporcional ao valor; leia os números.');
+  const g = { tipo: 'maparr', escala: faixas ? 'faixas' : raiz ? 'raiz' : 'linear', cortes: cortes, titulo: 'Mapa de Roraima: ' + d.series[0].nome.toLowerCase() + ' por ' + gexNomeCab(ctx), itens: itens, max: mx, unidade: d.series[0].nome, notas: notas, sub: 'mais escuro = mais' + (raiz ? ' (escala em raiz quadrada)' : faixas ? ' (cinco faixas)' : '') + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : ''), credito: 'Contorno: IBGE, via geodata-br (CC0), simplificado; não serve para medir área nem fronteira.' };
+  g.descr = itens.length + ' município(s) pintado(s); maior: ' + itens.slice().sort((a, b) => b.v - a.v)[0].rot + ' (' + gexFmt(mx) + ').';
+  return gexFinal(ctx, g, gexUsados(ctx), { csv: gexCsv([['Município no mapa', d.series[0].nome, '% do total', 'Nome(s) na tabela']].concat(itens.map((it) => [it.rot, it.v, it.p, it.orig.join(' + ')]), sem.map((p) => ['(sem contorno)', p.v, p.v / tot * 100, p.rot]))), csvNome: 'mapa-roraima.csv' });
 }
 function gexTreemap(ctx) {
   const d1 = gexUm(ctx), d2 = gexDois(ctx); let itens = [], grupos = [], titulo; const notas = [];
