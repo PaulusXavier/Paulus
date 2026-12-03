@@ -2,7 +2,7 @@
  *
  * Só monta a tela e chama o que o Paulus já faz no aparelho:
  *   - PDF: Paulus.pdf.centralLocal (catálogo de ferramentas, sugestões, executar). O PDF não sai do aparelho.
- *   - Gráficos: monta o pedido completo (tipo + ajustes), mostra a prévia aqui mesmo (Paulus.grafico.desenhar) e, se a pessoa quiser, manda ao console (window.PaulusConsole.enviar). Tudo no aparelho, sem IA e sem rede.
+ *   - Gráficos: manda o pedido completo ao console (window.PaulusConsole.enviar), que desenha no aparelho, sem IA e sem rede.
  * Sem innerHTML: todo texto entra por textContent. ES5 de propósito (Safari/Android antigos). */
 (function () {
   'use strict';
@@ -42,6 +42,7 @@
     clearTimeout(aviso._t); aviso._t = setTimeout(function () { el.hidden = true; }, 9000);
   }
   function ehPdf(f) { return !!f && (/\.pdf$/i.test(f.name || '') || /pdf/i.test(f.type || '')); }
+  function ehWord(f) { return !!f && (/\.(docx?|docm|dotx?)$/i.test(f.name || '') || /wordprocessingml|msword/i.test(f.type || '')); }
   function ehImagem(f) { return !!f && (/^image\//i.test(f.type || '') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name || '')); }
   function ehTabela(f) { return !!f && /\.(xlsx|xls|ods|csv|tsv|txt)$/i.test(f.name || ''); }
   function fmtBytes(n) { return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
@@ -97,48 +98,6 @@
     });
   }
 
-  /* ---- baixar o gráfico da prévia (SVG, PNG e CSV). Tudo no aparelho: o arquivo nasce do SVG que já está na tela. */
-  function baixarBlob(blob, nome) {
-    var url = URL.createObjectURL(blob), a = h('a', { href: url, download: nome, rel: 'noopener' });
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-  }
-  function nomeGrafico(r, ext) {
-    var t = (r && r.grafico && r.grafico.titulo) || 'grafico';
-    var base = String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'grafico';
-    return 'paulus-' + base + '.' + ext;
-  }
-  // SVG → PNG (fundo branco, 2x) pelo canvas do navegador; sem rede
-  function svgParaPng(svg, escala) {
-    return new Promise(function (ok, erro) {
-      var m = /viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/.exec(svg);
-      if (!m) { erro(new Error('SVG sem viewBox')); return; }
-      var w = parseFloat(m[1]), alt = parseFloat(m[2]), img = new Image();
-      img.onload = function () {
-        try {
-          var c = document.createElement('canvas'); c.width = Math.round(w * escala); c.height = Math.round(alt * escala);
-          var cx = c.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(img, 0, 0, c.width, c.height);
-          c.toBlob(function (b) { if (b) ok(b); else erro(new Error('canvas vazio')); }, 'image/png');
-        } catch (e) { erro(e); }
-      };
-      img.onerror = function () { erro(new Error('imagem não carregou')); };
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg width="' + w + '" height="' + alt + '" '));
-    });
-  }
-  function gfBaixar(r, formato, btn) {
-    if (!r || !r.svg) return;
-    if (formato === 'svg') { baixarBlob(new Blob([r.svg], { type: 'image/svg+xml;charset=utf-8' }), nomeGrafico(r, 'svg')); return; }
-    if (formato === 'csv') {
-      if (!r.csv) return;
-      baixarBlob(new Blob(['\ufeff' + r.csv], { type: 'text/csv;charset=utf-8' }), r.csvNome ? 'paulus-' + String(r.csvNome) : nomeGrafico(r, 'csv')); return;
-    }
-    var rot = btn ? btn.textContent : '';
-    if (btn) { btn.disabled = true; btn.textContent = 'Gerando PNG…'; }
-    svgParaPng(r.svg, 2).then(function (b) { baixarBlob(b, nomeGrafico(r, 'png')); }, function () {
-      aviso('Não consegui gerar o PNG neste aparelho. Baixe o SVG, que abre em qualquer navegador e no Word.');
-    }).then(function () { if (btn) { btn.disabled = false; btn.textContent = rot; } });
-  }
-
   function abrirDialogo(dlg) {
     if (!dlg.open) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } }
   }
@@ -170,13 +129,13 @@
     pdf.m = moldura('pd-dialog', 'Central de PDF', 'Une, divide, numera, tarja, lê e converte. Tudo neste aparelho: o PDF não é enviado a nenhum servidor.', 'Fechar a Central de PDF');
     var u = pdf.ui, c = pdf.m.corpo;
 
-    var entrada = h('input', { type: 'file', multiple: true, accept: '.pdf,application/pdf,image/*', hidden: true, 'aria-label': 'Escolher PDF ou fotos' });
+    var entrada = h('input', { type: 'file', multiple: true, accept: '.pdf,application/pdf,image/*,.docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document', hidden: true, 'aria-label': 'Escolher PDF, fotos ou Word' });
     entrada.addEventListener('change', function () { var l = Array.prototype.slice.call(entrada.files || []); entrada.value = ''; pdfAdicionar(l); });
     ligarSoltar(pdf.m.dlg, pdfAdicionar);
     u.lista = h('div', { class: 'ft-arq' });
     u.info = h('p', { class: 'ft-info' });
     u.chat = h('button', { type: 'button', class: 'ft-btn peq', text: 'Usar os anexos da conversa', on: { click: function () {
-      var cc = C(); var an = cc ? cc.anexos().filter(function (f) { return ehPdf(f) || ehImagem(f); }) : [];
+      var cc = C(); var an = cc ? cc.anexos().filter(function (f) { return ehPdf(f) || ehImagem(f) || ehWord(f); }) : [];
       if (!an.length) { u.estado.textContent = 'Não há PDF anexado na conversa.'; u.estado.className = 'ft-estado erro'; return; }
       pdf.arquivos = pdf.arquivos.concat(an.filter(function (f) { return pdf.arquivos.indexOf(f) < 0; })).slice(0, 20);
       pdfAtualizarArquivos();
@@ -184,7 +143,7 @@
     u.estado = h('p', { class: 'ft-estado', role: 'status', 'aria-live': 'polite' });
     c.appendChild(h('section', { class: 'ft-sec', 'aria-label': 'Arquivos' }, [
       h('h3', { text: 'Arquivos' }), u.lista,
-      h('div', { class: 'ft-linha' }, [h('button', { type: 'button', class: 'ft-btn pri', text: 'Escolher PDF ou fotos', on: { click: function () { entrada.click(); } } }), u.chat, h('button', { type: 'button', class: 'ft-btn peq', text: 'Limpar', on: { click: function () { pdf.arquivos = []; pdfFechaForm(); pdfAtualizarArquivos(); } } }), entrada]),
+      h('div', { class: 'ft-linha' }, [h('button', { type: 'button', class: 'ft-btn pri', text: 'Escolher PDF, fotos ou Word', on: { click: function () { entrada.click(); } } }), u.chat, h('button', { type: 'button', class: 'ft-btn peq', text: 'Limpar', on: { click: function () { pdf.arquivos = []; pdfFechaForm(); pdfAtualizarArquivos(); } } }), entrada]),
       u.info
     ]));
 
@@ -203,9 +162,9 @@
 
   // Entrada comum do botão "Escolher" e do arrastar-e-soltar: só PDF e fotos, até 20.
   function pdfAdicionar(lista) {
-    var novos = (lista || []).filter(function (f) { return ehPdf(f) || ehImagem(f); });
-    if (lista && lista.length && !novos.length) { aviso('Só PDF e fotos entram na Central de PDF.'); return; }
-    if (lista && novos.length < lista.length) aviso('Ignorei ' + (lista.length - novos.length) + ' arquivo(s) que não são PDF nem foto.');
+    var novos = (lista || []).filter(function (f) { return ehPdf(f) || ehImagem(f) || ehWord(f); });
+    if (lista && lista.length && !novos.length) { aviso('Só PDF, fotos e Word (.docx) entram na Central de PDF.'); return; }
+    if (lista && novos.length < lista.length) aviso('Ignorei ' + (lista.length - novos.length) + ' arquivo(s) que não são PDF, foto nem Word.');
     if (!novos.length) return;
     pdf.arquivos = pdf.arquivos.concat(novos).slice(0, 20);
     pdfAtualizarArquivos();
@@ -216,7 +175,7 @@
     // a tela de preencher lê os campos do arquivo: se o arquivo mudou, ela precisa ser refeita
     var fer = pdf.id && pdfApi() ? pdfApi().ferramenta(pdf.id) : null;
     if (fer && (fer.dinamico || (fer.campos || []).some(function (c) { return c.tipo === 'paginas'; }))) pdfFechaForm();
-    if (!pdf.arquivos.length) u.lista.appendChild(h('p', { class: 'ft-vazio', text: 'Nenhum arquivo ainda. Escolha ou arraste um PDF (ou várias fotos, para virar PDF).' }));
+    if (!pdf.arquivos.length) u.lista.appendChild(h('p', { class: 'ft-vazio', text: 'Nenhum arquivo ainda. Escolha ou arraste um PDF, um Word (.docx) ou várias fotos (para virar PDF).' }));
     pdf.arquivos.forEach(function (f, i) {
       u.lista.appendChild(h('div', { class: 'ft-chip' }, [h('span', { text: f.name + ' · ' + fmtBytes(f.size || 0), title: f.name }),
         h('button', { type: 'button', text: '✕', 'aria-label': 'Tirar ' + f.name, on: { click: function () { pdf.arquivos.splice(i, 1); pdfAtualizarArquivos(); } } })]));
@@ -228,6 +187,7 @@
       if (tk !== pdf.token) return;
       pdf.info = info; var partes = [];
       if (info.nPdfs) partes.push(info.nPdfs + (info.nPdfs === 1 ? ' PDF' : ' PDFs'));
+      if (info.nWords) partes.push(info.nWords + (info.nWords === 1 ? ' arquivo Word' : ' arquivos Word'));
       if (info.paginas) partes.push(info.paginas + (info.paginas === 1 ? ' página (1º PDF)' : ' páginas (1º PDF)'));
       if (info.nPdfs && info.paginas && info.comTexto === 0) partes.push('sem texto selecionável (parece escaneado)');
       if (info.campos) partes.push(info.campos + ' campo(s) de formulário');
@@ -595,10 +555,10 @@
       });
       linha.insertBefore(bz, linha.firstChild);
     }
-    var pdfs = feitos.filter(function (a) { return /pdf/i.test(a.tipo || '') || /\.pdf$/i.test(a.nome || ''); });
+    var pdfs = feitos.filter(function (a) { return /pdf|wordprocessingml/i.test(a.tipo || '') || /\.(pdf|docx)$/i.test(a.nome || ''); });
     if (pdfs.length) {
-      linha.appendChild(h('button', { type: 'button', class: 'ft-btn peq pri', text: pdfs.length > 1 ? 'Usar estes ' + pdfs.length + ' PDFs no próximo passo' : 'Usar este PDF no próximo passo', on: { click: function () {
-        pdf.arquivos = pdfs.map(function (a) { try { return new File([a.bytes], a.nome, { type: a.tipo || 'application/pdf' }); } catch (e) { return null; } }).filter(Boolean);
+      linha.appendChild(h('button', { type: 'button', class: 'ft-btn peq pri', text: pdfs.length > 1 ? 'Usar estes ' + pdfs.length + ' arquivos no próximo passo' : (/docx/i.test(pdfs[0].nome || '') ? 'Usar este Word no próximo passo' : 'Usar este PDF no próximo passo'), on: { click: function () {
+        pdf.arquivos = pdfs.map(function (a) { try { return new File([a.bytes], a.nome, { type: a.tipo || (/\.docx$/i.test(a.nome || '') ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf') }); } catch (e) { return null; } }).filter(Boolean);
         pdfFechaForm(); pdfAtualizarArquivos();
         pdf.ui.estado.textContent = 'Resultado carregado como arquivo atual. Escolha a próxima ferramenta.'; pdf.ui.estado.className = 'ft-estado ok';
         try { pdf.m.corpo.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { pdf.m.corpo.scrollTop = 0; }
@@ -615,10 +575,10 @@
       return;
     }
     pdfMontar();
-    var novos = (arquivos || []).filter(function (f) { return ehPdf(f) || ehImagem(f); });
+    var novos = (arquivos || []).filter(function (f) { return ehPdf(f) || ehImagem(f) || ehWord(f); });
     if (novos.length) pdf.arquivos = novos.slice(0, 20);
     else if (!pdf.arquivos.length) {
-      var cc = C(); var an = cc ? cc.anexos().filter(function (f) { return ehPdf(f) || ehImagem(f); }) : [];
+      var cc = C(); var an = cc ? cc.anexos().filter(function (f) { return ehPdf(f) || ehImagem(f) || ehWord(f); }) : [];
       if (an.length) pdf.arquivos = an.slice(0, 20);
     }
     pdfAtualizarArquivos();
@@ -627,225 +587,42 @@
   }
 
   /* ================================================================= GRÁFICOS */
-  // Cada tipo vira um pedido completo, já testado nos gráficos locais (shared/grafico*.mjs, via shared/grafico-cadeia.mjs).
-  //   min   quantas colunas o tipo exige (0, 1 ou 2); f(a, b, o, c) devolve a frase base.
-  //   a/b/c o que cada coluna precisa ser: 'cat' categoria, 'num' número, 'catnum' categoria ou número, 'any' qualquer, '' não usa.
-  //   o     ajustes que o tipo aceita: f filtro, t top N, x faixas, p período, m métrica, % percentual da linha, g meta, c terceira coluna.
-  //   ms    métricas aceitas (o motor recusa média em Pareto, Treemap, Rosca, Waffle e Cascata, por exemplo).
-  //   dt    quantas colunas de data a tabela precisa ter; b2/b3: B precisa ter exatamente 2 / ao menos 3 valores.
-  var GRUPOS_G = ['Comparar categorias', 'Proporções', 'Distribuição', 'Relação entre números', 'Ao longo do tempo', 'Metas e indicadores'];
-  var TODAS = ['contagem', 'soma', 'média'], SOMA = ['contagem', 'soma'];
-  function mt(o, pad) { return (o && o.m) || pad; }
-  function agr(m, a, b) { return m === 'contagem' ? 'contagem por ' + b : m + ' de ' + a + ' por ' + b; }
-  // A = categoria; B = número (opcional) quando a métrica é soma ou média
-  function porMet(rot, simples) { return function (a, b, o) { var m = o && o.m; return m && m !== 'contagem' && b ? rot + ' de ' + m + ' de ' + b + ' por ' + a : simples(a); }; }
-  function pgrupo(o) { return 'por ' + ((o && o.per) || 'mês'); }
-  // série no tempo: A = número (opcional; com ele a métrica vira soma ou média), B = grupo (opcional)
-  function serie(rot) {
-    return function (a, b, o) {
-      var m = a ? mt(o, 'soma') : 'contagem';
-      return rot + ' de ' + (m === 'contagem' ? 'contagem' : m + ' de ' + a) + ' ' + pgrupo(o) + (b ? ' e ' + b : '');
-    };
-  }
+  // Cada tipo vira um pedido completo, já testado nos gráficos locais (shared/grafico*.mjs).
+  // min = quantas colunas precisa; f(a, b) devolve a frase.
   var TIPOS = [
-    { g: 0, r: 'Barras', d: '1 coluna (2: empilhadas)', min: 1, a: 'catnum', b: 'cat', o: 'fxt%', f: function (a, b) { return b ? 'colunas empilhadas de ' + a + ' por ' + b : 'gráfico de barras de ' + a; } },
-    { g: 0, r: 'Colunas agrupadas', d: 'A e B categorias', min: 2, a: 'cat', b: 'cat', o: 'ft%', f: function (a, b) { return 'colunas agrupadas de ' + a + ' por ' + b; } },
-    { g: 0, r: 'Colunas 100%', d: 'A e B categorias (% da linha)', min: 2, a: 'cat', b: 'cat', o: 'ft', f: function (a, b) { return 'colunas empilhadas de ' + a + ' por ' + b + ' com percentual da linha'; } },
-    { g: 0, r: 'Média por grupo', d: 'A = número, B = grupo', min: 2, a: 'num', b: 'cat', o: 'ft', f: function (a, b) { return 'barras de média de ' + a + ' por ' + b; } },
-    { g: 0, r: 'Soma por grupo', d: 'A = valor, B = grupo', min: 2, a: 'num', b: 'cat', o: 'ft', f: function (a, b) { return 'barras de soma de ' + a + ' por ' + b; } },
-    { g: 0, r: 'Barras divergentes', d: 'A = número, B = grupo (acima/abaixo da média)', min: 2, a: 'num', b: 'cat', o: 'ftm', ms: ['soma', 'média'], f: function (a, b, o) { return 'barras divergentes de ' + agr(mt(o, 'média'), a, b); } },
-    { g: 0, r: 'Pareto', d: '1 coluna de categorias (B = valor, opcional)', min: 1, a: 'cat', b: 'num', o: 'ftm', ms: SOMA, f: porMet('pareto', function (a) { return 'pareto de ' + a; }) },
-    { g: 0, r: 'Pirulito', d: '1 coluna de categorias (B = valor, opcional)', min: 1, a: 'cat', b: 'num', o: 'ftm', ms: TODAS, f: porMet('pirulito', function (a) { return 'pirulito de contagem por ' + a; }) },
-    { g: 0, r: 'Cascata', d: 'A = valor, B = grupo', min: 2, a: 'num', b: 'cat', o: 'ftm', ms: SOMA, f: function (a, b, o) { return 'cascata de ' + agr(mt(o, 'soma'), a, b); } },
-    { g: 0, r: 'Radar', d: 'A = número, B = grupo (3+ grupos)', min: 2, a: 'num', b: 'cat', b3: true, o: 'ftm', ms: TODAS, f: function (a, b, o) { return 'radar de ' + agr(mt(o, 'média'), a, b); } },
-    { g: 0, r: 'Antes e depois (haltere)', d: 'A e B numéricas', min: 2, a: 'num', b: 'num', o: 'f', f: function (a, b) { return 'haltere de ' + a + ' e ' + b; } },
-    { g: 0, r: 'Antes e depois (slope)', d: 'A e B numéricas', min: 2, a: 'num', b: 'num', o: 'f', f: function (a, b) { return 'slope de ' + a + ' e ' + b; } },
-    { g: 0, r: 'Likert', d: 'A = escala (1 a 5 ou texto); B = grupo', min: 1, a: 'any', b: 'cat', o: 'f', f: function (a, b) { return 'likert de ' + a + (b ? ' por ' + b : ''); } },
-    { g: 1, r: 'Pizza', d: '1 coluna de categorias (B = valor, opcional)', min: 1, a: 'cat', b: 'num', o: 'ftm', ms: TODAS, f: porMet('pizza', function (a) { return 'pizza de ' + a; }) },
-    { g: 1, r: 'Rosca', d: '1 coluna de categorias (B = valor, opcional)', min: 1, a: 'cat', b: 'num', o: 'ftm', ms: SOMA, f: porMet('rosca', function (a) { return 'rosca de ' + a; }) },
-    { g: 1, r: 'Waffle', d: '1 coluna de categorias (B = valor, opcional)', min: 1, a: 'cat', b: 'num', o: 'ftm', ms: SOMA, f: porMet('waffle', function (a) { return 'waffle de ' + a; }) },
-    { g: 1, r: 'Treemap', d: '1 coluna de categorias (B = valor, opcional)', min: 1, a: 'cat', b: 'num', o: 'ftm', ms: SOMA, f: porMet('treemap', function (a) { return 'treemap de contagem por ' + a; }) },
-    { g: 1, r: 'Funil', d: '1 coluna (etapas); B = valor, opcional', min: 1, a: 'cat', b: 'num', o: 'ftm', ms: TODAS, f: porMet('funil', function (a) { return 'funil de contagem por ' + a; }) },
-    { g: 1, r: 'Rosa polar', d: '1 coluna de categorias (B = valor, opcional)', min: 1, a: 'cat', b: 'num', o: 'ftm', ms: TODAS, f: porMet('rosa polar', function (a) { return 'rosa polar de ' + a; }) },
-    { g: 1, r: 'Nuvem de palavras', d: '1 coluna de texto', min: 1, a: 'any', b: '', o: 'f', f: function (a) { return 'nuvem de palavras de ' + a; } },
-    { g: 1, r: 'Sankey', d: 'A e B categorias (fluxo de A para B)', min: 2, a: 'cat', b: 'cat', o: 'ft', f: function (a, b) { return 'sankey de ' + a + ' para ' + b; } },
-    { g: 1, r: 'Pirâmide', d: 'A = número (faixas de 10), B = 2 categorias', min: 2, a: 'num', b: 'cat', b2: true, o: 'fx', fx: true, f: function (a, b, o) { return 'pirâmide de ' + a + ' por ' + b + ' em faixas de ' + ((o && o.faixa) || 10); } },
-    { g: 2, r: 'Histograma', d: '1 coluna numérica', min: 1, a: 'num', b: '', o: 'fx', f: function (a) { return 'histograma de ' + a; } },
-    { g: 2, r: 'Histograma com curva normal', d: '1 coluna numérica; a curva usa a média e o desvio padrão dos dados', min: 1, a: 'num', b: '', o: 'f', f: function (a) { return 'histograma de ' + a + ' com curva normal'; } },
-    { g: 2, r: 'Densidade', d: '1 coluna numérica (2: por grupo)', min: 1, a: 'num', b: 'cat', o: 'f', f: function (a, b) { return 'densidade de ' + a + (b ? ' por ' + b : ''); } },
-    { g: 2, r: 'Distribuição acumulada', d: '1 coluna numérica (2: por grupo)', min: 1, a: 'num', b: 'cat', o: 'f', f: function (a, b) { return 'distribuição acumulada de ' + a + (b ? ' por ' + b : ''); } },
-    { g: 2, r: 'QQ plot', d: '1 coluna numérica (normalidade)', min: 1, a: 'num', b: 'cat', o: 'f', f: function (a, b) { return 'qq plot de ' + a + (b ? ' por ' + b : ''); } },
-    { g: 2, r: 'Boxplot', d: 'A = número, B = grupo', min: 2, a: 'num', b: 'cat', o: 'ft', f: function (a, b) { return 'boxplot de ' + a + ' por ' + b; } },
-    { g: 2, r: 'Violino', d: 'A = número, B = grupo', min: 2, a: 'num', b: 'cat', o: 'ft', f: function (a, b) { return 'violino de ' + a + ' por ' + b; } },
-    { g: 2, r: 'Tiras (strip plot)', d: 'A = número, B = grupo', min: 2, a: 'num', b: 'cat', o: 'ft', f: function (a, b) { return 'strip plot de ' + a + ' por ' + b; } },
-    { g: 2, r: 'Média com IC 95%', d: 'A = número, B = grupo', min: 2, a: 'num', b: 'cat', o: 'ft', f: function (a, b) { return 'barras de erro de ' + a + ' por ' + b; } },
-    { g: 3, r: 'Dispersão', d: 'A e B numéricas (C = grupo, opcional)', min: 2, a: 'num', b: 'num', c: 'cat', o: 'fc', f: function (a, b, o, c) { return 'dispersão de ' + a + ' e ' + b + (c ? ' por ' + c : '') + ' com tendência'; } },
-    { g: 3, r: 'Bolhas', d: 'A e B numéricas (C = tamanho, opcional)', min: 2, a: 'num', b: 'num', c: 'num', o: 'fc', f: function (a, b, o, c) { return c ? 'bolhas de ' + a + ', ' + b + ' e ' + c : 'bolhas de ' + a + ' e ' + b; } },
-    { g: 3, r: 'Matriz de dispersão', d: 'sem coluna: todas as numéricas', min: 0, a: 'num', b: 'num', o: 'f', f: function (a, b) { return a && b ? 'matriz de dispersão de ' + a + ' e ' + b : 'matriz de dispersão'; } },
-    { g: 3, r: 'Correlação', d: 'sem coluna: todas as numéricas', min: 0, a: '', b: '', o: 'f', f: function () { return 'matriz de correlação'; } },
-    { g: 3, r: 'Mapa de calor', d: 'A e B categorias', min: 2, a: 'cat', b: 'cat', o: 'ft%', f: function (a, b) { return 'mapa de calor de ' + a + ' por ' + b; } },
-    { g: 3, r: 'Curva ROC', d: 'A = escore, B = desfecho (2 valores)', min: 2, a: 'num', b: 'cat', b2: true, o: 'f', f: function (a, b) { return 'curva roc de ' + a + ' por ' + b; } },
-    { g: 3, r: 'Bland-Altman', d: 'A e B = duas medidas do mesmo fenômeno', min: 2, a: 'num', b: 'num', o: 'f', f: function (a, b) { return 'bland-altman de ' + a + ' e ' + b; } },
-    { g: 3, r: 'Mosaico', d: 'A e B categorias (largura = tamanho do grupo)', min: 2, a: 'cat', b: 'cat', o: 'f', f: function (a, b) { return 'mosaico de ' + a + ' por ' + b; } },
-    { g: 3, r: 'Coordenadas paralelas', d: 'todas as numéricas (3+); A = grupo de cor, opcional', min: 0, a: 'cat', b: '', o: 'f', f: function (a) { return a ? 'coordenadas paralelas por ' + a : 'coordenadas paralelas'; } },
-    { g: 3, r: 'Scree plot', d: 'sem coluna: todas as numéricas (3 ou mais)', min: 0, a: '', b: '', o: 'f', f: function () { return 'scree plot'; } },
-    { g: 4, r: 'Linhas no tempo', d: 'contagem por mês (A = número, B = grupo)', min: 0, dt: 1, a: 'num', b: 'cat', o: 'fpmt', ms: TODAS, f: serie('gráfico de linhas') },
-    { g: 4, r: 'Área', d: 'contagem por mês (A = número, opcional)', min: 0, dt: 1, a: 'num', b: '', o: 'fpm', ms: TODAS, f: serie('gráfico de área') },
-    { g: 4, r: 'Área empilhada', d: 'A = grupo', min: 1, dt: 1, a: 'cat', b: '', o: 'fp', f: function (a, b, o) { return 'área empilhada de contagem ' + pgrupo(o) + ' e ' + a; } },
-    { g: 4, r: 'Pequenos múltiplos', d: 'A = grupo (um painel cada); B = número, opcional', min: 1, dt: 1, a: 'cat', b: 'num', o: 'fpm', ms: TODAS, f: function (a, b, o) { var m = b ? mt(o, 'soma') : 'contagem'; return 'pequenos múltiplos de ' + (m === 'contagem' ? 'contagem' : m + ' de ' + b) + ' ' + pgrupo(o) + ' e ' + a; } },
-    { g: 4, r: 'Barras + linha (2 eixos)', d: 'A = soma em barras, B = média em linha, por mês', min: 2, dt: 1, a: 'num', b: 'num', o: 'fp', f: function (a, b, o) { return 'barras e linha de soma de ' + a + ' e média de ' + b + ' ' + pgrupo(o); } },
-    { g: 4, r: 'Degraus', d: 'contagem por mês (A = número, opcional)', min: 0, dt: 1, a: 'num', b: '', o: 'fpm', ms: TODAS, f: serie('gráfico em degraus') },
-    { g: 4, r: 'Média móvel', d: 'contagem por mês (A = número, opcional)', min: 0, dt: 1, a: 'num', b: '', o: 'fpm', ms: TODAS, f: serie('média móvel') },
-    { g: 4, r: 'Controle', d: 'contagem por mês (A = número, opcional)', min: 0, dt: 1, a: 'num', b: '', o: 'fpm', ms: TODAS, f: serie('gráfico de controle') },
-    { g: 4, r: 'Previsão', d: 'contagem por mês, com faixa de 95%', min: 0, dt: 1, a: 'num', b: '', o: 'fpm', ms: TODAS, f: serie('previsão') },
-    { g: 4, r: 'Ranking no tempo (bump)', d: 'A = grupo', min: 1, dt: 1, a: 'cat', b: '', o: 'fp', f: function (a, b, o) { return 'bump de contagem ' + pgrupo(o) + ' e ' + a; } },
-    { g: 4, r: 'Calendário', d: 'registros por dia (até 1 ano)', min: 0, dt: 1, a: '', b: '', o: 'f', f: function () { return 'calendário de atendimentos'; } },
-    { g: 4, r: 'Cronograma (Gantt)', d: 'precisa de colunas de início e fim', min: 0, dt: 2, a: 'cat', b: '', o: 'f', f: function (a) { return a ? 'gantt de ' + a : 'gantt'; } },
-    { g: 5, r: 'Medidor', d: 'A = número (opcional); meta nos ajustes', min: 0, a: 'num', b: '', o: 'fmg', ms: TODAS, f: function (a, b, o) { var m = mt(o, 'média'); return a ? 'medidor da ' + (m === 'contagem' ? 'contagem' : m + ' de ' + a) + (o && o.meta != null ? ' com meta ' + o.meta : '') : 'medidor de percentual'; } },
-    { g: 5, r: 'Bala (meta por grupo)', d: 'A = número, B = grupo; precisa de meta', min: 2, a: 'num', b: 'cat', o: 'ftmg', ms: ['soma', 'média'], gm: true, f: function (a, b, o) { return 'gráfico de bala de ' + agr(mt(o, 'média'), a, b) + ' com meta ' + (o && o.meta != null ? o.meta : ''); } }
+    { r: 'Barras', d: '1 coluna (2: empilhadas)', min: 1, f: function (a, b) { return b ? 'colunas empilhadas de ' + a + ' por ' + b : 'gráfico de barras de ' + a; } },
+    { r: 'Pizza', d: '1 coluna de categorias', min: 1, f: function (a) { return 'pizza de ' + a; } },
+    { r: 'Rosca', d: '1 coluna de categorias', min: 1, f: function (a) { return 'rosca de ' + a; } },
+    { r: 'Pareto', d: '1 coluna de categorias', min: 1, f: function (a) { return 'pareto de ' + a; } },
+    { r: 'Waffle', d: '1 coluna de categorias', min: 1, f: function (a) { return 'waffle de ' + a; } },
+    { r: 'Treemap', d: '1 coluna de categorias', min: 1, f: function (a) { return 'treemap de contagem por ' + a; } },
+    { r: 'Funil', d: '1 coluna (etapas)', min: 1, f: function (a) { return 'funil de contagem por ' + a; } },
+    { r: 'Histograma', d: '1 coluna numérica', min: 1, f: function (a) { return 'histograma de ' + a; } },
+    { r: 'Densidade', d: '1 coluna numérica', min: 1, f: function (a, b) { return 'densidade de ' + a + (b ? ' por ' + b : ''); } },
+    { r: 'Linhas no tempo', d: 'contagem por mês (2: por grupo)', min: 0, f: function (a, b) { return 'gráfico de linhas de contagem por mês' + (a ? ' e ' + a : ''); } },
+    { r: 'Média por grupo', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'barras de média de ' + a + ' por ' + b; } },
+    { r: 'Soma por grupo', d: 'A = valor, B = grupo', min: 2, f: function (a, b) { return 'barras de soma de ' + a + ' por ' + b; } },
+    { r: 'Dispersão', d: 'A e B numéricas (com tendência)', min: 2, f: function (a, b) { return 'dispersão de ' + a + ' e ' + b + ' com tendência'; } },
+    { r: 'Boxplot', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'boxplot de ' + a + ' por ' + b; } },
+    { r: 'Violino', d: 'A = número, B = grupo', min: 2, f: function (a, b) { return 'violino de ' + a + ' por ' + b; } },
+    { r: 'Mapa de calor', d: 'A e B categorias', min: 2, f: function (a, b) { return 'mapa de calor de ' + a + ' por ' + b; } },
+    { r: 'Correlação', d: 'sem coluna: todas as numéricas', min: 0, f: function () { return 'matriz de correlação'; } }
   ];
-  var ROT_ESP = { cat: 'uma categoria', num: 'um número', catnum: 'categoria ou número' };
-  var OPS_FILTRO = [['=', 'igual a'], ['!=', 'diferente de'], ['>', 'maior que'], ['>=', 'maior ou igual a'], ['<', 'menor que'], ['<=', 'menor ou igual a'], ['entre', 'entre'], ['contem', 'contém']];
-  var PERIODOS = [['', 'mês (padrão)'], ['dia', 'dia'], ['semana', 'semana'], ['trimestre', 'trimestre'], ['semestre', 'semestre'], ['ano', 'ano'], ['dia da semana', 'dia da semana']];
-  var METRICAS = [['', 'padrão do gráfico'], ['contagem', 'contagem'], ['soma', 'soma'], ['média', 'média']];
-  var PII = /(^| )(nome|name|sobrenome|email|e mail|telefone|cpf|nis|endereco)( |$)/;
+  // "Linhas no tempo" usa a coluna A só como grupo (opcional): o recorte por mês vem da coluna de data da tabela.
 
-  var gf = { m: null, ui: {}, colunas: [], perfil: null, doc: null, aba: '', token: 0, ult: null };
+  var gf = { m: null, ui: {}, colunas: [], token: 0 };
 
   function gfDelim(l) {
     var melhor = '\t', n = 0;
     [';', '\t', ',', '|'].forEach(function (d) { var k = l.split(d).length; if (k > n) { n = k; melhor = d; } });
     return n > 1 ? melhor : '';
   }
-  // divide uma linha respeitando aspas ("a;b" é uma célula só)
-  function gfDividir(linha, d) {
-    var saida = [], atual = '', asp = false, i, ch;
-    for (i = 0; i < linha.length; i++) {
-      ch = linha.charAt(i);
-      if (ch === '"') { if (asp && linha.charAt(i + 1) === '"') { atual += '"'; i++; } else asp = !asp; }
-      else if (ch === d && !asp) { saida.push(atual); atual = ''; }
-      else atual += ch;
-    }
-    saida.push(atual);
-    return saida;
-  }
-  function gfLimpar(texto) {
+  function gfColunas(texto) {
     var t = String(texto || '');
     try { var p = P(); if (p && p.grafico && p.grafico.limpar) { var l = p.grafico.limpar(t); if (l && l.texto) t = l.texto; } } catch (e) { /* usa o texto cru */ }
-    return t;
-  }
-  function gfColunas(texto) {
-    var t = gfLimpar(texto);
     var linha = t.split(/\r?\n/).filter(function (x) { return x.trim(); })[0] || '';
     var d = gfDelim(linha); if (!d) return [];
-    return gfDividir(linha, d).map(function (s) { return s.trim(); }).filter(function (s) { return s && s.length <= 60; }).slice(0, 80);
-  }
-
-  // Perfil das colunas (número, categoria, data ou texto livre) lido só do texto da tabela, no aparelho.
-  var RE_NUM = /^[-+]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?%?$|^[-+]?\d+(?:\.\d+)?%?$/;
-  var RE_DATA = /^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$|^\d{4}-\d{2}-\d{2}/;
-  function gfPerfil(texto) {
-    var t = gfLimpar(texto), linhas = t.split(/\r?\n/).filter(function (x) { return x.trim(); });
-    if (linhas.length < 2) return null;
-    var d = gfDelim(linhas[0]); if (!d) return null;
-    var cab = gfDividir(linhas[0], d).map(function (s) { return s.trim(); }), cols = [], i, k;
-    var corpo = linhas.slice(1, 2001).map(function (l) { return gfDividir(l, d); });
-    for (i = 0; i < cab.length; i++) {
-      if (!cab[i] || cab[i].length > 60) continue;
-      var vals = [], vistos = {}, un = 0, nNum = 0, nData = 0, soma = 0;
-      for (k = 0; k < corpo.length; k++) {
-        var v = String(corpo[k][i] == null ? '' : corpo[k][i]).trim(); if (!v) continue;
-        vals.push(v); if (!vistos.hasOwnProperty('k' + v)) { vistos['k' + v] = 1; un++; }
-        if (RE_NUM.test(v)) nNum++; else if (RE_DATA.test(v)) nData++;
-        soma += v.length;
-      }
-      var n = vals.length, tipo = 'vazio';
-      if (n) {
-        if (nNum / n >= 0.9) tipo = 'num';
-        else if (nData / n >= 0.9) tipo = 'data';
-        else tipo = (un > n * 0.6 && soma / n > 25) ? 'texto' : 'cat';
-      }
-      cols.push({ nome: cab[i], norm: norm(cab[i]), tipo: tipo, n: n, un: un });
-    }
-    return { cols: cols, datas: cols.filter(function (c) { return c.tipo === 'data'; }).length, linhas: corpo.length };
-  }
-  function gfCol(perfil, nome) {
-    var k = norm(nome); if (!perfil || !k) return null;
-    for (var i = 0; i < perfil.cols.length; i++) if (perfil.cols[i].norm === k) return perfil.cols[i];
-    return null;
-  }
-  function gfRotuloTipo(c) {
-    return c.tipo === 'num' ? 'número' : c.tipo === 'data' ? 'data' : c.tipo === 'texto' ? 'texto livre' : c.tipo === 'vazio' ? 'vazia' : 'categoria';
-  }
-  function gfAceita(esp, c) {
-    if (!esp || esp === 'any' || !c) return true;
-    var catOk = c.tipo === 'cat' || (c.tipo === 'num' && c.un <= 12);
-    if (esp === 'num') return c.tipo === 'num';
-    if (esp === 'cat') return catOk;
-    if (esp === 'catnum') return catOk || c.tipo === 'num';
-    return true;
-  }
-  // frase curta sob o campo: diz se a coluna existe e o que ela é
-  function gfDescrever(perfil, nome) {
-    nome = String(nome || '').trim(); if (!nome) return '';
-    if (!perfil) return '';
-    var c = gfCol(perfil, nome);
-    if (!c) return '⚠ Não achei a coluna “' + nome + '”. Escolha uma da lista.';
-    if (PII.test(c.norm)) return '⚠ Coluna que identifica pessoas: fica de fora dos gráficos.';
-    return '✓ ' + gfRotuloTipo(c) + (c.tipo === 'cat' || c.tipo === 'num' ? ' (' + c.un + (c.un === 1 ? ' valor' : ' valores') + ')' : '');
-  }
-
-  // O tipo serve para as colunas e a tabela escolhidas? { ok, motivo }
-  function gfEstado(t, a, b, c, o, perfil, temTabela) {
-    o = o || {};
-    if (temTabela === false) return { ok: false, motivo: 'Escolha a tabela primeiro' };
-    if (t.min >= 1 && !a) return { ok: false, motivo: 'Preencha a coluna A' };
-    if (t.min >= 2 && !b) return { ok: false, motivo: 'Preencha as colunas A e B' };
-    if (perfil) {
-      var cs = [['A', a, t.a], ['B', b, t.b], ['C', c, t.c]];
-      for (var i = 0; i < cs.length; i++) {
-        var nome = cs[i][1], esp = cs[i][2]; if (!nome || !esp) continue;
-        var col = gfCol(perfil, nome);
-        if (!col) return { ok: false, motivo: cs[i][0] + ': coluna não encontrada' };
-        if (PII.test(col.norm)) return { ok: false, motivo: cs[i][0] + ' identifica pessoas e fica de fora' };
-        if (esp && !gfAceita(esp, col)) return { ok: false, motivo: cs[i][0] + ' precisa ser ' + (ROT_ESP[esp] || 'outro tipo') + ' (é ' + gfRotuloTipo(col) + ')' };
-      }
-      var cb = b ? gfCol(perfil, b) : null;
-      if (t.b2 && cb && cb.un !== 2) return { ok: false, motivo: 'B precisa ter exatamente 2 valores (tem ' + cb.un + ')' };
-      if (t.b3 && cb && cb.un < 3) return { ok: false, motivo: 'B precisa ter 3 ou mais grupos' };
-      if (t.dt && perfil.datas < t.dt) return { ok: false, motivo: t.dt > 1 ? 'A tabela precisa de duas colunas de data (início e fim)' : 'A tabela não tem coluna de data' };
-    }
-    if (t.gm && (o.meta == null || isNaN(o.meta))) return { ok: false, motivo: 'Informe a meta nos ajustes' };
-    return { ok: true, motivo: '' };
-  }
-
-  // Monta o pedido completo: frase base do tipo + ajustes que ele aceita. Devolve também o que foi usado e o que não vale para o tipo.
-  function gfPedido(t, a, b, c, o, perfil) {
-    o = o || {};
-    var ops = t.o || '', usados = [], ignorados = [], oo = { per: '', m: '', faixa: null, meta: o.meta == null ? null : o.meta };
-    function tem(k) { return ops.indexOf(k) >= 0; }
-    var ca = a && perfil ? gfCol(perfil, a) : null;
-    if (o.m) { if (tem('m') && (!t.ms || t.ms.indexOf(o.m) >= 0)) oo.m = o.m; else ignorados.push('métrica ' + o.m); }
-    if (o.per) { if (tem('p')) { oo.per = o.per; usados.push('por ' + o.per); } else ignorados.push('período'); }
-    if (o.faixa) { if (tem('x') && (!ca || ca.tipo === 'num')) { oo.faixa = o.faixa; usados.push('faixas de ' + o.faixa); } else ignorados.push(tem('x') ? 'faixas (A não é número)' : 'faixas'); }
-    if (o.meta != null) { if (tem('g')) usados.push('meta ' + o.meta); else ignorados.push('meta'); }
-    var p = t.f(a, b, oo, c);
-    if (oo.m === 'contagem' || (oo.m && p.indexOf(oo.m) >= 0)) usados.push('métrica ' + oo.m);
-    else if (oo.m) ignorados.push('métrica ' + oo.m + (t.b === 'num' && !b ? ' (escolha a coluna B, um número)' : t.a === 'num' && !a ? ' (escolha a coluna A, um número)' : ''));
-    if (c && !tem('c')) ignorados.push('coluna C');
-    if (oo.faixa && !t.fx) p += ' em faixas de ' + oo.faixa;
-    if (o.pct) {
-      if (tem('%') && (b || t.min >= 2) && t.r !== 'Colunas 100%') { p += ' com percentual da linha'; usados.push('% da linha'); }
-      else if (t.r !== 'Colunas 100%') ignorados.push('percentual da linha');
-    }
-    if (o.top && o.top.n) {
-      if (tem('t')) { p += o.top.dir === 'asc' ? ' ' + o.top.n + ' menores' : ' top ' + o.top.n; usados.push((o.top.dir === 'asc' ? o.top.n + ' menores' : 'top ' + o.top.n)); } else ignorados.push('top N');
-    }
-    if (o.filtros && o.filtros.length) {
-      if (tem('f')) { p += ' onde ' + o.filtros.join(' e '); usados.push('filtro'); } else ignorados.push('filtro');
-    }
-    if (o.priv) { p += ' ocultando grupos com menos de ' + o.priv + ' casos'; usados.push('ocultar grupos com menos de ' + o.priv + ' casos'); }
-    return { pedido: p, usados: usados, ignorados: ignorados };
+    return linha.split(d).map(function (s) { return s.replace(/^"|"$/g, '').trim(); }).filter(function (s) { return s && s.length <= 60; }).slice(0, 80);
   }
 
   // Entrada comum do botão e do arrastar-e-soltar: só a primeira tabela (.xlsx, .csv...).
@@ -855,16 +632,6 @@
     if (!tab) { aviso('Solte uma tabela (.xlsx, .xls, .ods, .csv, .tsv ou .txt).'); return; }
     var cc = C(); if (!cc) { aviso('Entre no Paulus e tente de novo.'); return; }
     cc.adicionar([tab]); gfAtualizarTabela();
-  }
-
-  function gfCampo(rotulo, el, dica) {
-    var filhos = [h('span', { text: rotulo }), el]; if (dica) filhos.push(h('small', { text: dica }));
-    return h('label', { class: 'ft-campo' }, filhos);
-  }
-  function gfSelect(opcoes, rotulo) {
-    var s = h('select', { 'aria-label': rotulo });
-    opcoes.forEach(function (p) { s.appendChild(h('option', { value: p[0], text: p[1] })); });
-    return s;
   }
 
   function gfMontar() {
@@ -877,72 +644,34 @@
     ligarSoltar(gf.m.dlg, gfAdicionar);
     u.tabela = h('p', { class: 'ft-vazio' });
     u.estado = h('p', { class: 'ft-estado', role: 'status', 'aria-live': 'polite' });
-    u.aba = gfSelect([['', '']], 'Aba da planilha');
-    u.aba.addEventListener('change', function () { gf.aba = u.aba.selectedIndex > 0 ? u.aba.value : ''; gfTrocarAba(); });
-    u.abaCampo = gfCampo('Aba da planilha', u.aba, 'Este arquivo tem mais de uma aba. O gráfico usa a aba escolhida.'); u.abaCampo.hidden = true;
     c.appendChild(h('section', { class: 'ft-sec', 'aria-label': 'Tabela' }, [
       h('h3', { text: 'Tabela' }), u.tabela,
       h('div', { class: 'ft-linha' }, [h('button', { type: 'button', class: 'ft-btn pri', text: 'Escolher tabela (.xlsx, .csv)', on: { click: function () { entrada.click(); } } }), entrada]),
-      u.abaCampo,
-      h('p', { class: 'ft-info', text: 'Colunas que identificam pessoas (nome, CPF, e-mail) ficam de fora dos gráficos.' })
+      h('p', { class: 'ft-info', text: 'Colunas que identificam pessoas (nome, CPF, e-mail) ficam de fora dos gráficos. Excel com várias abas: vale a primeira com conteúdo.' })
     ]));
 
-    u.menu = h('button', { type: 'button', class: 'ft-btn', text: 'Ver gráficos possíveis para esta tabela', on: { click: function () { gfEnviar('que gráficos dá para fazer?' ); } } });
+    u.menu = h('button', { type: 'button', class: 'ft-btn', text: 'Ver gráficos possíveis para esta tabela', on: { click: function () { gfEnviar('que gráficos dá para fazer?'); } } });
     c.appendChild(h('section', { class: 'ft-sec', 'aria-label': 'Sugestões' }, [h('h3', { text: 'Não sabe qual?' }), h('div', { class: 'ft-linha' }, [u.menu]),
-      h('p', { class: 'ft-info', text: 'Escolha as colunas A e B abaixo: os tipos que não servem para elas ficam apagados, com o motivo. Ou peça ao Paulus, que mostra na conversa só os gráficos que fazem sentido para a tabela.' })]));
+      h('p', { class: 'ft-info', text: 'O Paulus lê as colunas e mostra, na conversa, só os gráficos que fazem sentido para a sua tabela.' })]));
 
     u.lista = h('datalist', { id: 'gf-colunas' });
     u.a = h('input', { type: 'text', list: 'gf-colunas', autocomplete: 'off', placeholder: 'ex.: Departamento', 'aria-label': 'Coluna A' });
     u.b = h('input', { type: 'text', list: 'gf-colunas', autocomplete: 'off', placeholder: 'ex.: Status', 'aria-label': 'Coluna B (opcional)' });
-    u.cc = h('input', { type: 'text', list: 'gf-colunas', autocomplete: 'off', placeholder: 'ex.: Nota', 'aria-label': 'Coluna C (opcional)' });
     u.titulo = h('input', { type: 'text', autocomplete: 'off', placeholder: 'opcional', maxlength: '80', 'aria-label': 'Título do gráfico' });
     u.cols = h('p', { class: 'ft-info' });
-    u.da = h('small', { class: 'ft-dica' }); u.db = h('small', { class: 'ft-dica' }); u.dc = h('small', { class: 'ft-dica' });
-    u.tipos = h('div', { class: 'ft-tgrupos', role: 'group', 'aria-label': 'Tipos de gráfico' });
-    [u.a, u.b, u.cc].forEach(function (i) { i.addEventListener('input', gfBotoes); });
-
-    // ajustes do motor: filtro, top N, faixas, período, métrica, percentual da linha e meta
-    u.filtros = h('div', { class: 'ft-filtros' });
-    u.maisFiltro = h('button', { type: 'button', class: 'ft-btn peq', text: '+ outra condição', on: { click: function () { gfLinhaFiltro(); } } });
-    u.top = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'ex.: 5', 'aria-label': 'Quantos mostrar (top N)' });
-    u.topdir = gfSelect([['desc', 'maiores'], ['asc', 'menores']], 'Maiores ou menores');
-    u.faixa = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'ex.: 10', 'aria-label': 'Tamanho da faixa' });
-    u.per = gfSelect(PERIODOS, 'Período do tempo');
-    u.met = gfSelect(METRICAS, 'Métrica');
-    u.pct = h('input', { type: 'checkbox', 'aria-label': 'Percentual da linha' });
-    u.meta = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'ex.: 40', 'aria-label': 'Meta' });
-    u.priv = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'ex.: 5', 'aria-label': 'Ocultar grupos com menos de quantos casos' });
-    [u.top, u.topdir, u.faixa, u.per, u.met, u.pct, u.meta, u.priv].forEach(function (i) { i.addEventListener('input', gfBotoes); i.addEventListener('change', gfBotoes); });
-    var caixa = h('label', { class: 'ft-campo ft-caixa' }, [u.pct, h('span', { text: 'Percentual da linha (cada linha soma 100%)' })]);
-    u.aj = h('details', { class: 'ft-aj' }, [
-      h('summary', { text: 'Ajustes: filtro, top N, faixas, período, métrica, meta, privacidade' }),
-      h('div', { class: 'ft-aj-corpo' }, [
-        h('p', { class: 'ft-info', text: 'Cada ajuste só vale nos tipos que o aceitam; depois de desenhar, o painel diz o que foi usado.' }),
-        h('h4', { class: 'ft-tg', text: 'Filtro (onde…)' }), u.filtros, h('div', { class: 'ft-linha' }, [u.maisFiltro]),
-        h('div', { class: 'ft-dois' }, [gfCampo('Top N', u.top, 'só os N primeiros'), gfCampo('Maiores ou menores', u.topdir)]),
-        h('div', { class: 'ft-dois' }, [gfCampo('Faixas de', u.faixa, 'agrupa um número em faixas'), gfCampo('Meta', u.meta, 'medidor e bala')]),
-        h('div', { class: 'ft-dois' }, [gfCampo('Período no tempo', u.per), gfCampo('Métrica', u.met, 'soma e média usam a coluna A (ou B, nos tipos de categoria)')]),
-        caixa,
-        h('h4', { class: 'ft-tg', text: 'Privacidade' }),
-        gfCampo('Ocultar grupos com menos de (casos)', u.priv, 'grupos, linhas e células pequenos somem ou viram “<N”, para não identificar famílias; tipos que ainda não aplicam isso não são desenhados'),
-        h('div', { class: 'ft-linha' }, [h('button', { type: 'button', class: 'ft-btn peq', text: 'Limpar ajustes', on: { click: gfLimparAjustes } })])
-      ])
-    ]);
-    gfLinhaFiltro();
-
+    u.tipos = h('div', { class: 'ft-tipos', role: 'group', 'aria-label': 'Tipos de gráfico' });
+    [u.a, u.b].forEach(function (i) { i.addEventListener('input', gfBotoes); });
     c.appendChild(h('section', { class: 'ft-sec', 'aria-label': 'Montar o gráfico' }, [
       h('h3', { text: 'Montar o gráfico' }),
-      h('div', { class: 'ft-dois' }, [h('div', {}, [gfCampo('Coluna A', u.a), u.da]), h('div', {}, [gfCampo('Coluna B (opcional)', u.b), u.db])]),
-      h('div', { class: 'ft-dois' }, [h('div', {}, [gfCampo('Coluna C (opcional: grupo ou tamanho)', u.cc), u.dc]), gfCampo('Título (opcional)', u.titulo)]),
-      u.lista, u.cols, u.aj, u.tipos
+      h('div', { class: 'ft-dois' }, [h('label', { class: 'ft-campo' }, [h('span', { text: 'Coluna A' }), u.a]), h('label', { class: 'ft-campo' }, [h('span', { text: 'Coluna B (opcional)' }), u.b])]),
+      u.lista,
+      h('label', { class: 'ft-campo' }, [h('span', { text: 'Título (opcional)' }), u.titulo]),
+      u.cols, u.tipos
     ]));
-
-    u.prev = h('section', { class: 'ft-sec ft-prev', 'aria-label': 'Prévia', hidden: true });
-    c.appendChild(u.prev);
 
     u.livre = h('input', { type: 'text', autocomplete: 'off', placeholder: 'ex.: boxplot de idade por sexo onde idade >= 18', 'aria-label': 'Pedido de gráfico com suas palavras' });
     var livreForm = h('form', { class: 'ft-linha', novalidate: true }, [h('div', { style: 'flex:1;min-width:200px' }, [u.livre]), h('button', { type: 'submit', class: 'ft-btn', text: 'Desenhar' })]);
-    livreForm.addEventListener('submit', function (e) { e.preventDefault(); var t = u.livre.value.trim(); if (t) gfPrever(t, null, null); });
+    livreForm.addEventListener('submit', function (e) { e.preventDefault(); var t = u.livre.value.trim(); if (t) gfEnviar(t); });
     u.livre.style.cssText = 'width:100%;min-height:42px;padding:0 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--bg);color:var(--t);font:14px var(--hud)';
     c.appendChild(h('section', { class: 'ft-sec', 'aria-label': 'Com suas palavras' }, [h('h3', { text: 'Ou diga com suas palavras' }), livreForm,
       h('p', { class: 'ft-info', text: 'Aceita filtros, faixas e top N: "barras de soma de valor por bairro top 5 onde idade >= 60".' }), u.estado]));
@@ -950,98 +679,24 @@
     gfDesenharTipos();
   }
 
-  // uma condição do filtro: coluna, operador, valor (e segundo valor no "entre")
-  function gfLinhaFiltro() {
-    var u = gf.ui; if (u.filtros.children.length >= 3) return;
-    var col = h('input', { type: 'text', list: 'gf-colunas', autocomplete: 'off', placeholder: 'coluna', 'aria-label': 'Coluna do filtro' });
-    var op = gfSelect(OPS_FILTRO, 'Operador do filtro');
-    var v1 = h('input', { type: 'text', autocomplete: 'off', placeholder: 'valor', 'aria-label': 'Valor do filtro' });
-    var v2 = h('input', { type: 'text', autocomplete: 'off', placeholder: 'até', 'aria-label': 'Segundo valor do filtro' }); v2.hidden = true;
-    var rm = h('button', { type: 'button', class: 'ft-btn peq', text: '×', 'aria-label': 'Remover condição' });
-    var linha = h('div', { class: 'ft-frow' }, [col, op, v1, v2, rm]);
-    linha._f = { col: col, op: op, v1: v1, v2: v2 };
-    op.addEventListener('change', function () { v2.hidden = op.value !== 'entre'; gfBotoes(); });
-    rm.addEventListener('click', function () { if (u.filtros.children.length > 1) u.filtros.removeChild(linha); else { col.value = ''; v1.value = ''; v2.value = ''; } gfBotoes(); });
-    [col, v1, v2].forEach(function (i) { i.addEventListener('input', gfBotoes); });
-    u.filtros.appendChild(linha);
-    u.maisFiltro.hidden = u.filtros.children.length >= 3;
-  }
-  function gfLimparAjustes() {
-    var u = gf.ui; u.filtros.textContent = ''; gfLinhaFiltro();
-    u.top.value = ''; u.topdir.value = 'desc'; u.faixa.value = ''; u.per.value = ''; u.met.value = ''; u.pct.checked = false; u.meta.value = ''; u.priv.value = '';
-    gfBotoes();
-  }
-
-  function gfNum(v) { var s = String(v == null ? '' : v).trim().replace(',', '.'); if (!s) return null; var x = Number(s); return isFinite(x) ? x : NaN; }
-
-  // Lê os ajustes da tela e confere antes de desenhar: coluna que existe, valor do tipo certo. erros[] vazio = pode desenhar.
-  function gfAjustes() {
-    var u = gf.ui, o = { filtros: [], top: null, faixa: null, per: u.per.value, m: u.met.value, pct: u.pct.checked, meta: null, erros: [] }, perfil = gf.perfil;
-    Array.prototype.forEach.call(u.filtros.children, function (linha) {
-      var f = linha._f; if (!f) return;
-      var col = f.col.value.trim(), op = f.op.value, v1 = f.v1.value.trim(), v2 = f.v2.value.trim();
-      if (!col && !v1 && !v2) return;
-      if (!col || !v1 || (op === 'entre' && !v2)) { o.erros.push('Filtro incompleto: preencha coluna e valor' + (op === 'entre' ? 's' : '') + ' ou limpe a condição.'); return; }
-      var c = gfCol(perfil, col);
-      if (perfil && !c) { o.erros.push('Filtro: não achei a coluna “' + col + '”.'); return; }
-      if (c && c.tipo === 'cat' && /^(>|>=|<|<=|entre)$/.test(op)) { o.erros.push('Filtro: “' + col + '” é de categorias; use igual, diferente ou contém.'); return; }
-      if (c && c.tipo === 'num' && op === 'contem') { o.erros.push('Filtro: “' + col + '” é número; “contém” só serve para texto.'); return; }
-      if (c && c.tipo === 'num' && (isNaN(gfNum(v1)) || (op === 'entre' && isNaN(gfNum(v2))))) { o.erros.push('Filtro: “' + col + '” precisa de número no valor.'); return; }
-      o.filtros.push(col + ' ' + (op === 'contem' ? 'contem' : op) + ' ' + v1 + (op === 'entre' ? ' e ' + v2 : ''));
-    });
-    var n = gfNum(u.top.value);
-    if (n != null) { if (isNaN(n) || n < 1 || n > 100 || Math.round(n) !== n) o.erros.push('Top N: use um número inteiro de 1 a 100.'); else o.top = { n: n, dir: u.topdir.value }; }
-    var fx = gfNum(u.faixa.value);
-    if (fx != null) { if (isNaN(fx) || fx <= 0) o.erros.push('Faixas: use um número maior que zero.'); else o.faixa = fx; }
-    var pv = gfNum(u.priv.value);
-    if (pv != null) { if (isNaN(pv) || pv < 2 || pv > 50 || Math.round(pv) !== pv) o.erros.push('Privacidade: use um número inteiro de 2 a 50 (por exemplo, 5).'); else o.priv = pv; }
-    var mt2 = gfNum(u.meta.value);
-    if (mt2 != null) { if (isNaN(mt2)) o.erros.push('Meta: use um número.'); else o.meta = mt2; }
-    return o;
-  }
-
   function gfDesenharTipos() {
     var u = gf.ui; u.tipos.textContent = '';
-    GRUPOS_G.forEach(function (nome, gi) {
-      var grade = h('div', { class: 'ft-tipos' });
-      TIPOS.forEach(function (t, i) {
-        if (t.g !== gi) return;
-        grade.appendChild(h('button', { type: 'button', 'data-i': String(i), on: { click: function () { gfTipo(t); } } }, [t.r, h('small', { text: t.d })]));
-      });
-      u.tipos.appendChild(h('h4', { class: 'ft-tg', text: nome }));
-      u.tipos.appendChild(grade);
+    TIPOS.forEach(function (t, i) {
+      u.tipos.appendChild(h('button', { type: 'button', 'data-i': String(i), on: { click: function () { gfTipo(t); } } }, [t.r, h('small', { text: t.d })]));
     });
     gfBotoes();
   }
 
   function gfTemTabela() { var c = C(); return !!(c && (c.docAtivo() || c.anexos().some(ehTabela))); }
 
-  // atualiza todos os botões de tipo: ligado se serve para as colunas e a tabela; apagado com o motivo se não serve
   function gfBotoes() {
-    var u = gf.ui, a = u.a.value.trim(), b = u.b.value.trim(), c = u.cc.value.trim(), tem = gfTemTabela(), perfil = gf.perfil;
-    var o = { meta: gfNum(u.meta.value) };
-    u.da.textContent = gfDescrever(perfil, a); u.db.textContent = gfDescrever(perfil, b); u.dc.textContent = gfDescrever(perfil, c);
-    [[u.da, a], [u.db, b], [u.dc, c]].forEach(function (p) { p[0].className = 'ft-dica' + (/^⚠/.test(p[0].textContent) ? ' ruim' : ''); });
-    Array.prototype.forEach.call(u.tipos.querySelectorAll('button[data-i]'), function (el) {
-      var t = TIPOS[Number(el.getAttribute('data-i'))], s = gfEstado(t, a, b, c, o, perfil, tem), peq = el.querySelector('small');
-      el.disabled = !s.ok;
-      el.title = s.ok ? t.d : s.motivo;
-      if (peq) { peq.textContent = s.ok ? t.d : s.motivo; peq.className = s.ok ? '' : 'ft-mot'; }
+    var u = gf.ui, a = u.a.value.trim(), b = u.b.value.trim(), n = (a ? 1 : 0) + (a && b ? 1 : 0), tem = gfTemTabela();
+    Array.prototype.forEach.call(u.tipos.children, function (el) {
+      var t = TIPOS[Number(el.getAttribute('data-i'))];
+      el.disabled = !tem || n < t.min;
+      el.title = !tem ? 'Escolha a tabela primeiro' : (n < t.min ? 'Preencha ' + (t.min === 1 ? 'a coluna A' : 'as colunas A e B') : t.d);
     });
     u.menu.disabled = !tem;
-  }
-
-  function gfSufixoAba() { return gf.aba ? ' na aba ' + gf.aba : ''; }
-  function gfTextoAba() {
-    var d = gf.doc; if (!d) return '';
-    if (gf.aba && Array.isArray(d.folhas)) for (var i = 0; i < d.folhas.length; i++) if (d.folhas[i].nome === gf.aba) return d.folhas[i].texto;
-    return d.texto || '';
-  }
-  function gfTrocarAba() {
-    var u = gf.ui, txt = gfTextoAba(); gf.colunas = gfColunas(txt); gf.perfil = gfPerfil(txt);
-    u.lista.textContent = ''; gf.colunas.forEach(function (n) { u.lista.appendChild(h('option', { value: n })); });
-    u.cols.textContent = gf.colunas.length ? 'Colunas encontradas' + (gf.aba ? ' na aba ' + gf.aba : '') + ': ' + gf.colunas.slice(0, 14).join(', ') + (gf.colunas.length > 14 ? '…' : '') + '. Toque no campo para escolher.' : '';
-    gfBotoes();
   }
 
   function gfAtualizarTabela() {
@@ -1051,81 +706,25 @@
     else if (an.length) u.tabela.textContent = 'Anexada: ' + an.map(function (f) { return f.name; }).join(', ');
     else u.tabela.textContent = 'Nenhuma tabela ainda. Escolha um arquivo .xlsx ou .csv.';
     u.tabela.className = (d || an.length) ? 'ft-info' : 'ft-vazio';
-    gf.doc = null; gf.perfil = null; gf.aba = ''; u.abaCampo.hidden = true;
     gfBotoes();
-    // lê o cabeçalho e o perfil das colunas (número, categoria, data) para sugerir nomes e apagar o que não serve
+    // sugere os nomes das colunas (cabeçalho) nos campos A e B
     u.lista.textContent = ''; u.cols.textContent = ''; gf.colunas = [];
     var D = window.PaulusDocs, fonte = an.length && D && D.ler ? D.ler(an.slice(0, 1)) : Promise.resolve(d || null);
     Promise.resolve(fonte).then(function (doc) {
       if (tk !== gf.token || !doc || !doc.texto) return;
-      gf.doc = doc;
-      var folhas = Array.isArray(doc.folhas) ? doc.folhas : [];
-      u.aba.textContent = '';
-      if (folhas.length > 1) { folhas.forEach(function (f) { u.aba.appendChild(h('option', { value: f.nome, text: f.nome })); }); u.abaCampo.hidden = false; }
-      gfTrocarAba();
+      var cols = gfColunas(doc.texto); gf.colunas = cols;
+      cols.forEach(function (n) { u.lista.appendChild(h('option', { value: n })); });
+      if (cols.length) u.cols.textContent = 'Colunas encontradas: ' + cols.slice(0, 14).join(', ') + (cols.length > 14 ? '…' : '') + '. Toque no campo para escolher.';
     }).catch(function () { /* sem sugestão de coluna: dá para digitar */ });
   }
 
-  // Desenha a prévia aqui no painel, com o mesmo motor e a mesma escolha de aba do chat.
-  function gfRenderizar(api, doc, pedido) {
-    var esc = api.abas ? api.abas(doc, pedido) : { texto: doc.texto, pergunta: pedido };
-    var tab = api.limpar ? api.limpar(esc.texto).texto : esc.texto;
-    return api.desenhar(esc.pergunta, tab);
-  }
-  function gfPrever(pedido, info, tipo) {
-    var u = gf.ui, p = P(), api = p && p.grafico;
-    if (!gfTemTabela()) { u.estado.textContent = 'Escolha a tabela primeiro.'; u.estado.className = 'ft-estado erro'; return; }
-    var envio = pedido + (gf.aba && !/\b(aba|folha|guia|planilha)\b/i.test(pedido) ? gfSufixoAba() : '');
-    gf.ult = { pedido: envio, base: pedido, info: info, tipo: tipo || null };
-    if (!api || !api.desenhar) { gfEnviarConversa(); return; }   // build antigo, sem prévia: manda para a conversa
-    if (!gf.doc) { u.estado.textContent = 'Aguarde um instante: ainda estou lendo a tabela.'; u.estado.className = 'ft-estado'; gfAtualizarTabela(); return; }
-    u.estado.textContent = '';
-    var r = null; try { r = gfRenderizar(api, gf.doc, envio); } catch (e) { r = null; }
-    u.prev.hidden = false; u.prev.textContent = '';
-    u.prev.appendChild(h('h3', { text: 'Prévia' }));
-    if (r && r.svg) {
-      u.prev.appendChild(h('img', { class: 'ft-prev-img', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg), alt: r.grafico && r.grafico.titulo ? 'Gráfico: ' + r.grafico.titulo : 'Gráfico gerado localmente' }));
-      var txt = String(r.texto || ''); u.prev.appendChild(h('p', { class: 'ft-info', text: txt.slice(0, 520) + (txt.length > 520 ? '…' : '') }));
-    } else {
-      var msg = r && r.texto ? String(r.texto) : 'Não consegui desenhar esse gráfico com a tabela. Confira as colunas e os ajustes.';
-      u.prev.appendChild(h('p', { class: 'ft-estado erro', text: msg.slice(0, 520) + (msg.length > 520 ? '…' : '') }));
-    }
-    if (info && (info.usados.length || info.ignorados.length)) {
-      u.prev.appendChild(h('p', { class: 'ft-info', text: (info.usados.length ? 'Ajustes usados: ' + info.usados.join(', ') + '. ' : '') + (info.ignorados.length ? 'Não valem para este tipo: ' + info.ignorados.join(', ') + '.' : '') }));
-    }
-    u.prev.appendChild(h('p', { class: 'ft-info ft-pedido', text: 'Pedido: ' + envio }));
-    var linha = h('div', { class: 'ft-linha' });
-    if (r && r.svg) linha.appendChild(h('button', { type: 'button', class: 'ft-btn pri', text: 'Enviar para a conversa', on: { click: gfEnviarConversa } }));
-    if (r && r.svg) {
-      gf.ult.res = r;
-      [['svg', '⤓ Baixar SVG', 'Imagem vetorial: abre no navegador e no Word e dá para editar'], ['png', '⤓ Baixar PNG', 'Imagem comum, boa para colar em relatório ou WhatsApp'], ['csv', '⤓ Baixar CSV', 'Os números que geraram o gráfico (abre no Excel)']].forEach(function (f) {
-        if (f[0] === 'csv' && !r.csv) return;
-        var b = h('button', { type: 'button', class: 'ft-btn', text: f[1], title: f[2] });
-        b.addEventListener('click', function () { gfBaixar(r, f[0], b); });
-        linha.appendChild(b);
-      });
-    }
-    if (tipo) linha.appendChild(h('button', { type: 'button', class: 'ft-btn', text: 'Redesenhar com os ajustes atuais', on: { click: function () { gfTipo(tipo); } } }));
-    u.prev.appendChild(linha);
-    try { u.prev.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* segue */ }
-  }
-
   function gfTipo(t) {
-    var u = gf.ui, a = u.a.value.trim(), b = u.b.value.trim(), c = u.cc.value.trim();
-    var o = gfAjustes();
-    if (o.erros.length) { u.estado.textContent = o.erros.join('\n'); u.estado.className = 'ft-estado erro'; try { u.aj.open = true; } catch (e) { /* segue */ } return; }
-    var s = gfEstado(t, a, b, c, o, gf.perfil, gfTemTabela());
-    if (!s.ok) { u.estado.textContent = t.r + ': ' + s.motivo + '.'; u.estado.className = 'ft-estado erro'; return; }
-    var r = gfPedido(t, a, b, c, o, gf.perfil), titulo = u.titulo.value.trim().replace(/["“”]/g, '');
-    if (titulo) r.pedido += ' com título "' + titulo + '"';
-    gfPrever(r.pedido, r, t);
-  }
-
-  function gfEnviarConversa() {
-    var c = C(); if (!c || !gf.ult) return;
-    if (c.ocupado()) { gf.ui.estado.textContent = 'O Paulus ainda está respondendo. Espere terminar ou aperte Esc.'; gf.ui.estado.className = 'ft-estado erro'; return; }
-    fecharDialogo(gf.m.dlg); gf.ui.estado.textContent = '';
-    c.enviar(gf.ult.pedido);
+    var u = gf.ui, a = u.a.value.trim(), b = u.b.value.trim();
+    if (t.min >= 1 && !a) return;
+    if (t.min >= 2 && !b) return;
+    var pedido = t.f(a, b), titulo = u.titulo.value.trim().replace(/["“”]/g, '');
+    if (titulo) pedido += ' com título "' + titulo + '"';
+    gfEnviar(pedido);
   }
 
   function gfEnviar(pedido) {
@@ -1133,7 +732,7 @@
     if (c.ocupado()) { gf.ui.estado.textContent = 'O Paulus ainda está respondendo. Espere terminar ou aperte Esc.'; gf.ui.estado.className = 'ft-estado erro'; return; }
     if (!gfTemTabela()) { gf.ui.estado.textContent = 'Escolha a tabela primeiro.'; gf.ui.estado.className = 'ft-estado erro'; return; }
     fecharDialogo(gf.m.dlg); gf.ui.estado.textContent = '';
-    c.enviar(pedido.replace(/\?$/, '') + gfSufixoAba() + (/\?$/.test(pedido) ? '?' : ''));
+    c.enviar(pedido);
   }
 
   function abrirGraficos(arquivos) {
@@ -1166,6 +765,6 @@
     abrirPdf: abrirPdf, abrirGraficos: abrirGraficos,
     // pedido de abrir a tela, escrito no chat: "central de pdf" / "painel de gráficos"
     ehPedidoGraficos: function (t) { return /^(?:(?:por favor|paulus|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|a\s+)?(?:painel|central|tela|menu|ferramentas?)\s+(?:de\s+)?gr[aá]ficos?(?:\s+(?:aqui|agora|por favor))?$/i.test(String(t || '').trim()); },
-    _teste: { gfColunas: gfColunas, gfPerfil: gfPerfil, gfEstado: gfEstado, gfPedido: gfPedido, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, norm: norm, nomesUnicos: nomesUnicos, gfBaixar: gfBaixar, nomeGrafico: nomeGrafico, svgParaPng: svgParaPng }
+    _teste: { gfColunas: gfColunas, TIPOS: TIPOS, norm: norm, nomesUnicos: nomesUnicos }
   };
 })();
