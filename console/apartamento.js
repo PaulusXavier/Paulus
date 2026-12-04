@@ -26,6 +26,62 @@
   };
   var PADRAO = { n: 24, valor: 1993.70, dia: 14, inicio: '2026-04', pag: {} };
 
+
+  // ---------------------------------------------------------------- memorial descritivo (acabamentos e instalações)
+  var MEMORIAL = {
+    geral: [
+      ['Empreendimento', 'Residencial Parque do Rio Branco · residencial multifamiliar'],
+      ['Estrutura', '5 torres de 4 pavimentos · 96 apartamentos tipo · 1 vaga de garagem coberta por apartamento'],
+      ['Área total construída', '11.728,63 m²'],
+      ['Local', 'Av. Presidente Castelo Branco, Calungá, Boa Vista/RR (o memorial cita o pórtico no nº 1.240; o contrato cita o lote no nº 1212)'],
+      ['Construção', 'CNR Incorporadora Ltda · direção: Cláudio Nascimento Rodrigues'],
+      ['Responsável técnico', 'Eng. civil Celino Juvêncio Ribeiro Pereira Jr.']
+    ],
+    unidade: [
+      ['Tipo 01 (o seu, A301)', 'sala de estar/jantar, cozinha com lavanderia integrada, área técnica, 1 suíte, 1 quarto, 1 banheiro social e varanda gourmet · 64,25 m²'],
+      ['Tipo 02', '1 suíte + 2 quartos · 73,99 m²'],
+      ['Tipo 03', '1 suíte + 1 quarto · 62,05 m²'],
+      ['Alvenaria', 'tijolo cerâmico vazado, parede de 13 cm (sem revestimentos)'],
+      ['Paredes internas', 'emassadas com massa acrílica, seladas e pintadas com tinta PVA fosca, branco gelo (2 demãos)'],
+      ['Cozinha, área de serviço e banheiros', 'paredes revestidas até o forro com cerâmica brilhosa, cor e tamanho definidos pelo arquiteto'],
+      ['Piso: salas, suítes e cozinhas', 'porcelanato polido liso de 1ª linha, rejunte flexível na cor do piso'],
+      ['Piso: lavanderia, banheiros, varanda e área técnica', 'porcelanato de 1ª linha antiderrapante (PEI 5, absorção de água < 0,5%)'],
+      ['Rodapés', 'mesmo material do piso, 10 cm de altura'],
+      ['Forro', 'gesso acartonado fixado na laje, com detalhe de dilatação 5×5 cm em todos os ambientes'],
+      ['Impermeabilização', 'manta asfáltica nos banheiros e junto aos ralos das áreas molhadas (NBR 9574)'],
+      ['Granito (Verde Pérola ou Preto, polido, mín. 2 cm)', 'bancadas de pia da cozinha e dos banheiros (exceto banheiro de serviço e lavanderia), soleiras, peitoris de janelas, balancins e guarda-corpos das varandas']
+    ],
+    esquadrias: [
+      ['Porta de entrada', 'MDF ou similar, esmalte sintético branco'],
+      ['Portas internas', 'MDF, esmalte sintético branco (nas áreas comuns: semi-oca laqueada, maçaneta de inox tipo alavanca)'],
+      ['Porta da varanda', 'correr, vidro temperado ou laminado 8 mm fumê, perfil de alumínio'],
+      ['Janelas', 'correr de duas folhas, vidro temperado 6 mm fumê, alumínio; calafetadas com silicone por dentro e por fora'],
+      ['Balancins (banheiros)', 'basculantes, vidro temperado ou laminado 8 mm fumê'],
+      ['Guarda-corpo da varanda', 'alumínio preto com vidro laminado fumê (ou ferro fundido), 1,20 m de altura']
+    ],
+    instalacoes: [
+      ['Elevador', '1 por torre, 5 paradas, norma NBR 5665'],
+      ['Antena e TV', 'infraestrutura e fiação de antena coletiva em quartos, sala e cozinha; tubulação para TV por assinatura'],
+      ['Internet', 'cabeamento estruturado para dados em alta velocidade'],
+      ['Telefonia', 'infraestrutura e fiação em quartos, sala e cozinha'],
+      ['Ar-condicionado', 'infraestrutura hidráulica e elétrica para quartos e sala (aparelhos não inclusos)'],
+      ['Água quente', 'não haverá sistema de água quente'],
+      ['Hidráulica e elétrica', 'conforme projeto, exigências municipais, da concessionária e ABNT; medidores de energia individuais'],
+      ['Segurança', 'combate a incêndio conforme normas e bombeiros · pára-raios · gerador para iluminação das áreas comuns · guarita com câmeras e interfone · portões eletrônicos nas garagens']
+    ],
+    comum: [
+      ['Espaços', '5 halls sociais com elevador · área de lazer · 96 vagas abrigadas · pórtico de acesso · 2 vestiários (fem./masc.) · sala de administração · guarita com banheiro · subestação · depósito de lixo'],
+      ['Hall dos elevadores', 'porcelanato natural PEI 5, mín. 60×60 cm'],
+      ['Banheiros e vestiários', 'porcelanato antiderrapante PEI 5, meia parede de cerâmica esmaltada, forro de gesso'],
+      ['Fachada', 'paredes rebocadas com impermeabilizante, pintura acrílica sobre massa PVA']
+    ],
+    construtora: [
+      ['Fica com a construtora', 'louças (bacias sanitárias) · metais (torneiras, duchas higiênicas, chuveiros) · luminárias · espelhos de tomadas e interruptores'],
+      ['Não fica com a construtora', 'box dos banheiros · mobiliário da administração, lazer e halls · TV, som · eletrodomésticos (geladeira, fogão, bebedouro) · também por conta do comprador, segundo o contrato: armários embutidos, espelho de banheiro, fogão, exaustor e ar-condicionado']
+    ]
+  };
+  var MEMORIAL_TITULOS = [['geral', 'Dados gerais'], ['unidade', 'Seu apartamento (acabamentos)'], ['esquadrias', 'Portas e esquadrias'], ['instalacoes', 'Instalações e equipamentos'], ['comum', 'Áreas comuns'], ['construtora', 'O que a construtora entrega (e o que não)']];
+
   // ---------------------------------------------------------------- cálculo (puro, testável)
   function z(n) { return (n < 10 ? '0' : '') + n; }
   function chaveMes(ano, mes) { return ano + '-' + z(mes); }
@@ -248,6 +304,18 @@
     return f;
   }
 
+
+  function abaMemorial() {
+    var f = h('div', { class: 'ap-sec' });
+    f.appendChild(h('p', { class: 'ap-nota', text: 'Resumo do memorial descritivo de acabamentos do Residencial Parque do Rio Branco. Vale o texto do memorial e do contrato; o construtor pode trocar material por equivalente ou superior se faltar no mercado.' }));
+    MEMORIAL_TITULOS.forEach(function (t, i) {
+      var d = h('details', { class: 'ap-bloco ap-det-b', open: i < 2 }, [h('summary', { text: t[1] })]);
+      MEMORIAL[t[0]].forEach(function (l) { d.appendChild(linha(l[0], l[1])); });
+      f.appendChild(d);
+    });
+    return f;
+  }
+
   function abaAjustes() {
     var e = estado;
     var inN = h('input', { type: 'number', min: '1', max: '120', value: String(e.n), inputmode: 'numeric', 'aria-label': 'Quantidade de parcelas' });
@@ -293,6 +361,7 @@
     U.abas.forEach(function (b) { var on = b.getAttribute('data-aba') === aba; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); });
     if (aba === 'parcelas') { U.corpo.appendChild(resumo(r)); U.corpo.appendChild(tabelaParcelas(r)); }
     else if (aba === 'contrato') U.corpo.appendChild(abaContrato(r));
+    else if (aba === 'memorial') U.corpo.appendChild(abaMemorial());
     else U.corpo.appendChild(abaAjustes());
     U.sub.textContent = CONTRATO.empresa + ' · ' + CONTRATO.unidade + ' · ' + CONTRATO.empreendimento;
     var b = document.getElementById('ap2'); if (b) { b.classList.toggle('has-alert', r.atrasadas > 0); }
@@ -336,12 +405,13 @@
     '.ap-sec{display:flex;flex-direction:column;gap:12px}.ap-bloco{border:1px solid var(--bd,#37e6ff33);background:var(--panel,#081c26);border-radius:12px;padding:12px 14px}' +
     '.ap-bloco h3{margin:0 0 8px;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--c,#37e6ff)}' +
     '.ap-kv{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid var(--bd,#37e6ff22);font-size:14px}.ap-kv:last-of-type{border-bottom:0}.ap-kv span{color:var(--mut,#9cc3cd);white-space:pre}.ap-kv b{text-align:right;font-weight:600;overflow-wrap:anywhere}' +
+    '.ap-det-b summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--c,#37e6ff)}.ap-det-b .ap-kv{flex-direction:column;gap:2px}.ap-det-b .ap-kv b{text-align:left;font-weight:500}' +
     '#ap2.has-alert{box-shadow:0 0 0 2px var(--red,#ff6b5e) inset}' +
     '@media (max-width:560px){.ap-l{grid-template-columns:auto 1fr auto;grid-template-areas:"a b e" "a c d"}.ap-l .ap-ck{grid-area:a}.ap-l .ap-l-info{grid-area:b}.ap-l .ap-tag{grid-area:e;justify-self:end}.ap-l .ap-l-val{grid-area:c;text-align:left}.ap-l .ap-det{grid-area:d;justify-self:end;min-height:40px}.ap-kv{flex-direction:column;gap:2px}.ap-kv b{text-align:left}}';
 
   function criarPainel() {
     var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-    var abas = [['parcelas', 'Parcelas'], ['contrato', 'Contrato'], ['ajustes', 'Ajustes']];
+    var abas = [['parcelas', 'Parcelas'], ['contrato', 'Contrato'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
     U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; desenhar(); U.corpo.scrollTop = 0; } } }); });
     U.sub = h('small'); U.corpo = h('div', { class: 'ap-corpo' }); U.sync = h('div', { class: 'ap-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
     painel = h('div', { class: 'ap-pn', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Apartamento: acompanhamento das parcelas', hidden: true }, [
@@ -365,7 +435,7 @@
     try { if (calcular(estado, hojeData()).atrasadas && b) b.classList.add('has-alert'); } catch (e) { /* ok */ }
   }
 
-  window.PaulusApto = { calcular: calcular, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
+  window.PaulusApto = { memorial: MEMORIAL, calcular: calcular, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   }
