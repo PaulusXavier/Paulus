@@ -1,0 +1,20 @@
+# Meu apartamento (parcelas do autofinanciamento)
+
+> Uso individual. Botão de casa no cabeçalho do console (`#ap2`). Os dados ficam no aparelho (localStorage) e, com o login do Firebase, sincronizam entre aparelhos. Nada passa pelo Worker nem pela IA.
+
+## Regra do Firebase (para sincronizar)
+Firebase Console → Firestore Database → Regras. **Acrescente**, sem apagar as outras:
+
+```
+match /paulus_apto/{uid}/dados/{doc} {
+  allow read, write: if request.auth != null && request.auth.uid == uid;
+}
+```
+Sem a regra, o painel avisa e continua salvando só neste aparelho.
+
+## Como usar
+- **Parcelas**: resumo (próxima parcela, pagas, faltam, atraso com estimativa de multa 2% + juros 1% a.m.), barras de progresso (parcelas e autofinanciamento com a entrada) e a lista mês a mês. Marque a caixa para dar a parcela como paga; o lápis registra data, **valor realmente pago** (o boleto sofre reajuste INCC/IGP-M) e observação.
+- **Contrato**: dados do imóvel, valores, prazos (obra 30/04/2028 + tolerância de 180 dias), reajuste, atraso e rescisão.
+- **Ajustes**: quantidade, valor, dia do vencimento e mês da 1ª parcela; baixar cópia .json.
+
+Padrão: 24 parcelas de R$ 1.993,70, vencimento dia 14, a partir de 04/2026 (termina em 03/2028). O contrato fala em 15/04/2026 para a primeira; se o boleto for até 04/2028, ajuste para 25 parcelas.
