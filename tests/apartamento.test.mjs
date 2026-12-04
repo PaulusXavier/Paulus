@@ -41,3 +41,10 @@ test('apartamento: ajustes inválidos voltam ao padrão e a tolerância da obra 
   assert.equal(`${r.limiteTolerancia.getFullYear()}-${r.limiteTolerancia.getMonth() + 1}-${r.limiteTolerancia.getDate()}`, '2028-10-27');
   assert.equal(A.calcular({ n: 25 }, new Date(2026, 11, 3)).ultima.vencIso, '2028-04-14');
 });
+
+test('apartamento: memorial tem os blocos e a unidade Tipo 01 de 64,25 m²', () => {
+  const m = A.memorial;
+  assert.deepEqual(Object.keys(m), ['geral', 'unidade', 'esquadrias', 'instalacoes', 'comum', 'construtora']);
+  assert.match(m.unidade[0][1], /64,25 m²/);
+  assert.match(m.geral[2][1], /11\.728,63/);
+});
