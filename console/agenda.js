@@ -201,6 +201,7 @@
     try {
       var x = JSON.parse(lsGet(STORE) || '{}'), out = {}, bad = false;
       Object.keys(x.days || {}).forEach(function (k) {
+        if (!/^\d{4}-\d\d-\d\d$/.test(k)) return;   // a chave entra em atributos HTML (ver onSnap)
         out[k] = (x.days[k] || []).map(function (e) { var t = dec(e.text); if (t === null) { bad = true; return null; } return Object.assign({}, e, { text: t }); }).filter(Boolean);
       });
       if (bad) return false;
@@ -261,6 +262,8 @@
     if (!state.key) return;
     var cloud = {}, locked = {}, docs = 0, unread = 0;
     snap.forEach(function (d) {
+      // O id do documento vira chave de dia e entra em atributos HTML: só vale AAAA-MM-DD (id forjado na nuvem nunca chega ao innerHTML).
+      if (!/^\d{4}-\d\d-\d\d$/.test(d.id)) return;
       var data = d.data() || {}, raw = [];
       if (Array.isArray(data.entries)) raw = data.entries.filter(function (e) { return e && e.text; });
       else if (data.text) raw = [{ text: data.text, createdAt: data.updatedAt && data.updatedAt.toMillis ? data.updatedAt.toMillis() : Date.now() }];
