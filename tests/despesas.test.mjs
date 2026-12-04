@@ -89,8 +89,8 @@ test('despesas: calendário .ics repete todo mês, com alarme, e termina no "at�
 test('despesas: planilha .csv com ; e vírgula decimal', () => {
   const pag = { '2026-12': { agua: { d: '2026-12-01', v: 89.9, o: 'PIX; 2ª via' } } };
   const csv = D.montarCsv(D.normalizar({ pag }), new Date(2026, 11, 4)).split('\r\n');
-  assert.equal(csv[0], 'Mês;Despesa;Vencimento;Situação;Valor previsto;Valor pago;Pago em;Observação');
-  assert.equal(csv[1], 'dezembro de 2026;Água e esgoto;01/12/2026;Paga;;89,90;01/12/2026;"PIX; 2ª via"');
+  assert.equal(csv[0], 'Mês;Despesa;Vencimento;Situação;Valor previsto;Valor pago;Pago em;Observação;Categoria;Tipo');
+  assert.equal(csv[1], 'dezembro de 2026;Água e esgoto;01/12/2026;Paga;;89,90;01/12/2026;"PIX; 2ª via";Contas da casa;Fixa');
   assert.equal(csv.length, 6);   // cabeçalho + 4 despesas + linha vazia final
 });
 
@@ -103,4 +103,95 @@ test('despesas: botão, script, cache offline, build e atalho no chat estão lig
   const c = ler('console/console.js');
   assert.match(c, /ids: \['ap2', 'dp', 'sx', 'cq'\]/); assert.match(c, /dp: 'Minhas despesas'/);
   assert.match(c, /id: 'painel-despesas'/);
+});
+
+
+test('despesas: categorias, dados de pagamento e lembrete são normalizados', () => {
+  const pad = D.normalizar(null).contas;
+  assert.deepEqual(J(pad.map(c => c.cat)), ['Contas da casa', 'Contas da casa', 'Contas da casa', 'Moradia']);
+  assert.ok(pad.every(c => c.aviso === 1 && c.nota === ''));
+  const e = D.normalizar({ contas: [
+    { id: 'a', nome: 'Plano de saúde', dia: 10, cat: 'Saúde', nota: '  Pix 123  ', aviso: 3 },
+    { id: 'b', nome: 'Curso', dia: 12, cat: 'Inventada', aviso: 99 },
+    { id: 'energia', nome: 'Luz', dia: 3 }   // dado antigo, sem categoria: assume a do padrão
+  ] });
+  assert.deepEqual(J(e.contas.map(c => [c.cat, c.nota, c.aviso])), [['Saúde', 'Pix 123', 3], ['Outros', '', 1], ['Contas da casa', '', 1]]);
+  assert.ok(D.categorias.indexOf('Moradia') >= 0);
+});
+
+test('despesas: orçamento e despesas avulsas valem só para o mês e entram nos totais', () => {
+  const hoje = new Date(2026, 11, 4);
+  const e = { orcamento: 3500, extras: { '2026-12': [{ id: 'iptu', nome: 'IPTU', dia: 10, valor: 420, cat: 'Impostos', icone: '🏛️' }, { nome: '' }], 'lixo': [{ nome: 'x' }] } };
+  assert.equal(D.normalizar(e).orcamento, 3500);
+  assert.equal(D.normalizar({ orcamento: -5 }).orcamento, 0);
+  assert.equal(D.normalizar(e).extras.lixo, undefined);
+  const dez = D.itensDoMes(e, '2026-12', hoje);
+  assert.deepEqual(J(dez.map(x => x.id)), ['agua', 'internet', 'energia', 'aluguel', 'iptu']);
+  const iptu = dez[4];
+  assert.equal(iptu.extra, true); assert.equal(iptu.cat, 'Impostos'); assert.equal(iptu.status, 'pendente');
+  assert.equal(D.itensDoMes(e, '2027-01', hoje).some(x => x.id === 'iptu'), false);   // não se repete
+  const r = D.resumoMes(dez);
+  assert.equal(r.aPagar, 420); assert.equal(r.total, 420);
+  // uma avulsa de mês passado, sem pagamento, conta como atrasada
+  const atr = D.atrasadasGeral({ extras: { '2026-10': [{ id: 'x1', nome: 'Conserto', dia: 7, valor: 200 }] } }, hoje);
+  assert.ok(atr.some(x => x.id === 'x1' && x.chave === '2026-10'));
+  assert.equal(D.primeiroMes(D.normalizar({ extras: { '2026-10': [{ id: 'x1', nome: 'Conserto' }] } })), '2026-10');
+  // histórico separa por categoria e soma as avulsas
+  const pag = { '2026-12': { iptu: { d: '2026-12-10', v: 430, o: '' }, aluguel: { d: '2026-12-05', v: 1500, o: '' } } };
+  const hist = D.historico({ extras: e.extras, pag }, new Date(2026, 11, 20), 3);
+  assert.equal(hist[2].avulsas, 430); assert.equal(hist[2].porCat.Impostos, 430); assert.equal(hist[2].porCat.Moradia, 1500);
+  // aparece na planilha como avulsa
+  assert.match(D.montarCsv(D.normalizar({ extras: e.extras, pag }), new Date(2026, 11, 20)), /IPTU;10\/12\/2026;Paga;420,00;430,00;10\/12\/2026;;Impostos;Avulsa/);
+});
+
+test('despesas: variação contra o mês anterior, atraso no pagamento e último valor pago', () => {
+  const pag = {
+    '2026-12': { energia: { d: '2026-12-03', v: 200, o: '' } },
+    '2027-01': { energia: { d: '2027-01-08', v: 250, o: '' } }
+  };
+  const jan = D.itensDoMes({ pag }, '2027-01', new Date(2027, 0, 20)).filter(x => x.id === 'energia')[0];
+  assert.equal(jan.ant, 200); assert.equal(jan.pago, 250); assert.equal(jan.atraso, 5);
+  const dez = D.itensDoMes({ pag }, '2026-12', new Date(2027, 0, 20)).filter(x => x.id === 'energia')[0];
+  assert.equal(dez.atraso, 0); assert.equal(dez.ant, 0);
+  assert.deepEqual(J(D.ultimoPago({ pag }, 'energia', '2027-02')), { valor: 250, mes: '2027-01' });
+  assert.deepEqual(J(D.ultimoPago({ pag }, 'energia', '2027-01')), { valor: 200, mes: '2026-12' });
+  assert.equal(D.ultimoPago({ pag }, 'agua', '2027-02'), null);
+  assert.equal(D.ultimoPago({ pag }, 'energia', '2028-06'), null);   // mais de 12 meses atrás
+});
+
+test('despesas: texto do mês para colar no WhatsApp', () => {
+  const pag = { '2026-12': { agua: { d: '2026-12-01', v: 89.9, o: '' } } };
+  const t = D.montarTexto({ pag, orcamento: 2000 }, '2026-12', new Date(2026, 11, 4));
+  const l = t.split('\n');
+  assert.equal(l[0], 'Despesas de dezembro de 2026');
+  assert.equal(l[1], '✅ Água e esgoto — R$ 89,90 (paga em 01/12/2026)');
+  assert.equal(l[2], '⚠️ Internet (venceu 02/12)');
+  assert.equal(l[4], '⏳ Aluguel (vence 05/12)');
+  assert.match(t, /Pago: R\$ 89,90 \(1 de 4\)/);
+  assert.match(t, /A pagar: valores a informar/);
+  assert.match(t, /Orçamento: R\$ 2\.000,00/);
+  assert.match(D.montarTexto(null, '2026-11', new Date(2026, 11, 4)), /Nenhuma despesa neste mês\./);
+});
+
+test('despesas: calendário respeita os dias de aviso e leva os dados de pagamento', () => {
+  const bruto = D.montarIcs(D.normalizar({ contas: [
+    { id: 'a', nome: 'Aluguel', dia: 5, desde: '2026-12', aviso: 3, nota: 'Pix 99999' },
+    { id: 'b', nome: 'Internet', dia: 2, desde: '2026-12', aviso: 0 },
+    { id: 'c', nome: 'Água', dia: 1, desde: '2026-12' }
+  ] }), new Date(Date.UTC(2026, 11, 4, 12, 0, 0)));
+  const ics = bruto.replace(/\r\n /g, '');
+  assert.match(ics, /TRIGGER:-P2DT15H/);             // 3 dias antes, às 9h
+  assert.match(ics, /vence em 3 dias/);
+  assert.match(ics, /Dados: Pix 99999/);
+  assert.equal((ics.match(/TRIGGER:-PT15H/g) || []).length, 1);   // só a Água (1 dia antes)
+  assert.equal((ics.match(/BEGIN:VALARM/g) || []).length, 5);   // aluguel 2 (3 dias antes + no dia), internet 1 (só no dia), água 2
+  assert.equal((ics.match(/TRIGGER:PT8H/g) || []).length, 3);   // todas avisam no dia
+  assert.ok(bruto.split('\r\n').every(l => l.length <= 75));
+});
+
+test('despesas: a tela usa só textContent e traz desfazer, filtros, restauração e foco', () => {
+  const src = readFileSync(new URL('../console/despesas.js', import.meta.url), 'utf8');
+  assert.ok(!/\.innerHTML\s*=/.test(src) && !/insertAdjacentHTML/.test(src));
+  ['Desfazer', 'Restaurar cópia', 'Despesa avulsa', 'Copiar resumo', 'Orçamento do mês', 'Por categoria'].forEach(t => assert.ok(src.includes(t), t));
+  assert.ok(!/=>|\blet\s|\bconst\s/.test(src.replace(/\/\*[\s\S]*?\*\//, '')), 'precisa continuar em ES5');
 });
