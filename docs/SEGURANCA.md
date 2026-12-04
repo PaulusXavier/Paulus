@@ -86,3 +86,16 @@ O cartão de socorro é a única camada que funciona sem internet e sem IA, ent�
 - Pergunta geral ("o que fazer em caso de ameaça de morte?", "qual o fluxo para criança abandonada?") continua indo para a IA e a base de normas.
 
 Ao achar uma frase nova que ficou de fora, acrescente-a ao teste **e** ao detector, e rode também a lista de frases comuns do trabalho para conferir que não virou falso alarme. Não entram expressões ambíguas demais (por exemplo, "estou com uma corda em casa").
+
+## Revisão de segurança (dez/2026)
+Corrigido nesta rodada:
+- **Login Firebase:** token de conta **anônima** (`sign_in_provider: anonymous`) nunca vale. Antes, quem descobrisse a chave pública do app criava uma conta em segundos e entrava no Worker quando as listas `FIREBASE_EMAILS`/`FIREBASE_DOMINIOS` não estavam configuradas. Recomendado também: desligar "Anônimo" e o cadastro livre no Console do Firebase (Authentication → Método de login) e configurar `FIREBASE_EMAILS`.
+- **Corpo dos pedidos:** `worker/corpo.mjs` (`lerTextoLimitado`) lê com teto real de bytes e para ao passar do limite, mesmo sem `Content-Length` ou com ele falso. Vale para login, pergunta, pesquisa, PDF, investigação, voz e push.
+- **Push:** a lista de endpoints deixou de aceitar qualquer `*.googleapis.com`/`*.apple.com`; só os hosts dos serviços de push (FCM, Mozilla autopush, Apple Web Push, WNS).
+- **Limite por IP** também em `/voz` e `/cota` (antes só as perguntas tinham).
+- **Cabeçalhos** em toda resposta do Worker: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Permissions-Policy`.
+- **Agenda:** o id de documento vindo do Firestore e as chaves do armazenamento local só valem no formato `AAAA-MM-DD` (id forjado na nuvem não chega mais ao `innerHTML`).
+- **CSP do console:** `frame-src 'none'` e `manifest-src 'self'` (service worker: `paulus-console-v27`).
+- **Servidor de voz:** o texto tem teto de 8000 caracteres antes de qualquer processamento.
+
+Limite conhecido, não alterado: a cifra `enc1` da agenda (`console/agenda.js`) é caseira (fluxo derivado de FNV-1a, sem autenticação da mensagem) e a chave vem de um SHA-256 simples da senha. Trocá-la por AES-GCM + PBKDF2 exige mudar o Argo junto (mesmo formato nos dois apps) e migrar as notas já gravadas; por isso ficou como próximo passo. Até lá, use uma senha longa.
