@@ -788,6 +788,12 @@
     return f;
   }
 
+  // aba 3D: maquete do apartamento A301 (motor em apartamento3d.js, sem internet)
+  function abaMaquete() {
+    if (!window.PaulusApto3D || !window.PaulusApto3D.montar) return h('p', { class: 'ap-nota', text: 'A maquete 3D não carregou (apartamento3d.js). Atualize a página.' });
+    try { return window.PaulusApto3D.montar(); } catch (e) { return h('p', { class: 'ap-nota', text: 'Este aparelho não conseguiu desenhar a maquete 3D (canvas indisponível).' }); }
+  }
+
   function abaMemorial() {
     var f = h('div', { class: 'ap-sec' });
     f.appendChild(h('p', { class: 'ap-nota', text: 'Resumo do memorial descritivo de acabamentos do Residencial Parque do Rio Branco. Vale o texto do memorial e do contrato; o construtor pode trocar material por equivalente ou superior se faltar no mercado.' }));
@@ -842,6 +848,7 @@
   function desenhar() {
     if (!painel) return;
     var r = calcular(estado, hojeData());
+    if (window.PaulusApto3D) window.PaulusApto3D.parar();   // para o laço de desenho da maquete ao trocar de aba
     U.corpo.textContent = '';
     U.abas.forEach(function (b) { var on = b.getAttribute('data-aba') === aba; b.setAttribute('aria-selected', String(on)); b.setAttribute('tabindex', on ? '0' : '-1'); b.classList.toggle('on', on); if (on) { try { b.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* ok */ } } });
     U.corpo.classList.toggle('larga', aba === 'parcelas'); U.corpo.setAttribute('aria-labelledby', 'ap-tab-' + aba);
@@ -854,6 +861,7 @@
     else if (aba === 'orcamento') U.corpo.appendChild(abaOrcamento());
     else if (aba === 'contrato') U.corpo.appendChild(abaContrato(r));
     else if (aba === 'condominio') U.corpo.appendChild(abaCondominio(r));
+    else if (aba === '3d') U.corpo.appendChild(abaMaquete());
     else if (aba === 'memorial') U.corpo.appendChild(abaMemorial());
     else U.corpo.appendChild(abaAjustes());
     U.sub.textContent = CONTRATO.empresa + ' · ' + CONTRATO.unidade + ' · ' + CONTRATO.empreendimento;
@@ -955,7 +963,7 @@
 
   function criarPainel() {
     var st = document.createElement('style'); st.textContent = CSS + CSS2 + CSS3; document.head.appendChild(st);
-    var abas = [['parcelas', 'Parcelas'], ['orcamento', 'Orçamento'], ['contrato', 'Contrato'], ['condominio', 'Condomínio'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
+    var abas = [['parcelas', 'Parcelas'], ['orcamento', 'Orçamento'], ['contrato', 'Contrato'], ['condominio', 'Condomínio'], ['3d', '3D'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
     U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', id: 'ap-tab-' + a[0], 'aria-controls': 'ap-painel', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; avisoLote = null; desenhar(); U.corpo.scrollTop = 0; } } }); });
     U.sub = h('small'); U.corpo = h('div', { class: 'ap-corpo', id: 'ap-painel', role: 'tabpanel' }); U.sync = h('div', { class: 'ap-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
     painel = h('div', { class: 'ap-pn', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Apartamento: acompanhamento das parcelas', hidden: true }, [
@@ -975,6 +983,7 @@
   function mostrar(v) {
     if (!painel) criarPainel();
     aberto = typeof v === 'boolean' ? v : !aberto; painel.hidden = !aberto;
+    if (!aberto && window.PaulusApto3D) window.PaulusApto3D.parar();
     var b = document.getElementById('ap2'); if (b) { b.setAttribute('aria-expanded', String(aberto)); b.classList.toggle('on', aberto); }
     if (aberto) { desenhar(); carregarNuvem(); }
   }
