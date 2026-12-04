@@ -639,6 +639,16 @@
     "caracteres": 21632
   },
   {
+    "doc": "economia-despesas-apartamento-guia-apoio",
+    "titulo": "Economia pessoal: despesas e acompanhamento do apartamento, guia de apoio (não é norma)",
+    "norma": "Síntese própria de apoio para o Paulus explicar o controle de despesas do mês e o acompanhamento de compra de imóvel na planta com parcelamento direto (reajuste por INCC e IGP-M, saldo nas chaves, financiamento, atraso, distrato, vistoria), ligados aos painéis Despesas e Meu apartamento do console. Não reproduz nenhum texto de lei ou contrato. Valores, índices, tarifas e regras mudam e vêm do contrato, da fatura e das fontes oficiais.",
+    "ano": 2026,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 4,
+    "caracteres": 1370
+  },
+  {
     "doc": "economia-guia-apoio",
     "titulo": "Economia no trabalho do serviço: guia de apoio (não é norma)",
     "norma": "Síntese própria de apoio para o Paulus explicar economia em linguagem simples a profissionais e famílias do CRAS e da rede do SUAS, de conceitos a indicadores, juros, finanças pessoais, trabalho e renda, Roraima e treino com cálculos. Não reproduz nenhum texto. Valores vigentes (Selic, IPCA, salário mínimo, câmbio, PIB, linhas de programas) mudam e vêm das fontes oficiais, não deste guia.",
