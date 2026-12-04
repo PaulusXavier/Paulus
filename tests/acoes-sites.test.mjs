@@ -157,3 +157,12 @@ test('pesquisar no site: sem assunto ou com site que não pesquisa NÃO abre', a
     assert.deepEqual(abertos, [], frase);
   }
 });
+
+test('Âmbar: "âmbar", "ambar energia" e "conta de luz" abrem a agência virtual', async () => {
+  for (const frase of ['âmbar', 'Ambar', 'ambar energia', 'abrir a âmbar', 'conta de luz']) {
+    const { P, abertos } = montar();
+    const r = await P.perguntar(frase);
+    assert.equal(r.tipo, 'acao', frase);
+    assert.deepEqual(abertos, ['https://agenciavirtual.ambarenergia-rr.com.br/'], frase);
+  }
+});
