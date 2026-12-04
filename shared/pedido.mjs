@@ -162,10 +162,10 @@ export function trechosParaOPedido(modo, pergunta, padrao) {
 // para a resposta de rotina não mudar; o que muda é o que precisa mudar.
 //   pref.tamanho === 'curto' (memória do aparelho) continua mandando no teto de respostas comuns.
 // Pedido de DESENHO ("desenhe um fluxograma", "faça um esquema do PAIF", "ilustre"): a IA responde com um bloco ```svg que o console desenha na tela.
-const RE_DESENHO = /\b(desenh(a|e|ar|o|os|ando)|draw(ing)?|sketch(es)?|ilustr(a|e|ar|acao|acoes)|illustrat(e|ion)|esbo(c|ç)(a|e|ar|o)|croqui|fluxograma|organograma|diagrama|infografico|mapa mental|mapa conceitual|linha do tempo|cartaz|banner|logotipo|logomarca|icone|pictograma|imagem|arte|grafico|chart|poster|cena|personagem|paisagem|capa|convite|svg)\b/;
+const RE_DESENHO = /\b(desenh(a|e|ar|o|os|ando)|draw(ing)?|sketch(es)?|ilustr(a|e|ar|acao|acoes)|illustrat(e|ion)|esbo(c|ç)(a|e|ar|o)|croqui|fluxograma|organograma|diagrama|infografico|mapa mental|mapa conceitual|linha do tempo|swot|kanban|genograma|espinha de peixe|ishikawa|cartaz|banner|logotipo|logomarca|icone|pictograma|imagem|arte|grafico|chart|poster|cena|personagem|paisagem|capa|convite|svg)\b/;
 export function pedidoDeDesenho(texto) {
   const t = String(texto == null ? '' : texto).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  if (/\b(desenh(a|e|ar)|monte|montar|crie|criar|gere|gerar|faca|fazer)\s+(um|uma|o|a)?\s*(ciclo|piramide|funil|venn|diagrama de venn|matriz|ecomapa|genograma|comparativo)\b/.test(t) && !/\b(resumo|explique|explicacao|o que e)\b/.test(t)) return true;
+  if (/\b(desenh(a|e|ar)|monte|montar|crie|criar|gere|gerar|faca|fazer)\s+(um|uma|o|a)?\s*(ciclo|piramide|funil|venn|diagrama de venn|matriz|ecomapa|genograma|comparativo|swot|kanban|checklist visual)\b/.test(t) && !/\b(resumo|explique|explicacao|o que e)\b/.test(t)) return true;
   if (!RE_DESENHO.test(t)) return false;
   // Um substantivo visual precisa estar em contexto de pedido; não acione por alguém só mencionar uma imagem ou gráfico.
   const temAcao = /\b(desenh(a|e|ar)|draw|sketch|ilustr(a|e|ar)|illustrat|esbo(c|ç)(a|e|ar)|faca|faz|crie|criar|gere|gerar|monte|montar|produza|produzir|cria|make|create|design|renderize)\b/.test(t);
