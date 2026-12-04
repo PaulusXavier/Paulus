@@ -35,6 +35,7 @@
 // o tipo escolhe quantos trechos buscar, o tamanho da resposta e a temperatura.
 // O Worker não grava nada: nem pergunta, nem resposta, nem IP (o IP só fica na memória, por um minuto).
 
+import { lerTextoLimitado, CABECALHOS_SEGURANCA } from './corpo.mjs';
 import { firebaseLigado, verificarFirebase } from './firebase.mjs';
 import { tratarPush } from './push.mjs';
 import { loginLigado, entrar, criarSessao, verificarSessao, tokenDoPedido, criarFreio, normalizarUsuario, MAX_SENHA, MAX_USUARIO } from './auth.mjs';
@@ -399,6 +400,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       'Access-Control-Max-Age': '86400',
       'Vary': 'Origin'
     };
+    Object.assign(cors, CABECALHOS_SEGURANCA);
     const json = function (obj, status) {
       return new Response(JSON.stringify(obj), { status: status || 200, headers: Object.assign({}, cors, { 'Content-Type': 'application/json; charset=utf-8' }) });
     };
@@ -440,8 +442,9 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       // Teto por IP em qualquer usuário: o freio abaixo é por IP + usuário, e trocar de usuário a cada tentativa o contornaria
       // (cada tentativa também gasta uma derivação PBKDF2). Vale só por instância do Worker, como o limite de perguntas.
       if (estourouLimiteLogin(ipDoPedido)) return json({ erro: 'Muitas tentativas. Aguarde para tentar de novo.', espera: 60 }, 429);
-      const bruto = await request.text();
-      if (bruto.length > 2000) return json({ erro: 'Pedido grande demais.' }, 413);
+      const lidoLogin = await lerTextoLimitado(request, 2000);
+      if (lidoLogin.grande) return json({ erro: 'Pedido grande demais.' }, 413);
+      const bruto = lidoLogin.texto;
       let dados;
       try { dados = JSON.parse(bruto); } catch (e) { dados = null; }
       if (!dados || typeof dados.usuario !== 'string' || typeof dados.senha !== 'string' || !dados.usuario.trim() || !dados.senha) return json({ erro: 'Informe usuário e senha.' }, 400);
@@ -476,7 +479,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
     if (rota === '/pesquisa/pdf') {
       if (Number(request.headers.get('Content-Length')) > 2048) return json({ erro: 'Pedido grande demais.' }, 413);
       let dados;
-      try { const cru = await request.text(); if (cru.length > 2048) return json({ erro: 'Pedido grande demais.' }, 413); dados = JSON.parse(cru); } catch (e) { return json({ erro: 'JSON inválido.' }, 400); }
+      try { const lido = await lerTextoLimitado(request, 2048); if (lido.grande) return json({ erro: 'Pedido grande demais.' }, 413); dados = JSON.parse(lido.texto); } catch (e) { return json({ erro: 'JSON inválido.' }, 400); }
       if (!dados || typeof dados.url !== 'string') return json({ erro: 'Informe a URL do PDF público.' }, 400);
       try {
         const pdf = await baixarPdfPublico(dados.url);
@@ -486,7 +489,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
     if (rota === '/pesquisa' || rota === '/pesquisa/pagina') {
       if (Number(request.headers.get('Content-Length')) > 4096) return json({ erro: 'Pedido grande demais.' }, 413);
       let dados;
-      try { const cru = await request.text(); if (cru.length > 4096) return json({ erro: 'Pedido grande demais.' }, 413); dados = JSON.parse(cru); } catch (e) { return json({ erro: 'JSON inválido.' }, 400); }
+      try { const lido = await lerTextoLimitado(request, 4096); if (lido.grande) return json({ erro: 'Pedido grande demais.' }, 413); dados = JSON.parse(lido.texto); } catch (e) { return json({ erro: 'JSON inválido.' }, 400); }
       if (!dados || typeof dados !== 'object' || Array.isArray(dados)) return json({ erro: 'JSON inválido.' }, 400);
       if (rota === '/pesquisa') {
         const consulta = typeof dados.query === 'string' ? dados.query.trim().slice(0, 500) : '';
@@ -502,7 +505,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
     if (rota === '/investigacao') {
       if (Number(request.headers.get('Content-Length')) > 2048) return json({ erro: 'Pedido grande demais.' }, 413);
       let dados;
-      try { const cru = await request.text(); if (cru.length > 2048) return json({ erro: 'Pedido grande demais.' }, 413); dados = JSON.parse(cru); } catch (e) { return json({ erro: 'JSON inválido.' }, 400); }
+      try { const lido = await lerTextoLimitado(request, 2048); if (lido.grande) return json({ erro: 'Pedido grande demais.' }, 413); dados = JSON.parse(lido.texto); } catch (e) { return json({ erro: 'JSON inválido.' }, 400); }
       const pergunta = dados && (typeof dados.query === 'string' ? dados.query : dados.question);
       if (typeof pergunta !== 'string' || !pergunta.trim()) return json({ erro: 'Informe a pergunta de investigação.' }, 400);
       if (temDadoPessoal(pergunta)) return json({ erro: AVISO_PESSOAL }, 400);
@@ -522,6 +525,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       } catch (e) { return json({ erro: 'Investigação não encontrada ou estado indisponível.' }, 404); }
     }
     // Voz própria (worker/voz.mjs): só repassa o texto ao servidor de voz; não usa a IA nem o corpo de pergunta abaixo.
+    if ((rota === '/voz' || rota === '/cota') && estourouLimite(ipDoPedido)) return json({ erro: 'Muitos pedidos. Aguarde um minuto.' }, 429);
     if (rota === '/voz') return tratarVoz(request, env, json, cors);
     // Cota da IA (worker/cota.mjs): quanto da franquia diária do Workers AI já foi usado, quando acaba e quando renova.
     // Só números agregados (neurons por hora e por modelo); não usa a IA nem lê pergunta, resposta ou conversa. Exige o mesmo login das demais rotas.
@@ -530,7 +534,9 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
 
     // Pedido só de texto: até 64 KB. Com foto ou até cinco páginas escaneadas, já reduzidas no aparelho, o teto sobe.
     if (Number(request.headers.get('Content-Length')) > CORPO_MAX_COM_IMAGEM) return json({ erro: 'Pedido grande demais.' }, 413);
-    const texto = await request.text();
+    const lidoCorpo = await lerTextoLimitado(request, CORPO_MAX_COM_IMAGEM);
+    if (lidoCorpo.grande) return json({ erro: 'Pedido grande demais.' }, 413);
+    const texto = lidoCorpo.texto;
     if (texto.length > CORPO_MAX_COM_IMAGEM || (texto.length > MAX_CORPO && texto.indexOf('"imagem"') < 0 && texto.indexOf('"imagens"') < 0)) return json({ erro: 'Pedido grande demais.' }, 413);
     let corpo;
     // Chaves que redefinem a conversão para texto (ex.: {"toString":1}) fazem String()/join() estourarem em qualquer campo: saem na leitura.

@@ -91,6 +91,9 @@ export async function verificarFirebase(env, token, opcoes) {
   if (typeof carga.iat !== 'number' || carga.iat > s + FOLGA_S) return null;
   if (typeof carga.auth_time === 'number' && carga.auth_time > s + FOLGA_S) return null;
 
+  // Conta anônima (signInAnonymously) não identifica ninguém: quem descobrir a chave pública do app cria uma em segundos. Nunca vale.
+  const provedor = carga.firebase && typeof carga.firebase === 'object' ? carga.firebase.sign_in_provider : '';
+  if (provedor === 'anonymous') return null;
   const email = typeof carga.email === 'string' ? carga.email.trim().toLowerCase() : '';
   const emails = lista(env.FIREBASE_EMAILS), dominios = lista(env.FIREBASE_DOMINIOS);
   if (emails.length || dominios.length) {

@@ -8,6 +8,8 @@
 //
 // Este arquivo só usa WebCrypto e fetch (roda no Worker e no Node dos testes). A classe do Durable Object está no fim.
 
+import { lerTextoLimitado } from './corpo.mjs';
+
 const codificador = new TextEncoder();
 
 export const LIMITES = { assinaturas: 5, itensPorAparelho: 300, blob: 2000, diasAFrente: 15, atrasoMaxMs: 6 * 3600000, porAlarme: 40, tentativas: 3 };
@@ -33,7 +35,8 @@ export function pushLigado(env) {
 }
 
 // Só serviços de push conhecidos (o Worker faz um POST para o endereço guardado; nunca para um endereço qualquer).
-const SERVICOS_PUSH = [/(^|\.)googleapis\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)notify\.windows\.com$/];
+// Hosts exatos (ou um único rótulo variável): "qualquer *.googleapis.com" deixaria o Worker fazer POST a serviços do Google que não são push.
+const SERVICOS_PUSH = [/^fcm\.googleapis\.com$/, /^updates(-autopush)?(\.stage)?\.push\.services\.mozilla\.com$/, /^web\.push\.apple\.com$/, /^[a-z0-9-]+\.notify\.windows\.com$/];
 export function endpointValido(u) {
   try {
     const x = new URL(u);
@@ -130,8 +133,9 @@ export async function tratarPush(request, env, json, usuario, rota) {
   if (rota === '/push/chave') return pushLigado(env) ? json({ ligado: true, chave: texto(env.VAPID_PUBLICA) }) : json({ ligado: false, erro: 'Avisos com o app fechado não estão ligados neste Worker (docs/PUSH.md).' });
   if (!pushLigado(env)) return json({ ligado: false, erro: 'Avisos com o app fechado não estão ligados neste Worker (docs/PUSH.md).' }, 404);
   if (!usuario) return json({ erro: 'Entre para usar os avisos com o app fechado.' }, 401);
-  const cru = await request.text();
-  if (cru.length > 700000) return json({ erro: 'Pedido grande demais.' }, 413);
+  const lido = await lerTextoLimitado(request, 700000);
+  if (lido.grande) return json({ erro: 'Pedido grande demais.' }, 413);
+  const cru = lido.texto;
   let d; try { d = JSON.parse(cru || '{}'); } catch (e) { return json({ erro: 'JSON inválido.' }, 400); }
   if (!d || typeof d !== 'object' || Array.isArray(d)) return json({ erro: 'JSON inválido.' }, 400);
   const agora = Date.now();

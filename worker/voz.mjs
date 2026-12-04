@@ -3,6 +3,7 @@
 // O áudio nunca é guardado aqui, e o servidor de voz só aceita o Worker (VOZ_TOKEN).
 
 import { falaTexto } from '../shared/fala.mjs';
+import { lerTextoLimitado } from './corpo.mjs';
 
 export const VOZ_MAX_CHARS = 1500;
 export const VOZ_MAX_CORPO = 8000;
@@ -26,9 +27,9 @@ export function textoParaVoz(bruto) {
 // request: já autenticado pelo handler. json(obj, status) e cors vêm do handler. fetchFn existe para os testes.
 export async function tratarVoz(request, env, json, cors, fetchFn) {
   if (!vozLigada(env)) return json({ erro: 'Voz própria não está ligada neste Worker.' }, 404);
-  if (Number(request.headers.get('Content-Length')) > VOZ_MAX_CORPO) return json({ erro: 'Pedido grande demais.' }, 413);
-  const bruto = await request.text();
-  if (bruto.length > VOZ_MAX_CORPO) return json({ erro: 'Pedido grande demais.' }, 413);
+  const lido = await lerTextoLimitado(request, VOZ_MAX_CORPO);
+  if (lido.grande) return json({ erro: 'Pedido grande demais.' }, 413);
+  const bruto = lido.texto;
   let dados;
   try { dados = JSON.parse(bruto); } catch (e) { dados = null; }
   const texto = dados && typeof dados.texto === 'string' ? textoParaVoz(dados.texto) : '';
