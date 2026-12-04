@@ -18,7 +18,12 @@ const AMOSTRAS = {
   comparativo: { tipo: 'comparativo', colunas: [{ titulo: 'A', itens: ['x'] }, { titulo: 'B', itens: ['y'] }] },
   ecomapa: { tipo: 'ecomapa', centro: 'Família', conexoes: [{ texto: 'UBS', vinculo: 'forte', icone: 'saude' }, { texto: 'Escola', vinculo: 'fraco' }, { texto: 'Vizinhança', vinculo: 'conflito' }] },
   infografico: { tipo: 'infografico', itens: [{ valor: '12', rotulo: 'Famílias', icone: 'grupo' }, { rotulo: 'Sem valor' }] },
-  cartaz: { tipo: 'cartaz', titulo: 'Grupo', pontos: [{ texto: 'a', icone: 'casa' }, 'b'], chamada: 'Venha!' }
+  cartaz: { tipo: 'cartaz', titulo: 'Grupo', pontos: [{ texto: 'a', icone: 'casa' }, 'b'], chamada: 'Venha!' },
+  swot: { tipo: 'swot', forcas: ['a'], fraquezas: ['b'], oportunidades: ['c'], ameacas: ['d'] },
+  kanban: { tipo: 'kanban', colunas: [{ titulo: 'A', cartoes: ['x'] }, { titulo: 'B', cartoes: ['y'] }] },
+  etapas: { tipo: 'etapas', etapas: ['um', 'dois', 'três'] },
+  checklist: { tipo: 'checklist', itens: ['a', { texto: 'b', feito: true }] },
+  quadro: { tipo: 'quadro', blocos: [{ titulo: 'Quem?', itens: ['x'] }, { titulo: 'Onde?', itens: ['y'] }] }
 };
 
 test('desenho local: todos os tipos geram SVG válido, acessível e sem script', () => {
