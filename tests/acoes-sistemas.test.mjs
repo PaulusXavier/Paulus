@@ -93,6 +93,6 @@ test('console: botão e painel "Meus sistemas", /sistemas e um atalho por site',
   assert.match(html, /#sxp\{/);
   assert.match(fonte, /c: '\/sistemas'/);
   assert.match(fonte, /'\/' \+ a\.id\.replace\(\/\^sis-\/, ''\)/);
-  assert.match(fonte, /var ORDEM = \[[^\]]*'sx'/);
+  assert.match(fonte, /var GRUPOS = \[[\s\S]*?ids: \[[^\]]*'sx'/);
   assert.match(fonte, /l\.target = '_blank'; l\.rel = 'noopener noreferrer'/);
 });

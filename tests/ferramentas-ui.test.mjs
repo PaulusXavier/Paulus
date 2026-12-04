@@ -19,7 +19,7 @@ test('botões Central de PDF e Gráficos estão no cabeçalho, com o CSS e o scr
 });
 
 test('no celular os dois botões vão para o menu "mais opções"', () => {
-  assert.match(con, /var ORDEM = \[[^\]]*'pd', 'gf'/);
+  assert.match(con, /var GRUPOS = \[[\s\S]*?ids: \[[^\]]*'pd', 'gf'/);
   assert.match(con, /pd: 'Central de PDF', gf: 'Gráficos'/);
 });
 
