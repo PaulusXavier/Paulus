@@ -104,7 +104,54 @@
       var p = e.pag[k]; if (!/^\d{4}-\d{2}$/.test(k) || !p || typeof p !== 'object') return;
       pag[k] = { d: deIso(p.d) ? p.d : '', v: +p.v > 0 ? arred(+p.v) : 0, o: String(p.o || '').slice(0, 300) };
     });
-    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, atualizado: +e.atualizado || 0 };
+    var av = e.av && typeof e.av === 'object' ? e.av : {};
+    var dv = (Array.isArray(av.dias) ? av.dias : [3, 1, 0]).map(Number).filter(function (d, i, a) { return d >= 0 && d <= 30 && a.indexOf(d) === i; }).sort(function (a, b) { return b - a; });
+    var hm = /^([01]\d|2[0-3]):[0-5]\d$/.test(av.hora) ? av.hora : '09:00';
+    var avisados = {}; Object.keys(e.avisados || {}).slice(-400).forEach(function (k) { if (/^\d{4}-\d{2}\|/.test(k)) avisados[k] = 1; });
+    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, atualizado: +e.atualizado || 0, av: { on: !!av.on, dias: dv, hora: hm }, avisados: avisados, notas: normalizarNotas(e.notas) };
+  }
+  function normalizarNotas(l) {
+    var out = [], vistos = {};
+    (Array.isArray(l) ? l : []).forEach(function (n) {
+      if (!n || typeof n !== 'object' || !/^[\w-]{4,40}$/.test(String(n.id)) || vistos[n.id]) return; vistos[n.id] = 1;
+      out.push({ id: String(n.id), t: String(n.t || '').slice(0, 2000), c: +n.c || 0, m: +n.m || +n.c || 0, x: /^\d{4}-\d{2}$/.test(n.x) ? n.x : '', del: !!n.del });
+    });
+    return out.slice(-500);
+  }
+  // Une as anotações de dois aparelhos: por id, vale a mais recente (apagar também conta, como marca de exclusão).
+  function mesclarNotas(a, b) {
+    var mapa = {};
+    normalizarNotas(a).concat(normalizarNotas(b)).forEach(function (n) { if (!mapa[n.id] || n.m > mapa[n.id].m) mapa[n.id] = n; });
+    return Object.keys(mapa).map(function (k) { return mapa[k]; }).sort(function (x, y) { return x.c - y.c; });
+  }
+  function novoId() { return 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  // ---------------------------------------------------------------- avisos de vencimento (puro, testável)
+  // Devolve o que deve ser avisado agora: { x: parcela, tipo: 'aviso'|'atraso', chaves: [marcas a gravar] }.
+  // Perdeu um aviso (app fechado)? Manda só o mais atual de cada parcela e dá os anteriores como feitos, sem encher de notificações.
+  function avisosDevidos(estado, agora) {
+    var e = normalizar(estado), out = [];
+    if (!e.av.on) return out;
+    var r = calcular(e, agora), hm = e.av.hora.split(':'), hojeIso = dataIso(agora);
+    var hojeNaHora = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate(), +hm[0], +hm[1]);
+    r.lista.forEach(function (x) {
+      if (x.status === 'paga') return;
+      var chaves = [];
+      e.av.dias.forEach(function (d) {
+        var alvo = new Date(x.venc.getFullYear(), x.venc.getMonth(), x.venc.getDate() - d, +hm[0], +hm[1]);
+        if (alvo <= agora && !e.avisados[x.chave + '|' + d]) chaves.push(x.chave + '|' + d);
+      });
+      if (x.falta < 0) {
+        var k = x.chave + '|a|' + hojeIso;
+        if (agora >= hojeNaHora && !e.avisados[k]) { chaves.push(k); out.push({ x: x, tipo: 'atraso', chaves: chaves }); }
+        else if (chaves.length) out.push({ x: x, tipo: 'silencio', chaves: chaves });
+      } else if (chaves.length) out.push({ x: x, tipo: 'aviso', chaves: chaves });
+    });
+    return out;
+  }
+  function textoAviso(a) {
+    var x = a.x;
+    return x.num + 'ª parcela (' + moeda(x.previsto) + ') ' + textoPrazo(x.falta) + ' · vencimento ' + br(x.venc) + '.' + (a.tipo === 'atraso' ? ' Pague logo para evitar multa de 2% e juros de 1% ao mês.' : '');
   }
 
   // Parcelas e resumo para um estado e uma data "hoje".
@@ -193,10 +240,44 @@
       sync.carregando = false; sync.ligado = true;
       var f = d && d.fields, remoto = null;
       try { remoto = f && f.json ? normalizar(JSON.parse(f.json.stringValue)) : null; } catch (e) { remoto = null; }
-      if (remoto && remoto.atualizado > estado.atualizado) { estado = remoto; gravarLocal(); desenhar(); dizer('Sincronizado (dados mais novos de outro aparelho)', 'ok'); }
-      else if (!remoto || remoto.atualizado < estado.atualizado) { estado.atualizado = estado.atualizado || Date.now(); enviar(); }
-      else dizer('Sincronizado', 'ok');
+      if (!remoto) { estado.atualizado = estado.atualizado || Date.now(); enviar(); return; }
+      var notasUnidas = mesclarNotas(estado.notas, remoto.notas), avisadosUnidos = Object.assign({}, remoto.avisados, estado.avisados);
+      var base = remoto.atualizado > estado.atualizado ? remoto : estado, mudouLocal = JSON.stringify(notasUnidas) !== JSON.stringify(estado.notas), mudouRemoto = JSON.stringify(notasUnidas) !== JSON.stringify(remoto.notas);
+      var anterior = JSON.stringify(estado);
+      estado = normalizar(Object.assign({}, base, { notas: notasUnidas, avisados: avisadosUnidos, atualizado: Math.max(estado.atualizado, remoto.atualizado) }));
+      if (JSON.stringify(estado) !== anterior) { gravarLocal(); desenhar(); }
+      if (JSON.stringify(estado) !== JSON.stringify(remoto)) enviar(); else dizer('Sincronizado' + (mudouLocal ? ' (dados mais novos de outro aparelho)' : ''), 'ok');
+      verificarAvisos();
     }, function (e) { sync.carregando = false; erroSync(e); });
+  }
+
+  // ---------------------------------------------------------------- notificações
+  function permissao() { return typeof Notification === 'undefined' ? 'sem-suporte' : Notification.permission; }
+  function notificar(titulo, corpo, tag) {
+    var opts = { body: corpo, tag: tag, icon: 'icon-192.png', badge: 'icon-192.png', data: { url: './' } };
+    var simples = function () { try { var n = new Notification(titulo, opts); n.onclick = function () { try { window.focus(); mostrar(true); n.close(); } catch (e) { /* ok */ } }; return 'janela'; } catch (e) { return ''; } };
+    if (permissao() !== 'granted') return Promise.resolve('');
+    if ('serviceWorker' in navigator) {   // no Android, "new Notification" é proibido: o aviso sai pelo service worker
+      return navigator.serviceWorker.ready.then(function (reg) { return reg.showNotification(titulo, opts).then(function () { return 'sistema'; }); }).catch(function () { return simples(); });
+    }
+    return Promise.resolve(simples());
+  }
+  var verificando = false;
+  function verificarAvisos() {
+    if (verificando || !estado.av.on || permissao() !== 'granted') return;
+    var lista = avisosDevidos(estado, new Date());
+    if (!lista.length) return;
+    verificando = true;
+    var falar = lista.filter(function (a) { return a.tipo !== 'silencio'; });
+    var marcar = function () { lista.forEach(function (a) { a.chaves.forEach(function (k) { estado.avisados[k] = 1; }); }); salvar(); verificando = false; if (aberto) desenhar(); };
+    if (!falar.length) { marcar(); return; }
+    var envio = falar.length === 1 ? notificar('Parcela do apartamento', textoAviso(falar[0]), 'apto-' + falar[0].x.chave)
+      : notificar('Parcelas do apartamento', falar.length + ' parcelas pedem atenção: ' + falar.map(function (a) { return a.x.num + 'ª (' + br(a.x.venc) + ')'; }).join(', ') + '.', 'apto-varias');
+    envio.then(function (ok) { if (ok) marcar(); else verificando = false; }, function () { verificando = false; });
+  }
+  function ligarAvisos() {
+    if (typeof Notification === 'undefined') return Promise.resolve('sem-suporte');
+    return (Notification.permission === 'default' ? Notification.requestPermission() : Promise.resolve(Notification.permission));
   }
 
   // ---------------------------------------------------------------- tela
@@ -316,6 +397,66 @@
     return f;
   }
 
+  function dataHora(ms) { var d = new Date(ms); return br(d) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+  function abaNotas(r) {
+    var campo = h('textarea', { rows: '4', maxlength: '2000', placeholder: 'Escreva uma anotação (ex.: falei com a CNR, boleto de junho vem com INCC, pedir 2ª via…)', 'aria-label': 'Nova anotação' });
+    var alvo = h('select', { 'aria-label': 'Ligar a uma parcela' }, [h('option', { value: '', text: 'Anotação geral' })].concat(r.lista.map(function (x) { return h('option', { value: x.chave, text: x.num + 'ª parcela · ' + br(x.venc) }); })));
+    var msg = h('p', { class: 'ap-nota', role: 'status' });
+    var corpo = h('div', { class: 'ap-sec' });
+    corpo.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Nova anotação' }), campo, h('div', { class: 'ap-edit-b' }, [alvo,
+      h('button', { type: 'button', class: 'pri', text: 'Salvar anotação', on: { click: function () {
+        var t = campo.value.trim(); if (!t) { msg.textContent = 'Escreva algo antes de salvar.'; return; }
+        var agora = Date.now(); estado.notas.push({ id: novoId(), t: t.slice(0, 2000), c: agora, m: agora, x: alvo.value, del: false }); salvar(); desenhar();
+      } } })]), msg, h('p', { class: 'ap-nota', text: 'As anotações ficam gravadas no Firebase (mesmo documento do contrato) e aparecem em todos os seus aparelhos. Não é lugar para dados de terceiros.' })]));
+    var vivas = estado.notas.filter(function (n) { return !n.del; }).slice().reverse();
+    if (!vivas.length) corpo.appendChild(h('p', { class: 'ap-nota', text: 'Nenhuma anotação ainda.' }));
+    vivas.forEach(function (n) {
+      var par = n.x ? r.lista.filter(function (x) { return x.chave === n.x; })[0] : null;
+      var texto = h('p', { class: 'ap-txt', text: n.t });
+      var item = h('article', { class: 'ap-bloco ap-nt' }, [
+        h('small', { text: dataHora(n.c) + (n.m > n.c ? ' · editada ' + dataHora(n.m) : '') + (par ? ' · ' + par.num + 'ª parcela (' + br(par.venc) + ')' : '') }), texto,
+        h('div', { class: 'ap-edit-b' }, [
+          h('button', { type: 'button', text: 'Editar', on: { click: function () {
+            var ta = h('textarea', { rows: '4', maxlength: '2000', 'aria-label': 'Editar anotação' }); ta.value = n.t;
+            item.replaceChild(ta, texto); ta.focus();
+            var salvarB = h('button', { type: 'button', class: 'pri', text: 'Salvar', on: { click: function () { var t = ta.value.trim(); if (!t) return; n.t = t.slice(0, 2000); n.m = Date.now(); salvar(); desenhar(); } } });
+            this.parentNode.replaceChild(salvarB, this);
+          } } }),
+          h('button', { type: 'button', class: 'perigo', text: 'Apagar', on: { click: function () { if (window.confirm('Apagar esta anotação?')) { n.del = true; n.t = ''; n.m = Date.now(); salvar(); desenhar(); } } } })
+        ])
+      ]);
+      corpo.appendChild(item);
+    });
+    return corpo;
+  }
+
+  function blocoAvisos() {
+    var e = estado, perm = permissao();
+    var on = h('input', { type: 'checkbox', checked: e.av.on, 'aria-label': 'Avisar sobre vencimentos' });
+    var ck = [3, 1, 0].map(function (d) { var c = h('input', { type: 'checkbox', checked: e.av.dias.indexOf(d) >= 0, 'data-d': String(d), 'aria-label': d === 0 ? 'No dia do vencimento' : d + (d === 1 ? ' dia antes' : ' dias antes') }); return h('label', { class: 'ap-lk' }, [c, d === 0 ? 'No dia' : d + (d === 1 ? ' dia antes' : ' dias antes')]); });
+    var extra = h('input', { type: 'number', min: '4', max: '30', placeholder: 'Outro (dias)', inputmode: 'numeric', 'aria-label': 'Outro aviso, dias antes' });
+    var hora = h('input', { type: 'time', value: e.av.hora, 'aria-label': 'Hora do aviso' });
+    var msg = h('p', { class: 'ap-nota', role: 'status', text: perm === 'granted' ? 'Notificações permitidas neste aparelho.' : perm === 'denied' ? 'As notificações estão bloqueadas neste navegador. Libere nas configurações do site.' : perm === 'sem-suporte' ? 'Este navegador não tem notificações.' : 'Ainda falta permitir as notificações.' });
+    function ler() {
+      var dias = []; ck.forEach(function (l) { var c = l.firstChild; if (c.checked) dias.push(+c.getAttribute('data-d')); });
+      var ex = Math.floor(+extra.value); if (ex >= 4 && ex <= 30) dias.push(ex); else if (e.av.dias.some(function (d) { return d > 3; }) && !extra.value) e.av.dias.forEach(function (d) { if (d > 3) dias.push(d); });
+      return normalizar({ av: { on: on.checked, dias: dias, hora: hora.value || '09:00' } }).av;
+    }
+    return h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Avisos de vencimento' }),
+      h('label', { class: 'ap-lk' }, [on, 'Avisar antes do vencimento (e todo dia se atrasar)']),
+      h('div', { class: 'ap-form' }, ck.concat([h('label', {}, [h('span', { text: 'Outro aviso (dias antes)' }), extra]), h('label', {}, [h('span', { text: 'Hora do aviso' }), hora])])),
+      h('div', { class: 'ap-edit-b' }, [
+        h('button', { type: 'button', class: 'pri', text: 'Salvar avisos', on: { click: function () {
+          var novo = ler(); estado.av = novo; estado.avisados = {};
+          var seguir = function (p) { msg.textContent = p === 'granted' ? 'Avisos salvos. Notificações permitidas.' : 'Avisos salvos, mas as notificações não estão permitidas neste aparelho.'; salvar(); if (p === 'granted') verificarAvisos(); };
+          if (novo.on) ligarAvisos().then(seguir, function () { seguir(permissao()); }); else { salvar(); msg.textContent = 'Avisos desligados.'; }
+        } } }),
+        h('button', { type: 'button', text: 'Testar aviso', on: { click: function () { ligarAvisos().then(function () { return notificar('Parcela do apartamento', 'Teste: assim chega o aviso de vencimento.', 'apto-teste'); }).then(function (ok) { msg.textContent = ok ? 'Aviso de teste enviado.' : 'Não consegui mostrar a notificação: permita as notificações neste aparelho.'; }); } } })
+      ]), msg,
+      h('p', { class: 'ap-nota', text: 'O aviso aparece com o Paulus aberto ou em segundo plano (confere a cada minuto). Se o aparelho estava com o app fechado, o aviso sai assim que você abrir. Para avisar com o app totalmente fechado seria preciso o Web Push do Worker (docs/PUSH.md).' })
+    ]);
+  }
+
   function abaAjustes() {
     var e = estado;
     var inN = h('input', { type: 'number', min: '1', max: '120', value: String(e.n), inputmode: 'numeric', 'aria-label': 'Quantidade de parcelas' });
@@ -338,6 +479,7 @@
         } } })]),
         msg
       ]),
+      blocoAvisos(),
       h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Dados' }),
         h('div', { class: 'ap-edit-b' }, [
           h('button', { type: 'button', text: 'Baixar cópia (.json)', on: { click: baixar } }),
@@ -362,6 +504,7 @@
     if (aba === 'parcelas') { U.corpo.appendChild(resumo(r)); U.corpo.appendChild(tabelaParcelas(r)); }
     else if (aba === 'contrato') U.corpo.appendChild(abaContrato(r));
     else if (aba === 'memorial') U.corpo.appendChild(abaMemorial());
+    else if (aba === 'notas') U.corpo.appendChild(abaNotas(r));
     else U.corpo.appendChild(abaAjustes());
     U.sub.textContent = CONTRATO.empresa + ' · ' + CONTRATO.unidade + ' · ' + CONTRATO.empreendimento;
     var b = document.getElementById('ap2'); if (b) { b.classList.toggle('has-alert', r.atrasadas > 0); }
@@ -406,12 +549,15 @@
     '.ap-bloco h3{margin:0 0 8px;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--c,#37e6ff)}' +
     '.ap-kv{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid var(--bd,#37e6ff22);font-size:14px}.ap-kv:last-of-type{border-bottom:0}.ap-kv span{color:var(--mut,#9cc3cd);white-space:pre}.ap-kv b{text-align:right;font-weight:600;overflow-wrap:anywhere}' +
     '.ap-det-b summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--c,#37e6ff)}.ap-det-b .ap-kv{flex-direction:column;gap:2px}.ap-det-b .ap-kv b{text-align:left;font-weight:500}' +
+    '.ap-bloco textarea,.ap-bloco select{width:100%;box-sizing:border-box;padding:10px;font:inherit;font-size:16px;border-radius:10px;border:1px solid var(--bd2,#37e6ff55);background:var(--panel2,#0e2938);color:var(--t,#d6f7ff)}.ap-bloco select{min-height:44px;width:auto;flex:1}' +
+    '.ap-txt{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;font-size:15px;line-height:1.5}.ap-nt small{color:var(--mut,#9cc3cd);font-size:12px}' +
+    '.ap-lk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}.ap-lk input{width:22px;height:22px;accent-color:var(--c,#37e6ff)}' +
     '#ap2.has-alert{box-shadow:0 0 0 2px var(--red,#ff6b5e) inset}' +
     '@media (max-width:560px){.ap-l{grid-template-columns:auto 1fr auto;grid-template-areas:"a b e" "a c d"}.ap-l .ap-ck{grid-area:a}.ap-l .ap-l-info{grid-area:b}.ap-l .ap-tag{grid-area:e;justify-self:end}.ap-l .ap-l-val{grid-area:c;text-align:left}.ap-l .ap-det{grid-area:d;justify-self:end;min-height:40px}.ap-kv{flex-direction:column;gap:2px}.ap-kv b{text-align:left}}';
 
   function criarPainel() {
     var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-    var abas = [['parcelas', 'Parcelas'], ['contrato', 'Contrato'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
+    var abas = [['parcelas', 'Parcelas'], ['contrato', 'Contrato'], ['notas', 'Anotações'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
     U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; desenhar(); U.corpo.scrollTop = 0; } } }); });
     U.sub = h('small'); U.corpo = h('div', { class: 'ap-corpo' }); U.sync = h('div', { class: 'ap-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
     painel = h('div', { class: 'ap-pn', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Apartamento: acompanhamento das parcelas', hidden: true }, [
@@ -428,14 +574,17 @@
     if (aberto) { desenhar(); carregarNuvem(); }
   }
 
+  function carregarNuvemSilencioso() { try { carregarNuvem(); } catch (e) { /* ok */ } }
   function iniciar() {
     var local = lerLocal(); if (local) estado = local;
     var b = document.getElementById('ap2'); if (b) b.addEventListener('click', function () { mostrar(); });
+    setTimeout(verificarAvisos, 3000); setInterval(verificarAvisos, 60000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { carregarNuvemSilencioso(); verificarAvisos(); } });
     // marca no botão se há parcela em atraso, sem abrir o painel
     try { if (calcular(estado, hojeData()).atrasadas && b) b.classList.add('has-alert'); } catch (e) { /* ok */ }
   }
 
-  window.PaulusApto = { memorial: MEMORIAL, calcular: calcular, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
+  window.PaulusApto = { avisosDevidos: avisosDevidos, textoAviso: textoAviso, mesclarNotas: mesclarNotas, memorial: MEMORIAL, calcular: calcular, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   }
