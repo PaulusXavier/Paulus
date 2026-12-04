@@ -93,6 +93,24 @@
   function arred(v) { return Math.round(v * 100) / 100; }
   function mesAno(chave) { var m = /^(\d{4})-(\d{2})$/.exec(chave), N = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']; return m ? N[+m[2] - 1] + '/' + m[1] : chave; }
 
+  // Premissas do orçamento (reajuste estimado, financiamento do saldo, renda e custos extras). Tudo editável na aba Orçamento.
+  var ORC_PADRAO = { incc: 0, proprios: 0, renda: 0, fin: { ativo: false, prazo: 360, taxa: 11, sistema: 'sac' }, extras: [] };
+  function num(v, min, max, padrao) { v = +v; if (!(v >= min)) return padrao; return v > max ? max : v; }
+  function normalizarOrc(o) {
+    o = o && typeof o === 'object' ? o : {}; var f = o.fin && typeof o.fin === 'object' ? o.fin : {};
+    var extras = [];
+    (Array.isArray(o.extras) ? o.extras : []).slice(0, 20).forEach(function (x) {
+      if (!x || typeof x !== 'object') return;
+      var n = String(x.n || '').trim().slice(0, 60), v = +x.v > 0 ? arred(Math.min(+x.v, 1e9)) : 0;
+      if (n || v) extras.push({ n: n || 'Outro custo', v: v });
+    });
+    return {
+      incc: arred(num(o.incc, 0, 30, ORC_PADRAO.incc)), proprios: arred(num(o.proprios, 0, 1e9, 0)), renda: arred(num(o.renda, 0, 1e9, 0)),
+      fin: { ativo: f.ativo === undefined ? false : !!f.ativo, prazo: Math.round(num(f.prazo, 12, 420, ORC_PADRAO.fin.prazo)), taxa: arred(num(f.taxa, 0, 40, ORC_PADRAO.fin.taxa)), sistema: f.sistema === 'price' ? 'price' : 'sac' },
+      extras: extras
+    };
+  }
+
   function normalizar(e) {
     e = e && typeof e === 'object' ? e : {};
     var n = Math.floor(+e.n); if (!(n >= 1 && n <= 120)) n = PADRAO.n;
@@ -104,54 +122,7 @@
       var p = e.pag[k]; if (!/^\d{4}-\d{2}$/.test(k) || !p || typeof p !== 'object') return;
       pag[k] = { d: deIso(p.d) ? p.d : '', v: +p.v > 0 ? arred(+p.v) : 0, o: String(p.o || '').slice(0, 300) };
     });
-    var av = e.av && typeof e.av === 'object' ? e.av : {};
-    var dv = (Array.isArray(av.dias) ? av.dias : [3, 1, 0]).map(Number).filter(function (d, i, a) { return d >= 0 && d <= 30 && a.indexOf(d) === i; }).sort(function (a, b) { return b - a; });
-    var hm = /^([01]\d|2[0-3]):[0-5]\d$/.test(av.hora) ? av.hora : '09:00';
-    var avisados = {}; Object.keys(e.avisados || {}).slice(-400).forEach(function (k) { if (/^\d{4}-\d{2}\|/.test(k)) avisados[k] = 1; });
-    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, atualizado: +e.atualizado || 0, av: { on: !!av.on, dias: dv, hora: hm }, avisados: avisados, notas: normalizarNotas(e.notas) };
-  }
-  function normalizarNotas(l) {
-    var out = [], vistos = {};
-    (Array.isArray(l) ? l : []).forEach(function (n) {
-      if (!n || typeof n !== 'object' || !/^[\w-]{4,40}$/.test(String(n.id)) || vistos[n.id]) return; vistos[n.id] = 1;
-      out.push({ id: String(n.id), t: String(n.t || '').slice(0, 2000), c: +n.c || 0, m: +n.m || +n.c || 0, x: /^\d{4}-\d{2}$/.test(n.x) ? n.x : '', del: !!n.del });
-    });
-    return out.slice(-500);
-  }
-  // Une as anotações de dois aparelhos: por id, vale a mais recente (apagar também conta, como marca de exclusão).
-  function mesclarNotas(a, b) {
-    var mapa = {};
-    normalizarNotas(a).concat(normalizarNotas(b)).forEach(function (n) { if (!mapa[n.id] || n.m > mapa[n.id].m) mapa[n.id] = n; });
-    return Object.keys(mapa).map(function (k) { return mapa[k]; }).sort(function (x, y) { return x.c - y.c; });
-  }
-  function novoId() { return 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
-
-  // ---------------------------------------------------------------- avisos de vencimento (puro, testável)
-  // Devolve o que deve ser avisado agora: { x: parcela, tipo: 'aviso'|'atraso', chaves: [marcas a gravar] }.
-  // Perdeu um aviso (app fechado)? Manda só o mais atual de cada parcela e dá os anteriores como feitos, sem encher de notificações.
-  function avisosDevidos(estado, agora) {
-    var e = normalizar(estado), out = [];
-    if (!e.av.on) return out;
-    var r = calcular(e, agora), hm = e.av.hora.split(':'), hojeIso = dataIso(agora);
-    var hojeNaHora = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate(), +hm[0], +hm[1]);
-    r.lista.forEach(function (x) {
-      if (x.status === 'paga') return;
-      var chaves = [];
-      e.av.dias.forEach(function (d) {
-        var alvo = new Date(x.venc.getFullYear(), x.venc.getMonth(), x.venc.getDate() - d, +hm[0], +hm[1]);
-        if (alvo <= agora && !e.avisados[x.chave + '|' + d]) chaves.push(x.chave + '|' + d);
-      });
-      if (x.falta < 0) {
-        var k = x.chave + '|a|' + hojeIso;
-        if (agora >= hojeNaHora && !e.avisados[k]) { chaves.push(k); out.push({ x: x, tipo: 'atraso', chaves: chaves }); }
-        else if (chaves.length) out.push({ x: x, tipo: 'silencio', chaves: chaves });
-      } else if (chaves.length) out.push({ x: x, tipo: 'aviso', chaves: chaves });
-    });
-    return out;
-  }
-  function textoAviso(a) {
-    var x = a.x;
-    return x.num + 'ª parcela (' + moeda(x.previsto) + ') ' + textoPrazo(x.falta) + ' · vencimento ' + br(x.venc) + '.' + (a.tipo === 'atraso' ? ' Pague logo para evitar multa de 2% e juros de 1% ao mês.' : '');
+    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, orc: normalizarOrc(e.orc), atualizado: +e.atualizado || 0 };
   }
 
   // Parcelas e resumo para um estado e uma data "hoje".
@@ -188,36 +159,43 @@
     r.obra = obra; r.limiteTolerancia = lim; r.diasObra = dias(h, obra); r.diasLimite = dias(h, lim);
     return r;
   }
-  // Números do contrato: pago, falta, pontualidade, reajuste, ano a ano. A entrada (R$ 100.000) conta como paga.
-  function estatisticas(estado, hoje) {
-    var r = calcular(estado, hoje), e = r.estado, C = CONTRATO, pagas = r.lista.filter(function (x) { return x.status === 'paga'; });
-    var nominalPagas = arred(pagas.length * e.valor), pagoNominal = arred(C.entrada + nominalPagas);
-    var t = { r: r, pagoNominal: pagoNominal, pagoReal: r.autoPago, pctContrato: Math.round(pagoNominal / C.total * 1000) / 10 };
-    t.faltaParcelas = r.aPagarNominal;
-    t.faltaTotal = arred(C.total - pagoNominal);                  // parcelas que faltam + saldo de 65% na entrega
-    t.faltaAteChaves = t.faltaParcelas;
-    t.reajusteAcumulado = r.diferencaCorrecao;
-    t.reajustePct = nominalPagas ? Math.round(r.diferencaCorrecao / nominalPagas * 10000) / 100 : 0;
-    // se o reajuste médio já pago se mantiver (só uma estimativa: INCC varia mês a mês)
-    t.estimativaRestante = pagas.length ? arred(r.abertas * e.valor * (1 + t.reajustePct / 100)) : null;
-    var valores = pagas.map(function (x) { return x.pago; });
-    t.maior = valores.length ? Math.max.apply(null, valores) : 0; t.menor = valores.length ? Math.min.apply(null, valores) : 0;
-    t.media = valores.length ? arred(r.totalPago / valores.length) : 0;
-    var comData = pagas.filter(function (x) { return deIso(x.dataPago); });
-    var difs = comData.map(function (x) { return dias(x.venc, deIso(x.dataPago)); });
-    t.comData = comData.length; t.emDia = difs.filter(function (d) { return d <= 0; }).length; t.comAtraso = difs.filter(function (d) { return d > 0; }).length;
-    t.mediaDias = difs.length ? Math.round(difs.reduce(function (a, b) { return a + b; }, 0) / difs.length * 10) / 10 : 0;   // negativo = pagou antes do vencimento
-    t.pctEmDia = comData.length ? Math.round(t.emDia / comData.length * 100) : 0;
-    t.mesesRestantes = r.abertas;
-    t.porAno = {};
-    r.lista.forEach(function (x) {
-      var a = x.chave.slice(0, 4), o = t.porAno[a] || (t.porAno[a] = { total: 0, pagas: 0, pago: 0, aPagar: 0 });
-      o.total++; if (x.status === 'paga') { o.pagas++; o.pago += x.pago; } else o.aPagar += e.valor;
-    });
-    Object.keys(t.porAno).forEach(function (a) { t.porAno[a].pago = arred(t.porAno[a].pago); t.porAno[a].aPagar = arred(t.porAno[a].aPagar); });
-    return t;
-  }
   function textoPrazo(f) { return f === 0 ? 'vence hoje' : f > 0 ? 'em ' + f + (f === 1 ? ' dia' : ' dias') : 'atrasada há ' + (-f) + (f === -1 ? ' dia' : ' dias'); }
+
+  // Financiamento do saldo: SAC (amortização fixa, parcela cai) ou Price (parcela fixa). A taxa é efetiva ao ano; seguros e tarifas do banco ficam de fora.
+  function financiar(P, taxaAno, n, sistema) {
+    P = +P || 0; n = Math.max(1, Math.floor(+n) || 1);
+    if (!(P > 0)) return { principal: 0, parcela1: 0, parcelaN: 0, juros: 0, total: 0 };
+    var i = Math.pow(1 + (+taxaAno || 0) / 100, 1 / 12) - 1;
+    if (!(i > 0)) { var a = arred(P / n); return { principal: arred(P), parcela1: a, parcelaN: a, juros: 0, total: arred(P) }; }
+    if (sistema === 'price') { var pmt = P * i / (1 - Math.pow(1 + i, -n)); return { principal: arred(P), parcela1: arred(pmt), parcelaN: arred(pmt), juros: arred(pmt * n - P), total: arred(pmt * n) }; }
+    var am = P / n, juros = i * P * (n + 1) / 2;
+    return { principal: arred(P), parcela1: arred(am + P * i), parcelaN: arred(am + am * i), juros: arred(juros), total: arred(P + juros) };
+  }
+
+  // Visão de orçamento: quanto já foi pago (entrada + parcelas), o que falta, reajuste estimado, financiamento do saldo e custos extras.
+  function orcamento(estado, hoje) {
+    var r = calcular(estado, hoje), C = CONTRATO, o = r.estado.orc, i = o.incc / 100, o2 = {};
+    var reajParcelas = 0;
+    r.lista.forEach(function (x) { if (x.status !== 'paga') reajParcelas += r.estado.valor * (Math.pow(1 + i, Math.max(0, x.falta) / 365.25) - 1); });
+    var reajSaldo = C.saldo * (Math.pow(1 + i, Math.max(0, r.diasObra) / 365.25) - 1);
+    var extrasTotal = o.extras.reduce(function (s, x) { return s + x.v; }, 0);
+    var saldoCorrigido = C.saldo + reajSaldo;
+    var financiado = o.fin.ativo ? Math.max(0, saldoCorrigido - o.proprios) : 0;
+    var simples = financiar(financiado, o.fin.taxa, o.fin.prazo, o.fin.sistema);
+    var sac = financiar(financiado, o.fin.taxa, o.fin.prazo, 'sac'), price = financiar(financiado, o.fin.taxa, o.fin.prazo, 'price');
+    var mesesObra = Math.max(1, Math.round(Math.max(0, r.diasObra) / 30.4375));
+    var pago = r.autoPago, faltaContrato = arred(r.aPagarNominal + C.saldo), reaj = arred(reajParcelas + reajSaldo);
+    o2 = {
+      r: r, total: C.total, pago: pago, pagoEntrada: C.entrada, pagoParcelas: r.totalPago, pctPago: r.totalPctContrato,
+      parcelasRestantes: r.aPagarNominal, saldo: C.saldo, faltaContrato: faltaContrato, reajParcelas: arred(reajParcelas), reajSaldo: arred(reajSaldo), reaj: reaj,
+      extrasTotal: arred(extrasTotal), saldoCorrigido: arred(saldoCorrigido), proprios: o.proprios, financiado: arred(financiado),
+      fin: simples, sac: sac, price: price, juros: o.fin.ativo ? simples.juros : 0,
+      custoTotal: arred(pago + faltaContrato + reaj + (o.fin.ativo ? simples.juros : 0) + extrasTotal),
+      mesesObra: mesesObra, guardarMes: arred(saldoCorrigido / mesesObra),
+      comprometimento: o.renda > 0 && o.fin.ativo ? Math.round(simples.parcela1 / o.renda * 1000) / 10 : 0
+    };
+    return o2;
+  }
 
   // ---------------------------------------------------------------- estado + armazenamento
   var estado = normalizar(null), aberto = false, painel = null, aba = 'parcelas', editando = null, U = {};
@@ -269,44 +247,10 @@
       sync.carregando = false; sync.ligado = true;
       var f = d && d.fields, remoto = null;
       try { remoto = f && f.json ? normalizar(JSON.parse(f.json.stringValue)) : null; } catch (e) { remoto = null; }
-      if (!remoto) { estado.atualizado = estado.atualizado || Date.now(); enviar(); return; }
-      var notasUnidas = mesclarNotas(estado.notas, remoto.notas), avisadosUnidos = Object.assign({}, remoto.avisados, estado.avisados);
-      var base = remoto.atualizado > estado.atualizado ? remoto : estado, mudouLocal = JSON.stringify(notasUnidas) !== JSON.stringify(estado.notas), mudouRemoto = JSON.stringify(notasUnidas) !== JSON.stringify(remoto.notas);
-      var anterior = JSON.stringify(estado);
-      estado = normalizar(Object.assign({}, base, { notas: notasUnidas, avisados: avisadosUnidos, atualizado: Math.max(estado.atualizado, remoto.atualizado) }));
-      if (JSON.stringify(estado) !== anterior) { gravarLocal(); desenhar(); }
-      if (JSON.stringify(estado) !== JSON.stringify(remoto)) enviar(); else dizer('Sincronizado' + (mudouLocal ? ' (dados mais novos de outro aparelho)' : ''), 'ok');
-      verificarAvisos();
+      if (remoto && remoto.atualizado > estado.atualizado) { estado = remoto; gravarLocal(); desenhar(); dizer('Sincronizado (dados mais novos de outro aparelho)', 'ok'); }
+      else if (!remoto || remoto.atualizado < estado.atualizado) { estado.atualizado = estado.atualizado || Date.now(); enviar(); }
+      else dizer('Sincronizado', 'ok');
     }, function (e) { sync.carregando = false; erroSync(e); });
-  }
-
-  // ---------------------------------------------------------------- notificações
-  function permissao() { return typeof Notification === 'undefined' ? 'sem-suporte' : Notification.permission; }
-  function notificar(titulo, corpo, tag) {
-    var opts = { body: corpo, tag: tag, icon: 'icon-192.png', badge: 'icon-192.png', data: { url: './' } };
-    var simples = function () { try { var n = new Notification(titulo, opts); n.onclick = function () { try { window.focus(); mostrar(true); n.close(); } catch (e) { /* ok */ } }; return 'janela'; } catch (e) { return ''; } };
-    if (permissao() !== 'granted') return Promise.resolve('');
-    if ('serviceWorker' in navigator) {   // no Android, "new Notification" é proibido: o aviso sai pelo service worker
-      return navigator.serviceWorker.ready.then(function (reg) { return reg.showNotification(titulo, opts).then(function () { return 'sistema'; }); }).catch(function () { return simples(); });
-    }
-    return Promise.resolve(simples());
-  }
-  var verificando = false;
-  function verificarAvisos() {
-    if (verificando || !estado.av.on || permissao() !== 'granted') return;
-    var lista = avisosDevidos(estado, new Date());
-    if (!lista.length) return;
-    verificando = true;
-    var falar = lista.filter(function (a) { return a.tipo !== 'silencio'; });
-    var marcar = function () { lista.forEach(function (a) { a.chaves.forEach(function (k) { estado.avisados[k] = 1; }); }); salvar(); verificando = false; if (aberto) desenhar(); };
-    if (!falar.length) { marcar(); return; }
-    var envio = falar.length === 1 ? notificar('Parcela do apartamento', textoAviso(falar[0]), 'apto-' + falar[0].x.chave)
-      : notificar('Parcelas do apartamento', falar.length + ' parcelas pedem atenção: ' + falar.map(function (a) { return a.x.num + 'ª (' + br(a.x.venc) + ')'; }).join(', ') + '.', 'apto-varias');
-    envio.then(function (ok) { if (ok) marcar(); else verificando = false; }, function () { verificando = false; });
-  }
-  function ligarAvisos() {
-    if (typeof Notification === 'undefined') return Promise.resolve('sem-suporte');
-    return (Notification.permission === 'default' ? Notification.requestPermission() : Promise.resolve(Notification.permission));
   }
 
   // ---------------------------------------------------------------- tela
@@ -415,6 +359,156 @@
   }
 
 
+  // ---------------------------------------------------------------- aba Orçamento (base de cálculo + gráficos)
+  var COR = { entrada: '#6ee7a8', pagas: '#38bdf8', abertas: '#ffb347', saldo: '#a78bfa', reaj: '#ff6b5e', juros: '#f472b6', extras: '#94a3b8' };
+  function pc(v) { return (Math.round(v * 10) / 10).toString().replace('.', ',') + '%'; }
+  function fmtNum(v, casas) { return v ? (casas ? (+v).toFixed(casas) : String(v)).replace('.', ',') : ''; }
+  function lerNum(t) {
+    t = String(t || '').trim().replace(/[^\d.,-]/g, ''); if (!t) return 0;
+    if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+    else if (!/^\d+\.\d{1,2}$/.test(t)) t = t.replace(/\./g, '');
+    var v = parseFloat(t); return v > 0 ? v : 0;
+  }
+  var NS = 'http://www.w3.org/2000/svg';
+  function sv(tag, at) { var el = document.createElementNS(NS, tag); Object.keys(at || {}).forEach(function (k) { el.setAttribute(k, at[k]); }); return el; }
+  function legenda(itens, total) {
+    var c = h('div', { class: 'ap-leg' });
+    itens.forEach(function (x) { if (!(x.v > 0)) return; c.appendChild(h('div', {}, [h('i', { style: 'background:' + x.cor }), h('span', { text: x.rot }), h('b', { text: moeda(x.v) + (total ? ' · ' + pc(x.v / total * 100) : '') })])); });
+    return c;
+  }
+  function barraEmpilhada(itens) {
+    var tot = itens.reduce(function (s, x) { return s + Math.max(0, x.v); }, 0) || 1, b = h('div', { class: 'ap-emp', role: 'img', 'aria-label': 'Composição: ' + itens.filter(function (x) { return x.v > 0; }).map(function (x) { return x.rot + ' ' + moeda(x.v); }).join('; ') });
+    itens.forEach(function (x) { if (x.v > 0) b.appendChild(h('span', { style: 'width:' + (x.v / tot * 100) + '%;background:' + x.cor, title: x.rot + ': ' + moeda(x.v) })); });
+    return b;
+  }
+  function rosca(itens, centro, sub) {
+    var tot = itens.reduce(function (s, x) { return s + Math.max(0, x.v); }, 0) || 1, svg = sv('svg', { viewBox: '0 0 42 42', 'aria-hidden': 'true' }), acum = 0;
+    svg.appendChild(sv('circle', { cx: 21, cy: 21, r: 15.9155, fill: 'none', stroke: 'rgba(127,183,196,.2)', 'stroke-width': 6 }));
+    itens.forEach(function (x) {
+      if (!(x.v > 0)) return; var p = x.v / tot * 100;
+      svg.appendChild(sv('circle', { cx: 21, cy: 21, r: 15.9155, fill: 'none', stroke: x.cor, 'stroke-width': 6, 'stroke-dasharray': p + ' ' + (100 - p), 'stroke-dashoffset': 25 - acum }));
+      acum += p;
+    });
+    return h('div', { class: 'ap-rosca', role: 'img', 'aria-label': centro + ' ' + sub }, [svg, h('div', { class: 'ctr' }, [h('b', { text: centro }), h('small', { text: sub })])]);
+  }
+  function colunasParcelas(r) {
+    var vals = r.lista.map(function (x) { return x.status === 'paga' ? x.pago : x.previsto; }), max = Math.max.apply(null, vals) || 1;
+    var cols = h('div', { class: 'ap-cols', role: 'img', 'aria-label': 'Parcelas mês a mês: ' + r.pagas + ' pagas, ' + r.atrasadas + ' em atraso, ' + (r.abertas - r.atrasadas) + ' a vencer' }), eixo = h('div', { class: 'ap-eixo', 'aria-hidden': 'true' });
+    r.lista.forEach(function (x, k) {
+      cols.appendChild(h('div', { class: 'ap-col ' + x.status, title: x.num + 'ª · ' + br(x.venc) + ' · ' + moeda(vals[k]) + ' · ' + ROTULO[x.status] }, [h('i', { style: 'height:' + Math.max(6, vals[k] / max * 100) + '%' })]));
+      eixo.appendChild(h('span', { text: k % 3 === 0 ? mesAno(x.chave).replace('/20', '/') : '' }));
+    });
+    var leg = h('div', { class: 'ap-leg linha' }, [['Paga', '#6ee7a8'], ['A vencer', '#38bdf8'], ['Em atraso', '#ff6b5e']].map(function (a) { return h('div', {}, [h('i', { style: 'background:' + a[1] }), h('span', { text: a[0] })]); }));
+    return h('div', {}, [cols, eixo, leg]);
+  }
+  function linhaCaminho(O) {
+    var r = O.r, C = CONTRATO, t0 = deIso(C.assinatura), t1 = deIso(C.obraPrevista), span = Math.max(1, dias(t0, t1)), acum = C.entrada, pts = [{ d: t0, y: C.entrada, real: true }];
+    r.lista.forEach(function (x) { acum += x.status === 'paga' ? x.pago : x.previsto; pts.push({ d: x.venc, y: acum, real: x.status === 'paga' }); });
+    var fim = acum + O.saldoCorrigido; pts.push({ d: t1, y: fim, real: false });
+    var W = 600, H = 200, ymax = fim || 1;
+    function X(d) { return Math.max(0, Math.min(1, dias(t0, d) / span)) * W; }
+    function Y(v) { return H - v / ymax * (H - 6) - 3; }
+    var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Valor acumulado pago ao longo do tempo, até ' + moeda(fim) + ' na entrega das chaves' });
+    [0.25, 0.5, 0.75, 1].forEach(function (g) { svg.appendChild(sv('line', { x1: 0, x2: W, y1: Y(ymax * g), y2: Y(ymax * g), stroke: 'rgba(127,183,196,.25)', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' })); });
+    var ultimoReal = 0; pts.forEach(function (q, k) { if (q.real) ultimoReal = k; });
+    var real = pts.slice(0, ultimoReal + 1), futuro = pts.slice(ultimoReal);
+    function pontos(a) { return a.map(function (q) { return X(q.d).toFixed(1) + ',' + Y(q.y).toFixed(1); }).join(' '); }
+    svg.appendChild(sv('polygon', { points: X(real[0].d) + ',' + H + ' ' + pontos(real) + ' ' + X(real[real.length - 1].d) + ',' + H, fill: 'rgba(110,231,168,.18)', stroke: 'none' }));
+    svg.appendChild(sv('polyline', { points: pontos(futuro), fill: 'none', stroke: '#ffb347', 'stroke-width': 2.5, 'stroke-dasharray': '7 5', 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
+    svg.appendChild(sv('polyline', { points: pontos(real), fill: 'none', stroke: '#6ee7a8', 'stroke-width': 3, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
+    var hj = new Date(), xh = X(hj);
+    if (dias(t0, hj) > 0 && dias(hj, t1) > 0) svg.appendChild(sv('line', { x1: xh, x2: xh, y1: 0, y2: H, stroke: '#37e6ff', 'stroke-width': 1.5, 'stroke-dasharray': '3 4', 'vector-effect': 'non-scaling-stroke' }));
+    var yl = h('div', { class: 'ap-yl', 'aria-hidden': 'true' }, [1, 0.75, 0.5, 0.25, 0].map(function (g) { return h('span', { text: g ? 'R$ ' + Math.round(ymax * g / 1000) + ' mil' : '0' }); }));
+    var xl = h('div', { class: 'ap-xl', 'aria-hidden': 'true' }, [h('span', { text: br(C.assinatura) + ' · entrada' }), h('span', { text: 'hoje (linha azul)' }), h('span', { text: br(C.obraPrevista) + ' · chaves' })]);
+    return h('div', { class: 'ap-linha' }, [yl, svg, xl]);
+  }
+
+  function blocoPremissas() {
+    var o = estado.orc, F = {}, linhas = [];
+    function campo(rot, el) { return h('label', {}, [h('span', { text: rot }), el]); }
+    function txt(v, rot, ph) { return h('input', { type: 'text', inputmode: 'decimal', value: v, placeholder: ph || '', 'aria-label': rot }); }
+    F.incc = txt(fmtNum(o.incc), 'Reajuste estimado ao ano em por cento', '0'); F.prop = txt(fmtNum(o.proprios, 2), 'Recursos próprios e FGTS na entrega em reais', '0,00');
+    F.ativo = h('input', { type: 'checkbox', checked: o.fin.ativo, 'aria-label': 'Vou financiar o saldo no banco' });
+    F.prazo = h('input', { type: 'number', min: '12', max: '420', value: String(o.fin.prazo), inputmode: 'numeric', 'aria-label': 'Prazo do financiamento em meses' });
+    F.taxa = txt(fmtNum(o.fin.taxa), 'Taxa de juros efetiva ao ano em por cento', '11');
+    F.sis = h('select', { 'aria-label': 'Sistema de amortização' }, [h('option', { value: 'sac', text: 'SAC (a parcela vai caindo)' }), h('option', { value: 'price', text: 'Price (parcela fixa)' })]); F.sis.value = o.fin.sistema;
+    F.renda = txt(fmtNum(o.renda, 2), 'Renda mensal líquida em reais', 'opcional');
+    var caixa = h('div', { class: 'ap-extras' });
+    function addLinha(n, v) {
+      var L = { n: h('input', { type: 'text', maxlength: '60', value: n || '', placeholder: 'Ex.: ITBI', 'aria-label': 'Nome do custo' }), v: txt(v ? fmtNum(v, 2) : '', 'Valor do custo em reais', '0,00') };
+      L.rm = h('button', { type: 'button', class: 'ap-det', 'aria-label': 'Remover este custo', text: '✕', on: { click: function () { linhas.splice(linhas.indexOf(L), 1); caixa.removeChild(L.row); } } });
+      L.row = h('div', { class: 'ap-extra' }, [L.n, L.v, L.rm]); linhas.push(L); caixa.appendChild(L.row);
+    }
+    o.extras.forEach(function (x) { addLinha(x.n, x.v); });
+    function sugestao(nome) { return h('button', { type: 'button', text: '+ ' + nome, on: { click: function () { addLinha(nome, 0); } } }); }
+    return h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Premissas e custos extras' }),
+      h('p', { class: 'ap-nota', text: 'Estes números são seus: troque pelos da simulação do banco e pelos custos reais. Nada aqui altera o contrato nem as parcelas.' }),
+      h('div', { class: 'ap-form' }, [
+        campo('Reajuste estimado ao ano, INCC (%)', F.incc), campo('Recursos próprios / FGTS na entrega (R$)', F.prop),
+        h('label', { class: 'ap-chk larga' }, [F.ativo, h('span', { text: 'Vou financiar o saldo no banco' })]),
+        campo('Prazo do financiamento (meses)', F.prazo), campo('Juros efetivos ao ano (%)', F.taxa), campo('Sistema', F.sis), campo('Renda mensal líquida (R$)', F.renda)
+      ]),
+      h('h3', { text: 'Custos extras (além do contrato)' }), caixa,
+      h('div', { class: 'ap-edit-b' }, [sugestao('ITBI'), sugestao('Escritura e registro'), sugestao('Armários e móveis'), sugestao('Mudança'), sugestao('Outro')]),
+      h('div', { class: 'ap-edit-b' }, [h('button', { type: 'button', class: 'pri', text: 'Salvar e atualizar gráficos', on: { click: function () {
+        estado.orc = normalizarOrc({ incc: lerNum(F.incc.value), proprios: lerNum(F.prop.value), renda: lerNum(F.renda.value),
+          fin: { ativo: F.ativo.checked, prazo: +F.prazo.value, taxa: lerNum(F.taxa.value), sistema: F.sis.value },
+          extras: linhas.map(function (L) { return { n: L.n.value, v: lerNum(L.v.value) }; }) });
+        salvar(); desenhar();
+      } } })])
+    ]);
+  }
+
+  function abaOrcamento() {
+    var O = orcamento(estado, hojeData()), r = O.r, C = CONTRATO, o = estado.orc, f = h('div', { class: 'ap-sec' });
+    var grade = h('div', { class: 'ap-resumo' });
+    grade.appendChild(cartao('Valor total do apartamento', moeda(O.total), 'contrato com a CNR · ' + moeda(O.total / 64.25) + ' por m² privativo'));
+    grade.appendChild(cartao('Já pago', moeda(O.pago), pc(O.pctPago) + ' do total · entrada ' + moeda(O.pagoEntrada) + ' + ' + r.pagas + ' parcela' + (r.pagas === 1 ? '' : 's') + ' (' + moeda(O.pagoParcelas) + ')', 'ok'));
+    grade.appendChild(cartao('Falta pagar (contrato)', moeda(O.faltaContrato), r.abertas + ' parcelas (' + moeda(O.parcelasRestantes) + ') + saldo das chaves (' + moeda(O.saldo) + ')', r.atrasadas ? 'erro' : 'aviso'));
+    grade.appendChild(cartao('Saldo na entrega das chaves', moeda(O.saldoCorrigido), br(C.obraPrevista) + (o.incc ? ' · com ' + pc(o.incc) + ' ao ano de reajuste estimado' : ' · sem reajuste (preencha o INCC abaixo)')));
+    grade.appendChild(cartao('Guardar por mês até as chaves', moeda(O.guardarMes), 'para ter o saldo todo em dinheiro em ' + O.mesesObra + ' meses (fora as parcelas)'));
+    grade.appendChild(cartao('Custo total projetado', moeda(O.custoTotal), 'contrato + reajuste' + (O.extrasTotal ? ' + extras' : '') + (O.juros ? ' + juros do financiamento' : ''), 'aviso'));
+    f.appendChild(grade);
+
+    f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Para onde vai o valor do contrato' }),
+      h('div', { class: 'ap-duo' }, [rosca([{ v: O.pagoEntrada, cor: COR.entrada }, { v: O.pagoParcelas, cor: COR.pagas }, { v: O.parcelasRestantes, cor: COR.abertas }, { v: O.saldo, cor: COR.saldo }], pc(O.pctPago), 'já pago'),
+        legenda([{ rot: 'Entrada (paga)', v: O.pagoEntrada, cor: COR.entrada }, { rot: 'Parcelas pagas', v: O.pagoParcelas, cor: COR.pagas }, { rot: 'Parcelas a pagar', v: O.parcelasRestantes, cor: COR.abertas }, { rot: 'Saldo na entrega das chaves', v: O.saldo, cor: COR.saldo }], O.total)]),
+      r.diferencaCorrecao ? h('p', { class: 'ap-nota', text: 'As parcelas já pagas somam ' + (r.diferencaCorrecao > 0 ? moeda(r.diferencaCorrecao) + ' a mais' : moeda(-r.diferencaCorrecao) + ' a menos') + ' que o valor fixo, por reajuste. Isso não entra na conta acima.' }) : null]));
+
+    f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Parcelas mês a mês' }), colunasParcelas(r)]));
+    f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Caminho até o valor total' }), linhaCaminho(O),
+      h('p', { class: 'ap-nota', text: 'Linha verde: o que você já pagou. Linha laranja: o que está previsto (parcelas e, no fim, o saldo das chaves).' })]));
+
+    f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Custo total projetado' }),
+      barraEmpilhada([{ rot: 'Já pago', v: O.pago, cor: COR.entrada }, { rot: 'Parcelas a pagar', v: O.parcelasRestantes, cor: COR.abertas }, { rot: 'Saldo das chaves', v: O.saldo, cor: COR.saldo }, { rot: 'Reajuste estimado', v: O.reaj, cor: COR.reaj }, { rot: 'Juros do financiamento', v: O.juros, cor: COR.juros }, { rot: 'Custos extras', v: O.extrasTotal, cor: COR.extras }]),
+      legenda([{ rot: 'Já pago (entrada + parcelas)', v: O.pago, cor: COR.entrada }, { rot: 'Parcelas a pagar', v: O.parcelasRestantes, cor: COR.abertas }, { rot: 'Saldo das chaves', v: O.saldo, cor: COR.saldo }, { rot: 'Reajuste estimado (INCC)', v: O.reaj, cor: COR.reaj }, { rot: 'Juros do financiamento', v: O.juros, cor: COR.juros }, { rot: 'Custos extras', v: O.extrasTotal, cor: COR.extras }], O.custoTotal),
+      h('div', { class: 'ap-kv' }, [h('span', { text: 'Total' }), h('b', { text: moeda(O.custoTotal) + ' (' + pc(O.custoTotal / O.total * 100) + ' do valor do contrato)' })])]));
+
+    var sim = h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Simulador do saldo na entrega das chaves' })]);
+    if (!o.fin.ativo) sim.appendChild(h('p', { class: 'ap-nota', text: 'Para ver a parcela, os juros e o quanto da renda ela pede, marque "Vou financiar o saldo no banco" nas premissas lá embaixo. Sem financiar, o saldo de ' + moeda(O.saldoCorrigido) + ' é pago à vista na entrega das chaves.' }));
+    else {
+      sim.appendChild(h('div', { class: 'ap-resumo' }, [
+        cartao('Saldo a pagar', moeda(O.saldoCorrigido), O.proprios ? 'menos ' + moeda(O.proprios) + ' de recursos próprios' : 'sem recursos próprios informados'),
+        cartao('Valor financiado', moeda(O.financiado), o.fin.prazo + ' meses · ' + pc(o.fin.taxa) + ' ao ano · ' + (o.fin.sistema === 'sac' ? 'SAC' : 'Price')),
+        cartao('1ª parcela', moeda(O.fin.parcela1), 'última: ' + moeda(O.fin.parcelaN)),
+        cartao('Juros no total', moeda(O.fin.juros), 'você paga ' + moeda(O.fin.total) + ' ao banco', 'aviso')]));
+      if (o.renda > 0) {
+        var limite = o.renda * 0.3, folga = O.comprometimento <= 30 ? 'ok' : (O.comprometimento <= 35 ? 'aviso' : 'erro');
+        sim.appendChild(h('div', { class: 'ap-prog' }, [h('div', { class: 'ap-prog-t' }, [h('span', { text: 'Parcela comprometendo a renda de ' + moeda(o.renda) }), h('b', { text: pc(O.comprometimento) })]),
+          h('div', { class: 'ap-barra marca ' + folga, role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.min(100, Math.round(O.comprometimento))), 'aria-label': 'Comprometimento da renda' }, [h('i', { style: 'width:' + Math.min(100, O.comprometimento) + '%' })]),
+          h('p', { class: 'ap-nota', text: 'Os bancos costumam limitar a parcela a cerca de 30% da renda (' + moeda(limite) + '). Confirme a regra do seu banco.' })]));
+      }
+      var tab = h('table', { class: 'ap-tab' }, [h('thead', {}, [h('tr', {}, ['Sistema', '1ª parcela', 'Última', 'Juros totais'].map(function (t) { return h('th', { text: t }); }))]),
+        h('tbody', {}, [['SAC', O.sac], ['Price', O.price]].map(function (a) { return h('tr', {}, [h('td', { text: a[0] }), h('td', { text: moeda(a[1].parcela1) }), h('td', { text: moeda(a[1].parcelaN) }), h('td', { text: moeda(a[1].juros) })]); }))]);
+      sim.appendChild(h('div', { class: 'ap-rolar' }, [tab]));
+      sim.appendChild(h('p', { class: 'ap-nota', text: 'Simulação simples: não inclui seguros, tarifas nem o reajuste do financiamento. Peça a simulação oficial ao banco antes de decidir. Não é orientação financeira.' }));
+    }
+    f.appendChild(sim);
+    f.appendChild(blocoPremissas());
+    f.appendChild(h('p', { class: 'ap-nota', text: 'Estimativa: o contrato corrige as parcelas e o saldo pelo INCC até o habite-se e pelo IGP-M depois. O reajuste aqui é uma aproximação com a taxa que você informar.' }));
+    return f;
+  }
+
   function abaMemorial() {
     var f = h('div', { class: 'ap-sec' });
     f.appendChild(h('p', { class: 'ap-nota', text: 'Resumo do memorial descritivo de acabamentos do Residencial Parque do Rio Branco. Vale o texto do memorial e do contrato; o construtor pode trocar material por equivalente ou superior se faltar no mercado.' }));
@@ -424,105 +518,6 @@
       f.appendChild(d);
     });
     return f;
-  }
-
-  function dataHora(ms) { var d = new Date(ms); return br(d) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
-  function abaNotas(r) {
-    var campo = h('textarea', { rows: '4', maxlength: '2000', placeholder: 'Escreva uma anotação (ex.: falei com a CNR, boleto de junho vem com INCC, pedir 2ª via…)', 'aria-label': 'Nova anotação' });
-    var alvo = h('select', { 'aria-label': 'Ligar a uma parcela' }, [h('option', { value: '', text: 'Anotação geral' })].concat(r.lista.map(function (x) { return h('option', { value: x.chave, text: x.num + 'ª parcela · ' + br(x.venc) }); })));
-    var msg = h('p', { class: 'ap-nota', role: 'status' });
-    var corpo = h('div', { class: 'ap-sec' });
-    corpo.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Nova anotação' }), campo, h('div', { class: 'ap-edit-b' }, [alvo,
-      h('button', { type: 'button', class: 'pri', text: 'Salvar anotação', on: { click: function () {
-        var t = campo.value.trim(); if (!t) { msg.textContent = 'Escreva algo antes de salvar.'; return; }
-        var agora = Date.now(); estado.notas.push({ id: novoId(), t: t.slice(0, 2000), c: agora, m: agora, x: alvo.value, del: false }); salvar(); desenhar();
-      } } })]), msg, h('p', { class: 'ap-nota', text: 'As anotações ficam gravadas no Firebase (mesmo documento do contrato) e aparecem em todos os seus aparelhos. Não é lugar para dados de terceiros.' })]));
-    var vivas = estado.notas.filter(function (n) { return !n.del; }).slice().reverse();
-    if (!vivas.length) corpo.appendChild(h('p', { class: 'ap-nota', text: 'Nenhuma anotação ainda.' }));
-    vivas.forEach(function (n) {
-      var par = n.x ? r.lista.filter(function (x) { return x.chave === n.x; })[0] : null;
-      var texto = h('p', { class: 'ap-txt', text: n.t });
-      var item = h('article', { class: 'ap-bloco ap-nt' }, [
-        h('small', { text: dataHora(n.c) + (n.m > n.c ? ' · editada ' + dataHora(n.m) : '') + (par ? ' · ' + par.num + 'ª parcela (' + br(par.venc) + ')' : '') }), texto,
-        h('div', { class: 'ap-edit-b' }, [
-          h('button', { type: 'button', text: 'Editar', on: { click: function () {
-            var ta = h('textarea', { rows: '4', maxlength: '2000', 'aria-label': 'Editar anotação' }); ta.value = n.t;
-            item.replaceChild(ta, texto); ta.focus();
-            var salvarB = h('button', { type: 'button', class: 'pri', text: 'Salvar', on: { click: function () { var t = ta.value.trim(); if (!t) return; n.t = t.slice(0, 2000); n.m = Date.now(); salvar(); desenhar(); } } });
-            this.parentNode.replaceChild(salvarB, this);
-          } } }),
-          h('button', { type: 'button', class: 'perigo', text: 'Apagar', on: { click: function () { if (window.confirm('Apagar esta anotação?')) { n.del = true; n.t = ''; n.m = Date.now(); salvar(); desenhar(); } } } })
-        ])
-      ]);
-      corpo.appendChild(item);
-    });
-    return corpo;
-  }
-
-  function blocoAvisos() {
-    var e = estado, perm = permissao();
-    var on = h('input', { type: 'checkbox', checked: e.av.on, 'aria-label': 'Avisar sobre vencimentos' });
-    var ck = [3, 1, 0].map(function (d) { var c = h('input', { type: 'checkbox', checked: e.av.dias.indexOf(d) >= 0, 'data-d': String(d), 'aria-label': d === 0 ? 'No dia do vencimento' : d + (d === 1 ? ' dia antes' : ' dias antes') }); return h('label', { class: 'ap-lk' }, [c, d === 0 ? 'No dia' : d + (d === 1 ? ' dia antes' : ' dias antes')]); });
-    var extra = h('input', { type: 'number', min: '4', max: '30', placeholder: 'Outro (dias)', inputmode: 'numeric', 'aria-label': 'Outro aviso, dias antes' });
-    var hora = h('input', { type: 'time', value: e.av.hora, 'aria-label': 'Hora do aviso' });
-    var msg = h('p', { class: 'ap-nota', role: 'status', text: perm === 'granted' ? 'Notificações permitidas neste aparelho.' : perm === 'denied' ? 'As notificações estão bloqueadas neste navegador. Libere nas configurações do site.' : perm === 'sem-suporte' ? 'Este navegador não tem notificações.' : 'Ainda falta permitir as notificações.' });
-    function ler() {
-      var dias = []; ck.forEach(function (l) { var c = l.firstChild; if (c.checked) dias.push(+c.getAttribute('data-d')); });
-      var ex = Math.floor(+extra.value); if (ex >= 4 && ex <= 30) dias.push(ex); else if (e.av.dias.some(function (d) { return d > 3; }) && !extra.value) e.av.dias.forEach(function (d) { if (d > 3) dias.push(d); });
-      return normalizar({ av: { on: on.checked, dias: dias, hora: hora.value || '09:00' } }).av;
-    }
-    return h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Avisos de vencimento' }),
-      h('label', { class: 'ap-lk' }, [on, 'Avisar antes do vencimento (e todo dia se atrasar)']),
-      h('div', { class: 'ap-form' }, ck.concat([h('label', {}, [h('span', { text: 'Outro aviso (dias antes)' }), extra]), h('label', {}, [h('span', { text: 'Hora do aviso' }), hora])])),
-      h('div', { class: 'ap-edit-b' }, [
-        h('button', { type: 'button', class: 'pri', text: 'Salvar avisos', on: { click: function () {
-          var novo = ler(); estado.av = novo; estado.avisados = {};
-          var seguir = function (p) { msg.textContent = p === 'granted' ? 'Avisos salvos. Notificações permitidas.' : 'Avisos salvos, mas as notificações não estão permitidas neste aparelho.'; salvar(); if (p === 'granted') verificarAvisos(); };
-          if (novo.on) ligarAvisos().then(seguir, function () { seguir(permissao()); }); else { salvar(); msg.textContent = 'Avisos desligados.'; }
-        } } }),
-        h('button', { type: 'button', text: 'Testar aviso', on: { click: function () { ligarAvisos().then(function () { return notificar('Parcela do apartamento', 'Teste: assim chega o aviso de vencimento.', 'apto-teste'); }).then(function (ok) { msg.textContent = ok ? 'Aviso de teste enviado.' : 'Não consegui mostrar a notificação: permita as notificações neste aparelho.'; }); } } })
-      ]), msg,
-      h('p', { class: 'ap-nota', text: 'O aviso aparece com o Paulus aberto ou em segundo plano (confere a cada minuto). Se o aparelho estava com o app fechado, o aviso sai assim que você abrir. Para avisar com o app totalmente fechado seria preciso o Web Push do Worker (docs/PUSH.md).' })
-    ]);
-  }
-
-  function pctTxt(v) { return String(v).replace('.', ',') + '%'; }
-  function abaNumeros() {
-    var t = estatisticas(estado, hojeData()), r = t.r, C = CONTRATO, g = h('div', { class: 'ap-sec' });
-    // barra do contrato inteiro: pago (entrada + parcelas), parcelas que faltam, saldo na entrega das chaves
-    var seg = [['pg', 'Já pago (entrada + parcelas)', t.pagoNominal], ['pf', 'Parcelas que faltam', t.faltaParcelas], ['sd', 'Saldo na entrega das chaves', C.saldo]];
-    var barra = h('div', { class: 'ap-seg', role: 'img', 'aria-label': 'Divisão do contrato: ' + seg.map(function (x) { return x[1] + ' ' + pctTxt(Math.round(x[2] / C.total * 1000) / 10); }).join('; ') }, seg.map(function (x) { return h('i', { class: x[0], style: 'width:' + (x[2] / C.total * 100) + '%', title: x[1] + ': ' + moeda(x[2]) }); }));
-    g.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'O contrato inteiro' }), barra,
-      h('div', { class: 'ap-leg' }, seg.map(function (x) { return h('span', {}, [h('i', { class: x[0] }), x[1] + ' · ' + moeda(x[2]) + ' (' + pctTxt(Math.round(x[2] / C.total * 1000) / 10) + ')']); })),
-      linha('Valor total do contrato', moeda(C.total)), linha('Já pago (valor fixo)', moeda(t.pagoNominal) + ' · ' + pctTxt(t.pctContrato)),
-      linha('Falta pagar', moeda(t.faltaTotal) + ' · ' + pctTxt(Math.round((100 - t.pctContrato) * 10) / 10)),
-      linha('  · parcelas até as chaves', moeda(t.faltaParcelas) + ' (' + r.abertas + ')'), linha('  · saldo na entrega das chaves', moeda(C.saldo)),
-      h('p', { class: 'ap-nota', text: 'Valores a preços do contrato (parcela fixa). O reajuste do INCC/IGP-M entra à parte, em "Reajuste".' })]));
-    g.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Parcelas' }),
-      linha('Pagas', r.pagas + ' de ' + r.estado.n + ' · ' + pctTxt(r.pct)), linha('Faltam', String(r.abertas)), linha('Em atraso', String(r.atrasadas)),
-      linha('Total pago nas parcelas', moeda(r.totalPago)), r.pagas ? linha('Média por parcela paga', moeda(t.media)) : null,
-      r.pagas ? linha('Maior / menor parcela paga', moeda(t.maior) + ' / ' + moeda(t.menor)) : null,
-      linha('Primeira / última parcela', br(r.lista[0].venc) + ' / ' + br(r.ultima.venc)), linha('Meses até a última parcela', String(t.mesesRestantes))]));
-    g.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Reajuste (INCC)' }),
-      linha('Pago a mais que o valor fixo', (t.reajusteAcumulado >= 0 ? '+' : '−') + moeda(Math.abs(t.reajusteAcumulado)) + (r.pagas ? ' · ' + (t.reajustePct >= 0 ? '+' : '−') + pctTxt(Math.abs(t.reajustePct)).replace('.', ',') : '')),
-      t.estimativaRestante != null ? linha('Parcelas que faltam, se o reajuste médio se mantiver', moeda(t.estimativaRestante)) : null,
-      h('p', { class: 'ap-nota', text: r.pagas ? 'Estimativa simples, só para planejar: o índice muda todo mês e o valor real vem no boleto.' : 'Registre o valor realmente pago em cada parcela (✎) para ver o reajuste.' })]));
-    g.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Pontualidade' }),
-      t.comData ? linha('Pagas em dia ou antes', t.emDia + ' de ' + t.comData + ' · ' + t.pctEmDia + '%') : null,
-      t.comData ? linha('Pagas com atraso', String(t.comAtraso)) : null,
-      t.comData ? linha('Em média', t.mediaDias === 0 ? 'no dia do vencimento' : (t.mediaDias < 0 ? Math.abs(t.mediaDias) + ' dia(s) antes' : t.mediaDias + ' dia(s) depois')) : h('p', { class: 'ap-nota', text: 'Sem pagamentos com data ainda.' })]));
-    var anos = Object.keys(t.porAno).sort();
-    g.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Ano a ano' })].concat(anos.map(function (a) {
-      var o = t.porAno[a]; return linha(a + ' · ' + o.pagas + ' de ' + o.total + ' pagas', 'pago ' + moeda(o.pago) + ' · falta ' + moeda(o.aPagar));
-    }))));
-    var maxV = Math.max(r.estado.valor, t.maior || 0), col = h('div', { class: 'ap-cols', role: 'img', 'aria-label': 'Valor de cada parcela, por mês' });
-    r.lista.forEach(function (x) {
-      var v = x.status === 'paga' ? x.pago : x.previsto;
-      col.appendChild(h('div', { class: 'ap-col ' + x.status, title: x.num + 'ª · ' + mesAno(x.chave) + ' · ' + moeda(v) + ' · ' + ROTULO[x.status] }, [h('i', { style: 'height:' + Math.max(6, v / maxV * 100) + '%' }), h('small', { text: String(x.num) })]));
-    });
-    g.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Parcela a parcela' }), col,
-      h('div', { class: 'ap-leg' }, [h('span', {}, [h('i', { class: 'pg' }), 'Paga']), h('span', {}, [h('i', { class: 'pf' }), 'A vencer']), h('span', {}, [h('i', { class: 'at' }), 'Em atraso'])])]));
-    return g;
   }
 
   function abaAjustes() {
@@ -547,7 +542,6 @@
         } } })]),
         msg
       ]),
-      blocoAvisos(),
       h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Dados' }),
         h('div', { class: 'ap-edit-b' }, [
           h('button', { type: 'button', text: 'Baixar cópia (.json)', on: { click: baixar } }),
@@ -570,10 +564,9 @@
     U.corpo.textContent = '';
     U.abas.forEach(function (b) { var on = b.getAttribute('data-aba') === aba; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); });
     if (aba === 'parcelas') { U.corpo.appendChild(resumo(r)); U.corpo.appendChild(tabelaParcelas(r)); }
+    else if (aba === 'orcamento') U.corpo.appendChild(abaOrcamento());
     else if (aba === 'contrato') U.corpo.appendChild(abaContrato(r));
     else if (aba === 'memorial') U.corpo.appendChild(abaMemorial());
-    else if (aba === 'notas') U.corpo.appendChild(abaNotas(r));
-    else if (aba === 'numeros') U.corpo.appendChild(abaNumeros());
     else U.corpo.appendChild(abaAjustes());
     U.sub.textContent = CONTRATO.empresa + ' · ' + CONTRATO.unidade + ' · ' + CONTRATO.empreendimento;
     var b = document.getElementById('ap2'); if (b) { b.classList.toggle('has-alert', r.atrasadas > 0); }
@@ -618,20 +611,26 @@
     '.ap-bloco h3{margin:0 0 8px;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--c,#37e6ff)}' +
     '.ap-kv{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid var(--bd,#37e6ff22);font-size:14px}.ap-kv:last-of-type{border-bottom:0}.ap-kv span{color:var(--mut,#9cc3cd);white-space:pre}.ap-kv b{text-align:right;font-weight:600;overflow-wrap:anywhere}' +
     '.ap-det-b summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--c,#37e6ff)}.ap-det-b .ap-kv{flex-direction:column;gap:2px}.ap-det-b .ap-kv b{text-align:left;font-weight:500}' +
-    '.ap-bloco textarea,.ap-bloco select{width:100%;box-sizing:border-box;padding:10px;font:inherit;font-size:16px;border-radius:10px;border:1px solid var(--bd2,#37e6ff55);background:var(--panel2,#0e2938);color:var(--t,#d6f7ff)}.ap-bloco select{min-height:44px;width:auto;flex:1}' +
-    '.ap-txt{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;font-size:15px;line-height:1.5}.ap-nt small{color:var(--mut,#9cc3cd);font-size:12px}' +
-    '.ap-lk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}.ap-lk input{width:22px;height:22px;accent-color:var(--c,#37e6ff)}' +
-    '.ap-seg{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--panel2,#0e2938);margin:4px 0 8px}.ap-seg i,.ap-leg i{display:block}' +
-    '.pg{background:var(--ok,#6ee7a8)}.pf{background:var(--c,#37e6ff)}.sd{background:#7a8fa0}.at{background:var(--red,#ff6b5e)}' +
-    '.ap-leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mut,#9cc3cd);margin-bottom:8px}.ap-leg span{display:flex;align-items:center;gap:6px}.ap-leg i{width:12px;height:12px;border-radius:3px}' +
-    '.ap-cols{display:flex;align-items:flex-end;gap:3px;height:130px;margin:6px 0 8px}.ap-col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}.ap-col i{display:block;width:100%;border-radius:3px 3px 0 0;background:var(--c,#37e6ff)}' +
-    '.ap-col.paga i{background:var(--ok,#6ee7a8)}.ap-col.atrasada i,.ap-col.hoje i{background:var(--red,#ff6b5e)}.ap-col small{font-size:9px;color:var(--mut,#9cc3cd)}' +
+    '.ap-duo{display:flex;flex-wrap:wrap;gap:18px;align-items:center}.ap-rosca{position:relative;width:176px;height:176px;flex:none}.ap-rosca svg{width:100%;height:100%}' +
+    '.ap-rosca .ctr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.ap-rosca .ctr b{font-size:26px}.ap-rosca .ctr small{font-size:12px;color:var(--mut,#9cc3cd)}' +
+    '.ap-leg{display:flex;flex-direction:column;gap:7px;flex:1;min-width:230px;margin-top:8px}.ap-duo .ap-leg{margin-top:0}.ap-leg div{display:grid;grid-template-columns:14px 1fr auto;gap:8px;align-items:center;font-size:13px}.ap-leg i{width:12px;height:12px;border-radius:3px;display:block}.ap-leg b{white-space:nowrap}' +
+    '.ap-leg.linha{flex-direction:row;flex-wrap:wrap;gap:14px;min-width:0}.ap-leg.linha div{display:flex;gap:6px}' +
+    '.ap-emp{display:flex;height:28px;border-radius:8px;overflow:hidden;background:var(--panel2,#0e2938);margin-bottom:6px}.ap-emp span{display:block;height:100%;min-width:2px}' +
+    '.ap-cols{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;align-items:end;height:130px}.ap-col{display:flex;align-items:flex-end;height:100%}.ap-col i{display:block;width:100%;border-radius:4px 4px 0 0;background:#38bdf855;border:1px solid #38bdf8}' +
+    '.ap-col.paga i{background:#6ee7a8aa;border-color:#6ee7a8}.ap-col.atrasada i{background:#ff6b5eaa;border-color:#ff6b5e}.ap-col.hoje i{background:#ffb347aa;border-color:#ffb347}' +
+    '.ap-eixo{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;margin:4px 0 8px;font-size:10px;color:var(--mut,#9cc3cd)}.ap-eixo span{white-space:nowrap}' +
+    '.ap-linha{display:grid;grid-template-columns:auto 1fr;gap:6px}.ap-yl{display:flex;flex-direction:column;justify-content:space-between;font-size:10px;color:var(--mut,#9cc3cd);text-align:right;height:200px}.ap-linha svg{width:100%;height:200px;display:block}.ap-xl{grid-column:2;display:flex;justify-content:space-between;gap:6px;font-size:11px;color:var(--mut,#9cc3cd)}' +
+    '.ap-barra.marca.ok i{background:var(--ok,#6ee7a8)}.ap-barra.marca.aviso i{background:var(--a,#ffb347)}.ap-barra.marca.erro i{background:var(--red,#ff6b5e)}' +
+    '.ap-rolar{overflow-x:auto}.ap-tab{width:100%;border-collapse:collapse;font-size:13px}.ap-tab th,.ap-tab td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--bd,#37e6ff22);white-space:nowrap}.ap-tab th{color:var(--mut,#9cc3cd);font-weight:600}' +
+    '.ap-extra{display:grid;grid-template-columns:1fr 150px auto;gap:8px;margin-bottom:8px}.ap-extra input,.ap-form select{min-height:44px;box-sizing:border-box;padding:0 10px;font-size:16px;border-radius:10px;border:1px solid var(--bd2,#37e6ff55);background:var(--panel2,#0e2938);color:var(--t,#d6f7ff);width:100%}' +
+    '.ap-chk{flex-direction:row!important;align-items:center;gap:10px!important;font-size:14px!important;color:var(--t,#d6f7ff)!important;min-height:44px}.ap-chk input{width:24px;height:24px;min-height:0;accent-color:var(--c,#37e6ff)}.ap-form .larga{grid-column:1/-1}' +
+    '@media (max-width:520px){.ap-eixo span:not(:nth-child(6n+1)){visibility:hidden}.ap-extra{grid-template-columns:1fr auto}.ap-extra input:nth-child(2){grid-column:1}.ap-rosca{margin:0 auto}}' +
     '#ap2.has-alert{box-shadow:0 0 0 2px var(--red,#ff6b5e) inset}' +
     '@media (max-width:560px){.ap-l{grid-template-columns:auto 1fr auto;grid-template-areas:"a b e" "a c d"}.ap-l .ap-ck{grid-area:a}.ap-l .ap-l-info{grid-area:b}.ap-l .ap-tag{grid-area:e;justify-self:end}.ap-l .ap-l-val{grid-area:c;text-align:left}.ap-l .ap-det{grid-area:d;justify-self:end;min-height:40px}.ap-kv{flex-direction:column;gap:2px}.ap-kv b{text-align:left}}';
 
   function criarPainel() {
     var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-    var abas = [['parcelas', 'Parcelas'], ['contrato', 'Contrato'], ['numeros', 'Números'], ['notas', 'Anotações'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
+    var abas = [['parcelas', 'Parcelas'], ['orcamento', 'Orçamento'], ['contrato', 'Contrato'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
     U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; desenhar(); U.corpo.scrollTop = 0; } } }); });
     U.sub = h('small'); U.corpo = h('div', { class: 'ap-corpo' }); U.sync = h('div', { class: 'ap-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
     painel = h('div', { class: 'ap-pn', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Apartamento: acompanhamento das parcelas', hidden: true }, [
@@ -648,17 +647,14 @@
     if (aberto) { desenhar(); carregarNuvem(); }
   }
 
-  function carregarNuvemSilencioso() { try { carregarNuvem(); } catch (e) { /* ok */ } }
   function iniciar() {
     var local = lerLocal(); if (local) estado = local;
     var b = document.getElementById('ap2'); if (b) b.addEventListener('click', function () { mostrar(); });
-    setTimeout(verificarAvisos, 3000); setInterval(verificarAvisos, 60000);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) { carregarNuvemSilencioso(); verificarAvisos(); } });
     // marca no botão se há parcela em atraso, sem abrir o painel
     try { if (calcular(estado, hojeData()).atrasadas && b) b.classList.add('has-alert'); } catch (e) { /* ok */ }
   }
 
-  window.PaulusApto = { estatisticas: estatisticas, avisosDevidos: avisosDevidos, textoAviso: textoAviso, mesclarNotas: mesclarNotas, memorial: MEMORIAL, calcular: calcular, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
+  window.PaulusApto = { memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   }
