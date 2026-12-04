@@ -83,3 +83,31 @@ test('apartamento: financiamento SAC e Price (conferência com fórmula fechada)
   assert.equal(A.financiar(1000, 0, 10, 'sac').parcela1, 100);                          // taxa zero: divide em partes iguais
   assert.equal(A.financiar(0, 11, 360, 'sac').total, 0);
 });
+
+test('apartamento: plano de poupança até as chaves (com e sem rendimento)', () => {
+  const hoje = new Date(2026, 11, 3);
+  const base = A.orcamento({}, hoje);                                   // sem poupança informada
+  assert.equal(base.poup.fv, 0);
+  assert.equal(base.poup.serie.length, base.mesesObra + 1);
+  const sem = A.orcamento({ orc: { guardado: 1000, poupanca: 2000 } }, hoje);
+  assert.equal(sem.poup.fv, 1000 + 2000 * sem.mesesObra);               // sem rendimento: soma simples
+  assert.equal(sem.poup.serie[sem.mesesObra], sem.poup.fv);
+  const com = A.orcamento({ orc: { guardado: 1000, poupanca: 2000, rend: 10 } }, hoje);
+  assert.ok(com.poup.fv > sem.poup.fv);                                 // rendimento só aumenta
+  const need = A.orcamento({ orc: { guardado: 5000, poupanca: 0 } }, hoje).poup.necessario;
+  const fecha = A.orcamento({ orc: { guardado: 5000, poupanca: need } }, hoje).poup;
+  assert.ok(Math.abs(fecha.fv - fecha.meta) < 0.1);                     // guardar o "necessário" fecha o saldo (sobra só o arredondamento de centavos)
+  assert.equal(A.normalizar({ orc: { guardado: -1, poupanca: 'x', rend: 99 } }).orc.rend, 30);
+  assert.equal(A.normalizar({ orc: { guardado: -1 } }).orc.guardado, 0);
+});
+
+test('apartamento: saldo devedor do financiamento (SAC em linha reta, Price mais lento no começo)', () => {
+  const P = 200000, n = 240;
+  assert.equal(A.saldoDevedor(P, 11, n, 'sac', 0), P);
+  assert.equal(A.saldoDevedor(P, 11, n, 'sac', n), 0);
+  assert.equal(A.saldoDevedor(P, 11, n, 'sac', n / 2), P / 2);
+  assert.equal(A.saldoDevedor(P, 11, n, 'price', 0), P);
+  assert.ok(Math.abs(A.saldoDevedor(P, 11, n, 'price', n)) < 0.01);
+  assert.ok(A.saldoDevedor(P, 11, n, 'price', 24) > A.saldoDevedor(P, 11, n, 'sac', 24));
+  assert.equal(A.saldoDevedor(0, 11, n, 'price', 10), 0);
+});
