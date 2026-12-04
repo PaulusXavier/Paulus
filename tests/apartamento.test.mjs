@@ -111,3 +111,68 @@ test('apartamento: saldo devedor do financiamento (SAC em linha reta, Price mais
   assert.ok(A.saldoDevedor(P, 11, n, 'price', 24) > A.saldoDevedor(P, 11, n, 'sac', 24));
   assert.equal(A.saldoDevedor(0, 11, n, 'price', 10), 0);
 });
+
+test('apartamento: risco por atraso (60 dias, 3 parcelas, purga em 90 dias) e valor devido hoje', () => {
+  const pag = { '2026-04': { d: '2026-04-14', v: 1993.7, o: '' } };
+  assert.equal(A.calcular({ pag }, new Date(2026, 4, 10)).risco.nivel, 'nenhum');
+  const um = A.calcular({ pag }, new Date(2026, 4, 20)).risco;           // maio venceu dia 14: 6 dias
+  assert.deepEqual([um.nivel, um.q, um.maisAntiga, um.diasPara60], ['atencao', 1, 6, 54]);
+  const alto = A.calcular({ pag }, new Date(2026, 7, 1)).risco;          // maio há 79 dias, 3 parcelas
+  assert.equal(alto.nivel, 'alto');
+  assert.ok(alto.diasPurga > 0 && alto.diasPurga < 90);
+  const r = A.calcular({ pag }, new Date(2026, 5, 20));
+  const m = r.lista[1];
+  assert.equal(m.status, 'atrasada');
+  assert.ok(m.devidoHoje > m.previsto && m.encargos > 39.87);
+  assert.equal(r.devidoAtrasoHoje, Math.round((r.atrasoNominal + r.encargosEstimados) * 100) / 100);
+});
+
+test('apartamento: marcos em ordem e checklist só guarda ids conhecidos', () => {
+  const r = A.calcular(null, new Date(2026, 11, 4));
+  assert.equal(r.marcos.map((x) => x.id).join(','), 'assina,primeira,ultima,obra,limite');
+  assert.ok(r.marcos[0].passou && !r.marcos[4].passou);
+  const e = A.normalizar({ chk: { a1: true, v3: true, zz: true, a2: false, m1: 'sim' } });
+  assert.equal(Object.keys(e.chk).sort().join(','), 'a1,v3');
+  assert.equal(A.checklist.reduce((s, g) => s + g[2].length, 0), 18);
+});
+
+test('apartamento: restaurar cópia aceita só .json do apartamento', () => {
+  assert.equal(A.lerCopia('não é json'), null);
+  assert.equal(A.lerCopia('[1,2]'), null);
+  assert.equal(A.lerCopia('{"outra":1}'), null);
+  const c = A.lerCopia(JSON.stringify({ n: 25, valor: 2000, pag: { '2026-04': { d: '2026-04-14', v: 2000 } }, chk: { a1: true } }));
+  assert.deepEqual([c.n, c.valor, Object.keys(c.pag).length, c.chk.a1], [25, 2000, 1, true]);
+});
+
+test('apartamento: planos para pagar o saldo nas chaves', () => {
+  const hoje = new Date(2026, 11, 4), orc = { renda: 15000, proprios: 80000, fin: { ativo: false, prazo: 360, taxa: 11, sistema: 'sac' } };
+  const P = A.planosSaldo({ orc }, hoje), S = P.saldo;
+  const ids = P.lista.map((x) => x.id).join(',');
+  assert.match(ids, /avista.*rec-sac.*rec-price.*e50.*e30.*tudo-sac.*tudo-price.*curto/);
+  const avista = P.lista.find((x) => x.id === 'avista'), tudo = P.lista.find((x) => x.id === 'tudo-sac'), rec = P.lista.find((x) => x.id === 'rec-sac');
+  assert.equal(avista.aporte, S); assert.equal(avista.juros, 0); assert.equal(avista.custo, S);
+  assert.equal(rec.aporte, 80000); assert.equal(Math.round((rec.aporte + rec.financiado) * 100), Math.round(S * 100));
+  assert.ok(tudo.custo > avista.custo && tudo.juros > 0);
+  assert.equal(P.lista.filter((x) => x.menorCusto).length, 1);
+  assert.equal(P.lista.find((x) => x.menorCusto).id, 'avista');
+  assert.ok(P.lista.find((x) => x.menorParcela).parcela1 <= tudo.parcela1);
+  assert.ok(tudo.pctRenda > 0 && Math.abs(tudo.rendaMinima * 0.3 - tudo.parcela1) < 0.01);
+});
+
+test('apartamento: quanto a renda permite financiar (30%) e amortização extra', () => {
+  const hoje = new Date(2026, 11, 4);
+  assert.equal(A.capacidadeFinanciar({}, hoje), null);
+  const c = A.capacidadeFinanciar({ orc: { renda: 10000, fin: { prazo: 360, taxa: 11, sistema: 'sac' } } }, hoje);
+  assert.equal(c.pmax, 3000);
+  const f = A.financiar(c.maxPrice, 11, 360, 'price');
+  assert.ok(Math.abs(f.parcela1 - 3000) < 1 || c.maxPrice === c.saldo);   // financiar o máximo dá a parcela limite
+  assert.ok(c.maxSac <= c.maxPrice);                                     // SAC começa com parcela maior, então a renda sustenta menos
+  const sem = A.financiarComExtra(200000, 11, 240, 'price', 0), com = A.financiarComExtra(200000, 11, 240, 'price', 1000);
+  assert.equal(sem.meses, 240); assert.equal(sem.economia, 0);
+  assert.ok(com.meses < 240 && com.economia > 0 && com.mesesEconomizados === 240 - com.meses);
+  assert.equal(sem.juros, A.financiar(200000, 11, 240, 'price').juros);
+  const sac = A.financiarComExtra(200000, 11, 240, 'sac', 500);
+  assert.ok(sac.meses < 240 && sac.economia > 0);
+  assert.equal(A.financiarComExtra(0, 11, 240, 'sac', 500).meses, 0);
+  assert.equal(A.normalizar({ orc: { extra: -5 } }).orc.extra, 0);
+});
