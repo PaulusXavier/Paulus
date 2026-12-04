@@ -95,7 +95,7 @@ Corrigido nesta rodada:
 - **Limite por IP** também em `/voz` e `/cota` (antes só as perguntas tinham).
 - **Cabeçalhos** em toda resposta do Worker: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Permissions-Policy`.
 - **Agenda:** o id de documento vindo do Firestore e as chaves do armazenamento local só valem no formato `AAAA-MM-DD` (id forjado na nuvem não chega mais ao `innerHTML`).
-- **CSP do console:** `frame-src 'none'` e `manifest-src 'self'` (service worker: `paulus-console-v27`).
+- **CSP do console:** `frame-src 'none'` e `manifest-src 'self'` (service worker: `paulus-console-v30`).
 - **Servidor de voz:** o texto tem teto de 8000 caracteres antes de qualquer processamento.
 
 Limite conhecido, não alterado: a cifra `enc1` da agenda (`console/agenda.js`) é caseira (fluxo derivado de FNV-1a, sem autenticação da mensagem) e a chave vem de um SHA-256 simples da senha. Trocá-la por AES-GCM + PBKDF2 exige mudar o Argo junto (mesmo formato nos dois apps) e migrar as notas já gravadas; por isso ficou como próximo passo. Até lá, use uma senha longa.
