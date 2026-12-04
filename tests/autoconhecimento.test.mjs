@@ -226,3 +226,24 @@ test('a ficha vale para todos os apps (cada um com o seu nome)', async () => {
     assert.match(tudo(chamadas[0]), new RegExp('estou no app ' + APPS[id].nome.replace(/[()]/g, '\\$&')), id);
   }
 });
+
+// Identidade pessoal e capacidades (04/12/2026): uso pessoal do Paulo, trabalho no SUAS, lógica e matemática, mapas, PDF, gráficos, rotina e finanças.
+test('o Paulus sabe que é de uso pessoal e para que serve', () => {
+  const geral = fichaComoTexto(ficha, 'o que você sabe fazer?');
+  assert.match(geral, /PARA QUE EU SIRVO/);
+  for (const parte of [/uso pessoal do Paulo Xavier/, /SUAS e Boa Vista/, /Raciocínio lógico e matemático/, /Mapas e rotas, PDF e gráficos/, /anotações e lista de compras/, /Apartamento/, /sem ser consultoria financeira/]) assert.match(geral, parte);
+  assert.ok(geral.length <= 6700);
+  assert.match(fichaComoTexto(ficha, 'você ajuda com minhas finanças?'), /PARA QUE EU SIRVO/);
+  assert.ok(!/não comprimo|não faço OCR/.test(fichaComoTexto(ficha, 'o que você não faz?')), 'os limites de PDF não podem negar o que a Central já faz');
+});
+
+test('o texto-base e o contexto do console dizem que é uso pessoal e citam as ferramentas', () => {
+  const m = montarMensagens({ app: APPS.paulus, pergunta: 'me ajude a organizar meu mês', historico: [], achados: [], habilidades: [], suicidio: false });
+  const sistema = m[0].content;
+  assert.match(sistema, /uso pessoal e individual/);
+  assert.match(sistema, /PARA QUE VOCÊ EXISTE/);
+  assert.match(sistema, /Finanças pessoais/);
+  assert.match(sistema, /Raciocínio lógico e matemático avançado/);
+  assert.match(APPS.paulus.contextoBase, /Central de PDF e Gráficos/);
+  assert.match(APPS.paulus.contextoBase, /aba Apartamento/);
+});
