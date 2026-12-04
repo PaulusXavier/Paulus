@@ -112,7 +112,7 @@
   function mesAno(chave) { var m = /^(\d{4})-(\d{2})$/.exec(chave), N = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']; return m ? N[+m[2] - 1] + '/' + m[1] : chave; }
 
   // Premissas do orçamento (reajuste estimado, financiamento do saldo, renda e custos extras). Tudo editável na aba Orçamento.
-  var ORC_PADRAO = { incc: 0, proprios: 0, renda: 0, guardado: 0, poupanca: 0, rend: 0, fin: { ativo: false, prazo: 360, taxa: 11, sistema: 'sac' }, extras: [] };
+  var ORC_PADRAO = { incc: 0, proprios: 0, renda: 0, guardado: 0, poupanca: 0, rend: 0, extra: 0, fin: { ativo: false, prazo: 360, taxa: 11, sistema: 'sac' }, extras: [] };
   function num(v, min, max, padrao) { v = +v; if (!(v >= min)) return padrao; return v > max ? max : v; }
   function normalizarOrc(o) {
     o = o && typeof o === 'object' ? o : {}; var f = o.fin && typeof o.fin === 'object' ? o.fin : {};
@@ -124,7 +124,7 @@
     });
     return {
       incc: arred(num(o.incc, 0, 30, ORC_PADRAO.incc)), proprios: arred(num(o.proprios, 0, 1e9, 0)), renda: arred(num(o.renda, 0, 1e9, 0)),
-      guardado: arred(num(o.guardado, 0, 1e9, 0)), poupanca: arred(num(o.poupanca, 0, 1e9, 0)), rend: arred(num(o.rend, 0, 30, 0)),
+      extra: arred(num(o.extra, 0, 1e9, 0)), guardado: arred(num(o.guardado, 0, 1e9, 0)), poupanca: arred(num(o.poupanca, 0, 1e9, 0)), rend: arred(num(o.rend, 0, 30, 0)),
       fin: { ativo: f.ativo === undefined ? false : !!f.ativo, prazo: Math.round(num(f.prazo, 12, 420, ORC_PADRAO.fin.prazo)), taxa: arred(num(f.taxa, 0, 40, ORC_PADRAO.fin.taxa)), sistema: f.sistema === 'price' ? 'price' : 'sac' },
       extras: extras
     };
@@ -141,7 +141,49 @@
       var p = e.pag[k]; if (!/^\d{4}-\d{2}$/.test(k) || !p || typeof p !== 'object') return;
       pag[k] = { d: deIso(p.d) ? p.d : '', v: +p.v > 0 ? arred(+p.v) : 0, o: String(p.o || '').slice(0, 300) };
     });
-    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, orc: normalizarOrc(e.orc), atualizado: +e.atualizado || 0 };
+    var chk = {};
+    Object.keys(e.chk && typeof e.chk === 'object' ? e.chk : {}).forEach(function (k) { if (CHECK_IDS[k] && e.chk[k] === true) chk[k] = true; });
+    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, orc: normalizarOrc(e.orc), chk: chk, atualizado: +e.atualizado || 0 };
+  }
+
+  // Checklist até as chaves (documentos, vistoria de recebimento, mudança). Só o que o dono marca é guardado (estado.chk) e sincroniza junto.
+  var CHECKLIST = [
+    ['antes', 'Antes das chaves', [
+      ['a1', 'Guardar boletos pagos, comprovantes e e-mails da construtora'],
+      ['a2', 'Salvar no celular o contrato, o quadro de resumo e o memorial em PDF'],
+      ['a3', 'Pedir à construtora o aviso formal da data de entrega e do habite-se'],
+      ['a4', 'Decidir como pagar o saldo: recursos próprios, FGTS ou financiamento'],
+      ['a5', 'Simular o financiamento em mais de um banco e pedir a aprovação de crédito com antecedência'],
+      ['a6', 'Reservar dinheiro para ITBI, escritura e registro (veja a aba Orçamento)']
+    ]],
+    ['vistoria', 'Vistoria de recebimento', [
+      ['v1', 'Levar o memorial e conferir cada acabamento (piso, pintura, granito, esquadrias)'],
+      ['v2', 'Testar torneiras, descargas, chuveiros e ralos: vazamento e escoamento'],
+      ['v3', 'Testar todas as tomadas e interruptores e olhar o quadro de luz'],
+      ['v4', 'Abrir e fechar portas e janelas; conferir trincos, vedação e vidros'],
+      ['v5', 'Olhar paredes, forro e piso: fissuras, umidade, porcelanato oco ou trincado'],
+      ['v6', 'Conferir a infraestrutura de ar-condicionado, antena e internet'],
+      ['v7', 'Fotografar cada defeito e listar por escrito no termo de vistoria'],
+      ['v8', 'Só assinar o termo de recebimento depois de combinar por escrito o prazo dos reparos']
+    ]],
+    ['mudanca', 'Mudança e primeiros dias', [
+      ['m1', 'Pedir a ligação de energia e de água em seu nome'],
+      ['m2', 'Ler o regimento interno e as regras de mudança do condomínio'],
+      ['m3', 'Guardar o manual do proprietário, as garantias e os laudos'],
+      ['m4', 'Avaliar um seguro residencial (opcional)']
+    ]]
+  ];
+  var CHECK_IDS = {};
+  CHECKLIST.forEach(function (g) { g[2].forEach(function (i) { CHECK_IDS[i[0]] = true; }); });
+
+  // Risco por atraso, a partir do resumo do contrato: rescisão com 3 parcelas em atraso ou 1 parcela com 60 dias (depois de notificação);
+  // a mora pode ser purgada em até 90 dias do vencimento. É um aviso, não parecer jurídico: vale o texto do contrato.
+  function risco(atrasadas, hoje) {
+    var q = atrasadas.length;
+    if (!q) return { nivel: 'nenhum', q: 0, maisAntiga: 0, diasPara60: 0, diasPurga: 0, purgaAte: null };
+    var ant = atrasadas[0], h = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()), idade = -ant.falta;
+    var purga = new Date(ant.venc.getTime()); purga.setDate(purga.getDate() + 90);
+    return { nivel: (q >= 3 || idade >= 60) ? 'alto' : 'atencao', q: q, maisAntiga: idade, diasPara60: Math.max(0, 60 - idade), diasPurga: dias(h, purga), purgaAte: purga };
   }
 
   // Parcelas e resumo para um estado e uma data "hoje".
@@ -168,7 +210,17 @@
     r.pct = r.estado.n ? Math.round(r.pagas / r.estado.n * 100) : 0;
     r.atrasoNominal = arred(atrasadas.length * e.valor);
     // multa 2% + juros 1% ao mês pro rata die sobre o valor nominal (sem a correção INCC/IGP-M, que depende do índice do mês)
-    r.encargosEstimados = arred(atrasadas.reduce(function (s, x) { return s + e.valor * 0.02 + e.valor * 0.01 * (-x.falta) / 30; }, 0));
+    function encargo(x) { return e.valor * 0.02 + e.valor * 0.01 * (-x.falta) / 30; }
+    r.encargosEstimados = arred(atrasadas.reduce(function (s, x) { return s + encargo(x); }, 0));
+    atrasadas.forEach(function (x) { x.encargos = arred(encargo(x)); x.devidoHoje = arred(x.previsto + encargo(x)); });   // estimativa por parcela atrasada
+    r.devidoAtrasoHoje = arred(r.atrasoNominal + r.encargosEstimados);
+    r.risco = risco(atrasadas, h);
+    // marcos do contrato em ordem de data (para a linha do tempo)
+    r.marcos = [
+      { id: 'assina', rot: 'Assinatura do contrato', data: deIso(CONTRATO.assinatura) },
+      { id: 'primeira', rot: '1ª parcela', data: lista[0].venc },
+      { id: 'ultima', rot: 'Última parcela', data: lista[lista.length - 1].venc }
+    ];
     // com a entrada: quanto do autofinanciamento (35%) já foi quitado
     r.autoPago = arred(CONTRATO.entrada + totalPago);
     r.autoPct = Math.min(100, Math.round(r.autoPago / CONTRATO.auto * 1000) / 10);
@@ -176,6 +228,9 @@
     r.totalPctContrato = Math.round(r.autoPago / CONTRATO.total * 1000) / 10;
     var obra = deIso(CONTRATO.obraPrevista), lim = new Date(obra.getTime()); lim.setDate(lim.getDate() + CONTRATO.tolerancia);
     r.obra = obra; r.limiteTolerancia = lim; r.diasObra = dias(h, obra); r.diasLimite = dias(h, lim);
+    r.marcos.push({ id: 'obra', rot: 'Término da obra previsto (chaves)', data: obra }, { id: 'limite', rot: 'Limite com a tolerância de ' + CONTRATO.tolerancia + ' dias', data: lim });
+    r.marcos.sort(function (a, b) { return a.data.getTime() - b.data.getTime(); });
+    r.marcos.forEach(function (m) { m.falta = dias(h, m.data); m.passou = m.falta < 0; });
     return r;
   }
   function textoPrazo(f) { return f === 0 ? 'vence hoje' : f > 0 ? 'em ' + f + (f === 1 ? ' dia' : ' dias') : 'atrasada há ' + (-f) + (f === -1 ? ' dia' : ' dias'); }
@@ -198,6 +253,54 @@
     var i = Math.pow(1 + (+taxaAno || 0) / 100, 1 / 12) - 1;
     if (sistema !== 'price' || !(i > 0)) return arred(P * (1 - k / n));
     return arred(P * (Math.pow(1 + i, n) - Math.pow(1 + i, k)) / (Math.pow(1 + i, n) - 1));
+  }
+
+  // Financiamento com amortização extra todo mês: quantos meses leva, quanto paga de juros e quanto economiza em relação ao prazo normal.
+  function financiarComExtra(P, taxaAno, n, sistema, extra) {
+    P = +P || 0; n = Math.max(1, Math.floor(+n) || 1); extra = Math.max(0, +extra || 0);
+    var base = financiar(P, taxaAno, n, sistema);
+    if (!(P > 0) || !(extra > 0)) return { meses: P > 0 ? n : 0, juros: base.juros, economia: 0, mesesEconomizados: 0, parcela1: base.parcela1 };
+    var i = Math.pow(1 + (+taxaAno || 0) / 100, 1 / 12) - 1, saldo = P, m = 0, juros = 0, pmt = base.parcela1;
+    while (saldo > 0.005 && m < n) {
+      var j = saldo * i, am = (sistema === 'price' ? pmt - j : P / n) + extra;
+      if (am > saldo) am = saldo;
+      saldo -= am; juros += j; m++;
+    }
+    return { meses: m, juros: arred(juros), economia: arred(Math.max(0, base.juros - juros)), mesesEconomizados: n - m, parcela1: arred(base.parcela1 + extra) };
+  }
+
+  // Planos para pagar o saldo na entrega das chaves: à vista, entrada + financiamento e financiamento total, lado a lado.
+  // Seguros, tarifas e reajuste do banco ficam de fora; o resultado serve para comparar, não para decidir.
+  function planosSaldo(estado, hoje) {
+    var O = orcamento(estado, hoje), o = O.r.estado.orc, S = O.saldoCorrigido, renda = o.renda, taxa = o.fin.taxa, prazo = o.fin.prazo;
+    var recursos = Math.min(S, Math.max(o.proprios, O.poup.fv)), lista = [], vistos = {};
+    function plano(id, nome, aporte, sistema, pz) {
+      aporte = Math.min(S, Math.max(0, aporte)); var fin = S - aporte, f = financiar(fin, taxa, pz, sistema), tem = fin > 0.005;
+      var chave = [Math.round(aporte), tem ? sistema : '-', tem ? pz : 0].join('|'); if (vistos[chave]) return; vistos[chave] = true;
+      lista.push({ id: id, nome: nome, aporte: arred(aporte), financiado: arred(fin), sistema: tem ? sistema : null, prazo: tem ? pz : 0, parcela1: tem ? f.parcela1 : 0, parcelaN: tem ? f.parcelaN : 0,
+        juros: tem ? f.juros : 0, custo: arred(aporte + (tem ? f.total : 0)), pctRenda: renda > 0 && tem ? Math.round(f.parcela1 / renda * 1000) / 10 : 0, rendaMinima: tem ? arred(f.parcela1 / 0.3) : 0 });
+    }
+    plano('avista', 'Pagar tudo nas chaves (sem financiar)', S, 'sac', prazo);
+    if (recursos > 0) { plano('rec-sac', 'Seus recursos + financiar o resto (SAC)', recursos, 'sac', prazo); plano('rec-price', 'Seus recursos + financiar o resto (Price)', recursos, 'price', prazo); }
+    plano('e50', 'Entrada de 50% do saldo + financiar (SAC)', S * 0.5, 'sac', prazo);
+    plano('e30', 'Entrada de 30% do saldo + financiar (SAC)', S * 0.3, 'sac', prazo);
+    plano('tudo-sac', 'Financiar o saldo todo (SAC)', 0, 'sac', prazo);
+    plano('tudo-price', 'Financiar o saldo todo (Price)', 0, 'price', prazo);
+    plano('curto', 'Prazo curto de 10 anos (SAC, com seus recursos)', recursos, 'sac', 120);
+    var fin = lista.filter(function (x) { return x.financiado > 0; });
+    var menorCusto = lista.reduce(function (a, x) { return x.custo < a.custo ? x : a; }, lista[0]);
+    var menorParcela = fin.length ? fin.reduce(function (a, x) { return x.parcela1 < a.parcela1 ? x : a; }, fin[0]) : null;
+    lista.forEach(function (x) { x.menorCusto = x === menorCusto; x.menorParcela = x === menorParcela; });
+    return { saldo: arred(S), recursos: arred(recursos), lista: lista, taxa: taxa, prazo: prazo };
+  }
+
+  // Quanto a renda permite financiar com a parcela limitada a 30% (regra comum dos bancos; confirme no seu).
+  function capacidadeFinanciar(estado, hoje) {
+    var O = orcamento(estado, hoje), o = O.r.estado.orc, S = O.saldoCorrigido;
+    if (!(o.renda > 0)) return null;
+    var pmax = o.renda * 0.3, n = o.fin.prazo, i = Math.pow(1 + o.fin.taxa / 100, 1 / 12) - 1;
+    var sac = i > 0 ? pmax / (1 / n + i) : pmax * n, price = i > 0 ? pmax * (1 - Math.pow(1 + i, -n)) / i : pmax * n;
+    return { pmax: arred(pmax), maxSac: arred(Math.min(sac, S)), maxPrice: arred(Math.min(price, S)), faltaSac: arred(Math.max(0, S - sac)), faltaPrice: arred(Math.max(0, S - price)), saldo: arred(S) };
   }
 
   // Visão de orçamento: quanto já foi pago (entrada + parcelas), o que falta, reajuste estimado, financiamento do saldo e custos extras.
@@ -233,7 +336,11 @@
   }
 
   // ---------------------------------------------------------------- estado + armazenamento
-  var estado = normalizar(null), aberto = false, painel = null, aba = 'parcelas', editando = null, U = {};
+  var estado = normalizar(null), aberto = false, painel = null, aba = 'parcelas', editando = null, U = {}, voltarPara = null;
+  // lembra a última aba e o último filtro neste aparelho (só conveniência; sem isso abre em Parcelas)
+  var UI_CHAVE = 'paulus_apto_ui_v1', ABAS_OK = ['parcelas', 'orcamento', 'contrato', 'condominio', '3d', 'memorial', 'ajustes'], FILTROS_OK = ['abertas', 'atrasadas', 'pagas', 'todas'];
+  function lerUi() { try { var u = JSON.parse(localStorage.getItem(UI_CHAVE) || '{}'); if (ABAS_OK.indexOf(u.aba) >= 0) aba = u.aba; if (FILTROS_OK.indexOf(u.filtro) >= 0) filtro = u.filtro; } catch (e) { /* sem memória: abre em Parcelas */ } }
+  function gravarUi() { try { localStorage.setItem(UI_CHAVE, JSON.stringify({ aba: aba, filtro: filtro })); } catch (e) { /* ok */ } }
   var sync = { ligado: false, texto: 'Só neste aparelho', sujo: false, temporizador: null, carregando: false };
 
   function lerLocal() { try { var s = localStorage.getItem(CHAVE); return s ? normalizar(JSON.parse(s)) : null; } catch (e) { return null; } }
@@ -327,9 +434,28 @@
         h('button', { type: 'button', class: 'ap-btn', text: '✓ Registrar pagamento', on: { click: function () {
           editando = p.chave; if (filtro === 'pagas') filtro = 'abertas'; desenhar();
           try { var e = U.corpo.querySelector('.ap-edit'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'center' }); } catch (x) { /* ok */ }
+        } } }),
+        h('button', { type: 'button', class: 'ap-btn ap-ver', text: '↓ Ver todas as parcelas', on: { click: function () {
+          try { var l = U.corpo.querySelector('.ap-col-d'); if (l && l.scrollIntoView) l.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (x) { /* ok */ }
         } } })
       ])
     ]);
+  }
+  // Aviso de atraso: quanto custa quitar hoje e os prazos do contrato (60 dias para rescisão após notificação, 90 dias para purgar a mora).
+  function blocoRisco(r) {
+    var k = r.risco; if (!k || k.nivel === 'nenhum') return null;
+    var l = [];
+    l.push('Para quitar o atraso hoje: ≈ ' + moeda(r.devidoAtrasoHoje) + ' (' + moeda(r.atrasoNominal) + ' das parcelas + ≈ ' + moeda(r.encargosEstimados) + ' de multa e juros, sem a correção do índice). O valor certo é o do boleto atualizado.');
+    if (k.q >= 3) l.push('São ' + k.q + ' parcelas em atraso: pelo contrato, 3 parcelas em atraso permitem à construtora pedir a rescisão se não houver pagamento depois de notificação.');
+    l.push(k.maisAntiga >= 60 ? 'A parcela mais antiga está em atraso há ' + k.maisAntiga + ' dias: passou de 60 dias, outro motivo de rescisão previsto no contrato (também depois de notificação).'
+      : 'A parcela mais antiga completa 60 dias de atraso ' + (k.diasPara60 === 0 ? 'hoje' : 'em ' + k.diasPara60 + (k.diasPara60 === 1 ? ' dia' : ' dias')) + '; com 60 dias a construtora pode pedir a rescisão (depois de notificação).');
+    l.push(k.diasPurga >= 0 ? 'Prazo para purgar a mora (90 dias do vencimento mais antigo): até ' + br(k.purgaAte) + ' (' + (k.diasPurga === 0 ? 'termina hoje' : k.diasPurga + (k.diasPurga === 1 ? ' dia' : ' dias')) + ').' : 'O prazo de 90 dias para purgar a mora, contado do vencimento mais antigo, terminou em ' + br(k.purgaAte) + '. Fale com a construtora o quanto antes.');
+    return h('section', { class: 'ap-alerta ' + k.nivel, role: 'alert' }, [
+      h('b', { text: k.nivel === 'alto' ? '⚠ Atraso que pede ação agora' : 'Parcela em atraso' })
+    ].concat(l.map(function (t) { return h('p', { text: t }); }), [
+      h('p', { class: 'ap-nota', text: 'Resumo do contrato, sem valor de parecer jurídico: confirme os prazos no texto do contrato e converse com a construtora ou com um advogado.' }),
+      h('a', { class: 'ap-btn pri', href: PORTAL_BOLETOS, target: '_blank', rel: 'noopener noreferrer', text: '🧾 Pegar boleto atualizado' })
+    ]));
   }
   function mini(rotulo, valor, nota, cls) { return h('div', { class: 'ap-mini' + (cls ? ' ' + cls : '') }, [h('small', { text: rotulo }), h('b', { text: valor }), nota ? h('span', { text: nota }) : null]); }
   function miniStats(r) {
@@ -369,7 +495,7 @@
       var n = r.lista.filter(function (x) { return dentroDoFiltro(x, f[0]); }).length;
       return h('button', { type: 'button', class: 'ap-chip' + (filtro === f[0] ? ' on' : ''), 'aria-pressed': String(filtro === f[0]), on: { click: function () { filtro = f[0]; editando = null; desenhar(); } } }, [f[1], h('b', { text: String(n) })]);
     }));
-    var cal = h('button', { type: 'button', class: 'ap-chip', title: 'Baixar um arquivo .ics com o vencimento de cada parcela em aberto, com alarmes (3 dias antes, 1 dia antes e no dia). Abre no Google Agenda / calendário do celular.', text: '📅 Calendário', on: { click: function () { baixarIcs(r); } } });
+    var cal = h('button', { type: 'button', class: 'ap-chip', title: 'Baixar um arquivo .ics com o vencimento de cada parcela em aberto (alarmes 3 dias antes, 1 dia antes e no dia) e as datas da obra. Abre no Google Agenda / calendário do celular.', text: '📅 Calendário', on: { click: function () { baixarIcs(r); } } });
     var caixa = h('div', {}, []);
     if (avisoLote) caixa.appendChild(h('div', { class: 'ap-aviso', role: 'status' }, [
       h('span', { text: avisoLote.n + (avisoLote.n === 1 ? ' parcela marcada' : ' parcelas marcadas') + ' como paga' + (avisoLote.n === 1 ? '' : 's') + '.' }),
@@ -394,6 +520,13 @@
         'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Parcela do apartamento vence em 3 dias', 'TRIGGER:-P2DT15H', 'END:VALARM',
         'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Parcela do apartamento vence amanha', 'TRIGGER:-PT15H', 'END:VALARM',
         'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Parcela do apartamento vence hoje', 'TRIGGER:PT8H', 'END:VALARM', 'END:VEVENT');
+    });
+    [['obra', 'Término da obra previsto (entrega das chaves)', r.obra], ['limite', 'Fim da tolerância de ' + CONTRATO.tolerancia + ' dias da obra', r.limiteTolerancia]].forEach(function (m) {
+      if (dias(new Date(), m[2]) < 0) return;
+      var fim2 = new Date(m[2].getTime()); fim2.setDate(fim2.getDate() + 1);
+      L.push('BEGIN:VEVENT', 'UID:apto-' + m[0] + '@paulus', 'DTSTAMP:' + carimbo, 'DTSTART;VALUE=DATE:' + dataIso(m[2]).replace(/-/g, ''), 'DTEND;VALUE=DATE:' + dataIso(fim2).replace(/-/g, ''),
+        'SUMMARY:' + icsTexto('Apartamento · ' + m[1]), 'DESCRIPTION:' + icsTexto('Data do contrato. Confira o saldo das chaves e a vistoria de recebimento.'), 'TRANSP:TRANSPARENT',
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Falta 1 mes', 'TRIGGER:-P30DT15H', 'END:VALARM', 'END:VEVENT');
     });
     L.push('END:VCALENDAR');
     if (!n) { dizer('Não há parcelas em aberto para pôr no calendário.', 'aviso'); return; }
@@ -433,7 +566,7 @@
         h('b', { text: x.num + 'ª · ' + br(x.venc) }),
         h('small', { text: mesAno(x.chave) + (marcado ? ' · paga em ' + (x.dataPago ? br(x.dataPago) : '—') : ' · ' + textoPrazo(x.falta)) + (x.obs ? ' · ' + x.obs : '') })
       ]);
-      var valorTxt = h('div', { class: 'ap-l-val' }, [h('b', { text: moeda(marcado ? x.pago : x.previsto) }), marcado && Math.abs(x.pago - x.previsto) > 0.004 ? h('small', { text: (x.pago > x.previsto ? '+' : '−') + moeda(Math.abs(x.pago - x.previsto)) }) : null]);
+      var valorTxt = h('div', { class: 'ap-l-val' }, [h('b', { text: moeda(marcado ? x.pago : x.previsto) }), marcado && Math.abs(x.pago - x.previsto) > 0.004 ? h('small', { text: (x.pago > x.previsto ? '+' : '−') + moeda(Math.abs(x.pago - x.previsto)) }) : (x.status === 'atrasada' ? h('small', { class: 'ap-devido', title: 'Valor nominal + multa de 2% + juros de 1% ao mês até hoje, sem a correção do índice. O boleto é o valor certo.', text: '≈ ' + moeda(x.devidoHoje) + ' hoje' }) : null)]);
       var li = h('div', { class: 'ap-l ' + x.status, role: 'listitem' }, [cx, info, h('span', { class: 'ap-tag', text: ROTULO[x.status] }), valorTxt,
         h('button', { type: 'button', class: 'ap-det', 'aria-expanded': String(editando === x.chave), 'aria-label': 'Detalhes da parcela ' + x.num, text: '✎', on: { click: function () { editando = editando === x.chave ? null : x.chave; desenhar(); } } })]);
       corpo.appendChild(li);
@@ -442,9 +575,19 @@
     return corpo;
   }
 
+  // Linha do tempo: assinatura, 1ª e última parcela, obra e tolerância, com o que já passou e quanto falta para o resto.
+  function linhaDoTempo(r) {
+    var achou = false, itens = r.marcos.map(function (m) {
+      var prox = !achou && !m.passou; if (prox) achou = true;
+      var rel = m.falta === 0 ? 'hoje' : m.passou ? 'há ' + (-m.falta) + (m.falta === -1 ? ' dia' : ' dias') : 'em ' + m.falta + (m.falta === 1 ? ' dia' : ' dias');
+      return h('li', { class: m.passou ? 'feito' : (prox ? 'prox' : '') }, [h('i', { 'aria-hidden': 'true', text: m.passou ? '✓' : '' }), h('div', {}, [h('b', { text: m.rot }), h('small', { text: br(m.data) + ' · ' + rel + (m.id === 'limite' ? ' · só vale se o atraso for da vendedora' : '') })])]);
+    });
+    return h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Linha do tempo' }), h('ol', { class: 'ap-tl' }, itens)]);
+  }
   function abaContrato(r) {
     var C = CONTRATO, f = h('div', { class: 'ap-sec' });
     function bloco(titulo, linhas) { return h('section', { class: 'ap-bloco' }, [h('h3', { text: titulo })].concat(linhas)); }
+    f.appendChild(linhaDoTempo(r));
     f.appendChild(bloco('Imóvel', [
       linha('Empresa', C.empresa), linha('Empreendimento', C.empreendimento), linha('Unidade', C.unidade), linha('Endereço', C.endereco), linha('Registro imobiliário', C.registro),
       linha('Composição', C.composicao), linha('Área privativa / total', C.areaPrivativa + ' / ' + C.areaTotal), linha('Fração ideal', C.fracaoIdeal), linha('Posição', C.posicao)
@@ -477,6 +620,32 @@
 
   // ---------------------------------------------------------------- aba Condomínio (o prédio, a entrega e os contatos)
   function atalho(texto, href, cls) { return h('a', { class: 'ap-btn' + (cls ? ' ' + cls : ''), href: href, target: href.indexOf('tel:') === 0 ? null : '_blank', rel: 'noopener noreferrer', text: texto }); }
+  // Checklist até as chaves: marcar é salvo na hora (sem redesenhar, para os grupos abertos não fecharem).
+  function blocoChecklist() {
+    var total = 0, feitos = 0, pct = h('b'), barraI = h('i'), texto = h('span');
+    CHECKLIST.forEach(function (g) { total += g[2].length; });
+    function atualizar() {
+      feitos = Object.keys(estado.chk).length; var p = Math.round(feitos / total * 100);
+      pct.textContent = feitos + ' de ' + total; texto.textContent = 'Concluídos'; barraI.style.width = p + '%';
+      barra.setAttribute('aria-valuenow', String(p));
+      CHECKLIST.forEach(function (g, i) { var n = g[2].filter(function (x) { return estado.chk[x[0]]; }).length; grupos[i].resumo.textContent = g[1] + ' · ' + n + '/' + g[2].length; });
+    }
+    var barra = h('div', { class: 'ap-barra dois', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-label': 'Itens do checklist concluídos' }, [barraI]);
+    var grupos = CHECKLIST.map(function (g, i) {
+      var resumo = h('summary'), d = h('details', { class: 'ap-chk-g', open: i === 0 }, [resumo]);
+      g[2].forEach(function (x) {
+        var cx = h('input', { type: 'checkbox', checked: !!estado.chk[x[0]], 'aria-label': x[1], on: { change: function () { if (cx.checked) estado.chk[x[0]] = true; else delete estado.chk[x[0]]; salvar(); atualizar(); } } });
+        if (estado.chk[x[0]]) cx.setAttribute('checked', '');
+        d.appendChild(h('label', { class: 'ap-chk-i' }, [cx, h('span', { text: x[1] })]));
+      });
+      return { el: d, resumo: resumo };
+    });
+    var bloco = h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Checklist até as chaves' }),
+      h('div', { class: 'ap-prog' }, [h('div', { class: 'ap-prog-t' }, [texto, pct]), barra])
+    ].concat(grupos.map(function (g) { return g.el; }), [h('p', { class: 'ap-nota', text: 'Lista de apoio feita a partir do memorial e de boas práticas; não substitui o termo de vistoria nem a orientação de um engenheiro ou advogado.' })]));
+    atualizar();
+    return bloco;
+  }
   function abaCondominio(r) {
     var C = CONTRATO, hoje = hojeData(), t0 = deIso(C.assinatura), total = Math.max(1, dias(t0, r.obra)), passou = Math.min(total, Math.max(0, dias(t0, new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()))));
     var pct = Math.round(passou / total * 100), mesesF = Math.max(0, Math.round(r.diasObra / 30.4375));
@@ -492,6 +661,7 @@
         linha('Limite com a tolerância de ' + C.tolerancia + ' dias', br(r.limiteTolerancia)),
         h('p', { class: 'ap-nota', text: 'Datas do seu contrato. O site do empreendimento descreve apartamentos “prontos para morar”, mas para o seu apartamento vale o prazo de obra do contrato.' })
       ]),
+      blocoChecklist(),
       h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Seu apartamento' }),
         linha('Empreendimento', C.empreendimento), linha('Unidade', C.unidade), linha('Posição', C.posicao), linha('Área privativa', C.areaPrivativa), linha('Área total', C.areaTotal),
         linha('Endereço', C.endereco),
@@ -624,7 +794,7 @@
       cartao(sobra >= 0 ? 'Sobra' : 'Falta', moeda(Math.abs(sobra)), sobra >= 0 ? 'o saldo todo fica coberto, sem financiar' : 'teria de vir de financiamento, FGTS ou mais poupança', sobra >= 0 ? 'ok' : 'aviso'),
       cartao('Para cobrir tudo', moeda(P.necessario) + ' por mês', 'guardando isso por ' + O.mesesObra + ' meses')]));
     b.appendChild(linhasSimples([{ y: P.serie, cor: COR.entrada, rot: 'Quanto você junta' }, { y: P.serie.map(function () { return P.meta; }), cor: COR.saldo, tracejado: true, rot: 'Saldo a pagar nas chaves' }], Math.max(P.meta, P.fv) || 1, 'hoje', br(CONTRATO.obraPrevista) + ' · chaves', 'Poupança acumulada até as chaves em comparação com o saldo a pagar'));
-    b.appendChild(h('div', { class: 'ap-edit-b' }, [h('button', { type: 'button', text: 'Usar ' + moeda(P.fv) + ' como recursos próprios na entrega', on: { click: function () { estado.orc = normalizarOrc({ incc: estado.orc.incc, proprios: P.fv, renda: estado.orc.renda, guardado: estado.orc.guardado, poupanca: estado.orc.poupanca, rend: estado.orc.rend, fin: estado.orc.fin, extras: estado.orc.extras }); salvar(); desenhar(); } } })]));
+    b.appendChild(h('div', { class: 'ap-edit-b' }, [h('button', { type: 'button', text: 'Usar ' + moeda(P.fv) + ' como recursos próprios na entrega', on: { click: function () { estado.orc = normalizarOrc({ incc: estado.orc.incc, proprios: P.fv, renda: estado.orc.renda, guardado: estado.orc.guardado, poupanca: estado.orc.poupanca, rend: estado.orc.rend, extra: estado.orc.extra, fin: estado.orc.fin, extras: estado.orc.extras }); salvar(); desenhar(); } } })]));
     b.appendChild(h('p', { class: 'ap-nota', text: 'O botão troca o valor de "recursos próprios / FGTS" nas premissas por este total. Rendimento informado é estimativa; não considera imposto.' }));
     return b;
   }
@@ -649,6 +819,54 @@
       { y: ks.map(function (q) { return saldoDevedor(O.financiado, o.fin.taxa, n, 'price', q); }), cor: COR.juros, rot: 'Price' }], O.financiado, 'chaves', 'fim do prazo (' + n + ' meses)', 'Saldo devedor do financiamento ao longo do prazo, em SAC e em Price'));
     c.appendChild(h('p', { class: 'ap-nota', text: 'No Price a dívida cai devagar no começo (a parcela paga mais juros); no SAC cai em linha reta.' }));
     return c;
+  }
+
+  var SIS = { sac: 'SAC', price: 'Price' };
+  function blocoPlanos() {
+    var P = planosSaldo(estado, hojeData()), cap = capacidadeFinanciar(estado, hojeData()), o = estado.orc, usaRenda = o.renda > 0;
+    var b = h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Planos para pagar o saldo nas chaves' }),
+      h('p', { class: 'ap-nota', text: 'O saldo estimado na entrega é de ' + moeda(P.saldo) + '. Aqui os caminhos possíveis lado a lado, com juros de ' + pc(P.taxa) + ' ao ano e prazo de ' + P.prazo + ' meses (mude nas premissas). O contrato prevê pagar direto à vendedora ou financiar no banco, com FGTS e carta de crédito.' })]);
+    var cab = ['Plano', 'Paga nas chaves', 'Financia', '1ª parcela', 'Juros totais', 'Custo do saldo'].concat(usaRenda ? ['% da renda'] : ['Renda mínima*']).concat(['']);
+    var linhas = P.lista.map(function (x) {
+      var tags = [x.menorCusto ? 'menor custo' : '', x.menorParcela ? 'menor parcela' : ''].filter(Boolean).join(' · ');
+      var ruim = usaRenda && x.pctRenda > 30;
+      return h('tr', {}, [
+        h('td', {}, [h('b', { text: x.nome }), x.financiado > 0 ? h('small', { class: 'ap-sub', text: x.prazo + ' meses · ' + SIS[x.sistema] }) : null, tags ? h('small', { class: 'ap-tagp', text: tags }) : null]),
+        h('td', { text: moeda(x.aporte) }), h('td', { text: x.financiado > 0 ? moeda(x.financiado) : '—' }),
+        h('td', { text: x.financiado > 0 ? moeda(x.parcela1) + (x.sistema === 'sac' ? ' (cai até ' + moeda(x.parcelaN) + ')' : '') : '—' }),
+        h('td', { text: x.financiado > 0 ? moeda(x.juros) : '—' }), h('td', { text: moeda(x.custo) }),
+        h('td', { class: ruim ? 'ap-ruim' : '', text: x.financiado > 0 ? (usaRenda ? pc(x.pctRenda) : moeda(x.rendaMinima)) : '—' }),
+        h('td', {}, [h('button', { type: 'button', class: 'ap-det', title: 'Usar este plano nas premissas', 'aria-label': 'Usar o plano: ' + x.nome, text: '↳', on: { click: function () {
+          estado.orc = normalizarOrc({ incc: o.incc, proprios: x.aporte, renda: o.renda, guardado: o.guardado, poupanca: o.poupanca, rend: o.rend, extra: o.extra, extras: o.extras,
+            fin: { ativo: x.financiado > 0, prazo: x.prazo || o.fin.prazo, taxa: o.fin.taxa, sistema: x.sistema || o.fin.sistema } });
+          salvar(); desenhar();
+        } } })])
+      ]);
+    });
+    b.appendChild(h('div', { class: 'ap-rolar' }, [h('table', { class: 'ap-tab ap-planos' }, [h('thead', {}, [h('tr', {}, cab.map(function (t) { return h('th', { text: t }); }))]), h('tbody', {}, linhas)])]));
+    b.appendChild(h('p', { class: 'ap-nota', text: 'O botão ↳ leva o plano para as premissas (recursos próprios, prazo e sistema) e atualiza o resto da aba.' + (usaRenda ? ' Em vermelho: parcela acima de 30% da renda.' : ' *Renda mínima: a renda que deixaria a 1ª parcela em 30%; informe sua renda nas premissas para ver o percentual.') + ' Seguros, tarifas e reajuste do banco não entram: peça a simulação oficial.' }));
+    if (cap) {
+      b.appendChild(h('h3', { text: 'Quanto a sua renda permite financiar' }));
+      b.appendChild(h('div', { class: 'ap-resumo' }, [
+        cartao('Parcela máxima (30% da renda)', moeda(cap.pmax), 'renda de ' + moeda(o.renda)),
+        cartao('Financia até (SAC)', moeda(cap.maxSac), cap.faltaSac > 0 ? 'faltam ' + moeda(cap.faltaSac) + ' de entrada própria' : 'cobre o saldo todo', cap.faltaSac > 0 ? 'aviso' : 'ok'),
+        cartao('Financia até (Price)', moeda(cap.maxPrice), cap.faltaPrice > 0 ? 'faltam ' + moeda(cap.faltaPrice) + ' de entrada própria' : 'cobre o saldo todo', cap.faltaPrice > 0 ? 'aviso' : 'ok')]));
+    }
+    // amortização extra: pagar a mais todo mês encurta o prazo e corta juros
+    var base = Math.max(0, P.saldo - o.proprios), campo = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(o.extra, 2), placeholder: '0,00', 'aria-label': 'Valor extra por mês para amortizar o financiamento em reais' });
+    b.appendChild(h('h3', { text: 'E se eu pagar um valor a mais por mês?' }));
+    if (!(base > 0)) b.appendChild(h('p', { class: 'ap-nota', text: 'Com os recursos informados o saldo já está coberto; não há financiamento para amortizar.' }));
+    else {
+      var X = financiarComExtra(base, o.fin.taxa, o.fin.prazo, o.fin.sistema, o.extra);
+      b.appendChild(h('div', { class: 'ap-lote-f' }, [h('label', { class: 'ap-inline' }, [h('span', { text: 'Extra por mês (R$)' }), campo]),
+        h('button', { type: 'button', class: 'ap-btn pri', text: 'Simular', on: { click: function () { estado.orc = normalizarOrc({ incc: o.incc, proprios: o.proprios, renda: o.renda, guardado: o.guardado, poupanca: o.poupanca, rend: o.rend, extra: lerNum(campo.value), extras: o.extras, fin: o.fin }); salvar(); desenhar(); } } })]));
+      if (o.extra > 0) b.appendChild(h('div', { class: 'ap-resumo' }, [
+        cartao('Quita em', X.meses + ' meses', 'em vez de ' + o.fin.prazo + (X.mesesEconomizados > 0 ? ' · ' + Math.floor(X.mesesEconomizados / 12) + ' anos e ' + (X.mesesEconomizados % 12) + ' meses a menos' : ''), 'ok'),
+        cartao('Juros economizados', moeda(X.economia), 'financiando ' + moeda(base) + ' (' + SIS[o.fin.sistema] + ')', 'ok'),
+        cartao('1ª parcela com o extra', moeda(X.parcela1), 'o extra vai todo para o principal')]));
+      else b.appendChild(h('p', { class: 'ap-nota', text: 'Informe quanto sobra por mês depois da parcela. Considera o financiamento do saldo menos seus recursos próprios; o banco pode cobrar regras próprias para amortização.' }));
+    }
+    return b;
   }
 
   function resumoTexto(O) {
@@ -726,7 +944,7 @@
       h('h3', { text: 'Custos extras (além do contrato)' }), caixa,
       h('div', { class: 'ap-edit-b' }, [sugestao('ITBI'), sugestao('Escritura e registro'), sugestao('Armários e móveis'), sugestao('Mudança'), sugestao('Outro')]),
       h('div', { class: 'ap-edit-b' }, [h('button', { type: 'button', class: 'pri', text: 'Salvar e atualizar gráficos', on: { click: function () {
-        estado.orc = normalizarOrc({ incc: lerNum(F.incc.value), proprios: lerNum(F.prop.value), renda: lerNum(F.renda.value), guardado: lerNum(F.guard.value), poupanca: lerNum(F.poup.value), rend: lerNum(F.rend.value),
+        estado.orc = normalizarOrc({ incc: lerNum(F.incc.value), proprios: lerNum(F.prop.value), renda: lerNum(F.renda.value), guardado: lerNum(F.guard.value), poupanca: lerNum(F.poup.value), rend: lerNum(F.rend.value), extra: estado.orc.extra,
           fin: { ativo: F.ativo.checked, prazo: +F.prazo.value, taxa: lerNum(F.taxa.value), sistema: F.sis.value },
           extras: linhas.map(function (L) { return { n: L.n.value, v: lerNum(L.v.value) }; }) });
         salvar(); desenhar();
@@ -782,6 +1000,7 @@
       sim.appendChild(h('p', { class: 'ap-nota', text: 'Simulação simples: não inclui seguros, tarifas nem o reajuste do financiamento. Peça a simulação oficial ao banco antes de decidir. Não é orientação financeira.' }));
     }
     f.appendChild(sim);
+    f.appendChild(blocoPlanos());
     f.appendChild(blocoExportar(O));
     f.appendChild(blocoPremissas());
     f.appendChild(h('p', { class: 'ap-nota', text: 'Estimativa: o contrato corrige as parcelas e o saldo pelo INCC até o habite-se e pelo IGP-M depois. O reajuste aqui é uma aproximação com a taxa que você informar.' }));
@@ -830,10 +1049,36 @@
       h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Dados' }),
         h('div', { class: 'ap-edit-b' }, [
           h('button', { type: 'button', text: 'Baixar cópia (.json)', on: { click: baixar } }),
+          restaurarBotao(),
           h('button', { type: 'button', class: 'perigo', text: 'Apagar pagamentos marcados', on: { click: function () { if (window.confirm('Apagar todos os pagamentos marcados? Os ajustes das parcelas ficam.')) { estado.pag = {}; salvar(); desenhar(); } } } })
         ])
       ])
     ]);
+  }
+  // Restaurar cópia: lê o .json baixado antes (ou de outro aparelho), confere o formato e só troca os dados depois de confirmar.
+  function lerCopia(texto) {
+    var o; try { o = JSON.parse(texto); } catch (e) { return null; }
+    if (!o || typeof o !== 'object' || Array.isArray(o) || (o.pag === undefined && o.n === undefined && o.orc === undefined)) return null;
+    return normalizar(o);
+  }
+  function restaurarBotao() {
+    var campo = h('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': 'Escolher a cópia .json para restaurar' });
+    var b = h('button', { type: 'button', text: 'Restaurar cópia (.json)', title: 'Troca os dados deste aparelho pelos de uma cópia baixada antes', on: { click: function () { campo.click(); } } });
+    campo.addEventListener('change', function () {
+      var f = campo.files && campo.files[0]; if (!f) return;
+      if (f.size > 2000000) { dizer('Arquivo grande demais para ser uma cópia do apartamento.', 'erro'); campo.value = ''; return; }
+      var fr = new FileReader();
+      fr.onload = function () {
+        var novo = lerCopia(String(fr.result || '')); campo.value = '';
+        if (!novo) { dizer('Esse arquivo não parece uma cópia do apartamento (.json baixado em Ajustes).', 'erro'); return; }
+        var pagas = Object.keys(novo.pag).length;
+        if (!window.confirm('Restaurar a cópia? Os dados atuais serão trocados por: ' + novo.n + ' parcelas de ' + moeda(novo.valor) + ', ' + pagas + (pagas === 1 ? ' paga' : ' pagas') + '.')) return;
+        estado = novo; avisoLote = null; editando = null; salvar(); aba = 'parcelas'; desenhar(); dizer('Cópia restaurada (' + pagas + (pagas === 1 ? ' parcela paga' : ' parcelas pagas') + ').', 'ok');
+      };
+      fr.onerror = function () { campo.value = ''; dizer('Não consegui ler o arquivo.', 'erro'); };
+      fr.readAsText(f);
+    });
+    return h('span', {}, [b, campo]);
   }
   function baixar() {
     try {
@@ -854,7 +1099,7 @@
     U.corpo.classList.toggle('larga', aba === 'parcelas'); U.corpo.setAttribute('aria-labelledby', 'ap-tab-' + aba);
     if (aba === 'parcelas') {
       U.corpo.appendChild(h('div', { class: 'ap-2col' }, [
-        h('div', { class: 'ap-col-e' }, [heroProxima(r), miniStats(r), progressos(r)]),
+        h('div', { class: 'ap-col-e' }, [heroProxima(r), blocoRisco(r), miniStats(r), progressos(r)]),
         h('div', { class: 'ap-col-d' }, [barraLista(r), tabelaParcelas(r)])
       ]));
     }
@@ -864,7 +1109,7 @@
     else if (aba === '3d') U.corpo.appendChild(abaMaquete());
     else if (aba === 'memorial') U.corpo.appendChild(abaMemorial());
     else U.corpo.appendChild(abaAjustes());
-    U.sub.textContent = CONTRATO.empresa + ' · ' + CONTRATO.unidade + ' · ' + CONTRATO.empreendimento;
+    U.sub.textContent = CONTRATO.empresa + ' · ' + CONTRATO.unidade + ' · ' + CONTRATO.empreendimento; gravarUi();
     var b = document.getElementById('ap2'); if (b) { b.classList.toggle('has-alert', r.atrasadas > 0); }
   }
 
@@ -961,8 +1206,27 @@
     '.ap-sec .ap-hero{margin-bottom:10px}' +
     '@media (max-width:520px){.ap-abas button{padding:0 6px;font-size:13px}.ap-abas button[aria-selected=true]{font-weight:600}}';
 
+  var CSS4 = '' +
+    '.ap-planos td:first-child{min-width:210px;white-space:normal}.ap-planos small{display:block;font-size:11.5px;color:var(--mut,#9cc3cd)}.ap-planos .ap-tagp{color:var(--ok,#6ee7a8);font-weight:700}.ap-ruim{color:var(--red,#ff6b5e);font-weight:700}' +
+    '.ap-inline{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut,#9cc3cd);flex:1 1 200px}.ap-inline input{min-height:46px;box-sizing:border-box;padding:0 10px;font-size:16px;border-radius:10px;border:1px solid var(--bd2,#37e6ff55);background:var(--panel2,#0e2938);color:var(--t,#d6f7ff)}' +
+    '.ap-alerta{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid var(--a,#ffb347);border-radius:16px;background:rgba(255,179,71,.08)}' +
+    '.ap-alerta.alto{border-color:var(--red,#ff6b5e);background:rgba(255,107,94,.1)}.ap-alerta>b{font-size:15px}.ap-alerta.alto>b{color:var(--red,#ff6b5e)}' +
+    '.ap-alerta p{margin:0;font-size:13.5px;line-height:1.5}.ap-alerta .ap-btn{flex:0 0 auto;align-self:flex-start;margin-top:4px}' +
+    '.ap-devido{color:var(--red,#ff6b5e)!important;white-space:nowrap}' +
+    '.ap-ver{display:none}@media (max-width:999px){.ap-ver{display:inline-flex}}' +
+    '.ap-tl{list-style:none;margin:0;padding:0 0 0 4px}.ap-tl li{position:relative;display:flex;gap:12px;align-items:flex-start;padding:0 0 16px}' +
+    '.ap-tl li:last-child{padding-bottom:0}.ap-tl li::before{content:"";position:absolute;left:10px;top:22px;bottom:0;width:2px;background:var(--bd,#37e6ff33)}.ap-tl li:last-child::before{display:none}' +
+    '.ap-tl li.feito::before{background:var(--ok,#6ee7a8)}' +
+    '.ap-tl i{flex:none;width:22px;height:22px;box-sizing:border-box;border-radius:50%;border:2px solid var(--bd2,#37e6ff55);background:var(--bg,#02070c);display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:700;color:#02141b;z-index:1}' +
+    '.ap-tl li.feito i{background:var(--ok,#6ee7a8);border-color:var(--ok,#6ee7a8)}.ap-tl li.prox i{border-color:var(--c,#37e6ff);box-shadow:0 0 0 4px rgba(55,230,255,.18)}' +
+    '.ap-tl div{display:flex;flex-direction:column;gap:2px;min-width:0}.ap-tl b{font-size:14px}.ap-tl li.prox b{color:var(--c,#37e6ff)}.ap-tl small{font-size:12.5px;color:var(--mut,#9cc3cd)}' +
+    '.ap-chk-g{border-top:1px solid var(--bd,#37e6ff22);padding:0}.ap-chk-g summary{cursor:pointer;min-height:46px;display:flex;align-items:center;font-size:14px;font-weight:600}' +
+    '.ap-chk-i{display:flex;align-items:flex-start;gap:12px;min-height:44px;padding:8px 2px;font-size:14px;line-height:1.45;cursor:pointer}' +
+    '.ap-chk-i input{flex:none;width:24px;height:24px;margin-top:0;accent-color:var(--ok,#6ee7a8);cursor:pointer}.ap-chk-i input:checked+span{color:var(--mut,#9cc3cd);text-decoration:line-through}' +
+    '.ap-pn :focus-visible{outline:2px solid var(--c,#37e6ff);outline-offset:2px}' +
+    '@media print{.ap-pn{position:static!important;background:#fff!important;color:#000!important}.ap-abas,.ap-sync,.ap-x,.ap-bol,.ap-hero-a,.ap-lote,.ap-barra-l,.ap-ver{display:none!important}.ap-corpo{overflow:visible!important;max-width:none!important}}';
   function criarPainel() {
-    var st = document.createElement('style'); st.textContent = CSS + CSS2 + CSS3; document.head.appendChild(st);
+    var st = document.createElement('style'); st.textContent = CSS + CSS2 + CSS3 + CSS4; document.head.appendChild(st);
     var abas = [['parcelas', 'Parcelas'], ['orcamento', 'Orçamento'], ['contrato', 'Contrato'], ['condominio', 'Condomínio'], ['3d', '3D'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
     U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', id: 'ap-tab-' + a[0], 'aria-controls': 'ap-painel', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; avisoLote = null; desenhar(); U.corpo.scrollTop = 0; } } }); });
     U.sub = h('small'); U.corpo = h('div', { class: 'ap-corpo', id: 'ap-painel', role: 'tabpanel' }); U.sync = h('div', { class: 'ap-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
@@ -978,24 +1242,44 @@
       var j = k === 'Home' ? 0 : k === 'End' ? U.abas.length - 1 : (i + (k === 'ArrowRight' ? 1 : -1) + U.abas.length) % U.abas.length;
       e.preventDefault(); U.abas[j].focus(); U.abas[j].click();
     });
-    document.addEventListener('keydown', function (e) { if (aberto && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); mostrar(false); } }, true);
+    document.addEventListener('keydown', function (e) {
+      if (!aberto) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); mostrar(false); return; }
+      if (e.key !== 'Tab') return;
+      // o painel é modal: o Tab dá a volta dentro dele em vez de ir para o chat atrás
+      var f = Array.prototype.filter.call(painel.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([hidden]),select,textarea,summary,canvas[tabindex]'), function (x) { return x.offsetParent !== null && x.tabIndex >= 0; });
+      if (!f.length) return;
+      var i = f.indexOf(document.activeElement), ult = f.length - 1;
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[ult].focus(); }
+      else if (!e.shiftKey && (i === ult || i < 0)) { e.preventDefault(); f[0].focus(); }
+    }, true);
   }
   function mostrar(v) {
     if (!painel) criarPainel();
-    aberto = typeof v === 'boolean' ? v : !aberto; painel.hidden = !aberto;
+    var antes = aberto;
+    if (typeof v === 'string') { if (ABAS_OK.indexOf(v) >= 0) aba = v; aberto = true; } else aberto = typeof v === 'boolean' ? v : !aberto;
+    painel.hidden = !aberto;
     if (!aberto && window.PaulusApto3D) window.PaulusApto3D.parar();
     var b = document.getElementById('ap2'); if (b) { b.setAttribute('aria-expanded', String(aberto)); b.classList.toggle('on', aberto); }
-    if (aberto) { desenhar(); carregarNuvem(); }
+    if (aberto) {
+      if (!antes) voltarPara = document.activeElement;
+      desenhar(); carregarNuvem();
+      try { var sel = painel.querySelector('.ap-abas [aria-selected=true]'); if (sel && !antes) sel.focus(); } catch (e) { /* ok */ }
+    } else if (antes) {
+      try { var alvo = voltarPara && document.contains(voltarPara) ? voltarPara : b; if (alvo && alvo.focus) alvo.focus(); } catch (e) { /* ok */ }
+      voltarPara = null;
+    }
   }
 
   function iniciar() {
     var local = lerLocal(); if (local) estado = local;
+    lerUi();
     var b = document.getElementById('ap2'); if (b) b.addEventListener('click', function () { mostrar(); });
     // marca no botão se há parcela em atraso, sem abrir o painel
     try { if (calcular(estado, hojeData()).atrasadas && b) b.classList.add('has-alert'); } catch (e) { /* ok */ }
   }
 
-  window.PaulusApto = { memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
+  window.PaulusApto = { checklist: CHECKLIST, lerCopia: lerCopia, memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, planosSaldo: planosSaldo, capacidadeFinanciar: capacidadeFinanciar, financiarComExtra: financiarComExtra, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   }
