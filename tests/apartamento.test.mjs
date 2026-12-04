@@ -98,3 +98,20 @@ test('apartamento: anotações são normalizadas e unidas por id (a mais recente
   assert.equal(e.notas[0].t.length, 2000);
   assert.deepEqual(JSON.parse(JSON.stringify(e.av)), { on: true, dias: [3, 1], hora: '09:00' });
 });
+
+test('apartamento: números de pago, falta, reajuste e pontualidade', () => {
+  const pag = { '2026-04': { d: '2026-04-12', v: 1993.7, o: '' }, '2026-05': { d: '2026-05-16', v: 2093.7, o: '' }, '2026-06': { d: '2026-06-14', v: 2000, o: '' } };
+  const t = A.estatisticas({ pag }, dh(2026, 7, 1));
+  assert.equal(t.pagoNominal, Math.round((100000 + 3 * 1993.7) * 100) / 100);
+  assert.equal(t.faltaParcelas, Math.round(21 * 1993.7 * 100) / 100);
+  assert.equal(Math.round(t.faltaTotal * 100) / 100, Math.round((422425.35 - t.pagoNominal) * 100) / 100);
+  assert.equal(t.faltaTotal, Math.round((274576.55 + 21 * 1993.7) * 100) / 100);   // saldo das chaves + parcelas que faltam
+  assert.equal(t.reajusteAcumulado, 106.3);
+  assert.equal(t.maior, 2093.7); assert.equal(t.menor, 1993.7);
+  assert.deepEqual([t.comData, t.emDia, t.comAtraso], [3, 2, 1]);
+  assert.equal(t.mediaDias, 0);   // abr 12 (−2), mai 16 (+2), jun 14 (0)
+  assert.equal(t.porAno['2026'].pagas, 3);
+  assert.equal(t.porAno['2028'].aPagar, Math.round(3 * 1993.7 * 100) / 100);
+  assert.ok(t.estimativaRestante > t.faltaParcelas);
+  assert.equal(A.estatisticas(null, dh(2026, 7, 1)).estimativaRestante, null);
+});
