@@ -1463,6 +1463,7 @@
       { id: 'site-bb', n: 0, t: 'Banco do Brasil', r: ['banco do brasil'], u: 'https://www.bb.com.br/' },
       { id: 'site-caixa', n: 0, t: 'Caixa Econômica Federal', r: ['caixa economica', 'caixa economica federal', 'site da caixa'], u: 'https://www.caixa.gov.br/' },
       { id: 'site-obraprima', t: 'Obra Prima (boletos do apartamento)', r: ['obra prima', 'obraprima', 'obra prima web', 'obraprimaweb', 'portal obra prima', 'portal do cliente obra prima', 'boletos do apartamento', 'boleto do apartamento'], u: 'https://www.obraprimaweb.com.br/portalcliente/cnrinc' },
+      { id: 'site-ambar', t: 'Âmbar Energia (agência virtual: conta de energia)', r: ['ambar', 'ambar energia', 'ambar energia rr', 'ambar roraima', 'agencia virtual ambar', 'agencia virtual da ambar', 'conta de energia', 'conta de luz', 'fatura de energia', 'segunda via da conta de luz'], u: 'https://agenciavirtual.ambarenergia-rr.com.br/' },
       { id: 'site-parque', t: 'Residencial Parque do Rio Branco (site)', r: ['parque do rio branco', 'parque rio branco', 'residencial parque do rio branco', 'site do apartamento', 'site do residencial'], u: 'https://parquedoriobranco.com.br/' },
       { id: 'site-parque-tour', t: 'Tour virtual do apartamento', r: ['tour virtual', 'tour do apartamento', 'tour do residencial', 'tour parque do rio branco'], u: 'https://tour.panoee.net/67335503a3d54890a3ccd8ef/67335557a3d5488a04ccd90a' },
       { id: 'site-nubank', t: 'Nubank', r: ['nubank', 'nu bank'], u: 'https://nubank.com.br/' },
@@ -1577,6 +1578,7 @@
     } });
     function clicar(id) { return function () { var b = $(id); if (b) b.click(); }; }
     P.registrarAcao({ id: 'painel-notas', titulo: 'Anotações e compras', rotulos: ['anotacoes', 'anotações', 'notas', 'lista de compras', 'compras'], executar: clicar('nt') });
+    P.registrarAcao({ id: 'painel-despesas', titulo: 'Minhas despesas', rotulos: ['minhas despesas', 'despesas', 'despesas mensais', 'despesas do mes', 'contas do mes', 'contas mensais', 'contas fixas'], executar: clicar('dp') });
     P.registrarAcao({ id: 'painel-voz', titulo: 'Escolher a voz', rotulos: ['escolher a voz', 'voz do paulus', 'vozes'], executar: clicar('vc') });
     P.registrarAcao({ id: 'modo-voz', titulo: 'Modo voz', rotulos: ['modo voz', 'conversa por voz', 'conversa falada'], executar: clicar('jv') });
     P.registrarAcao({ id: 'modo-foco', titulo: 'Modo foco', rotulos: ['modo foco', 'foco'], executar: clicar('fo') });
@@ -1918,9 +1920,9 @@
       { t: 'Conta', ids: ['sair', 'ins'] },
       { t: 'Conversa', ids: ['nv', 'ex', 'jv', 'vz', 'vc'] },
       { t: 'Ferramentas', ids: ['rb', 'pd', 'gf', 'mr', 'nt'] },
-      { t: 'Meu dia a dia', ids: ['ap2', 'sx', 'cq'] },
+      { t: 'Meu dia a dia', ids: ['ap2', 'dp', 'sx', 'cq'] },
       { t: 'Tela', ids: ['fo', 'ap'] }
-    ], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', pd: 'Central de PDF', gf: 'Gráficos', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', ap2: 'Meu apartamento', nt: 'Anotações e compras', ap: 'Aparência', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
+    ], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', pd: 'Central de PDF', gf: 'Gráficos', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', ap2: 'Meu apartamento', dp: 'Minhas despesas', nt: 'Anotações e compras', ap: 'Aparência', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
     var mm = matchMedia('(max-width:640px)');
     // Um contêiner por grupo na barra (.hg) e um por grupo no menu do celular (.mg, com título). Grupo sem botão visível some por CSS.
     var noDock = {}, noMenu = {};
