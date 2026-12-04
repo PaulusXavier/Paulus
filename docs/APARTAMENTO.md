@@ -15,6 +15,7 @@ Sem a regra, o painel avisa e continua salvando só neste aparelho.
 ## Como usar
 - **Parcelas**: resumo (próxima parcela, pagas, faltam, atraso com estimativa de multa 2% + juros 1% a.m.), barras de progresso (parcelas e autofinanciamento com a entrada) e a lista mês a mês. Marque a caixa para dar a parcela como paga; o lápis registra data, **valor realmente pago** (o boleto sofre reajuste INCC/IGP-M) e observação.
 - **Contrato**: dados do imóvel, valores, prazos (obra 30/04/2028 + tolerância de 180 dias), reajuste, atraso e rescisão.
+- **Memorial**: acabamentos e instalações do memorial descritivo (dados gerais, seu apartamento Tipo 01, esquadrias, instalações, áreas comuns, o que a construtora entrega e o que não).
 - **Ajustes**: quantidade, valor, dia do vencimento e mês da 1ª parcela; baixar cópia .json.
 
 Padrão: 24 parcelas de R$ 1.993,70, vencimento dia 14, a partir de 04/2026 (termina em 03/2028). O contrato fala em 15/04/2026 para a primeira; se o boleto for até 04/2028, ajuste para 25 parcelas.
