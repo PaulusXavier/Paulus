@@ -48,3 +48,53 @@ test('apartamento: memorial tem os blocos e a unidade Tipo 01 de 64,25 m²', () 
   assert.match(m.unidade[0][1], /64,25 m²/);
   assert.match(m.geral[2][1], /11\.728,63/);
 });
+
+const dh = (a, m, d, h = 0, mi = 0) => new Date(a, m - 1, d, h, mi);
+const lim = (x) => JSON.parse(JSON.stringify(x, (k, v) => (k === 'x' ? { chave: v.chave, num: v.num } : v)));
+
+test('apartamento: avisos de vencimento (3 dias, 1 dia, no dia, atraso) sem repetir', () => {
+  const base = { av: { on: true, dias: [3, 1, 0], hora: '09:00' }, pag: {}, avisados: {} };
+  assert.equal(A.avisosDevidos({ ...base, av: { on: false } }, dh(2026, 6, 14, 10)).length, 0);   // desligado
+  const antes = A.avisosDevidos(base, dh(2026, 6, 11, 8, 59)).filter((a) => a.x.chave === '2026-06');
+  assert.equal(antes.length, 0);                                                                    // ainda não deu a hora do aviso de 3 dias
+  const a3 = A.avisosDevidos(base, dh(2026, 6, 11, 9, 0)).filter((a) => a.x.chave === '2026-06');
+  assert.equal(a3.length, 1);
+  assert.equal(a3[0].tipo, 'aviso');
+  assert.deepEqual([...a3[0].chaves], ['2026-06|3']);
+  assert.match(A.textoAviso(a3[0]), /3ª parcela .* em 3 dias · vencimento 14\/06\/2026/);
+  // já avisado não repete
+  const ja = { ...base, avisados: { '2026-06|3': 1 } };
+  assert.equal(A.avisosDevidos(ja, dh(2026, 6, 11, 15)).filter((a) => a.x.chave === '2026-06').length, 0);
+  // app ficou fechado: no dia 14 manda só um aviso (o do dia) e dá os anteriores como feitos
+  const dia = A.avisosDevidos(base, dh(2026, 6, 14, 9, 30)).filter((a) => a.x.chave === '2026-06');
+  assert.equal(dia.length, 1);
+  assert.deepEqual([...dia[0].chaves], ['2026-06|3', '2026-06|1', '2026-06|0']);
+  assert.match(A.textoAviso(dia[0]), /vence hoje/);
+});
+
+test('apartamento: atraso avisa uma vez por dia; paga não avisa; parcelas antigas não geram enxurrada', () => {
+  const pag = { '2026-04': { d: '2026-04-14', v: 1993.7, o: '' }, '2026-05': { d: '2026-05-14', v: 1993.7, o: '' } };
+  const base = { av: { on: true, dias: [1, 0], hora: '09:00' }, pag, avisados: {} };
+  const r = A.avisosDevidos(base, dh(2026, 6, 16, 10)).filter((a) => a.x.chave === '2026-06');
+  assert.equal(r[0].tipo, 'atraso');
+  assert.match(A.textoAviso(r[0]), /atrasada há 2 dias/);
+  assert.ok(r[0].chaves.includes('2026-06|a|2026-06-16'));
+  const feito = { ...base, avisados: Object.fromEntries(r[0].chaves.map((k) => [k, 1])) };
+  assert.equal(A.avisosDevidos(feito, dh(2026, 6, 16, 18)).filter((a) => a.x.chave === '2026-06').length, 0);
+  assert.equal(A.avisosDevidos(feito, dh(2026, 6, 17, 9)).filter((a) => a.x.chave === '2026-06').length, 1);   // outro dia, avisa de novo
+  const antes9 = A.avisosDevidos(base, dh(2026, 6, 16, 8)).filter((a) => a.x.chave === '2026-06');
+  assert.ok(antes9.every((a) => a.tipo === 'silencio'));
+  assert.equal(A.avisosDevidos(base, dh(2026, 6, 16, 10)).some((a) => a.x.chave === '2026-04'), false);    // parcela paga
+});
+
+test('apartamento: anotações são normalizadas e unidas por id (a mais recente vence; apagar vale)', () => {
+  const a = [{ id: 'nAAAA', t: 'primeira', c: 1, m: 1 }, { id: 'nBBBB', t: 'do celular', c: 2, m: 5 }];
+  const b = [{ id: 'nBBBB', t: 'do computador', c: 2, m: 9 }, { id: 'nCCCC', t: 'nova', c: 3, m: 3 }, { id: 'nAAAA', t: '', c: 1, m: 7, del: true }, { id: 'x', t: 'id curto' }];
+  const u = A.mesclarNotas(a, b);
+  assert.deepEqual([...u.map((n) => n.id)], ['nAAAA', 'nBBBB', 'nCCCC']);
+  assert.equal(u[0].del, true);
+  assert.equal(u[1].t, 'do computador');
+  const e = A.normalizar({ notas: [{ id: 'nDDDD', t: 'a'.repeat(5000), c: 1, x: '2026-06' }], av: { on: 1, dias: [3, 3, 99, -1, 1], hora: '25:00' } });
+  assert.equal(e.notas[0].t.length, 2000);
+  assert.deepEqual(JSON.parse(JSON.stringify(e.av)), { on: true, dias: [3, 1], hora: '09:00' });
+});
