@@ -27,6 +27,24 @@
   var PADRAO = { n: 24, valor: 1993.70, dia: 14, inicio: '2026-04', pag: {} };
 
 
+  // ---------------------------------------------------------------- dados do site do empreendimento (parquedoriobranco.com.br, consultado em 03/12/2026)
+  // Só o que serve ao morador: diferenciais, contatos e links. Vale o contrato; o site é material de venda e pode mudar.
+  var SITE = {
+    url: 'https://parquedoriobranco.com.br/', consulta: '03/12/2026',
+    tour: 'https://tour.panoee.net/67335503a3d54890a3ccd8ef/67335557a3d5488a04ccd90a',
+    video: 'https://www.youtube.com/watch?v=u14QadPJMcs',
+    zap: 'https://wa.me/5595991568089', zapTxt: '(95) 99156-8089', fone: 'tel:+559532240000', foneTxt: '(95) 3224-0000',
+    cliente: 'https://cliente-mrurbanizadora.zoki.com.br/login',
+    diferenciais: [
+      ['🛡️', 'Portaria 24h', 'Acesso controlado e atendimento a qualquer hora.'],
+      ['🌳', 'Área verde', 'Natureza sem sair de casa, para lazer e bem-estar ao ar livre.'],
+      ['♿', 'Elevador PNE', 'Elevadores pensados para pessoas com necessidades especiais.'],
+      ['🙂', 'Reconhecimento facial', 'Entrada só de moradores autorizados.'],
+      ['🔐', 'Fechadura digital', 'Portas do condomínio com fechadura digital, sem chaves.'],
+      ['🌅', 'Vista privilegiada', 'Vista para o Rio Branco.']
+    ]
+  };
+
   // ---------------------------------------------------------------- memorial descritivo (acabamentos e instalações)
   var MEMORIAL = {
     geral: [
@@ -457,6 +475,47 @@
   }
 
 
+  // ---------------------------------------------------------------- aba Condomínio (o prédio, a entrega e os contatos)
+  function atalho(texto, href, cls) { return h('a', { class: 'ap-btn' + (cls ? ' ' + cls : ''), href: href, target: href.indexOf('tel:') === 0 ? null : '_blank', rel: 'noopener noreferrer', text: texto }); }
+  function abaCondominio(r) {
+    var C = CONTRATO, hoje = hojeData(), t0 = deIso(C.assinatura), total = Math.max(1, dias(t0, r.obra)), passou = Math.min(total, Math.max(0, dias(t0, new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()))));
+    var pct = Math.round(passou / total * 100), mesesF = Math.max(0, Math.round(r.diasObra / 30.4375));
+    var prazo = r.diasObra > 0 ? 'faltam ' + r.diasObra + ' dias (cerca de ' + mesesF + (mesesF === 1 ? ' mês' : ' meses') + ')' : (r.diasLimite > 0 ? 'prazo previsto passou; vale a tolerância de ' + C.tolerancia + ' dias até ' + br(r.limiteTolerancia) : 'prazo e tolerância já passaram');
+    var barra = h('div', { class: 'ap-barra dois', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-label': 'Tempo decorrido até a entrega prevista' }, [h('i', { style: 'width:' + pct + '%' })]);
+    var mapa = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(C.endereco + ' ' + C.empreendimento);
+    return h('div', { class: 'ap-sec' }, [
+      h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Entrega das chaves' }),
+        h('div', { class: 'ap-hero ' + (r.diasObra > 0 ? 'ok' : 'aviso') }, [
+          h('small', { text: 'Término da obra previsto' }), h('b', { text: br(r.obra) }), h('span', { class: 'ap-hero-s', text: prazo })
+        ]),
+        h('div', { class: 'ap-prog' }, [h('div', { class: 'ap-prog-t' }, [h('span', { text: 'Tempo decorrido (assinatura ' + br(C.assinatura) + ' até a entrega)' }), h('b', { text: pct + '%' })]), barra]),
+        linha('Limite com a tolerância de ' + C.tolerancia + ' dias', br(r.limiteTolerancia)),
+        h('p', { class: 'ap-nota', text: 'Datas do seu contrato. O site do empreendimento descreve apartamentos “prontos para morar”, mas para o seu apartamento vale o prazo de obra do contrato.' })
+      ]),
+      h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Seu apartamento' }),
+        linha('Empreendimento', C.empreendimento), linha('Unidade', C.unidade), linha('Posição', C.posicao), linha('Área privativa', C.areaPrivativa), linha('Área total', C.areaTotal),
+        linha('Endereço', C.endereco),
+        h('div', { class: 'ap-links' }, [atalho('📍 Ver no mapa', mapa)])
+      ]),
+      h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Diferenciais do condomínio' }),
+        h('div', { class: 'ap-dif' }, SITE.diferenciais.map(function (d) { return h('div', {}, [h('i', { 'aria-hidden': 'true', text: d[0] }), h('p', {}, [h('b', { text: d[1] }), h('span', { text: d[2] })])]); })),
+        h('p', { class: 'ap-nota', text: 'Segundo o site do empreendimento (consultado em ' + SITE.consulta + '). Confira no memorial e no contrato o que está incluído na sua unidade.' })
+      ]),
+      h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Contatos e links' }),
+        h('div', { class: 'ap-links' }, [
+          atalho('🧾 Obra Prima (boletos)', PORTAL_BOLETOS, 'pri'),
+          atalho('💬 WhatsApp ' + SITE.zapTxt, SITE.zap),
+          atalho('📞 ' + SITE.foneTxt, SITE.fone),
+          atalho('🌐 Site do empreendimento', SITE.url),
+          atalho('🕶️ Tour virtual', SITE.tour),
+          atalho('▶ Vídeo do empreendimento', SITE.video)
+        ]),
+        h('p', { class: 'ap-nota', text: 'Os dois números do site são do plantão de vendas. Para boleto, segunda via e dúvidas do contrato, use o portal Obra Prima ou o contato que consta no seu contrato.' }),
+        h('p', { class: 'ap-nota', text: 'O menu “Acesso do Cliente” do site aponta para o portal da MR Urbanizadora (' + SITE.cliente.replace('https://', '') + '). Seus boletos saem do Obra Prima; use esse outro só se a construtora indicar.' })
+      ])
+    ]);
+  }
+
   // ---------------------------------------------------------------- aba Orçamento (base de cálculo + gráficos)
   var COR = { entrada: '#6ee7a8', pagas: '#38bdf8', abertas: '#ffb347', saldo: '#a78bfa', reaj: '#ff6b5e', juros: '#f472b6', extras: '#94a3b8' };
   function pc(v) { return (Math.round(v * 10) / 10).toString().replace('.', ',') + '%'; }
@@ -794,6 +853,7 @@
     }
     else if (aba === 'orcamento') U.corpo.appendChild(abaOrcamento());
     else if (aba === 'contrato') U.corpo.appendChild(abaContrato(r));
+    else if (aba === 'condominio') U.corpo.appendChild(abaCondominio(r));
     else if (aba === 'memorial') U.corpo.appendChild(abaMemorial());
     else U.corpo.appendChild(abaAjustes());
     U.sub.textContent = CONTRATO.empresa + ' · ' + CONTRATO.unidade + ' · ' + CONTRATO.empreendimento;
@@ -886,9 +946,16 @@
     '@media (max-width:520px){.ap-abas{gap:4px;padding:8px}.ap-abas button{flex:1 1 auto;padding:0 9px;font-size:13.5px}.ap-top{padding:10px 12px;gap:8px}.ap-bol{padding:0 11px}.ap-corpo{padding-left:12px;padding-right:12px}.ap-hero b{font-size:28px}}' +
     '@media (prefers-reduced-motion:reduce){.ap-barra i{transition:none}}';
 
+  var CSS3 = '' +
+    '.ap-dif{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.ap-dif>div{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--bd,#37e6ff33);border-radius:12px;background:var(--panel2,#0e2938)}' +
+    '.ap-dif i{font-style:normal;font-size:26px;line-height:1.1}.ap-dif p{margin:0;display:flex;flex-direction:column;gap:2px}.ap-dif b{font-size:15px}.ap-dif span{font-size:13px;line-height:1.4;color:var(--mut,#9cc3cd)}' +
+    '.ap-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.ap-links .ap-btn{flex:1 1 210px}' +
+    '.ap-sec .ap-hero{margin-bottom:10px}' +
+    '@media (max-width:520px){.ap-abas button{padding:0 6px;font-size:13px}.ap-abas button[aria-selected=true]{font-weight:600}}';
+
   function criarPainel() {
-    var st = document.createElement('style'); st.textContent = CSS + CSS2; document.head.appendChild(st);
-    var abas = [['parcelas', 'Parcelas'], ['orcamento', 'Orçamento'], ['contrato', 'Contrato'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
+    var st = document.createElement('style'); st.textContent = CSS + CSS2 + CSS3; document.head.appendChild(st);
+    var abas = [['parcelas', 'Parcelas'], ['orcamento', 'Orçamento'], ['contrato', 'Contrato'], ['condominio', 'Condomínio'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
     U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', id: 'ap-tab-' + a[0], 'aria-controls': 'ap-painel', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; avisoLote = null; desenhar(); U.corpo.scrollTop = 0; } } }); });
     U.sub = h('small'); U.corpo = h('div', { class: 'ap-corpo', id: 'ap-painel', role: 'tabpanel' }); U.sync = h('div', { class: 'ap-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
     painel = h('div', { class: 'ap-pn', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Apartamento: acompanhamento das parcelas', hidden: true }, [

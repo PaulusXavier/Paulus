@@ -1463,6 +1463,8 @@
       { id: 'site-bb', n: 0, t: 'Banco do Brasil', r: ['banco do brasil'], u: 'https://www.bb.com.br/' },
       { id: 'site-caixa', n: 0, t: 'Caixa Econômica Federal', r: ['caixa economica', 'caixa economica federal', 'site da caixa'], u: 'https://www.caixa.gov.br/' },
       { id: 'site-obraprima', t: 'Obra Prima (boletos do apartamento)', r: ['obra prima', 'obraprima', 'obra prima web', 'obraprimaweb', 'portal obra prima', 'portal do cliente obra prima', 'boletos do apartamento', 'boleto do apartamento'], u: 'https://www.obraprimaweb.com.br/portalcliente/cnrinc' },
+      { id: 'site-parque', t: 'Residencial Parque do Rio Branco (site)', r: ['parque do rio branco', 'parque rio branco', 'residencial parque do rio branco', 'site do apartamento', 'site do residencial'], u: 'https://parquedoriobranco.com.br/' },
+      { id: 'site-parque-tour', t: 'Tour virtual do apartamento', r: ['tour virtual', 'tour do apartamento', 'tour do residencial', 'tour parque do rio branco'], u: 'https://tour.panoee.net/67335503a3d54890a3ccd8ef/67335557a3d5488a04ccd90a' },
       { id: 'site-nubank', t: 'Nubank', r: ['nubank', 'nu bank'], u: 'https://nubank.com.br/' },
       { id: 'site-itau', t: 'Itaú', r: ['itau'], u: 'https://www.itau.com.br/' },
       { id: 'site-bradesco', t: 'Bradesco', r: ['bradesco'], u: 'https://banco.bradesco/' },
