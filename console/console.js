@@ -1462,6 +1462,7 @@
       // Bancos e pagamentos (só a página inicial: o login é seu, no próprio site)
       { id: 'site-bb', n: 0, t: 'Banco do Brasil', r: ['banco do brasil'], u: 'https://www.bb.com.br/' },
       { id: 'site-caixa', n: 0, t: 'Caixa Econômica Federal', r: ['caixa economica', 'caixa economica federal', 'site da caixa'], u: 'https://www.caixa.gov.br/' },
+      { id: 'site-obraprima', t: 'Obra Prima (boletos do apartamento)', r: ['obra prima', 'obraprima', 'obra prima web', 'obraprimaweb', 'portal obra prima', 'portal do cliente obra prima', 'boletos do apartamento', 'boleto do apartamento'], u: 'https://www.obraprimaweb.com.br/portalcliente/cnrinc' },
       { id: 'site-nubank', t: 'Nubank', r: ['nubank', 'nu bank'], u: 'https://nubank.com.br/' },
       { id: 'site-itau', t: 'Itaú', r: ['itau'], u: 'https://www.itau.com.br/' },
       { id: 'site-bradesco', t: 'Bradesco', r: ['bradesco'], u: 'https://banco.bradesco/' },

@@ -697,12 +697,21 @@
     } catch (e) { /* sem download neste navegador */ }
   }
 
+  // Portal do cliente da construtora (Obra Prima Web): é de lá que saem os boletos. Só o endereço; login e senha ficam no próprio site.
+  var PORTAL_BOLETOS = 'https://www.obraprimaweb.com.br/portalcliente/cnrinc';
+  function acessoBoletos() {
+    return h('div', { class: 'ap-portal' }, [
+      h('a', { class: 'ap-portal-b', href: PORTAL_BOLETOS, target: '_blank', rel: 'noopener noreferrer', text: '🧾 Abrir Obra Prima (boletos)' }),
+      h('small', { text: 'Portal do cliente da construtora: baixe o boleto e registre aqui o valor pago (✎).' })
+    ]);
+  }
+
   function desenhar() {
     if (!painel) return;
     var r = calcular(estado, hojeData());
     U.corpo.textContent = '';
     U.abas.forEach(function (b) { var on = b.getAttribute('data-aba') === aba; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); });
-    if (aba === 'parcelas') { U.corpo.appendChild(resumo(r)); U.corpo.appendChild(tabelaParcelas(r)); }
+    if (aba === 'parcelas') { U.corpo.appendChild(acessoBoletos()); U.corpo.appendChild(resumo(r)); U.corpo.appendChild(tabelaParcelas(r)); }
     else if (aba === 'orcamento') U.corpo.appendChild(abaOrcamento());
     else if (aba === 'contrato') U.corpo.appendChild(abaContrato(r));
     else if (aba === 'memorial') U.corpo.appendChild(abaMemorial());
@@ -717,6 +726,7 @@
     '.ap-top{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--bd2,#37e6ff55);background:var(--panel,#081c26)}' +
     '.ap-top h2{margin:0;font-size:18px;letter-spacing:.06em;text-transform:uppercase}.ap-top small{display:block;color:var(--mut,#7fb7c4);font-size:12px;margin-top:2px}' +
     '.ap-top .ap-x{margin-left:auto;min-width:44px;min-height:44px;border:1px solid var(--bd2,#37e6ff55);background:transparent;color:inherit;border-radius:10px;font-size:20px;cursor:pointer}' +
+    '.ap-portal{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}.ap-portal-b{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--c,#37e6ff);background:var(--panel2,#0e2938);color:var(--t,#d6f7ff);font-size:15px;font-weight:600;text-decoration:none}.ap-portal-b:hover,.ap-portal-b:focus-visible{background:var(--c,#37e6ff);color:var(--bg,#02070c)}.ap-portal small{color:var(--mut,#7fb7c4);font-size:13px}' +
     '.ap-abas{display:flex;gap:6px;padding:8px 16px;border-bottom:1px solid var(--bd,#37e6ff33);overflow-x:auto}' +
     '.ap-abas button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--bd,#37e6ff33);background:transparent;color:var(--mut,#7fb7c4);font:inherit;font-size:15px;cursor:pointer;white-space:nowrap}' +
     '.ap-abas button.on{color:var(--t,#d6f7ff);border-color:var(--c,#37e6ff);background:var(--panel2,#0e2938)}' +
