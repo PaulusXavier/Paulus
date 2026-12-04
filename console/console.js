@@ -1911,17 +1911,42 @@
   (function () {
     var MN = $('mn'), hrx = document.querySelector('.hr'); if (!MN || !hrx || !window.matchMedia) return;
     var menu = document.createElement('div'); menu.id = 'mnp'; menu.hidden = true; menu.setAttribute('role', 'group'); menu.setAttribute('aria-label', 'Mais opções'); document.body.appendChild(menu);
-    var ORDEM = ['sair', 'ins', 'ex', 'rb', 'pd', 'gf', 'mr', 'fo', 'nv', 'cq', 'sx', 'nt', 'jv', 'ap', 'vc', 'vz'], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', pd: 'Central de PDF', gf: 'Gráficos', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', nt: 'Anotações e compras', ap: 'Aparência', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
+    // Grupos da barra (do mais "de sistema" ao mais "de tela"): desligar sempre primeiro. Cada botão é o mesmo de sempre, só muda de lugar.
+    var GRUPOS = [
+      { t: 'Conta', ids: ['sair', 'ins'] },
+      { t: 'Conversa', ids: ['nv', 'ex', 'jv', 'vz', 'vc'] },
+      { t: 'Ferramentas', ids: ['rb', 'pd', 'gf', 'mr', 'nt'] },
+      { t: 'Meu dia a dia', ids: ['ap2', 'sx', 'cq'] },
+      { t: 'Tela', ids: ['fo', 'ap'] }
+    ], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', pd: 'Central de PDF', gf: 'Gráficos', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', ap2: 'Meu apartamento', nt: 'Anotações e compras', ap: 'Aparência', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
     var mm = matchMedia('(max-width:640px)');
+    // Um contêiner por grupo na barra (.hg) e um por grupo no menu do celular (.mg, com título). Grupo sem botão visível some por CSS.
+    var noDock = {}, noMenu = {};
+    GRUPOS.forEach(function (g) {
+      var d = document.createElement('div'); d.className = 'hg'; d.setAttribute('role', 'group'); d.setAttribute('aria-label', g.t); hrx.insertBefore(d, MN); noDock[g.t] = d;
+      var m = document.createElement('div'); m.className = 'mg'; m.setAttribute('role', 'group'); m.setAttribute('aria-label', g.t);
+      var t = document.createElement('div'); t.className = 'mgt'; t.setAttribute('aria-hidden', 'true'); t.textContent = g.t; m.appendChild(t); menu.appendChild(m); noMenu[g.t] = m;
+    });
     function fecharMenu() { menu.hidden = true; MN.setAttribute('aria-expanded', 'false'); MN.classList.remove('on'); }
     function ajustar() {
       var cel = mm.matches; MN.hidden = !cel;
-      ORDEM.forEach(function (id) {
-        var b = $(id); if (!b) return;
-        if (cel && !FICA[id]) { b.setAttribute('data-r', ROT[id]); menu.appendChild(b); } else { b.removeAttribute('data-r'); hrx.insertBefore(b, MN); }
+      GRUPOS.forEach(function (g) {
+        g.ids.forEach(function (id) {
+          var b = $(id); if (!b) return;
+          if (cel && !FICA[id]) { b.setAttribute('data-r', ROT[id]); noMenu[g.t].appendChild(b); } else { b.removeAttribute('data-r'); noDock[g.t].appendChild(b); }
+        });
       });
       if (!cel) fecharMenu();
     }
+    // Teclado (computador): setas, Home e End andam entre os botões da barra; Tab sai dela.
+    hrx.setAttribute('role', 'toolbar'); hrx.setAttribute('aria-orientation', 'horizontal');
+    hrx.addEventListener('keydown', function (e) {
+      var k = e.key; if (k !== 'ArrowRight' && k !== 'ArrowLeft' && k !== 'Home' && k !== 'End') return;
+      var l = Array.prototype.filter.call(hrx.querySelectorAll('button'), function (x) { return !x.hidden && x.offsetParent !== null; }); if (!l.length) return;
+      var i = l.indexOf(document.activeElement); if (i < 0) return;
+      var j = k === 'Home' ? 0 : k === 'End' ? l.length - 1 : (i + (k === 'ArrowRight' ? 1 : -1) + l.length) % l.length;
+      e.preventDefault(); l[j].focus();
+    });
     MN.addEventListener('click', function (e) {
       e.stopPropagation(); var abrir = menu.hidden; menu.hidden = !abrir; MN.setAttribute('aria-expanded', String(abrir)); MN.classList.toggle('on', abrir);
       if (abrir) { var p = menu.querySelector('button:not([hidden])'); if (p) p.focus(); }

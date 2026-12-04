@@ -1684,6 +1684,33 @@ body.boot .hr{opacity:0}.hr{transition:opacity .6s ease}
 }
 @media(max-width:700px){:root{--dock:60px}}
 @media print{.hr{display:none!important}}
+
+/* =====================================================================
+   v8 · BARRA ORGANIZADA EM GRUPOS (computador e Android)
+   Conta (desligar primeiro) · Conversa · Ferramentas · Meu dia a dia · Tela.
+   O grupo some sozinho quando todos os botões dele estão escondidos (ex.: Conta antes do login).
+   ===================================================================== */
+.hg{display:flex;align-items:center;gap:6px;flex:none}
+.hg:not(:has(.hb:not([hidden]))){display:none}
+.hr>.hg:has(.hb:not([hidden])) ~ .hg:has(.hb:not([hidden])){margin-left:6px;padding-left:12px;border-left:1px solid var(--bd2)}
+.hb{touch-action:manipulation}
+#mnp .mg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#mnp .mg:not(:has(.hb:not([hidden]))){display:none}
+#mnp .mgt{grid-column:1/-1;padding:2px 4px 0;font:600 11px var(--hud);letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+/* computador (mouse): alvos um pouco maiores e a barra centralizada */
+@media(min-width:701px) and (pointer:fine){.hb{width:40px;height:40px;min-width:40px}.hr{gap:8px}}
+/* celular: menu em seções (cada grupo com seu título) */
+@media(max-width:700px){
+  #mnp{display:flex;flex-direction:column;gap:14px}
+  #mnp[hidden]{display:none!important}
+}
+/* celular: na barra de baixo ficam só nova conversa, voz e “⋯”, bem espaçados e fáceis de tocar com o polegar */
+@media(max-width:640px){
+  .hr{justify-content:space-evenly;gap:0}
+  .hr .hg{display:contents}
+  .hr>.hb,.hr .hg .hb{width:52px;height:50px;min-width:52px;min-height:50px!important;border-radius:14px}
+  .hr .hb svg{width:23px;height:23px}
+}
 </style></head><body class="lock" data-estado="idle">
 <canvas id="bgc" aria-hidden="true"></canvas>
 <svg id="hx" aria-hidden="true" focusable="false"><defs><pattern id="hxp" width="56" height="97" patternUnits="userSpaceOnUse" patternTransform="scale(.9)"><path d="M28 2 L54 17 L54 47 L28 62 L2 47 L2 17 Z M28 62 L28 95 M54 47 L82 62 M2 47 L-26 62" fill="none" stroke="currentColor" stroke-width="1"/></pattern></defs><rect width="100%" height="100%" fill="url(#hxp)"/></svg>
