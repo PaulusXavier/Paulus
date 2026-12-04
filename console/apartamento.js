@@ -94,7 +94,7 @@
   function mesAno(chave) { var m = /^(\d{4})-(\d{2})$/.exec(chave), N = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']; return m ? N[+m[2] - 1] + '/' + m[1] : chave; }
 
   // Premissas do orçamento (reajuste estimado, financiamento do saldo, renda e custos extras). Tudo editável na aba Orçamento.
-  var ORC_PADRAO = { incc: 0, proprios: 0, renda: 0, fin: { ativo: false, prazo: 360, taxa: 11, sistema: 'sac' }, extras: [] };
+  var ORC_PADRAO = { incc: 0, proprios: 0, renda: 0, guardado: 0, poupanca: 0, rend: 0, fin: { ativo: false, prazo: 360, taxa: 11, sistema: 'sac' }, extras: [] };
   function num(v, min, max, padrao) { v = +v; if (!(v >= min)) return padrao; return v > max ? max : v; }
   function normalizarOrc(o) {
     o = o && typeof o === 'object' ? o : {}; var f = o.fin && typeof o.fin === 'object' ? o.fin : {};
@@ -106,6 +106,7 @@
     });
     return {
       incc: arred(num(o.incc, 0, 30, ORC_PADRAO.incc)), proprios: arred(num(o.proprios, 0, 1e9, 0)), renda: arred(num(o.renda, 0, 1e9, 0)),
+      guardado: arred(num(o.guardado, 0, 1e9, 0)), poupanca: arred(num(o.poupanca, 0, 1e9, 0)), rend: arred(num(o.rend, 0, 30, 0)),
       fin: { ativo: f.ativo === undefined ? false : !!f.ativo, prazo: Math.round(num(f.prazo, 12, 420, ORC_PADRAO.fin.prazo)), taxa: arred(num(f.taxa, 0, 40, ORC_PADRAO.fin.taxa)), sistema: f.sistema === 'price' ? 'price' : 'sac' },
       extras: extras
     };
@@ -172,6 +173,15 @@
     return { principal: arred(P), parcela1: arred(am + P * i), parcelaN: arred(am + am * i), juros: arred(juros), total: arred(P + juros) };
   }
 
+  // Quanto ainda se deve depois de k meses de financiamento (SAC: cai em linha reta; Price: cai devagar no começo).
+  function saldoDevedor(P, taxaAno, n, sistema, k) {
+    P = +P || 0; n = Math.max(1, Math.floor(+n) || 1); k = Math.min(n, Math.max(0, +k || 0));
+    if (!(P > 0)) return 0;
+    var i = Math.pow(1 + (+taxaAno || 0) / 100, 1 / 12) - 1;
+    if (sistema !== 'price' || !(i > 0)) return arred(P * (1 - k / n));
+    return arred(P * (Math.pow(1 + i, n) - Math.pow(1 + i, k)) / (Math.pow(1 + i, n) - 1));
+  }
+
   // Visão de orçamento: quanto já foi pago (entrada + parcelas), o que falta, reajuste estimado, financiamento do saldo e custos extras.
   function orcamento(estado, hoje) {
     var r = calcular(estado, hoje), C = CONTRATO, o = r.estado.orc, i = o.incc / 100, o2 = {};
@@ -185,13 +195,20 @@
     var sac = financiar(financiado, o.fin.taxa, o.fin.prazo, 'sac'), price = financiar(financiado, o.fin.taxa, o.fin.prazo, 'price');
     var mesesObra = Math.max(1, Math.round(Math.max(0, r.diasObra) / 30.4375));
     var pago = r.autoPago, faltaContrato = arred(r.aPagarNominal + C.saldo), reaj = arred(reajParcelas + reajSaldo);
+    // quanto se junta até as chaves guardando todo mês (com rendimento opcional) e quanto seria preciso guardar para cobrir o saldo
+    var rm = Math.pow(1 + o.rend / 100, 1 / 12) - 1, serie = [], k2;
+    function acumulado(k) { var c = Math.pow(1 + rm, k); return o.guardado * c + o.poupanca * (rm > 0 ? (c - 1) / rm : k); }
+    for (k2 = 0; k2 <= mesesObra; k2++) serie.push(arred(acumulado(k2)));
+    var cresc = Math.pow(1 + rm, mesesObra), anuid = rm > 0 ? (cresc - 1) / rm : mesesObra, fv = acumulado(mesesObra);
+    var poup = { fv: arred(fv), meta: arred(saldoCorrigido), gap: arred(saldoCorrigido - fv), cobertura: saldoCorrigido > 0 ? Math.round(fv / saldoCorrigido * 1000) / 10 : 0,
+      necessario: arred(Math.max(0, (saldoCorrigido - o.guardado * cresc) / anuid)), serie: serie };
     o2 = {
       r: r, total: C.total, pago: pago, pagoEntrada: C.entrada, pagoParcelas: r.totalPago, pctPago: r.totalPctContrato,
       parcelasRestantes: r.aPagarNominal, saldo: C.saldo, faltaContrato: faltaContrato, reajParcelas: arred(reajParcelas), reajSaldo: arred(reajSaldo), reaj: reaj,
       extrasTotal: arred(extrasTotal), saldoCorrigido: arred(saldoCorrigido), proprios: o.proprios, financiado: arred(financiado),
       fin: simples, sac: sac, price: price, juros: o.fin.ativo ? simples.juros : 0,
       custoTotal: arred(pago + faltaContrato + reaj + (o.fin.ativo ? simples.juros : 0) + extrasTotal),
-      mesesObra: mesesObra, guardarMes: arred(saldoCorrigido / mesesObra),
+      mesesObra: mesesObra, guardarMes: poup.necessario, poup: poup,
       comprometimento: o.renda > 0 && o.fin.ativo ? Math.round(simples.parcela1 / o.renda * 1000) / 10 : 0
     };
     return o2;
@@ -419,8 +436,125 @@
     var hj = new Date(), xh = X(hj);
     if (dias(t0, hj) > 0 && dias(hj, t1) > 0) svg.appendChild(sv('line', { x1: xh, x2: xh, y1: 0, y2: H, stroke: '#37e6ff', 'stroke-width': 1.5, 'stroke-dasharray': '3 4', 'vector-effect': 'non-scaling-stroke' }));
     var yl = h('div', { class: 'ap-yl', 'aria-hidden': 'true' }, [1, 0.75, 0.5, 0.25, 0].map(function (g) { return h('span', { text: g ? 'R$ ' + Math.round(ymax * g / 1000) + ' mil' : '0' }); }));
-    var xl = h('div', { class: 'ap-xl', 'aria-hidden': 'true' }, [h('span', { text: br(C.assinatura) + ' · entrada' }), h('span', { text: 'hoje (linha azul)' }), h('span', { text: br(C.obraPrevista) + ' · chaves' })]);
+    var xl = h('div', { class: 'ap-xl', 'aria-hidden': 'true' }, [h('span', { text: br(C.assinatura) + ' · entrada' }), h('span', { text: br(C.obraPrevista) + ' · chaves' })]);
+    if (dias(t0, hj) > 0 && dias(hj, t1) > 0) xl.appendChild(h('span', { class: 'hj', style: 'left:' + Math.max(18, Math.min(82, xh / W * 100)) + '%', text: 'hoje' }));
     return h('div', { class: 'ap-linha' }, [yl, svg, xl]);
+  }
+
+  // gráfico de linhas simples (SVG sem texto; rótulos em HTML). series: [{ y: [...], cor, tracejado }]
+  function linhasSimples(series, ymax, xEsq, xDir, desc) {
+    var W = 600, H = 200, svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', role: 'img', 'aria-label': desc });
+    function Y(v) { return (H - Math.min(1, Math.max(0, v / ymax)) * (H - 6) - 3).toFixed(1); }
+    [0.25, 0.5, 0.75, 1].forEach(function (g) { svg.appendChild(sv('line', { x1: 0, x2: W, y1: Y(ymax * g), y2: Y(ymax * g), stroke: 'rgba(127,183,196,.25)', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' })); });
+    series.forEach(function (sr) {
+      var n = sr.y.length, pts = sr.y.map(function (v, k) { return (n > 1 ? k / (n - 1) * W : 0).toFixed(1) + ',' + Y(v); }).join(' ');
+      var at = { points: pts, fill: 'none', stroke: sr.cor, 'stroke-width': 2.5, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' };
+      if (sr.tracejado) at['stroke-dasharray'] = '7 5';
+      svg.appendChild(sv('polyline', at));
+    });
+    var yl = h('div', { class: 'ap-yl', 'aria-hidden': 'true' }, [1, 0.75, 0.5, 0.25, 0].map(function (g) { return h('span', { text: g ? 'R$ ' + Math.round(ymax * g / 1000) + ' mil' : '0' }); }));
+    var xl = h('div', { class: 'ap-xl', 'aria-hidden': 'true' }, [h('span', { text: xEsq }), h('span', { text: xDir })]);
+    var leg = h('div', { class: 'ap-leg linha', style: 'grid-column:2' }, series.map(function (sr) { return h('div', {}, [h('i', { style: 'background:' + sr.cor }), h('span', { text: sr.rot })]); }));
+    return h('div', { class: 'ap-linha' }, [yl, svg, xl, leg]);
+  }
+
+  function leitura(O) {
+    var r = O.r, o = estado.orc, P = O.poup, b = h('section', { class: 'ap-bloco ap-leitura' }, [h('h3', { text: 'Em resumo' })]);
+    function p(t, cls) { b.appendChild(h('p', { class: cls || '', text: t })); }
+    if (r.atrasadas) p('Atenção: ' + r.atrasadas + (r.atrasadas === 1 ? ' parcela está em atraso' : ' parcelas estão em atraso') + ' (' + moeda(r.atrasoNominal) + ' sem os encargos).', 'erro');
+    p('Você já pagou ' + moeda(O.pago) + ', ' + pc(O.pctPago) + ' do valor do apartamento (entrada de ' + moeda(O.pagoEntrada) + ' mais ' + r.pagas + (r.pagas === 1 ? ' parcela' : ' parcelas') + ').');
+    p(r.abertas ? 'Faltam ' + r.abertas + (r.abertas === 1 ? ' parcela' : ' parcelas') + ' de ' + moeda(r.estado.valor) + ', até ' + mesAno(r.ultima.chave) + ', e depois o saldo de ' + moeda(O.saldoCorrigido) + ' na entrega das chaves, prevista para ' + br(CONTRATO.obraPrevista) + '.' : 'As parcelas acabaram. Resta o saldo de ' + moeda(O.saldoCorrigido) + ' na entrega das chaves, prevista para ' + br(CONTRATO.obraPrevista) + '.');
+    if (o.guardado > 0 || o.poupanca > 0) p(P.cobertura >= 100 ? 'Com o que você guarda, o saldo fica todo coberto até as chaves (sobram ' + moeda(-P.gap) + ').' : 'Com o que você guarda, junta ' + moeda(P.fv) + ' até as chaves: cobre ' + pc(P.cobertura) + ' do saldo e faltam ' + moeda(P.gap) + '.');
+    else p('Para ter o saldo todo em dinheiro até as chaves, você precisaria guardar cerca de ' + moeda(P.necessario) + ' por mês.');
+    if (o.fin.ativo && O.financiado > 0) p('Se financiar ' + moeda(O.financiado) + ' em ' + o.fin.prazo + ' meses, a primeira parcela seria de ' + moeda(O.fin.parcela1) + (o.renda > 0 ? ', ' + pc(O.comprometimento) + ' da sua renda' : '') + ', com ' + moeda(O.fin.juros) + ' de juros no total.');
+    return b;
+  }
+
+  function blocoPoupanca(O) {
+    var o = estado.orc, P = O.poup, b = h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Plano para juntar o saldo até as chaves' })]);
+    if (!(o.guardado > 0 || o.poupanca > 0)) {
+      b.appendChild(h('p', { class: 'ap-nota', text: 'Informe nas premissas quanto você já guardou e quanto consegue guardar por mês. Eu mostro se dá para chegar às chaves com o saldo de ' + moeda(O.saldoCorrigido) + '.' }));
+      b.appendChild(h('div', { class: 'ap-kv' }, [h('span', { text: 'Para juntar tudo em ' + O.mesesObra + ' meses' }), h('b', { text: moeda(P.necessario) + ' por mês' })]));
+      return b;
+    }
+    var sobra = P.fv - P.meta;
+    b.appendChild(h('div', { class: 'ap-resumo' }, [
+      cartao('Você junta até as chaves', moeda(P.fv), (o.rend ? 'com ' + pc(o.rend) + ' ao ano de rendimento · ' : '') + O.mesesObra + ' meses'),
+      cartao('Cobre do saldo', pc(Math.min(100, P.cobertura)), 'meta: ' + moeda(P.meta), P.cobertura >= 100 ? 'ok' : (P.cobertura >= 50 ? 'aviso' : 'erro')),
+      cartao(sobra >= 0 ? 'Sobra' : 'Falta', moeda(Math.abs(sobra)), sobra >= 0 ? 'o saldo todo fica coberto, sem financiar' : 'teria de vir de financiamento, FGTS ou mais poupança', sobra >= 0 ? 'ok' : 'aviso'),
+      cartao('Para cobrir tudo', moeda(P.necessario) + ' por mês', 'guardando isso por ' + O.mesesObra + ' meses')]));
+    b.appendChild(linhasSimples([{ y: P.serie, cor: COR.entrada, rot: 'Quanto você junta' }, { y: P.serie.map(function () { return P.meta; }), cor: COR.saldo, tracejado: true, rot: 'Saldo a pagar nas chaves' }], Math.max(P.meta, P.fv) || 1, 'hoje', br(CONTRATO.obraPrevista) + ' · chaves', 'Poupança acumulada até as chaves em comparação com o saldo a pagar'));
+    b.appendChild(h('div', { class: 'ap-edit-b' }, [h('button', { type: 'button', text: 'Usar ' + moeda(P.fv) + ' como recursos próprios na entrega', on: { click: function () { estado.orc = normalizarOrc({ incc: estado.orc.incc, proprios: P.fv, renda: estado.orc.renda, guardado: estado.orc.guardado, poupanca: estado.orc.poupanca, rend: estado.orc.rend, fin: estado.orc.fin, extras: estado.orc.extras }); salvar(); desenhar(); } } })]));
+    b.appendChild(h('p', { class: 'ap-nota', text: 'O botão troca o valor de "recursos próprios / FGTS" nas premissas por este total. Rendimento informado é estimativa; não considera imposto.' }));
+    return b;
+  }
+
+  function blocoPrazos(O) {
+    var o = estado.orc, c = h('div', {});
+    if (!(O.financiado > 0)) return c;
+    var prazos = [120, 180, 240, 300, 360, 420]; if (prazos.indexOf(o.fin.prazo) < 0) { prazos.push(o.fin.prazo); prazos.sort(function (a, b) { return a - b; }); }
+    var cab = ['Prazo', '1ª parcela', 'Juros totais'].concat(o.renda > 0 ? ['% da renda'] : []);
+    var linhas = prazos.map(function (n) {
+      var f = financiar(O.financiado, o.fin.taxa, n, o.fin.sistema);
+      return h('tr', { class: n === o.fin.prazo ? 'atual' : '' }, [h('td', { text: n + ' meses (' + (n / 12).toString().replace('.', ',') + ' anos)' }), h('td', { text: moeda(f.parcela1) }), h('td', { text: moeda(f.juros) })].concat(o.renda > 0 ? [h('td', { text: pc(f.parcela1 / o.renda * 100) })] : []));
+    });
+    c.appendChild(h('h3', { text: 'Comparando prazos (' + (o.fin.sistema === 'sac' ? 'SAC' : 'Price') + ')' }));
+    c.appendChild(h('div', { class: 'ap-rolar' }, [h('table', { class: 'ap-tab' }, [h('thead', {}, [h('tr', {}, cab.map(function (t) { return h('th', { text: t }); }))]), h('tbody', {}, linhas)])]));
+    c.appendChild(h('p', { class: 'ap-nota', text: 'Prazo maior baixa a parcela, mas os juros crescem muito. A linha destacada é o prazo das premissas.' }));
+    var n = o.fin.prazo, passo = Math.max(1, Math.round(n / 60)), ks = [], k;
+    for (k = 0; k < n; k += passo) ks.push(k); ks.push(n);
+    c.appendChild(h('h3', { text: 'Quanto você ainda deve ao longo do tempo' }));
+    c.appendChild(linhasSimples([
+      { y: ks.map(function (q) { return saldoDevedor(O.financiado, o.fin.taxa, n, 'sac', q); }), cor: COR.pagas, rot: 'SAC' },
+      { y: ks.map(function (q) { return saldoDevedor(O.financiado, o.fin.taxa, n, 'price', q); }), cor: COR.juros, rot: 'Price' }], O.financiado, 'chaves', 'fim do prazo (' + n + ' meses)', 'Saldo devedor do financiamento ao longo do prazo, em SAC e em Price'));
+    c.appendChild(h('p', { class: 'ap-nota', text: 'No Price a dívida cai devagar no começo (a parcela paga mais juros); no SAC cai em linha reta.' }));
+    return c;
+  }
+
+  function resumoTexto(O) {
+    var r = O.r, o = estado.orc, L = [];
+    L.push('Meu apartamento · ' + CONTRATO.unidade + ' · resumo de ' + br(hojeData()));
+    L.push('Valor total do contrato: ' + moeda(O.total));
+    L.push('Já pago (entrada + parcelas): ' + moeda(O.pago) + ' (' + pc(O.pctPago) + ')');
+    L.push('Parcelas restantes: ' + r.abertas + ' x ' + moeda(r.estado.valor) + ' = ' + moeda(O.parcelasRestantes));
+    L.push('Saldo na entrega das chaves: ' + moeda(O.saldo) + (O.reajSaldo ? ' (estimado com reajuste: ' + moeda(O.saldoCorrigido) + ')' : ''));
+    if (O.extrasTotal) L.push('Custos extras: ' + moeda(O.extrasTotal));
+    if (o.fin.ativo && O.financiado > 0) L.push('Financiamento simulado: ' + moeda(O.financiado) + ' · 1ª parcela ' + moeda(O.fin.parcela1) + ' · juros totais ' + moeda(O.fin.juros));
+    L.push('Custo total projetado: ' + moeda(O.custoTotal));
+    L.push('Estimativas; vale o contrato e a simulação do banco.');
+    return L.join('\n');
+  }
+  function csvOrcamento(O) {
+    var r = O.r, L = [];
+    function q(v) { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
+    function n2(v) { return (Math.round(v * 100) / 100).toFixed(2).replace('.', ','); }
+    L.push([q('Resumo'), q('Valor')].join(';'));
+    [['Valor total do contrato', O.total], ['Já pago (entrada + parcelas)', O.pago], ['Falta pagar (contrato)', O.faltaContrato], ['Reajuste estimado', O.reaj], ['Juros do financiamento (simulado)', O.juros], ['Custos extras', O.extrasTotal], ['Custo total projetado', O.custoTotal]].forEach(function (a) { L.push(q(a[0]) + ';' + n2(a[1])); });
+    L.push(''); L.push(['Parcela', 'Vencimento', 'Previsto', 'Pago', 'Situação', 'Observação'].map(q).join(';'));
+    r.lista.forEach(function (x) { L.push([q(x.num), q(br(x.venc)), n2(x.previsto), x.status === 'paga' ? n2(x.pago) : '', q(ROTULO[x.status]), q(x.obs || '')].join(';')); });
+    return '\ufeff' + L.join('\r\n');
+  }
+  function baixarArquivo(nome, tipo, texto) {
+    try {
+      var b = new Blob([texto], { type: tipo }), a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = nome; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    } catch (e) { /* sem download neste navegador */ }
+  }
+  function copiar(texto, btn) {
+    var rot = btn.textContent;
+    function ok() { btn.textContent = 'Copiado ✓'; setTimeout(function () { btn.textContent = rot; }, 1800); }
+    function reserva() {
+      try { var t = document.createElement('textarea'); t.value = texto; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); var feito = document.execCommand('copy'); t.remove(); if (feito) ok(); else btn.textContent = 'Não consegui copiar'; } catch (e) { btn.textContent = 'Não consegui copiar'; }
+    }
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(texto).then(ok, reserva); return; } } catch (e) { /* cai na reserva */ }
+    reserva();
+  }
+  function blocoExportar(O) {
+    var bc = h('button', { type: 'button', text: 'Copiar resumo', on: { click: function () { copiar(resumoTexto(O), bc); } } });
+    return h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Levar com você' }),
+      h('div', { class: 'ap-edit-b' }, [bc, h('button', { type: 'button', text: 'Baixar planilha (.csv)', on: { click: function () { baixarArquivo('apartamento-orcamento.csv', 'text/csv;charset=utf-8', csvOrcamento(O)); } } })]),
+      h('p', { class: 'ap-nota', text: 'O resumo vai para a área de transferência, pronto para colar numa conversa ou documento. A planilha abre no Excel e no Google Planilhas.' })]);
   }
 
   function blocoPremissas() {
@@ -433,6 +567,7 @@
     F.taxa = txt(fmtNum(o.fin.taxa), 'Taxa de juros efetiva ao ano em por cento', '11');
     F.sis = h('select', { 'aria-label': 'Sistema de amortização' }, [h('option', { value: 'sac', text: 'SAC (a parcela vai caindo)' }), h('option', { value: 'price', text: 'Price (parcela fixa)' })]); F.sis.value = o.fin.sistema;
     F.renda = txt(fmtNum(o.renda, 2), 'Renda mensal líquida em reais', 'opcional');
+    F.guard = txt(fmtNum(o.guardado, 2), 'Quanto você já guardou para as chaves em reais', '0,00'); F.poup = txt(fmtNum(o.poupanca, 2), 'Quanto você guarda por mês em reais', '0,00'); F.rend = txt(fmtNum(o.rend), 'Rendimento da poupança ao ano em por cento', '0');
     var caixa = h('div', { class: 'ap-extras' });
     function addLinha(n, v) {
       var L = { n: h('input', { type: 'text', maxlength: '60', value: n || '', placeholder: 'Ex.: ITBI', 'aria-label': 'Nome do custo' }), v: txt(v ? fmtNum(v, 2) : '', 'Valor do custo em reais', '0,00') };
@@ -446,12 +581,12 @@
       h('div', { class: 'ap-form' }, [
         campo('Reajuste estimado ao ano, INCC (%)', F.incc), campo('Recursos próprios / FGTS na entrega (R$)', F.prop),
         h('label', { class: 'ap-chk larga' }, [F.ativo, h('span', { text: 'Vou financiar o saldo no banco' })]),
-        campo('Prazo do financiamento (meses)', F.prazo), campo('Juros efetivos ao ano (%)', F.taxa), campo('Sistema', F.sis), campo('Renda mensal líquida (R$)', F.renda)
+        campo('Prazo do financiamento (meses)', F.prazo), campo('Juros efetivos ao ano (%)', F.taxa), campo('Sistema', F.sis), campo('Renda mensal líquida (R$)', F.renda), campo('Já guardado para as chaves (R$)', F.guard), campo('Guardo por mês (R$)', F.poup), campo('Rendimento ao ano (%)', F.rend)
       ]),
       h('h3', { text: 'Custos extras (além do contrato)' }), caixa,
       h('div', { class: 'ap-edit-b' }, [sugestao('ITBI'), sugestao('Escritura e registro'), sugestao('Armários e móveis'), sugestao('Mudança'), sugestao('Outro')]),
       h('div', { class: 'ap-edit-b' }, [h('button', { type: 'button', class: 'pri', text: 'Salvar e atualizar gráficos', on: { click: function () {
-        estado.orc = normalizarOrc({ incc: lerNum(F.incc.value), proprios: lerNum(F.prop.value), renda: lerNum(F.renda.value),
+        estado.orc = normalizarOrc({ incc: lerNum(F.incc.value), proprios: lerNum(F.prop.value), renda: lerNum(F.renda.value), guardado: lerNum(F.guard.value), poupanca: lerNum(F.poup.value), rend: lerNum(F.rend.value),
           fin: { ativo: F.ativo.checked, prazo: +F.prazo.value, taxa: lerNum(F.taxa.value), sistema: F.sis.value },
           extras: linhas.map(function (L) { return { n: L.n.value, v: lerNum(L.v.value) }; }) });
         salvar(); desenhar();
@@ -461,6 +596,7 @@
 
   function abaOrcamento() {
     var O = orcamento(estado, hojeData()), r = O.r, C = CONTRATO, o = estado.orc, f = h('div', { class: 'ap-sec' });
+    f.appendChild(leitura(O));
     var grade = h('div', { class: 'ap-resumo' });
     grade.appendChild(cartao('Valor total do apartamento', moeda(O.total), 'contrato com a CNR · ' + moeda(O.total / 64.25) + ' por m² privativo'));
     grade.appendChild(cartao('Já pago', moeda(O.pago), pc(O.pctPago) + ' do total · entrada ' + moeda(O.pagoEntrada) + ' + ' + r.pagas + ' parcela' + (r.pagas === 1 ? '' : 's') + ' (' + moeda(O.pagoParcelas) + ')', 'ok'));
@@ -479,6 +615,7 @@
     f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Caminho até o valor total' }), linhaCaminho(O),
       h('p', { class: 'ap-nota', text: 'Linha verde: o que você já pagou. Linha laranja: o que está previsto (parcelas e, no fim, o saldo das chaves).' })]));
 
+    f.appendChild(blocoPoupanca(O));
     f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Custo total projetado' }),
       barraEmpilhada([{ rot: 'Já pago', v: O.pago, cor: COR.entrada }, { rot: 'Parcelas a pagar', v: O.parcelasRestantes, cor: COR.abertas }, { rot: 'Saldo das chaves', v: O.saldo, cor: COR.saldo }, { rot: 'Reajuste estimado', v: O.reaj, cor: COR.reaj }, { rot: 'Juros do financiamento', v: O.juros, cor: COR.juros }, { rot: 'Custos extras', v: O.extrasTotal, cor: COR.extras }]),
       legenda([{ rot: 'Já pago (entrada + parcelas)', v: O.pago, cor: COR.entrada }, { rot: 'Parcelas a pagar', v: O.parcelasRestantes, cor: COR.abertas }, { rot: 'Saldo das chaves', v: O.saldo, cor: COR.saldo }, { rot: 'Reajuste estimado (INCC)', v: O.reaj, cor: COR.reaj }, { rot: 'Juros do financiamento', v: O.juros, cor: COR.juros }, { rot: 'Custos extras', v: O.extrasTotal, cor: COR.extras }], O.custoTotal),
@@ -501,9 +638,11 @@
       var tab = h('table', { class: 'ap-tab' }, [h('thead', {}, [h('tr', {}, ['Sistema', '1ª parcela', 'Última', 'Juros totais'].map(function (t) { return h('th', { text: t }); }))]),
         h('tbody', {}, [['SAC', O.sac], ['Price', O.price]].map(function (a) { return h('tr', {}, [h('td', { text: a[0] }), h('td', { text: moeda(a[1].parcela1) }), h('td', { text: moeda(a[1].parcelaN) }), h('td', { text: moeda(a[1].juros) })]); }))]);
       sim.appendChild(h('div', { class: 'ap-rolar' }, [tab]));
+      sim.appendChild(blocoPrazos(O));
       sim.appendChild(h('p', { class: 'ap-nota', text: 'Simulação simples: não inclui seguros, tarifas nem o reajuste do financiamento. Peça a simulação oficial ao banco antes de decidir. Não é orientação financeira.' }));
     }
     f.appendChild(sim);
+    f.appendChild(blocoExportar(O));
     f.appendChild(blocoPremissas());
     f.appendChild(h('p', { class: 'ap-nota', text: 'Estimativa: o contrato corrige as parcelas e o saldo pelo INCC até o habite-se e pelo IGP-M depois. O reajuste aqui é uma aproximação com a taxa que você informar.' }));
     return f;
@@ -625,6 +764,9 @@
     '.ap-extra{display:grid;grid-template-columns:1fr 150px auto;gap:8px;margin-bottom:8px}.ap-extra input,.ap-form select{min-height:44px;box-sizing:border-box;padding:0 10px;font-size:16px;border-radius:10px;border:1px solid var(--bd2,#37e6ff55);background:var(--panel2,#0e2938);color:var(--t,#d6f7ff);width:100%}' +
     '.ap-chk{flex-direction:row!important;align-items:center;gap:10px!important;font-size:14px!important;color:var(--t,#d6f7ff)!important;min-height:44px}.ap-chk input{width:24px;height:24px;min-height:0;accent-color:var(--c,#37e6ff)}.ap-form .larga{grid-column:1/-1}' +
     '@media (max-width:520px){.ap-eixo span:not(:nth-child(6n+1)){visibility:hidden}.ap-extra{grid-template-columns:1fr auto}.ap-extra input:nth-child(2){grid-column:1}.ap-rosca{margin:0 auto}}' +
+    '.ap-xl{position:relative;min-height:16px}.ap-xl .hj{position:absolute;top:0;transform:translateX(-50%);color:#37e6ff;font-weight:700}' +
+    '.ap-leitura p{margin:6px 0;font-size:14.5px;line-height:1.55}.ap-leitura p.erro{color:var(--red,#ff6b5e);font-weight:600}' +
+    '.ap-tab tr.atual td{color:var(--c,#37e6ff);font-weight:700}.ap-bloco h3+.ap-rolar,.ap-bloco .ap-rolar+h3,.ap-bloco .ap-nota+h3{margin-top:14px}' +
     '#ap2.has-alert{box-shadow:0 0 0 2px var(--red,#ff6b5e) inset}' +
     '@media (max-width:560px){.ap-l{grid-template-columns:auto 1fr auto;grid-template-areas:"a b e" "a c d"}.ap-l .ap-ck{grid-area:a}.ap-l .ap-l-info{grid-area:b}.ap-l .ap-tag{grid-area:e;justify-self:end}.ap-l .ap-l-val{grid-area:c;text-align:left}.ap-l .ap-det{grid-area:d;justify-self:end;min-height:40px}.ap-kv{flex-direction:column;gap:2px}.ap-kv b{text-align:left}}';
 
@@ -654,7 +796,7 @@
     try { if (calcular(estado, hojeData()).atrasadas && b) b.classList.add('has-alert'); } catch (e) { /* ok */ }
   }
 
-  window.PaulusApto = { memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
+  window.PaulusApto = { memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   }
