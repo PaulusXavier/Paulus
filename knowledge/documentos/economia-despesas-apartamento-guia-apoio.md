@@ -17,7 +17,7 @@ Explica o método, faz contas de exemplo e ajuda a ler resumo, boleto e índice 
 
 ## Despesas
 
-Fixas, variáveis e eventuais; provisão das anuais (valor ÷ 12); média e mediana dos 12 meses; variação real = (1+nominal) ÷ (1+inflação) - 1; fluxo de caixa (vencimento x recebimento); prioridade das contas; consumo de energia (kW x horas x tarifa); atraso (multa de até 2% em consumo, juros de mora e correção, conforme o documento); reserva de emergência e metas; aluguel e parcela ao mesmo tempo.
+Fixas, variáveis e eventuais (despesa avulsa de um mês só no painel); categorias e orçamento do mês; provisão das anuais (valor ÷ 12); média e mediana dos 12 meses; variação real = (1+nominal) ÷ (1+inflação) - 1; fluxo de caixa (vencimento x recebimento); prioridade das contas; consumo de energia (kW x horas x tarifa); atraso (multa de até 2% em consumo, juros de mora e correção, conforme o documento); reserva de emergência e metas; aluguel e parcela ao mesmo tempo.
 
 ## Apartamento na planta
 
