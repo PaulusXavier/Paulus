@@ -1662,6 +1662,28 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
 #bf-report .bf-passo button:hover{border-color:var(--c);color:var(--c)}
 #bf-report .bf-passo .prox{margin-left:auto}
 @media(max-width:520px){#bf-report .bf-report-section{padding:14px}#bf-report .bf-nav .t{display:none}#bf-report .bf-nav button{padding:0 8px}#bf-report .bf-nav button[aria-selected="true"] .t{display:inline}}
+
+/* =====================================================================
+   v7 · BARRA DE ÍCONES EMBAIXO (desligar primeiro)
+   Só posição: os botões, ids e ordem lógica são os mesmos. Para desfazer, apague daqui até o fim do bloco de estilo
+   e ponha a barra de ícones (nav.hr) de volta dentro do cabeçalho.
+   ===================================================================== */
+:root{--dock:56px}
+.hr{position:fixed;left:0;right:0;bottom:0;z-index:6;height:calc(var(--dock) + var(--sab));padding:6px 10px var(--sab);box-sizing:border-box;display:flex;align-items:center;justify-content:safe center;gap:6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;background:var(--bg);border-top:1px solid var(--bd)}
+.hr::-webkit-scrollbar{display:none}
+.hr .hb{flex:none}
+.hr #hr{display:none}
+#bar{bottom:calc(var(--dock) + var(--sab) + 8px)}
+#log{bottom:calc(var(--bar) + var(--dock) + var(--sab))}
+#dn{bottom:calc(var(--bar) + var(--dock) + var(--sab) + 8px)}
+#cap{bottom:calc(var(--bar) + var(--dock) + var(--sab) + 14px)}
+body.boot .hr{opacity:0}.hr{transition:opacity .6s ease}
+/* painéis que abriam no canto de cima agora abrem acima da barra (no celular continuam folhas embaixo) */
+@media(min-width:701px){
+  #mnp,#apn,#sxp,#cqp,#vp,#nt-p{top:auto!important;bottom:calc(var(--dock) + var(--sab) + 8px)!important;max-height:calc(100dvh - var(--hh) - var(--dock) - var(--sab) - 24px)}
+}
+@media(max-width:700px){:root{--dock:60px}}
+@media print{.hr{display:none!important}}
 </style></head><body class="lock" data-estado="idle">
 <canvas id="bgc" aria-hidden="true"></canvas>
 <svg id="hx" aria-hidden="true" focusable="false"><defs><pattern id="hxp" width="56" height="97" patternUnits="userSpaceOnUse" patternTransform="scale(.9)"><path d="M28 2 L54 17 L54 47 L28 62 L2 47 L2 17 Z M28 62 L28 95 M54 47 L82 62 M2 47 L-26 62" fill="none" stroke="currentColor" stroke-width="1"/></pattern></defs><rect width="100%" height="100%" fill="url(#hxp)"/></svg>
@@ -1712,9 +1734,10 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
 <header>
 <canvas id="core" aria-hidden="true"></canvas>
 <div class="hl"><span class="brand">PAULUS_IA<small>CONSOLE</small></span><span class="sline"><span class="sd"></span><span id="st" role="status" aria-live="polite">EM ESPERA</span></span></div>
-<div class="hr">
-<button id="ins" class="hb" hidden title="Instalar o app" aria-label="Instalar o app"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg></button>
+</header>
+<nav class="hr" id="dock" aria-label="Ferramentas">
 <button id="sair" class="hb" hidden title="Sair" aria-label="Sair da conta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+<button id="ins" class="hb" hidden title="Instalar o app" aria-label="Instalar o app"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg></button>
 <button id="ex" class="hb" title="Salvar a conversa em arquivo (.md)" aria-label="Salvar a conversa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button>
 <button id="rb" class="hb" title="Gerar tabelas e relatórios neste aparelho, sem IA" aria-label="Relatórios locais"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h4"/><path d="M7 4v16M17 4v16" opacity=".45"/></svg></button>
 <button id="pd" class="hb" title="Central de PDF: unir, dividir, numerar, tarjar, OCR, converter…" aria-label="Central de PDF" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5M10 15.5h5M10 19h3"/></svg></button>
@@ -1732,8 +1755,7 @@ textarea:focus-visible,select:focus-visible,input:focus-visible,summary:focus-vi
 <button id="vz" class="hb" title="Ler as respostas em voz alta" aria-label="Voz" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
 <button id="mn" class="hb" hidden title="Mais opções" aria-label="Mais opções" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></svg></button>
 <span id="hr"></span>
-</div>
-</header>
+</nav>
 <dialog id="bf-report" class="bf-report" aria-labelledby="bf-report-title">
   <div class="bf-report-inner">
     <div class="bf-report-head">
