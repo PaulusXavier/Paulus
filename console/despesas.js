@@ -1,8 +1,10 @@
 /* Paulus — botão "Despesas" (#dp) do cabeçalho: contas fixas que se repetem todo mês.
  *
  * Padrão: Água e esgoto (dia 1), Internet (dia 2), Energia (dia 3, paga na agência virtual da Âmbar) e Aluguel (dia 5).
- * Mostra o mês (próxima conta, pagas, faltam, em atraso), deixa marcar como paga com data/valor/observação, cadastrar outras
- * despesas, ver o resumo dos últimos 12 meses e baixar um calendário (.ics) com lembretes que se repetem todo mês.
+ * Mostra o mês (próxima conta, pagas, faltam, em atraso, orçamento), deixa marcar como paga com data/valor/observação,
+ * cadastrar outras despesas (fixas, com categoria, lembrete e dados de pagamento) e despesas avulsas de um mês só,
+ * filtrar a lista, desfazer o último ajuste, ver o resumo (3, 6, 12 ou 24 meses, por categoria e por despesa),
+ * copiar o resumo do mês, restaurar uma cópia (.json) e baixar um calendário (.ics) com lembretes mensais.
  * Guarda no aparelho (localStorage) e, com o login do Firebase, sincroniza entre aparelhos em
  * paulus_despesas/{uid}/dados/contas (veja docs/DESPESAS.md). Nada passa pelo Worker nem pela IA.
  * Sem innerHTML: todo texto entra por textContent. ES5 de propósito (Safari/Android antigos). */
@@ -14,11 +16,14 @@
   var AMBAR = 'https://agenciavirtual.ambarenergia-rr.com.br/';
   var DESDE = '2026-12';   // a partir de quando as quatro contas do padrão passam a valer (dezembro/2026)
 
+  var CATS = ['Moradia', 'Contas da casa', 'Assinaturas', 'Saúde', 'Transporte', 'Educação', 'Cartão e dívidas', 'Impostos', 'Outros'];
+  var CAT_PADRAO = { agua: 'Contas da casa', internet: 'Contas da casa', energia: 'Contas da casa', aluguel: 'Moradia' };
+
   var PADRAO = [
-    { id: 'agua', nome: 'Água e esgoto', dia: 1, valor: 0, link: '', desde: DESDE, ate: '', icone: '💧' },
-    { id: 'internet', nome: 'Internet', dia: 2, valor: 0, link: '', desde: DESDE, ate: '', icone: '🌐' },
-    { id: 'energia', nome: 'Energia', dia: 3, valor: 0, link: AMBAR, desde: DESDE, ate: '', icone: '⚡' },
-    { id: 'aluguel', nome: 'Aluguel', dia: 5, valor: 0, link: '', desde: DESDE, ate: '', icone: '🏠' }
+    { id: 'agua', nome: 'Água e esgoto', dia: 1, valor: 0, link: '', desde: DESDE, ate: '', icone: '💧', cat: 'Contas da casa', nota: '', aviso: 1 },
+    { id: 'internet', nome: 'Internet', dia: 2, valor: 0, link: '', desde: DESDE, ate: '', icone: '🌐', cat: 'Contas da casa', nota: '', aviso: 1 },
+    { id: 'energia', nome: 'Energia', dia: 3, valor: 0, link: AMBAR, desde: DESDE, ate: '', icone: '⚡', cat: 'Contas da casa', nota: '', aviso: 1 },
+    { id: 'aluguel', nome: 'Aluguel', dia: 5, valor: 0, link: '', desde: DESDE, ate: '', icone: '🏠', cat: 'Moradia', nota: '', aviso: 1 }
   ];
 
   // ---------------------------------------------------------------- utilidades (puras)
@@ -41,6 +46,9 @@
   function dataVenc(k, dia) { return new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, dia); }
   function textoPrazo(f) { return f === 0 ? 'vence hoje' : f > 0 ? 'em ' + f + (f === 1 ? ' dia' : ' dias') : 'atrasada há ' + (-f) + (f === -1 ? ' dia' : ' dias'); }
   function novoId() { return 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+  function compacto(v) { return v >= 1000 ? (Math.round(v / 100) / 10).toString().replace('.', ',') + 'k' : String(Math.round(v)); }
+  function pctVar(novo, ant) { return ant > 0 ? Math.round((novo - ant) / ant * 100) : 0; }
+  function maiuscula(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
 
   function normalizarConta(c, usados) {
     if (!c || typeof c !== 'object') return null;
@@ -51,16 +59,39 @@
     var desde = ehMes(c.desde) ? c.desde : DESDE;
     var ate = ehMes(c.ate) && c.ate >= desde ? c.ate : '';
     var icone = String(c.icone || '').trim().slice(0, 4) || '💳';
+    var cat = CATS.indexOf(c.cat) >= 0 ? c.cat : (CAT_PADRAO[c.id] || 'Outros');
+    var nota = String(c.nota || '').trim().slice(0, 200);
+    var aviso = Math.floor(+c.aviso); if (!(aviso >= 0 && aviso <= 7)) aviso = 1;
     var id = /^[a-z0-9_-]{1,40}$/i.test(String(c.id || '')) ? String(c.id) : novoId();
     while (usados[id]) id = novoId();
     usados[id] = 1;
-    return { id: id, nome: nome, dia: dia, valor: valor, link: link, desde: desde, ate: ate, icone: icone };
+    return { id: id, nome: nome, dia: dia, valor: valor, link: link, desde: desde, ate: ate, icone: icone, cat: cat, nota: nota, aviso: aviso };
+  }
+
+  // Despesa avulsa: vale só para um mês (ex.: IPTU, conserto, matrícula).
+  function normalizarExtra(x, usados) {
+    if (!x || typeof x !== 'object') return null;
+    var nome = String(x.nome || '').trim().slice(0, 60); if (!nome) return null;
+    var dia = Math.floor(+x.dia); if (!(dia >= 1 && dia <= 28)) dia = 1;
+    var valor = +x.valor > 0 ? arred(Math.min(+x.valor, 1e7)) : 0;
+    var icone = String(x.icone || '').trim().slice(0, 4) || '🧾';
+    var cat = CATS.indexOf(x.cat) >= 0 ? x.cat : 'Outros';
+    var id = /^[a-z0-9_-]{1,40}$/i.test(String(x.id || '')) ? String(x.id) : novoId();
+    while (usados[id]) id = novoId();
+    usados[id] = 1;
+    return { id: id, nome: nome, dia: dia, valor: valor, icone: icone, cat: cat };
   }
 
   function normalizar(e) {
     e = e && typeof e === 'object' ? e : {};
-    var usados = {}, contas = [];
+    var usados = {}, contas = [], extras = {};
     (Array.isArray(e.contas) ? e.contas : JSON.parse(JSON.stringify(PADRAO))).slice(0, 40).forEach(function (c) { var n = normalizarConta(c, usados); if (n) contas.push(n); });
+    var ex = e.extras && typeof e.extras === 'object' ? e.extras : {};
+    Object.keys(ex).forEach(function (k) {
+      if (!ehMes(k) || !Array.isArray(ex[k])) return;
+      var l = []; ex[k].slice(0, 40).forEach(function (x) { var n = normalizarExtra(x, usados); if (n) l.push(n); });
+      if (l.length) extras[k] = l;
+    });
     var pag = {};
     Object.keys(e.pag || {}).forEach(function (k) {
       var mes = e.pag[k]; if (!ehMes(k) || !mes || typeof mes !== 'object') return;
@@ -69,20 +100,32 @@
         (pag[k] = pag[k] || {})[id] = { d: deIso(p.d) ? p.d : '', v: +p.v > 0 ? arred(+p.v) : 0, o: String(p.o || '').slice(0, 300) };
       });
     });
-    return { contas: contas, pag: pag, atualizado: +e.atualizado || 0 };
+    var orcamento = +e.orcamento > 0 ? arred(Math.min(+e.orcamento, 1e8)) : 0;
+    return { contas: contas, pag: pag, extras: extras, orcamento: orcamento, atualizado: +e.atualizado || 0 };
   }
 
-  // As despesas de um mês, em ordem de dia, com a situação em relação a "hoje".
+  function contaDoExtra(x, chave) {
+    return { id: x.id, nome: x.nome, dia: x.dia, valor: x.valor, link: '', desde: chave, ate: chave, icone: x.icone, cat: x.cat, nota: '', aviso: 1, extra: true };
+  }
+
+  // As despesas de um mês (fixas e avulsas), em ordem de dia, com a situação em relação a "hoje".
   function itensDoMes(estado, chave, hoje) {
-    var e = normalizar(estado), h = limpa(hoje), out = [];
+    var e = normalizar(estado), h = limpa(hoje), out = [], mesAnt = deslocar(chave, -1);
+    function montar(c) {
+      var venc = dataVenc(chave, c.dia), p = (e.pag[chave] || {})[c.id], f = dias(h, venc), pg = p && deIso(p.d), a = (e.pag[mesAnt] || {})[c.id];
+      return {
+        conta: c, id: c.id, chave: chave, venc: venc, vencIso: dataIso(venc), previsto: c.valor, pago: p ? (p.v > 0 ? p.v : c.valor) : 0,
+        dataPago: p ? p.d : '', obs: p ? p.o : '', status: p ? 'paga' : (f < 0 ? 'atrasada' : (f === 0 ? 'hoje' : 'pendente')), falta: f,
+        atraso: pg ? Math.max(0, dias(venc, pg)) : 0,   // dias de atraso com que foi paga
+        ant: a ? (a.v > 0 ? a.v : c.valor) : 0,         // quanto foi pago no mês anterior (para comparar)
+        extra: !!c.extra, cat: c.cat
+      };
+    }
     e.contas.forEach(function (c) {
       if (chave < c.desde || (c.ate && chave > c.ate)) return;
-      var venc = dataVenc(chave, c.dia), p = (e.pag[chave] || {})[c.id], f = dias(h, venc);
-      out.push({
-        conta: c, id: c.id, chave: chave, venc: venc, vencIso: dataIso(venc), previsto: c.valor, pago: p ? (p.v > 0 ? p.v : c.valor) : 0,
-        dataPago: p ? p.d : '', obs: p ? p.o : '', status: p ? 'paga' : (f < 0 ? 'atrasada' : (f === 0 ? 'hoje' : 'pendente')), falta: f
-      });
+      out.push(montar(c));
     });
+    (e.extras[chave] || []).forEach(function (x) { out.push(montar(contaDoExtra(x, chave))); });
     out.sort(function (a, b) { return (a.conta.dia - b.conta.dia) || (a.conta.nome < b.conta.nome ? -1 : a.conta.nome > b.conta.nome ? 1 : 0); });
     return out;
   }
@@ -91,19 +134,25 @@
     var abertas = itens.filter(function (x) { return x.status !== 'paga'; }), pagas = itens.filter(function (x) { return x.status === 'paga'; });
     var atrasadas = itens.filter(function (x) { return x.status === 'atrasada'; });
     var soma = function (l, f) { return arred(l.reduce(function (s, x) { return s + f(x); }, 0)); };
+    var pago = soma(pagas, function (x) { return x.pago; }), aPagar = soma(abertas, function (x) { return x.previsto; });
     return {
       n: itens.length, pagas: pagas.length, abertas: abertas.length, atrasadas: atrasadas.length,
-      pago: soma(pagas, function (x) { return x.pago; }), aPagar: soma(abertas, function (x) { return x.previsto; }),
+      pago: pago, aPagar: aPagar, total: arred(pago + aPagar),
       semValor: abertas.filter(function (x) { return !(x.previsto > 0); }).length,
       proxima: abertas.length ? abertas[0] : null, pct: itens.length ? Math.round(pagas.length / itens.length * 100) : 0
     };
   }
 
+  // O primeiro mês em que existe alguma despesa (fixa ou avulsa).
+  function primeiroMes(e) {
+    var ks = e.contas.map(function (c) { return c.desde; }).concat(Object.keys(e.extras || {}));
+    return ks.length ? ks.sort()[0] : '';
+  }
+
   // Tudo o que venceu e não foi marcado como pago, de todos os meses (do mais antigo ao mais novo).
   function atrasadasGeral(estado, hoje) {
-    var e = normalizar(estado), lista = [], fim = mesDe(hoje), k, i = 0;
-    if (!e.contas.length) return lista;
-    k = e.contas.map(function (c) { return c.desde; }).sort()[0];
+    var e = normalizar(estado), lista = [], fim = mesDe(hoje), k = primeiroMes(e), i = 0;
+    if (!k) return lista;
     while (k <= fim && i < 240) { itensDoMes(e, k, hoje).forEach(function (x) { if (x.status === 'atrasada') lista.push(x); }); k = deslocar(k, 1); i++; }
     return lista;
   }
@@ -112,15 +161,47 @@
   function historico(estado, hoje, n) {
     var e = normalizar(estado), fim = mesDe(hoje), out = [], i;
     for (i = n - 1; i >= 0; i--) {
-      var k = deslocar(fim, -i), itens = itensDoMes(e, k, hoje), r = resumoMes(itens), por = {};
-      itens.forEach(function (x) { if (x.status === 'paga') por[x.id] = x.pago; });
-      out.push({ chave: k, itens: itens, n: r.n, pagas: r.pagas, pago: r.pago, aPagar: r.aPagar, porConta: por });
+      var k = deslocar(fim, -i), itens = itensDoMes(e, k, hoje), r = resumoMes(itens), por = {}, cat = {}, av = 0;
+      itens.forEach(function (x) {
+        if (x.status !== 'paga') return;
+        por[x.id] = x.pago; cat[x.cat] = arred((cat[x.cat] || 0) + x.pago);
+        if (x.extra) av = arred(av + x.pago);
+      });
+      out.push({ chave: k, itens: itens, n: r.n, pagas: r.pagas, pago: r.pago, aPagar: r.aPagar, porConta: por, porCat: cat, avulsas: av });
     }
     return out;
   }
 
+  // O último valor realmente pago de uma despesa antes do mês dado (procura até 12 meses para trás).
+  function ultimoPago(estado, id, chave) {
+    var e = normalizar(estado), i, k, p;
+    for (i = 1; i <= 12; i++) { k = deslocar(chave, -i); p = (e.pag[k] || {})[id]; if (p && p.v > 0) return { valor: p.v, mes: k }; }
+    return null;
+  }
+
+  // Texto pronto para colar no WhatsApp ou em notas: o mês, despesa por despesa, e os totais.
+  function montarTexto(estado, chave, hoje) {
+    var itens = itensDoMes(estado, chave, hoje), r = resumoMes(itens), e = normalizar(estado);
+    var L = ['Despesas de ' + mesNome(chave)];
+    if (!itens.length) L.push('Nenhuma despesa neste mês.');
+    itens.forEach(function (x) {
+      var v = x.status === 'paga' ? (x.pago > 0 ? ' — ' + moeda(x.pago) : '') : (x.previsto > 0 ? ' — ' + moeda(x.previsto) : '');
+      var s = x.status === 'paga' ? '✅ ' + x.conta.nome + v + ' (paga' + (x.dataPago ? ' em ' + br(x.dataPago) : '') + ')'
+        : (x.status === 'atrasada' ? '⚠️ ' : '⏳ ') + x.conta.nome + v + ' (' + (x.status === 'atrasada' ? 'venceu' : 'vence') + ' ' + z(x.venc.getDate()) + '/' + z(x.venc.getMonth() + 1) + ')';
+      L.push(s);
+    });
+    if (itens.length) {
+      L.push('');
+      L.push('Pago: ' + moeda(r.pago) + ' (' + r.pagas + ' de ' + r.n + ')');
+      if (r.abertas) L.push('A pagar: ' + (r.aPagar > 0 ? moeda(r.aPagar) : 'valores a informar') + (r.aPagar > 0 && r.semValor ? ' (+ ' + r.semValor + ' sem valor)' : ''));
+      if (e.orcamento > 0) L.push('Orçamento: ' + moeda(e.orcamento) + ' · previsto no mês: ' + moeda(r.total));
+    }
+    return L.join('\n');
+  }
+
   // ---------------------------------------------------------------- estado + armazenamento
   var estado = normalizar(null), aberto = false, painel = null, aba = 'mes', mes = mesDe(new Date()), editando = null, contaEd = null, confirmaExcluir = null, erroForm = '', U = {};
+  var filtro = 'todas', periodo = 12, avulsaForm = null, recente = null, restaurar = null;
   var sync = { ligado: false, texto: 'Só neste aparelho', sujo: false, temporizador: null, carregando: false };
 
   function lerLocal() { try { var s = localStorage.getItem(CHAVE); return s ? normalizar(JSON.parse(s)) : null; } catch (e) { return null; } }
@@ -171,14 +252,14 @@
       var f = d && d.fields, remoto = null;
       try { remoto = f && f.json ? normalizar(JSON.parse(f.json.stringValue)) : null; } catch (e) { remoto = null; }
       if (remoto && remoto.atualizado > estado.atualizado) {
-        if (silencioso === true && (editando || contaEd)) return;   // em segundo plano, não apaga o que está sendo digitado
+        if (silencioso === true && (editando || contaEd || avulsaForm || restaurar)) return;   // em segundo plano, não apaga o que está sendo digitado
         estado = remoto; gravarLocal(); desenhar(); marcarBotao(); dizer('Sincronizado (dados mais novos de outro aparelho)', 'ok'); }
       else if (!remoto || remoto.atualizado < estado.atualizado) { estado.atualizado = estado.atualizado || Date.now(); enviar(); }
       else dizer('Sincronizado', 'ok');
     }, function (e) { sync.carregando = false; if (silencioso !== true) erroSync(e); });
   }
 
-  // ---------------------------------------------------------------- tela
+  // ---------------------------------------------------------------- tela (peças)
   function h(tag, at, filhos) {
     var el = document.createElement(tag);
     Object.keys(at || {}).forEach(function (k) {
@@ -200,7 +281,6 @@
     var v = parseFloat(t); return v > 0 ? v : 0;
   }
   function rotuloLink(c) { return c.link === AMBAR ? '⚡ Abrir a Âmbar' : '🔗 Abrir o site'; }
-  function contaPorId(id) { var r = null; estado.contas.forEach(function (c) { if (c.id === id) r = c; }); return r; }
   function marcarBotao() {
     var b = document.getElementById('dp'); if (!b) return;
     try { b.classList.toggle('has-alert', atrasadasGeral(estado, hojeData()).length > 0); } catch (e) { /* ok */ }
@@ -210,7 +290,51 @@
       var b = new Blob([texto], { type: tipo }), a = document.createElement('a');
       a.href = URL.createObjectURL(b); a.download = nome; document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-    } catch (e) { dizer('Este navegador não deixou baixar o arquivo.', 'aviso'); }
+    } catch (e) { avisar('Este navegador não deixou baixar o arquivo.'); }
+  }
+  function copiar(texto, ok) {
+    function plano() {
+      try {
+        var t = document.createElement('textarea'); t.value = texto; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+        document.body.appendChild(t); t.select(); var r = document.execCommand('copy'); t.remove();
+        avisar(r ? ok : 'Não consegui copiar neste navegador.');
+      } catch (e) { avisar('Não consegui copiar neste navegador.'); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(function () { avisar(ok); }, plano); else plano();
+  }
+
+  // Aviso curto no pé da tela, com "Desfazer" quando há uma cópia do estado anterior.
+  function avisar(msg, snap) {
+    if (!U.toast) return;
+    clearTimeout(U.tt); U.toast.textContent = '';
+    U.toast.appendChild(h('span', { text: msg }));
+    if (snap) U.toast.appendChild(h('button', { type: 'button', text: 'Desfazer', on: { click: function () {
+      var antes; try { antes = normalizar(JSON.parse(snap)); } catch (e) { return; }
+      estado = antes; salvar(); U.toast.hidden = true; editando = null; contaEd = null; avulsaForm = null; desenhar();
+    } } }));
+    U.toast.hidden = false;
+    U.tt = setTimeout(function () { U.toast.hidden = true; }, snap ? 8000 : 4000);
+  }
+  // Faz uma mudança, salva, redesenha e oferece desfazer.
+  function mudar(msg, fn) {
+    var snap = JSON.stringify(estado);
+    fn(); salvar(); desenhar();
+    if (msg) avisar(msg, snap);
+  }
+  function tirarPag(chave, id) {
+    if (!estado.pag[chave]) return;
+    delete estado.pag[chave][id];
+    if (!Object.keys(estado.pag[chave]).length) delete estado.pag[chave];
+  }
+  function idsUsados(menos) {
+    var u = {}; estado.contas.forEach(function (x) { if (x.id !== menos) u[x.id] = 1; });
+    Object.keys(estado.extras).forEach(function (k) { estado.extras[k].forEach(function (x) { if (x.id !== menos) u[x.id] = 1; }); });
+    return u;
+  }
+  function seletorCat(valor) {
+    var s = h('select', { 'aria-label': 'Categoria' }, CATS.map(function (c) { return h('option', { value: c, text: c }); }));
+    s.value = CATS.indexOf(valor) >= 0 ? valor : 'Outros';
+    return s;
   }
 
   var ROTULO = { paga: 'Paga', atrasada: 'Em atraso', hoje: 'Vence hoje', pendente: 'A vencer' };
@@ -223,21 +347,36 @@
     return h('div', { class: 'dp-anel', role: 'img', 'aria-label': sub + ': ' + centro }, [svg, h('div', { class: 'ctr' }, [h('b', { text: centro })])]);
   }
   function mini(rotulo, valor, nota, cls) { return h('div', { class: 'dp-mini' + (cls ? ' ' + cls : '') }, [h('small', { text: rotulo }), h('b', { text: valor }), nota ? h('span', { text: nota }) : null]); }
+  function chipsDe(lista, atual, aoEscolher) {
+    return h('div', { class: 'dp-filtros', role: 'group' }, lista.map(function (f) {
+      return h('button', { type: 'button', class: 'dp-fc' + (atual === f[0] ? ' on' : ''), 'aria-pressed': String(atual === f[0]), on: { click: function () { aoEscolher(f[0]); } } },
+        [f[1], f[2] != null ? h('b', { text: String(f[2]) }) : null]);
+    }));
+  }
+  function variacao(x) {
+    if (!(x.status === 'paga' && x.ant > 0 && x.pago > 0)) return null;
+    var p = pctVar(x.pago, x.ant); if (!p) return null;
+    return h('small', { class: 'dp-var ' + (p > 0 ? 'up' : 'down'), title: 'Em relação ao mês anterior (' + moeda(x.ant) + ')', text: (p > 0 ? '▲ ' : '▼ ') + Math.abs(p) + '% vs mês anterior' });
+  }
 
-  // ---- aba Mês
+  // ---------------------------------------------------------------- aba Mês
   function navMes() {
     var atual = mesDe(hojeData());
-    function ir(k) { mes = k; editando = null; desenhar(); }
+    function ir(k) { mes = k; editando = null; avulsaForm = null; desenhar(true); }
+    var pick = h('input', { type: 'month', class: 'dp-mespick', value: mes, 'aria-label': 'Escolher o mês', on: {
+      change: function () { if (ehMes(pick.value)) ir(pick.value); },
+      click: function () { try { if (pick.showPicker) pick.showPicker(); } catch (e) { /* o navegador abre sozinho */ } }
+    } });
     return h('div', { class: 'dp-nav' }, [
       h('button', { type: 'button', class: 'dp-btn', 'aria-label': 'Mês anterior', text: '‹', on: { click: function () { ir(deslocar(mes, -1)); } } }),
-      h('div', { class: 'dp-nav-t' }, [h('b', { text: mesNome(mes).charAt(0).toUpperCase() + mesNome(mes).slice(1) }), mes === atual ? h('small', { text: 'mês atual' }) : null]),
+      h('div', { class: 'dp-nav-t' }, [h('b', { text: maiuscula(mesNome(mes)) }), mes === atual ? h('small', { text: 'mês atual' }) : h('small', { text: 'toque para escolher' }), pick]),
       h('button', { type: 'button', class: 'dp-btn', 'aria-label': 'Próximo mês', text: '›', on: { click: function () { ir(deslocar(mes, 1)); } } }),
       mes !== atual ? h('button', { type: 'button', class: 'dp-btn pri dp-hoje', text: 'Hoje', on: { click: function () { ir(atual); } } }) : null
     ]);
   }
   function hero(itens, r) {
     var p = r.proxima;
-    if (!itens.length) return h('div', { class: 'dp-hero' }, [h('small', { text: mesNome(mes) }), h('b', { text: 'Sem despesas' }), h('span', { class: 'dp-hero-s', text: 'Nenhuma despesa vale para este mês. Veja a aba Contas.' })]);
+    if (!itens.length) return h('div', { class: 'dp-hero' }, [h('small', { text: mesNome(mes) }), h('b', { text: 'Sem despesas' }), h('span', { class: 'dp-hero-s', text: 'Nenhuma despesa vale para este mês. Veja a aba Contas ou adicione uma despesa avulsa.' })]);
     if (!p) return h('div', { class: 'dp-hero ok' }, [h('div', { class: 'dp-hero-top' }, [h('span', { class: 'dp-ico g', 'aria-hidden': 'true', text: '✅' }), h('div', { class: 'dp-hero-t' }, [h('small', { text: mesNome(mes) }), h('b', { text: 'Tudo pago' }), h('span', { class: 'dp-hero-s', text: r.n + (r.n === 1 ? ' despesa paga' : ' despesas pagas') + (r.pago > 0 ? ' · ' + moeda(r.pago) : '') })])])]);
     var cls = p.status === 'atrasada' ? 'erro' : (p.falta <= 2 ? 'aviso' : 'ok');
     var extra = r.atrasadas > 1 ? ' · mais ' + (r.atrasadas - 1) + ' em atraso' : '';
@@ -247,6 +386,7 @@
       editando = p.id; desenhar();
       try { var e = U.corpo.querySelector('.dp-edit'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'center' }); } catch (x) { /* ok */ }
     } } }));
+    if (p.conta.nota) botoes.push(h('button', { type: 'button', class: 'dp-btn', text: '📋 Copiar dados', title: 'Copia Pix, código de barras ou número do cliente', on: { click: function () { copiar(p.conta.nota, 'Dados de pagamento copiados.'); } } }));
     return h('div', { class: 'dp-hero ' + cls }, [
       h('div', { class: 'dp-hero-top' }, [ico(p.conta, true), h('div', { class: 'dp-hero-t' }, [
         h('small', { text: (p.status === 'atrasada' ? 'Em atraso' : 'Próxima despesa') }),
@@ -257,65 +397,149 @@
       h('div', { class: 'dp-hero-a' }, botoes)
     ]);
   }
+  function orcBarra(r) {
+    var o = estado.orcamento; if (!(o > 0) || !r.n) return null;
+    var usado = r.total, pct = Math.round(usado / o * 100), cls = pct > 100 ? 'erro' : (pct >= 85 ? 'aviso' : 'ok');
+    return h('div', { class: 'dp-orc ' + cls }, [
+      h('div', { class: 'dp-prog-t' }, [h('span', { text: 'Orçamento do mês' }), h('b', { text: moeda(usado) + ' de ' + moeda(o) })]),
+      h('div', { class: 'dp-barra', role: 'img', 'aria-label': 'Previsto no mês: ' + pct + '% do orçamento' }, [h('i', { style: 'width:' + Math.min(100, pct) + '%' })]),
+      h('small', { text: (pct > 100 ? 'Passou ' + moeda(usado - o) + ' do orçamento.' : 'Ainda cabem ' + moeda(o - usado) + '.') + (r.semValor ? ' Valores a informar não entram na conta.' : '') })
+    ]);
+  }
+
   function editor(x) {
-    var p = (estado.pag[x.chave] || {})[x.id] || {};
+    var p = (estado.pag[x.chave] || {})[x.id] || {}, ult = ultimoPago(estado, x.id, x.chave);
     var data = h('input', { type: 'date', value: p.d || dataIso(hojeData()), 'aria-label': 'Data do pagamento' });
     var valor = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(p.v || x.previsto), placeholder: 'ex.: 189,90', 'aria-label': 'Valor pago em reais' });
     var obs = h('input', { type: 'text', maxlength: '300', value: p.o || '', placeholder: 'Observação (ex.: pago no PIX, 2ª via)', 'aria-label': 'Observação' });
     function ler() { var v = lerNum(valor.value); return { d: data.value, v: v > 0 ? arred(v) : x.previsto, o: obs.value.trim() }; }
-    function gravar(v) { (estado.pag[x.chave] = estado.pag[x.chave] || {})[x.id] = v; }
+    function gravar() {
+      var v = ler();
+      mudar('Pagamento de ' + x.conta.nome + ' registrado.', function () { (estado.pag[x.chave] = estado.pag[x.chave] || {})[x.id] = v; editando = null; recente = null; });
+    }
+    function cancelar() {
+      if (recente === x.chave + ':' + x.id) { tirarPag(x.chave, x.id); salvar(); }   // marcou a caixa e desistiu de informar o valor
+      editando = null; recente = null; desenhar();
+    }
+    [data, valor, obs].forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); gravar(); } else if (ev.key === 'Escape') { ev.stopPropagation(); cancelar(); } }); });
     return h('div', { class: 'dp-edit' }, [
       h('label', {}, [h('span', { text: 'Pago em' }), data]), h('label', {}, [h('span', { text: 'Valor pago (R$)' }), valor]), h('label', { class: 'larga' }, [h('span', { text: 'Observação' }), obs]),
+      ult ? h('div', { class: 'larga dp-dica' }, [h('span', { text: 'Último valor pago: ' + moeda(ult.valor) + ' (' + mesCurto(ult.mes) + ')' }), h('button', { type: 'button', text: 'Usar este valor', on: { click: function () { valor.value = fmtNum(ult.valor); valor.focus(); } } })]) : null,
       h('div', { class: 'dp-edit-b' }, [
-        h('button', { type: 'button', class: 'pri', text: x.status === 'paga' ? 'Salvar' : 'Marcar como paga', on: { click: function () { gravar(ler()); editando = null; salvar(); desenhar(); } } }),
+        h('button', { type: 'button', class: 'pri', text: x.status === 'paga' ? 'Salvar' : 'Marcar como paga', on: { click: gravar } }),
         x.conta.link ? h('a', { class: 'dp-edit-link', href: x.conta.link, target: '_blank', rel: 'noopener noreferrer', text: rotuloLink(x.conta) }) : null,
-        x.status === 'paga' ? h('button', { type: 'button', text: 'Desmarcar pagamento', on: { click: function () { if (estado.pag[x.chave]) { delete estado.pag[x.chave][x.id]; if (!Object.keys(estado.pag[x.chave]).length) delete estado.pag[x.chave]; } editando = null; salvar(); desenhar(); } } }) : null,
-        h('button', { type: 'button', text: 'Cancelar', on: { click: function () { editando = null; desenhar(); } } })
+        x.conta.nota ? h('button', { type: 'button', text: '📋 Copiar dados', on: { click: function () { copiar(x.conta.nota, 'Dados de pagamento copiados.'); } } }) : null,
+        x.status === 'paga' ? h('button', { type: 'button', text: 'Desmarcar pagamento', on: { click: function () { mudar('Pagamento de ' + x.conta.nome + ' desmarcado.', function () { tirarPag(x.chave, x.id); editando = null; }); } } }) : null,
+        x.extra ? h('button', { type: 'button', text: 'Alterar despesa', on: { click: function () { editando = null; avulsaForm = x.id; desenhar(); } } }) : null,
+        h('button', { type: 'button', text: 'Cancelar', on: { click: cancelar } })
       ])
     ]);
   }
-  function listaMes(itens) {
-    var corpo = h('div', { class: 'dp-lista', role: 'list' });
-    if (!itens.length) corpo.appendChild(h('p', { class: 'dp-nota', text: 'Nenhuma despesa cadastrada para este mês.' }));
-    itens.forEach(function (x) {
-      var marcado = x.status === 'paga';
-      var cx = h('input', { type: 'checkbox', class: 'dp-ck', checked: marcado, 'aria-label': x.conta.nome + ' (' + br(x.venc) + ') paga', on: { change: function () {
-        if (cx.checked) { (estado.pag[x.chave] = estado.pag[x.chave] || {})[x.id] = { d: dataIso(hojeData()), v: x.previsto, o: '' }; editando = x.previsto > 0 ? null : x.id; }
-        else if (estado.pag[x.chave]) { delete estado.pag[x.chave][x.id]; if (!Object.keys(estado.pag[x.chave]).length) delete estado.pag[x.chave]; }
-        salvar(); desenhar();
-      } } });
-      if (marcado) cx.setAttribute('checked', '');
-      var info = h('div', { class: 'dp-l-info' }, [
-        h('b', { text: x.conta.nome }),
-        h('small', { text: 'dia ' + z(x.conta.dia) + '/' + x.chave.slice(5, 7) + (marcado ? ' · paga em ' + (x.dataPago ? br(x.dataPago) : '—') : ' · ' + textoPrazo(x.falta)) + (x.obs ? ' · ' + x.obs : '') })
-      ]);
-      var valorTxt = h('div', { class: 'dp-l-val' }, [h('b', { text: marcado ? (x.pago > 0 ? moeda(x.pago) : '—') : (x.previsto > 0 ? moeda(x.previsto) : 'a informar') })]);
-      var acoes = h('div', { class: 'dp-l-a' }, [
-        x.conta.link ? h('a', { class: 'dp-det', href: x.conta.link, target: '_blank', rel: 'noopener noreferrer', title: rotuloLink(x.conta), 'aria-label': rotuloLink(x.conta) + ' (' + x.conta.nome + ')', text: '↗' }) : null,
-        h('button', { type: 'button', class: 'dp-det', 'aria-expanded': String(editando === x.id), 'aria-label': 'Detalhes de ' + x.conta.nome, text: '✎', on: { click: function () { editando = editando === x.id ? null : x.id; desenhar(); } } })
-      ]);
-      corpo.appendChild(h('div', { class: 'dp-l ' + x.status + (x.status === 'pendente' && x.falta <= 2 ? ' perto' : ''), role: 'listitem' }, [cx, h('div', { class: 'dp-l-main' }, [ico(x.conta), info]), h('span', { class: 'dp-tag', text: ROTULO[x.status] }), valorTxt, acoes]));
-      if (editando === x.id) corpo.appendChild(editor(x));
-    });
-    return corpo;
-  }
-  function abaMes() {
-    var hoje = hojeData(), itens = itensDoMes(estado, mes, hoje), r = resumoMes(itens), geral = atrasadasGeral(estado, hoje), fora = geral.filter(function (x) { return x.chave !== mes; });
-    var minis = [mini('Pago', r.pago > 0 ? moeda(r.pago) : '—', r.pagas + (r.pagas === 1 ? ' despesa' : ' despesas')), mini('A pagar', r.aPagar > 0 ? moeda(r.aPagar) : (r.abertas ? 'a informar' : '—'), r.abertas + (r.abertas === 1 ? ' despesa' : ' despesas') + (r.aPagar > 0 && r.semValor ? ' (+ valor a informar)' : ''))];
-    if (r.atrasadas) minis.push(mini('Em atraso', String(r.atrasadas), r.atrasadas === 1 ? 'despesa' : 'despesas', 'erro'));
-    var prog = h('div', { class: 'dp-prog' }, [anel(r.pct, r.pct + '%', 'Despesas pagas no mês'), h('div', {}, [h('b', { text: r.pagas + ' de ' + r.n + ' pagas' }), h('small', { text: mesNome(mes) })])]);
-    var cal = h('button', { type: 'button', class: 'dp-chip', title: 'Baixar um arquivo .ics com o lembrete de cada despesa, repetindo todo mês (1 dia antes e no dia). Abre no Google Agenda e no calendário do celular.', text: '📅 Calendário', on: { click: baixarIcs } });
-    var aviso = fora.length ? h('div', { class: 'dp-aviso', role: 'status' }, [
-      h('span', { text: fora.length + (fora.length === 1 ? ' despesa em atraso' : ' despesas em atraso') + ' em outros meses (a mais antiga: ' + mesNome(fora[0].chave) + ').' }),
-      h('button', { type: 'button', class: 'dp-btn', text: 'Ver', on: { click: function () { mes = fora[0].chave; editando = null; desenhar(); } } })
-    ]) : null;
-    return h('div', { class: 'dp-2col' }, [
-      h('div', { class: 'dp-col-e' }, [navMes(), hero(itens, r), prog, h('div', { class: 'dp-minis' }, minis), cal]),
-      h('div', { class: 'dp-col-d' }, [aviso, listaMes(itens)])
+
+  // Despesa avulsa (vale só para o mês que está na tela).
+  function formAvulsa(c, nova) {
+    var nome = h('input', { type: 'text', maxlength: '60', value: c.nome, placeholder: 'ex.: IPTU, conserto da geladeira', 'aria-label': 'Nome da despesa avulsa' });
+    var icone = h('input', { type: 'text', maxlength: '4', value: c.icone, 'aria-label': 'Ícone (emoji)' });
+    var dia = h('input', { type: 'number', min: '1', max: '28', inputmode: 'numeric', value: String(c.dia), 'aria-label': 'Dia do vencimento' });
+    var valor = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(c.valor), placeholder: 'opcional', 'aria-label': 'Valor em reais' });
+    var cat = seletorCat(c.cat), msg = h('p', { class: 'dp-erro', role: 'alert', text: erroForm });
+    function gravar() {
+      var d = { id: c.id, nome: nome.value.trim(), dia: Math.floor(+dia.value), valor: lerNum(valor.value), icone: icone.value.trim(), cat: cat.value };
+      if (!d.nome) { erroForm = 'Escreva o nome da despesa.'; msg.textContent = erroForm; nome.focus(); return; }
+      if (!(d.dia >= 1 && d.dia <= 28)) { erroForm = 'O dia do vencimento vai de 1 a 28.'; msg.textContent = erroForm; dia.focus(); return; }
+      var n = normalizarExtra(d, idsUsados(c.id)), k = mes;
+      if (!n) { erroForm = 'Não consegui salvar essa despesa.'; msg.textContent = erroForm; return; }
+      mudar(nova ? 'Despesa avulsa adicionada.' : 'Despesa avulsa alterada.', function () {
+        var l = estado.extras[k] = estado.extras[k] || [];
+        if (nova) l.push(n); else estado.extras[k] = l.map(function (y) { return y.id === c.id ? n : y; });
+        avulsaForm = null; erroForm = '';
+      });
+    }
+    [nome, dia, valor, icone].forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); gravar(); } }); });
+    return h('div', { class: 'dp-form' }, [
+      h('label', { class: 'larga' }, [h('span', { text: 'Despesa avulsa em ' + mesNome(mes) }), nome]),
+      h('label', {}, [h('span', { text: 'Dia (1 a 28)' }), dia]), h('label', {}, [h('span', { text: 'Valor (R$)' }), valor]),
+      h('label', {}, [h('span', { text: 'Categoria' }), cat]), h('label', {}, [h('span', { text: 'Ícone' }), icone]),
+      msg,
+      h('div', { class: 'dp-edit-b' }, [
+        h('button', { type: 'button', class: 'pri', text: nova ? 'Adicionar' : 'Salvar', on: { click: gravar } }),
+        h('button', { type: 'button', text: 'Cancelar', on: { click: function () { avulsaForm = null; erroForm = ''; desenhar(); } } }),
+        nova ? null : h('button', { type: 'button', class: 'perigo', text: 'Excluir', on: { click: function () {
+          var k = mes;
+          mudar('Despesa avulsa excluída.', function () {
+            estado.extras[k] = (estado.extras[k] || []).filter(function (y) { return y.id !== c.id; });
+            if (!estado.extras[k].length) delete estado.extras[k];
+            tirarPag(k, c.id); avulsaForm = null; editando = null;
+          });
+        } } })
+      ])
     ]);
   }
 
-  // ---- calendário (.ics): um evento por despesa, repetindo todo mês, com alarme 1 dia antes e no dia
+  function listaMes(itens, total) {
+    var corpo = h('div', { class: 'dp-lista', role: 'list' });
+    if (!total) corpo.appendChild(h('p', { class: 'dp-nota', text: 'Nenhuma despesa cadastrada para este mês.' }));
+    else if (!itens.length) corpo.appendChild(h('p', { class: 'dp-nota', text: 'Nenhuma despesa nesta situação.' }));
+    itens.forEach(function (x) {
+      var marcado = x.status === 'paga';
+      var cx = h('input', { type: 'checkbox', class: 'dp-ck', checked: marcado, 'aria-label': x.conta.nome + ' (' + br(x.venc) + ') paga', on: { change: function () {
+        if (cx.checked) {
+          mudar(x.conta.nome + ' marcada como paga.', function () {
+            (estado.pag[x.chave] = estado.pag[x.chave] || {})[x.id] = { d: dataIso(hojeData()), v: x.previsto, o: '' };
+            if (x.previsto > 0) { editando = null; recente = null; } else { editando = x.id; recente = x.chave + ':' + x.id; }
+          });
+        } else mudar('Pagamento de ' + x.conta.nome + ' desmarcado.', function () { tirarPag(x.chave, x.id); editando = null; });
+      } } });
+      var partes = [];
+      if (x.extra) partes.push('avulsa');
+      partes.push('dia ' + z(x.conta.dia) + '/' + x.chave.slice(5, 7));
+      partes.push(marcado ? 'paga em ' + (x.dataPago ? br(x.dataPago) : '—') + (x.atraso > 0 ? ' (' + x.atraso + (x.atraso === 1 ? ' dia' : ' dias') + ' depois do vencimento)' : '') : textoPrazo(x.falta));
+      if (x.obs) partes.push(x.obs);
+      var info = h('div', { class: 'dp-l-info' }, [h('b', { text: x.conta.nome }), h('small', { text: partes.join(' · ') })]);
+      var valorTxt = h('div', { class: 'dp-l-val' }, [h('b', { text: marcado ? (x.pago > 0 ? moeda(x.pago) : '—') : (x.previsto > 0 ? moeda(x.previsto) : 'a informar') }), variacao(x)]);
+      var acoes = h('div', { class: 'dp-l-a' }, [
+        x.conta.nota ? h('button', { type: 'button', class: 'dp-det', title: 'Copiar dados de pagamento (Pix, código de barras…)', 'aria-label': 'Copiar dados de pagamento de ' + x.conta.nome, text: '📋', on: { click: function () { copiar(x.conta.nota, 'Dados de pagamento copiados.'); } } }) : null,
+        x.conta.link ? h('a', { class: 'dp-det', href: x.conta.link, target: '_blank', rel: 'noopener noreferrer', title: rotuloLink(x.conta), 'aria-label': rotuloLink(x.conta) + ' (' + x.conta.nome + ')', text: '↗' }) : null,
+        h('button', { type: 'button', class: 'dp-det', 'aria-expanded': String(editando === x.id), 'aria-label': 'Detalhes de ' + x.conta.nome, text: '✎', on: { click: function () { editando = editando === x.id ? null : x.id; recente = null; avulsaForm = null; desenhar(); } } })
+      ]);
+      corpo.appendChild(h('div', { class: 'dp-l ' + x.status + (x.status === 'pendente' && x.falta <= 2 ? ' perto' : ''), role: 'listitem' }, [cx, h('div', { class: 'dp-l-main' }, [ico(x.conta), info]), h('span', { class: 'dp-tag', text: ROTULO[x.status] }), valorTxt, acoes]));
+      if (editando === x.id) corpo.appendChild(editor(x));
+      if (avulsaForm === x.id) corpo.appendChild(formAvulsa(x.conta, false));
+    });
+    return corpo;
+  }
+
+  function abaMes() {
+    var hoje = hojeData(), itens = itensDoMes(estado, mes, hoje), r = resumoMes(itens), geral = atrasadasGeral(estado, hoje), fora = geral.filter(function (x) { return x.chave !== mes; });
+    if (filtro === 'atrasadas' && !r.atrasadas) filtro = 'todas';
+    var minis = [mini('Pago', r.pago > 0 ? moeda(r.pago) : '—', r.pagas + (r.pagas === 1 ? ' despesa' : ' despesas')), mini('A pagar', r.aPagar > 0 ? moeda(r.aPagar) : (r.abertas ? 'a informar' : '—'), r.abertas + (r.abertas === 1 ? ' despesa' : ' despesas') + (r.aPagar > 0 && r.semValor ? ' (+ valor a informar)' : ''))];
+    if (r.atrasadas) minis.push(mini('Em atraso', String(r.atrasadas), r.atrasadas === 1 ? 'despesa' : 'despesas', 'erro'));
+    var prog = h('div', { class: 'dp-prog' }, [anel(r.pct, r.pct + '%', 'Despesas pagas no mês'), h('div', {}, [h('b', { text: r.pagas + ' de ' + r.n + ' pagas' }), h('small', { text: mesNome(mes) })])]);
+    var acoes = h('div', { class: 'dp-acoes2' }, [
+      h('button', { type: 'button', class: 'dp-chip', title: 'Baixar um arquivo .ics com o lembrete de cada despesa, repetindo todo mês. Abre no Google Agenda e no calendário do celular.', text: '📅 Calendário', on: { click: baixarIcs } }),
+      h('button', { type: 'button', class: 'dp-chip', title: 'Copia o resumo do mês para colar no WhatsApp ou em notas', text: '📋 Copiar resumo', on: { click: function () { copiar(montarTexto(estado, mes, hojeData()), 'Resumo de ' + mesNome(mes) + ' copiado.'); } } })
+    ]);
+    var aviso = fora.length ? h('div', { class: 'dp-aviso', role: 'status' }, [
+      h('span', { text: fora.length + (fora.length === 1 ? ' despesa em atraso' : ' despesas em atraso') + ' em outros meses (a mais antiga: ' + mesNome(fora[0].chave) + ').' }),
+      h('button', { type: 'button', class: 'dp-btn', text: 'Ver', on: { click: function () { mes = fora[0].chave; editando = null; filtro = 'atrasadas'; desenhar(true); } } })
+    ]) : null;
+    function passa(x) { return filtro === 'todas' || (filtro === 'abertas' && x.status !== 'paga') || (filtro === 'pagas' && x.status === 'paga') || (filtro === 'atrasadas' && x.status === 'atrasada'); }
+    var chips = null;
+    if (itens.length > 1) {
+      var fl = [['todas', 'Todas', itens.length], ['abertas', 'A pagar', r.abertas], ['pagas', 'Pagas', r.pagas]];
+      if (r.atrasadas) fl.push(['atrasadas', 'Em atraso', r.atrasadas]);
+      chips = chipsDe(fl, filtro, function (k) { filtro = k; editando = null; desenhar(); });
+    }
+    var avulsa = avulsaForm === '__nova'
+      ? formAvulsa({ id: novoId(), nome: '', dia: mes === mesDe(hoje) ? Math.min(28, hoje.getDate()) : 10, valor: 0, icone: '🧾', cat: 'Outros' }, true)
+      : h('button', { type: 'button', class: 'dp-btn dp-add', text: '＋ Despesa avulsa neste mês', title: 'Uma despesa que vale só para este mês (IPTU, conserto, matrícula…)', on: { click: function () { avulsaForm = '__nova'; editando = null; erroForm = ''; desenhar(); } } });
+    return h('div', { class: 'dp-2col' }, [
+      h('div', { class: 'dp-col-e' }, [navMes(), hero(itens, r), prog, orcBarra(r), h('div', { class: 'dp-minis' }, minis), acoes]),
+      h('div', { class: 'dp-col-d' }, [aviso, chips, listaMes(itens.filter(passa), itens.length), avulsa])
+    ]);
+  }
+
+  // ---- calendário (.ics): um evento por despesa fixa, repetindo todo mês, com alarme N dias antes e no dia
   function icsTexto(t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
   function icsDobrar(l) { var o = []; while (l.length > 73) { o.push(l.slice(0, 73)); l = ' ' + l.slice(73); } o.push(l); return o.join('\r\n'); }
   function montarIcs(e, agora) {
@@ -324,136 +548,236 @@
     e.contas.forEach(function (c) {
       var d0 = dataVenc(c.desde, c.dia), fim = new Date(d0.getTime()); fim.setDate(fim.getDate() + 1);
       var rr = 'RRULE:FREQ=MONTHLY;BYMONTHDAY=' + c.dia + (c.ate ? ';UNTIL=' + dataIso(dataVenc(c.ate, c.dia)).replace(/-/g, '') : '');
+      var aviso = c.aviso == null ? 1 : c.aviso;
       L.push('BEGIN:VEVENT', 'UID:despesa-' + c.id + '@paulus', 'DTSTAMP:' + carimbo, 'DTSTART;VALUE=DATE:' + dataIso(d0).replace(/-/g, ''), 'DTEND;VALUE=DATE:' + dataIso(fim).replace(/-/g, ''), rr,
         'SUMMARY:' + icsTexto(c.nome + ' vence hoje' + (c.valor > 0 ? ' · ' + moeda(c.valor) : '')),
-        'DESCRIPTION:' + icsTexto('Despesa mensal: ' + c.nome + ', todo dia ' + c.dia + '.' + (c.link ? ' Pagar em: ' + c.link : '')), 'TRANSP:TRANSPARENT',
-        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsTexto(c.nome + ' vence amanha'), 'TRIGGER:-PT15H', 'END:VALARM',
-        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsTexto(c.nome + ' vence hoje'), 'TRIGGER:PT8H', 'END:VALARM', 'END:VEVENT');
+        'DESCRIPTION:' + icsTexto('Despesa mensal: ' + c.nome + ', todo dia ' + c.dia + '.' + (c.link ? ' Pagar em: ' + c.link : '') + (c.nota ? ' Dados: ' + c.nota : '')), 'TRANSP:TRANSPARENT');
+      if (aviso >= 1) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsTexto(c.nome + (aviso === 1 ? ' vence amanha' : ' vence em ' + aviso + ' dias')), 'TRIGGER:' + (aviso === 1 ? '-PT15H' : '-P' + (aviso - 1) + 'DT15H'), 'END:VALARM');
+      L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsTexto(c.nome + ' vence hoje'), 'TRIGGER:PT8H', 'END:VALARM', 'END:VEVENT');
     });
     L.push('END:VCALENDAR');
     return L.map(icsDobrar).join('\r\n') + '\r\n';
   }
   function baixarIcs() {
-    if (!estado.contas.length) { dizer('Não há despesas cadastradas para pôr no calendário.', 'aviso'); return; }
+    if (!estado.contas.length) { avisar('Não há despesas fixas cadastradas para pôr no calendário.'); return; }
     baixarArquivo('despesas-mensais.ics', 'text/calendar;charset=utf-8', montarIcs(estado, new Date()));
-    dizer('Calendário baixado (' + estado.contas.length + (estado.contas.length === 1 ? ' despesa' : ' despesas') + ', repetindo todo mês). Abra o arquivo para importar na sua agenda.', 'ok');
+    avisar('Calendário baixado (' + estado.contas.length + (estado.contas.length === 1 ? ' despesa' : ' despesas') + ', repetindo todo mês). Abra o arquivo para importar na sua agenda.');
   }
 
   // ---- planilha (.csv) de todos os meses cadastrados, com vírgula decimal e ; como separador (abre direto no Excel em português)
   function montarCsv(e, hoje) {
-    var fim = mesDe(hoje), k = e.contas.length ? e.contas.map(function (c) { return c.desde; }).sort()[0] : fim, i = 0;
-    var L = [['Mês', 'Despesa', 'Vencimento', 'Situação', 'Valor previsto', 'Valor pago', 'Pago em', 'Observação'].join(';')];
+    var fim = mesDe(hoje), k = primeiroMes(e) || fim, i = 0;
+    var L = [['Mês', 'Despesa', 'Vencimento', 'Situação', 'Valor previsto', 'Valor pago', 'Pago em', 'Observação', 'Categoria', 'Tipo'].join(';')];
     function cel(t) { t = String(t); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
     function n2(v) { return v > 0 ? v.toFixed(2).replace('.', ',') : ''; }
     while (k <= fim && i < 240) {
-      itensDoMes(e, k, hoje).forEach(function (x) { L.push([mesNome(k), x.conta.nome, br(x.venc), ROTULO[x.status], n2(x.previsto), x.status === 'paga' ? n2(x.pago) : '', x.dataPago ? br(x.dataPago) : '', x.obs].map(cel).join(';')); });
+      itensDoMes(e, k, hoje).forEach(function (x) { L.push([mesNome(k), x.conta.nome, br(x.venc), ROTULO[x.status], n2(x.previsto), x.status === 'paga' ? n2(x.pago) : '', x.dataPago ? br(x.dataPago) : '', x.obs, x.cat, x.extra ? 'Avulsa' : 'Fixa'].map(cel).join(';')); });
       k = deslocar(k, 1); i++;
     }
     return L.join('\r\n') + '\r\n';
   }
 
-  // ---- aba Contas (cadastro)
+  // ---------------------------------------------------------------- aba Contas (cadastro)
   function formConta(c, nova) {
     var nome = h('input', { type: 'text', maxlength: '60', value: c.nome, placeholder: 'ex.: Condomínio', 'aria-label': 'Nome da despesa' });
     var icone = h('input', { type: 'text', maxlength: '4', value: c.icone, 'aria-label': 'Ícone (emoji)' });
     var dia = h('input', { type: 'number', min: '1', max: '28', inputmode: 'numeric', value: String(c.dia), 'aria-label': 'Dia do vencimento' });
     var valor = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(c.valor), placeholder: 'opcional', 'aria-label': 'Valor padrão em reais' });
     var link = h('input', { type: 'url', maxlength: '300', value: c.link, placeholder: 'https://… (site onde se paga)', 'aria-label': 'Site para pagar' });
+    var nota = h('input', { type: 'text', maxlength: '200', value: c.nota || '', placeholder: 'Pix, código de barras, nº do cliente…', 'aria-label': 'Dados para pagamento' });
     var desde = h('input', { type: 'month', value: c.desde, 'aria-label': 'Vale desde o mês' });
     var ate = h('input', { type: 'month', value: c.ate, 'aria-label': 'Vale até o mês (opcional)' });
+    var cat = seletorCat(c.cat);
+    var aviso = h('input', { type: 'number', min: '0', max: '7', inputmode: 'numeric', value: String(c.aviso == null ? 1 : c.aviso), 'aria-label': 'Lembrar quantos dias antes (0 a 7)' });
     var msg = h('p', { class: 'dp-erro', role: 'alert', text: erroForm });
     function ler() {
       var l = link.value.trim(); if (l && !/^https?:\/\//i.test(l)) l = 'https://' + l; l = l.replace(/^http:\/\//i, 'https://');
-      return { id: c.id, nome: nome.value.trim(), dia: Math.floor(+dia.value), valor: lerNum(valor.value), link: l, desde: desde.value || c.desde, ate: ate.value || '', icone: icone.value.trim() };
+      return { id: c.id, nome: nome.value.trim(), dia: Math.floor(+dia.value), valor: lerNum(valor.value), link: l, desde: desde.value || c.desde, ate: ate.value || '', icone: icone.value.trim(), cat: cat.value, nota: nota.value.trim(), aviso: aviso.value === '' ? 1 : Math.floor(+aviso.value) };
     }
+    function gravar() {
+      var d = ler();
+      if (!d.nome) { erroForm = 'Escreva o nome da despesa.'; msg.textContent = erroForm; nome.focus(); return; }
+      if (!(d.dia >= 1 && d.dia <= 28)) { erroForm = 'O dia do vencimento vai de 1 a 28.'; msg.textContent = erroForm; dia.focus(); return; }
+      if (d.ate && d.ate < d.desde) { erroForm = '“Vale até” não pode ser antes de “Vale desde”.'; msg.textContent = erroForm; ate.focus(); return; }
+      if (!(d.aviso >= 0 && d.aviso <= 7)) { erroForm = 'O lembrete vai de 0 a 7 dias antes (0 = só no dia).'; msg.textContent = erroForm; aviso.focus(); return; }
+      var n = normalizarConta(d, idsUsados(c.id));
+      if (!n) { erroForm = 'Não consegui salvar essa despesa.'; msg.textContent = erroForm; return; }
+      mudar(nova ? n.nome + ' adicionada.' : n.nome + ' salva.', function () {
+        if (nova) estado.contas.push(n); else estado.contas = estado.contas.map(function (x) { return x.id === c.id ? n : x; });
+        contaEd = null; erroForm = '';
+      });
+    }
+    [nome, dia, valor, icone, aviso, nota].forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); gravar(); } }); });
+    var atualMes = mesDe(hojeData()), podeEncerrar = !nova && (!c.ate || c.ate > atualMes) && c.desde <= atualMes;
     return h('div', { class: 'dp-form' }, [
       h('label', { class: 'larga' }, [h('span', { text: 'Nome' }), nome]),
       h('label', {}, [h('span', { text: 'Dia (1 a 28)' }), dia]), h('label', {}, [h('span', { text: 'Valor padrão (R$)' }), valor]),
+      h('label', {}, [h('span', { text: 'Categoria' }), cat]), h('label', {}, [h('span', { text: 'Ícone' }), icone]),
       h('label', { class: 'larga' }, [h('span', { text: 'Site para pagar (opcional)' }), link]),
+      h('label', { class: 'larga' }, [h('span', { text: 'Dados para pagamento (opcional, com botão de copiar)' }), nota]),
       h('label', {}, [h('span', { text: 'Vale desde' }), desde]), h('label', {}, [h('span', { text: 'Vale até (opcional)' }), ate]),
-      h('label', {}, [h('span', { text: 'Ícone' }), icone]),
+      h('label', {}, [h('span', { text: 'Lembrete (dias antes)' }), aviso]),
       msg,
       h('div', { class: 'dp-edit-b' }, [
-        h('button', { type: 'button', class: 'pri', text: nova ? 'Adicionar' : 'Salvar', on: { click: function () {
-          var d = ler();
-          if (!d.nome) { erroForm = 'Escreva o nome da despesa.'; msg.textContent = erroForm; nome.focus(); return; }
-          if (!(d.dia >= 1 && d.dia <= 28)) { erroForm = 'O dia do vencimento vai de 1 a 28.'; msg.textContent = erroForm; dia.focus(); return; }
-          if (d.ate && d.ate < d.desde) { erroForm = '“Vale até” não pode ser antes de “Vale desde”.'; msg.textContent = erroForm; ate.focus(); return; }
-          var usados = {}; estado.contas.forEach(function (x) { if (x.id !== c.id) usados[x.id] = 1; });
-          var n = normalizarConta(d, usados);
-          if (!n) { erroForm = 'Não consegui salvar essa despesa.'; msg.textContent = erroForm; return; }
-          if (nova) estado.contas.push(n); else estado.contas = estado.contas.map(function (x) { return x.id === c.id ? n : x; });
-          contaEd = null; erroForm = ''; salvar(); desenhar();
-        } } }),
+        h('button', { type: 'button', class: 'pri', text: nova ? 'Adicionar' : 'Salvar', on: { click: gravar } }),
         h('button', { type: 'button', text: 'Cancelar', on: { click: function () { contaEd = null; erroForm = ''; confirmaExcluir = null; desenhar(); } } }),
+        nova ? null : h('button', { type: 'button', text: 'Duplicar', title: 'Cria uma cópia desta despesa para você ajustar', on: { click: function () {
+          var cp = JSON.parse(JSON.stringify(c)); cp.id = novoId(); cp.nome = (c.nome + ' (cópia)').slice(0, 60);
+          var n = normalizarConta(cp, idsUsados(''));
+          mudar('Cópia de ' + c.nome + ' criada.', function () { estado.contas.push(n); contaEd = n.id; confirmaExcluir = null; });
+        } } }),
+        podeEncerrar ? h('button', { type: 'button', text: 'Encerrar depois de ' + mesCurto(atualMes), title: 'A despesa para de aparecer nos meses seguintes. Os pagamentos já registrados ficam.', on: { click: function () {
+          mudar(c.nome + ' encerrada (último mês: ' + mesCurto(atualMes) + ').', function () { estado.contas = estado.contas.map(function (x) { if (x.id === c.id) { x.ate = atualMes > x.desde ? atualMes : x.desde; } return x; }); contaEd = null; });
+        } } }) : null,
         nova ? null : h('button', { type: 'button', class: 'perigo', text: confirmaExcluir === c.id ? 'Confirmar: excluir e apagar os pagamentos' : 'Excluir', on: { click: function () {
           if (confirmaExcluir !== c.id) { confirmaExcluir = c.id; desenhar(); return; }
-          estado.contas = estado.contas.filter(function (x) { return x.id !== c.id; });
-          Object.keys(estado.pag).forEach(function (k) { delete estado.pag[k][c.id]; if (!Object.keys(estado.pag[k]).length) delete estado.pag[k]; });
-          contaEd = null; confirmaExcluir = null; salvar(); desenhar();
+          mudar(c.nome + ' excluída com os pagamentos.', function () {
+            estado.contas = estado.contas.filter(function (x) { return x.id !== c.id; });
+            Object.keys(estado.pag).forEach(function (k) { delete estado.pag[k][c.id]; if (!Object.keys(estado.pag[k]).length) delete estado.pag[k]; });
+            contaEd = null; confirmaExcluir = null;
+          });
         } } })
       ])
     ]);
   }
   function abaContas() {
-    var f = h('div', { class: 'dp-sec' }), ordem = estado.contas.slice().sort(function (a, b) { return (a.dia - b.dia) || (a.nome < b.nome ? -1 : 1); });
-    var bloco = h('section', { class: 'dp-bloco' }, [h('h3', { text: 'Despesas que se repetem todo mês' })]);
-    if (!ordem.length) bloco.appendChild(h('p', { class: 'dp-nota', text: 'Nenhuma despesa cadastrada. Use o botão abaixo.' }));
-    ordem.forEach(function (c) {
-      bloco.appendChild(h('div', { class: 'dp-conta' }, [
-        ico(c), h('div', { class: 'dp-conta-i' }, [h('b', { text: c.nome }), h('small', { text: 'dia ' + c.dia + ' · ' + (c.valor > 0 ? moeda(c.valor) : 'valor varia') + ' · desde ' + mesCurto(c.desde) + (c.ate ? ' até ' + mesCurto(c.ate) : '') })]),
-        c.link ? h('a', { class: 'dp-det', href: c.link, target: '_blank', rel: 'noopener noreferrer', title: rotuloLink(c), 'aria-label': rotuloLink(c) + ' (' + c.nome + ')', text: '↗' }) : null,
-        h('button', { type: 'button', class: 'dp-det', 'aria-expanded': String(contaEd === c.id), 'aria-label': 'Editar ' + c.nome, text: '✎', on: { click: function () { contaEd = contaEd === c.id ? null : c.id; erroForm = ''; confirmaExcluir = null; desenhar(); } } })
-      ]));
-      if (contaEd === c.id) bloco.appendChild(formConta(c, false));
-    });
-    if (contaEd === '__nova') bloco.appendChild(formConta({ id: novoId(), nome: '', dia: 10, valor: 0, link: '', desde: mesDe(hojeData()), ate: '', icone: '💳' }, true));
-    else bloco.appendChild(h('button', { type: 'button', class: 'dp-btn pri dp-add', text: '＋ Nova despesa', on: { click: function () { contaEd = '__nova'; erroForm = ''; desenhar(); } } }));
-    f.appendChild(bloco);
-    f.appendChild(h('p', { class: 'dp-nota', text: 'Cada despesa vale de “desde” até “até” (em branco = sem fim) e aparece em todos os meses desse intervalo. Se o valor muda a cada mês (água, energia), deixe o valor padrão em branco e informe o valor ao marcar como paga.' }));
+    var hoje = hojeData(), atualMes = mesDe(hoje), f = h('div', { class: 'dp-sec' });
+    var ordem = estado.contas.slice().sort(function (a, b) { return (a.dia - b.dia) || (a.nome < b.nome ? -1 : 1); }), ativas = [], outras = [];
+    ordem.forEach(function (c) { if ((c.ate && c.ate < atualMes) || c.desde > atualMes) outras.push(c); else ativas.push(c); });
+    var previsto = arred(ativas.reduce(function (s, c) { return s + c.valor; }, 0)), semValor = ativas.filter(function (c) { return !(c.valor > 0); }).length;
+    f.appendChild(h('div', { class: 'dp-minis' }, [
+      mini('Despesas ativas', String(ativas.length), ativas.length === 1 ? 'fixa este mês' : 'fixas este mês'),
+      mini('Previsto por mês', previsto > 0 ? moeda(previsto) : '—', semValor ? semValor + (semValor === 1 ? ' despesa com valor variável' : ' despesas com valor variável') : 'só valores padrão')
+    ]));
+
+    function bloco(titulo, lista, vazio, extraFim) {
+      var b = h('section', { class: 'dp-bloco' }, [h('h3', { text: titulo })]);
+      if (!lista.length && vazio) b.appendChild(h('p', { class: 'dp-nota', text: vazio }));
+      lista.forEach(function (c) {
+        var enc = c.ate && c.ate < atualMes, fut = c.desde > atualMes;
+        var det = 'dia ' + c.dia + ' · ' + (c.valor > 0 ? moeda(c.valor) : 'valor varia') + ' · ' + c.cat + ' · ' + (fut ? 'começa em ' : 'desde ') + mesCurto(c.desde) + (c.ate ? ' · até ' + mesCurto(c.ate) : '') + (enc ? ' · encerrada' : '');
+        b.appendChild(h('div', { class: 'dp-conta' + (enc || fut ? ' enc' : '') }, [
+          ico(c), h('div', { class: 'dp-conta-i' }, [h('b', { text: c.nome }), h('small', { text: det })]),
+          c.nota ? h('button', { type: 'button', class: 'dp-det', title: 'Copiar dados de pagamento', 'aria-label': 'Copiar dados de pagamento de ' + c.nome, text: '📋', on: { click: function () { copiar(c.nota, 'Dados de pagamento copiados.'); } } }) : null,
+          c.link ? h('a', { class: 'dp-det', href: c.link, target: '_blank', rel: 'noopener noreferrer', title: rotuloLink(c), 'aria-label': rotuloLink(c) + ' (' + c.nome + ')', text: '↗' }) : null,
+          h('button', { type: 'button', class: 'dp-det', 'aria-expanded': String(contaEd === c.id), 'aria-label': 'Editar ' + c.nome, text: '✎', on: { click: function () { contaEd = contaEd === c.id ? null : c.id; erroForm = ''; confirmaExcluir = null; desenhar(); } } })
+        ]));
+        if (contaEd === c.id) b.appendChild(formConta(c, false));
+      });
+      if (extraFim) b.appendChild(extraFim);
+      return b;
+    }
+    var novo = contaEd === '__nova'
+      ? formConta({ id: novoId(), nome: '', dia: 10, valor: 0, link: '', desde: atualMes, ate: '', icone: '💳', cat: 'Outros', nota: '', aviso: 1 }, true)
+      : h('button', { type: 'button', class: 'dp-btn pri dp-add', text: '＋ Nova despesa', on: { click: function () { contaEd = '__nova'; erroForm = ''; desenhar(); } } });
+    f.appendChild(bloco('Despesas que se repetem todo mês', ativas, 'Nenhuma despesa ativa. Use o botão abaixo.', novo));
+    if (outras.length) f.appendChild(bloco('Encerradas e futuras', outras));
+
+    var orc = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(estado.orcamento), placeholder: 'ex.: 3500,00', 'aria-label': 'Orçamento mensal em reais' });
+    function gravarOrc() { var v = lerNum(orc.value); mudar(v > 0 ? 'Orçamento definido em ' + moeda(v) + '.' : 'Orçamento removido.', function () { estado.orcamento = v > 0 ? arred(v) : 0; }); }
+    orc.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); gravarOrc(); } });
+    f.appendChild(h('section', { class: 'dp-bloco' }, [
+      h('h3', { text: 'Orçamento do mês' }),
+      h('div', { class: 'dp-orc-f' }, [h('label', {}, [h('span', { text: 'Quanto você quer gastar por mês, no máximo (R$)' }), orc]), h('button', { type: 'button', class: 'dp-btn pri', text: 'Salvar', on: { click: gravarOrc } })]),
+      h('p', { class: 'dp-nota', text: 'Na aba Mês aparece uma barra com o previsto (pago + a pagar) em relação a este valor. Deixe em branco para desligar.' })
+    ]));
+    f.appendChild(h('p', { class: 'dp-nota', text: 'Cada despesa vale de “desde” até “até” (em branco = sem fim) e aparece em todos os meses desse intervalo. Se o valor muda a cada mês (água, energia), deixe o valor padrão em branco e informe o valor ao marcar como paga. Para algo que acontece uma vez só (IPTU, conserto), use “Despesa avulsa” na aba Mês.' }));
     return f;
   }
 
-  // ---- aba Resumo
+  // ---------------------------------------------------------------- aba Resumo
   function abaResumo() {
-    var hoje = hojeData(), hist = historico(estado, hoje, 12), f = h('div', { class: 'dp-sec' });
+    var hoje = hojeData(), atual = mesDe(hoje), hist = historico(estado, hoje, periodo), f = h('div', { class: 'dp-sec' });
     var max = hist.reduce(function (m, x) { return Math.max(m, x.pago + x.aPagar); }, 0) || 1;
-    var totalPago = arred(hist.reduce(function (s, x) { return s + x.pago; }, 0)), comDado = hist.filter(function (x) { return x.pago > 0; }).length;
-    var cols = h('div', { class: 'dp-cols', role: 'img', 'aria-label': 'Gasto pago por mês nos últimos 12 meses' }), eixo = h('div', { class: 'dp-eixo' });
+    var totalPago = arred(hist.reduce(function (s, x) { return s + x.pago; }, 0)), comDado = hist.filter(function (x) { return x.pago > 0; }).length, media = comDado ? totalPago / comDado : 0;
+    var caro = null; hist.forEach(function (x) { if (x.pago > 0 && (!caro || x.pago > caro.pago)) caro = x; });
+    var temGrafico = totalPago > 0 || hist.some(function (x) { return x.aPagar > 0; });
+
+    if (restaurar) {
+      f.appendChild(h('div', { class: 'dp-aviso', role: 'alert' }, [
+        h('span', { text: 'Substituir os dados atuais por esta cópia (' + restaurar.contas.length + (restaurar.contas.length === 1 ? ' despesa fixa' : ' despesas fixas') + ', ' + Object.keys(restaurar.pag).length + ' meses com pagamentos)? Dá para desfazer logo em seguida.' }),
+        h('button', { type: 'button', class: 'dp-btn pri', text: 'Restaurar', on: { click: function () { var novo = restaurar; mudar('Cópia restaurada.', function () { estado = novo; restaurar = null; }); } } }),
+        h('button', { type: 'button', class: 'dp-btn', text: 'Cancelar', on: { click: function () { restaurar = null; desenhar(); } } })
+      ]));
+    }
+
+    var cols = h('div', { class: 'dp-cols', role: 'group', 'aria-label': 'Gasto por mês nos últimos ' + periodo + ' meses. Toque em uma coluna para abrir o mês.' }), eixo = h('div', { class: 'dp-eixo' });
     hist.forEach(function (x) {
-      var hp = Math.round(x.pago / max * 100), hf = Math.round(x.aPagar / max * 100);
-      cols.appendChild(h('div', { class: 'dp-col' + (x.chave === mesDe(hoje) ? ' atual' : ''), title: mesNome(x.chave) + ': pago ' + moeda(x.pago) + (x.aPagar > 0 ? ' · a pagar ≈ ' + moeda(x.aPagar) : '') }, [h('i', { class: 'f', style: 'height:' + hf + '%' }), h('i', { class: 'p', style: 'height:' + hp + '%' })]));
-      eixo.appendChild(h('span', { text: CURTO[+x.chave.slice(5, 7) - 1] }));
+      var tot = x.pago + x.aPagar, hp = Math.round(x.pago / max * 100), hf = Math.round(x.aPagar / max * 100);
+      cols.appendChild(h('button', { type: 'button', class: 'dp-col' + (x.chave === atual ? ' atual' : ''), title: mesNome(x.chave) + ': pago ' + moeda(x.pago) + (x.aPagar > 0 ? ' · a pagar ≈ ' + moeda(x.aPagar) : ''), 'aria-label': mesNome(x.chave) + ': pago ' + moeda(x.pago) + (x.aPagar > 0 ? ', a pagar cerca de ' + moeda(x.aPagar) : '') + '. Abrir o mês.', on: { click: function () { mes = x.chave; aba = 'mes'; editando = null; filtro = 'todas'; desenhar(true); U.corpo.scrollTop = 0; } } }, [
+        periodo <= 6 && tot > 0 ? h('span', { class: 'dp-colv', style: 'bottom:calc(' + Math.round(tot / max * 100) + '% + 2px)', text: compacto(tot) }) : null,
+        h('i', { class: 'f', style: 'height:' + hf + '%' }), h('i', { class: 'p', style: 'height:' + hp + '%' })]));
+      var m = +x.chave.slice(5, 7);
+      eixo.appendChild(h('span', { text: periodo > 12 ? (m === 1 || m === 7 ? CURTO[m - 1] : '') : CURTO[m - 1] }));
     });
+    if (media > 0 && temGrafico) cols.appendChild(h('div', { class: 'dp-media', style: 'bottom:' + Math.round(media / max * 140) + 'px', 'aria-hidden': 'true' }, [h('span', { text: 'média ' + compacto(media) })]));
+
+    var chipsPeriodo = chipsDe([['3', '3 meses'], ['6', '6 meses'], ['12', '12 meses'], ['24', '24 meses']], String(periodo), function (k) { periodo = +k; desenhar(); });
+    chipsPeriodo.classList.add('quebra');
     f.appendChild(h('section', { class: 'dp-bloco' }, [
-      h('h3', { text: 'Últimos 12 meses' }),
-      h('div', { class: 'dp-minis' }, [mini('Total pago', moeda(totalPago), 'em 12 meses'), mini('Média por mês', comDado ? moeda(totalPago / comDado) : '—', comDado ? 'meses com pagamento: ' + comDado : 'sem valores informados')]),
-      (totalPago > 0 || hist.some(function (x) { return x.aPagar > 0; })) ? cols : h('div', { class: 'dp-vazio' }, [h('i', { 'aria-hidden': 'true', text: '📊' }), h('p', { text: 'O gráfico aparece quando houver valores. Informe o valor ao marcar uma despesa como paga (ou defina um valor padrão em Contas).' })]),
-      (totalPago > 0 || hist.some(function (x) { return x.aPagar > 0; })) ? eixo : null,
-      h('p', { class: 'dp-nota', text: 'Parte cheia: já pago. Parte tracejada: ainda a pagar (pelo valor padrão). Só conta o que tem valor informado.' })
+      h('h3', { text: 'Evolução' }),
+      chipsPeriodo,
+      h('div', { class: 'dp-minis' }, [
+        mini('Total pago', moeda(totalPago), 'em ' + periodo + ' meses'),
+        mini('Média por mês', comDado ? moeda(media) : '—', comDado ? 'meses com pagamento: ' + comDado : 'sem valores informados'),
+        mini('Projeção anual', comDado >= 3 ? moeda(media * 12) : '—', comDado >= 3 ? 'média × 12' : 'precisa de 3 meses com valores'),
+        mini('Mês mais caro', caro ? moeda(caro.pago) : '—', caro ? mesCurto(caro.chave) : '')
+      ]),
+      temGrafico ? cols : h('div', { class: 'dp-vazio' }, [h('i', { 'aria-hidden': 'true', text: '📊' }), h('p', { text: 'O gráfico aparece quando houver valores. Informe o valor ao marcar uma despesa como paga (ou defina um valor padrão em Contas).' })]),
+      temGrafico ? eixo : null,
+      h('p', { class: 'dp-nota', text: 'Parte cheia: já pago. Parte tracejada: ainda a pagar (pelo valor padrão). Linha laranja: média dos meses com pagamento. Toque numa coluna para abrir o mês.' })
     ]));
-    var tab = h('table', { class: 'dp-tab' }), cab = h('tr', {}, [h('th', { text: 'Despesa' }), h('th', { text: '12 meses' }), h('th', { text: 'Média/mês' })]);
+
+    var cats = {}; hist.forEach(function (x) { Object.keys(x.porCat).forEach(function (c) { cats[c] = arred((cats[c] || 0) + x.porCat[c]); }); });
+    var listaCat = Object.keys(cats).filter(function (c) { return cats[c] > 0; }).sort(function (a, b) { return cats[b] - cats[a]; });
+    if (listaCat.length > 1) {
+      f.appendChild(h('section', { class: 'dp-bloco' }, [h('h3', { text: 'Por categoria' })].concat(listaCat.map(function (c) {
+        var p = Math.round(cats[c] / totalPago * 100);
+        return h('div', { class: 'dp-cat' }, [h('span', { text: c }), h('b', { text: moeda(cats[c]) + ' · ' + p + '%' }), h('div', { class: 'dp-barra', role: 'img', 'aria-label': c + ': ' + p + '%' }, [h('i', { style: 'width:' + p + '%' })])]);
+      }))));
+    }
+
+    var tab = h('table', { class: 'dp-tab' }), cab = h('tr', {}, [h('th', { text: 'Despesa' }), h('th', { text: 'Total' }), h('th', { text: 'Média/mês' }), h('th', { text: 'Último' })]);
     tab.appendChild(h('thead', {}, [cab]));
     var tb = h('tbody');
+    function celUltimo(v, ant) { var p = pctVar(v, ant); return h('td', {}, [moeda(v), p ? h('small', { class: 'dp-var ' + (p > 0 ? 'up' : 'down'), text: ' ' + (p > 0 ? '▲' : '▼') + Math.abs(p) + '%', title: 'Em relação ao pagamento anterior (' + moeda(ant) + ')' }) : null]); }
     estado.contas.slice().sort(function (a, b) { return (a.dia - b.dia) || (a.nome < b.nome ? -1 : 1); }).forEach(function (c) {
-      var soma = 0, n = 0; hist.forEach(function (x) { if (x.porConta[c.id] > 0) { soma += x.porConta[c.id]; n++; } });
-      tb.appendChild(h('tr', {}, [h('td', {}, [ico(c), ' ' + c.nome]), h('td', { text: soma > 0 ? moeda(soma) : '—' }), h('td', { text: n ? moeda(soma / n) : '—' })]));
+      var soma = 0, n = 0, vs = []; hist.forEach(function (x) { if (x.porConta[c.id] > 0) { soma += x.porConta[c.id]; n++; vs.push(x.porConta[c.id]); } });
+      tb.appendChild(h('tr', {}, [h('td', {}, [ico(c), ' ' + c.nome]), h('td', { text: soma > 0 ? moeda(soma) : '—' }), h('td', { text: n ? moeda(soma / n) : '—' }), vs.length ? celUltimo(vs[vs.length - 1], vs.length > 1 ? vs[vs.length - 2] : 0) : h('td', { text: '—' })]));
     });
+    var av = arred(hist.reduce(function (s, x) { return s + x.avulsas; }, 0));
+    if (av > 0) tb.appendChild(h('tr', {}, [h('td', {}, [h('span', { class: 'dp-ico', 'aria-hidden': 'true', text: '🧾' }), ' Avulsas']), h('td', { text: moeda(av) }), h('td', { text: '—' }), h('td', { text: '—' })]));
     tab.appendChild(tb);
     f.appendChild(h('section', { class: 'dp-bloco' }, [h('h3', { text: 'Por despesa' }), h('div', { class: 'dp-rolar' }, [tab])]));
+
+    var arq = h('input', { type: 'file', accept: '.json,application/json', class: 'dp-oculto', 'aria-label': 'Escolher o arquivo de cópia (.json)', on: { change: function () {
+      var fl = arq.files && arq.files[0]; if (!fl) return;
+      if (fl.size > 2000000) { avisar('Esse arquivo é grande demais para ser uma cópia das despesas.'); return; }
+      var rd = new FileReader();
+      rd.onload = function () {
+        try { var o = JSON.parse(String(rd.result)); if (!o || typeof o !== 'object' || (!Array.isArray(o.contas) && !o.pag)) throw new Error('formato'); restaurar = normalizar(o); }
+        catch (er) { restaurar = null; avisar('Esse arquivo não parece uma cópia das despesas.'); }
+        desenhar(); try { U.corpo.scrollTop = 0; } catch (x) { /* ok */ }
+      };
+      rd.onerror = function () { avisar('Não consegui ler o arquivo.'); };
+      rd.readAsText(fl);
+    } } });
     f.appendChild(h('section', { class: 'dp-bloco' }, [h('h3', { text: 'Levar com você' }), h('div', { class: 'dp-links' }, [
       h('button', { type: 'button', class: 'dp-btn', text: '📊 Planilha (.csv)', on: { click: function () { baixarArquivo('despesas-mensais.csv', 'text/csv;charset=utf-8', '\ufeff' + montarCsv(estado, hojeData())); } } }),
-      h('button', { type: 'button', class: 'dp-btn', text: '💾 Cópia (.json)', on: { click: function () { baixarArquivo('despesas-mensais.json', 'application/json', JSON.stringify(estado, null, 2)); } } }),
-      h('button', { type: 'button', class: 'dp-btn', text: '📅 Calendário (.ics)', on: { click: baixarIcs } })
+      h('button', { type: 'button', class: 'dp-btn', text: '💾 Cópia (.json)', on: { click: function () { baixarArquivo('despesas-mensais.json', 'application/json', JSON.stringify(estado, null, 2)); avisar('Cópia baixada. Guarde o arquivo: dá para restaurar aqui mesmo.'); } } }),
+      h('button', { type: 'button', class: 'dp-btn', text: '📥 Restaurar cópia (.json)', on: { click: function () { arq.value = ''; arq.click(); } } }),
+      h('button', { type: 'button', class: 'dp-btn', text: '📅 Calendário (.ics)', on: { click: baixarIcs } }),
+      h('button', { type: 'button', class: 'dp-btn', text: '📋 Copiar resumo do mês', on: { click: function () { copiar(montarTexto(estado, atual, hojeData()), 'Resumo de ' + mesNome(atual) + ' copiado.'); } } }),
+      arq
     ])]));
     return f;
   }
 
-  function desenhar() {
+  function desenhar(animar) {
     if (!painel) return;
     U.corpo.textContent = '';
     U.abas.forEach(function (b) { var on = b.getAttribute('data-aba') === aba; b.setAttribute('aria-selected', String(on)); b.setAttribute('tabindex', on ? '0' : '-1'); b.classList.toggle('on', on); });
-    U.corpo.classList.toggle('larga', aba === 'mes'); U.corpo.setAttribute('aria-labelledby', 'dp-tab-' + aba);
+    U.corpo.classList.toggle('larga', aba === 'mes'); U.corpo.classList.toggle('anim', animar === true); U.corpo.setAttribute('aria-labelledby', 'dp-tab-' + aba);
     if (aba === 'mes') U.corpo.appendChild(abaMes());
     else if (aba === 'contas') U.corpo.appendChild(abaContas());
     else U.corpo.appendChild(abaResumo());
@@ -537,33 +861,109 @@
     '@media (max-width:560px){.dp-l-main{gap:8px}.dp-l-info b{font-size:15px}}' +
     '@media (prefers-reduced-motion:reduce){.dp-barra i,.dp-anel circle{transition:none}.dp-corpo>*{animation:none}.dp-l{transition:none}}';
 
+  // Estilos acrescentados nesta versão (vêm depois dos de cima e, quando preciso, os sobrepõem).
+  var CSS2 = '' +
+    '.dp-corpo>*{animation:none}.dp-corpo.anim>*{animation:dp-in .24s ease both}' +
+    '.dp-rod{display:flex;align-items:center;gap:4px;border-top:1px solid var(--bd,#37e6ff33);padding-right:6px}.dp-rod .dp-sync{flex:1;border-top:0}' +
+    '.dp-rod button{flex:none;min-width:44px;min-height:40px;border:0;border-radius:10px;background:transparent;color:var(--mut,#7fb7c4);font-size:19px;cursor:pointer}.dp-rod button:hover{color:var(--c,#37e6ff)}' +
+    '.dp-toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(52px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;align-items:center;gap:12px;max-width:min(92vw,540px);padding:10px 12px 10px 16px;border-radius:14px;border:1px solid var(--c,#37e6ff);background:var(--panel2,#0e2938);box-shadow:0 10px 28px #000a;font-size:14px;line-height:1.35}.dp-toast[hidden]{display:none}' +
+    '.dp-toast button{flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--c,#37e6ff);background:transparent;color:var(--c,#37e6ff);font:inherit;font-weight:700;cursor:pointer}' +
+    '.dp-filtros{display:flex;gap:6px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px;scrollbar-width:none}.dp-filtros::-webkit-scrollbar{display:none}' +
+    '.dp-fc{flex:0 0 auto;display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--bd2,#37e6ff55);background:transparent;color:var(--mut,#9cc3cd);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}' +
+    '.dp-fc b{margin-left:7px;font-size:12px;padding:1px 7px;border-radius:99px;background:var(--panel2,#0e2938);color:var(--t,#d6f7ff)}.dp-fc.on{color:var(--t,#d6f7ff);border-color:var(--c,#37e6ff);background:var(--panel2,#0e2938);font-weight:700}' +
+    '.dp-acoes2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dp-acoes2 .dp-chip{width:100%;padding:0 8px}' +
+    '.dp-orc{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border:1px solid var(--bd,#37e6ff33);border-radius:16px;background:var(--panel,#081c26)}.dp-orc small{font-size:12px;color:var(--mut,#9cc3cd)}' +
+    '.dp-orc.aviso{border-color:var(--a,#ffb347)}.dp-orc.erro{border-color:var(--red,#ff6b5e)}.dp-orc.aviso .dp-barra i{background:var(--a,#ffb347)}.dp-orc.erro .dp-barra i{background:var(--red,#ff6b5e)}' +
+    '.dp-orc-f{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.dp-orc-f label{flex:1 1 220px;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut,#9cc3cd)}' +
+    '.dp-orc-f input{min-height:44px;box-sizing:border-box;padding:0 10px;font-size:16px;border-radius:10px;border:1px solid var(--bd2,#37e6ff55);background:var(--panel2,#0e2938);color:var(--t,#d6f7ff);width:100%}' +
+    '.dp-var{font-size:11px;font-weight:700;white-space:nowrap}.dp-var.up{color:var(--a,#ffb347)}.dp-var.down{color:var(--ok,#6ee7a8)}' +
+    '.dp-l-val{display:flex;flex-direction:column;align-items:flex-end;gap:1px}' +
+    '.dp-dica{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13px;color:var(--mut,#9cc3cd)}.dp-dica button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--bd2,#37e6ff55);background:transparent;color:var(--c,#37e6ff);font:inherit;cursor:pointer}' +
+    '.dp-nav-t{position:relative;border-radius:10px;cursor:pointer}.dp-nav-t:focus-within{outline:2px solid var(--c,#37e6ff);outline-offset:2px}' +
+    '.dp-mespick{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0;font-size:16px}' +
+    '.dp-form select,.dp-edit select{min-height:44px;box-sizing:border-box;padding:0 8px;font-size:16px;border-radius:10px;border:1px solid var(--bd2,#37e6ff55);background:var(--panel2,#0e2938);color:var(--t,#d6f7ff);width:100%}' +
+    '.dp-form select:focus{outline:2px solid var(--c,#37e6ff);outline-offset:1px}' +
+    '.dp-conta.enc{opacity:.6}.dp-conta .dp-det{flex:none}' +
+    '.dp-sec>.dp-minis{margin-bottom:2px}' +
+    '.dp-cols{position:relative;height:158px;padding-top:18px;box-sizing:border-box}' +
+    '.dp-col{position:relative;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;min-width:0}.dp-col:hover i.p,.dp-col:focus-visible i.p{filter:brightness(1.25)}.dp-col:focus-visible{outline:2px solid var(--c,#37e6ff);outline-offset:2px;border-radius:4px}' +
+    '.dp-colv{position:absolute;left:-4px;right:-4px;text-align:center;font-size:10px;color:var(--mut,#9cc3cd);pointer-events:none}' +
+    '.dp-media{position:absolute;left:0;right:0;border-top:1px dashed var(--a,#ffb347);pointer-events:none}.dp-media span{position:absolute;right:0;top:-15px;font-size:10px;color:var(--a,#ffb347)}' +
+    '.dp-cat{display:grid;grid-template-columns:1fr auto;gap:3px 10px;margin-bottom:12px;font-size:13px}.dp-cat .dp-barra{grid-column:1/-1;height:8px}.dp-cat b{font-variant-numeric:tabular-nums}' +
+    '.dp-tab td small.dp-var{margin-left:4px}' +
+    '.dp-oculto{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden}' +
+    '.dp-aviso .dp-btn{margin-left:0}.dp-aviso span{flex:1 1 220px}' +
+    '.dp-mini b{white-space:nowrap;font-size:clamp(15px,4.3vw,19px)}' +
+    '.dp-filtros.quebra{flex-wrap:wrap;overflow:visible}' +
+    '.dp-media span{right:auto;left:0;padding:0 4px;border-radius:4px;background:var(--panel,#081c26)}' +
+    '@media (min-width:1000px){.dp-col-e{max-height:calc(100vh - 200px);overflow-y:auto;padding-right:4px;scrollbar-width:thin}}' +
+    '@media (max-width:560px){.dp-bloco .dp-minis{grid-template-columns:repeat(2,minmax(0,1fr))}}' +
+    '@media (max-width:560px){.dp-l .dp-l-val{align-items:flex-start}.dp-toast{left:12px;right:12px;transform:none;max-width:none}}' +
+    '@media (max-width:420px){.dp-acoes2{grid-template-columns:1fr}.dp-fc{padding:0 10px;font-size:13.5px}}' +
+    '@media (prefers-reduced-motion:reduce){.dp-corpo.anim>*{animation:none}}';
+
+  // ---------------------------------------------------------------- painel
   function criarPainel() {
-    var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    var st = document.createElement('style'); st.textContent = CSS + CSS2; document.head.appendChild(st);
     var abas = [['mes', 'Mês'], ['contas', 'Contas'], ['resumo', 'Resumo']];
-    U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', id: 'dp-tab-' + a[0], 'aria-controls': 'dp-painel', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; contaEd = null; confirmaExcluir = null; erroForm = ''; desenhar(); U.corpo.scrollTop = 0; } } }); });
-    U.sub = h('small'); U.corpo = h('div', { class: 'dp-corpo', id: 'dp-painel', role: 'tabpanel' }); U.sync = h('div', { class: 'dp-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
+    U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', id: 'dp-tab-' + a[0], 'aria-controls': 'dp-painel', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; contaEd = null; confirmaExcluir = null; avulsaForm = null; restaurar = null; recente = null; erroForm = ''; desenhar(true); U.corpo.scrollTop = 0; } } }); });
+    U.sub = h('small'); U.corpo = h('div', { class: 'dp-corpo', id: 'dp-painel', role: 'tabpanel' });
+    U.sync = h('span', { class: 'dp-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
+    U.toast = h('div', { class: 'dp-toast', role: 'status', 'aria-live': 'polite', hidden: true });
+    var rod = h('div', { class: 'dp-rod' }, [U.sync, h('button', { type: 'button', title: 'Sincronizar agora', 'aria-label': 'Sincronizar agora', text: '↻', on: { click: function () { if (sync.temporizador) { clearTimeout(sync.temporizador); enviar(); } else carregarNuvem(false); } } })]);
     painel = h('div', { class: 'dp-pn', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Despesas mensais', hidden: true }, [
       h('div', { class: 'dp-top' }, [h('span', { class: 'dp-ico g', 'aria-hidden': 'true', text: '🧾' }), h('div', {}, [h('h2', { text: 'Minhas despesas' }), U.sub]),
         h('a', { class: 'dp-amb', href: AMBAR, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir a agência virtual da Âmbar Energia (conta de energia)', text: '⚡ Âmbar' }),
         h('button', { type: 'button', class: 'dp-x', 'aria-label': 'Fechar', text: '✕', on: { click: function () { mostrar(false); } } })]),
-      h('div', { class: 'dp-abas', role: 'tablist' }, U.abas), U.corpo, U.sync
+      h('div', { class: 'dp-abas', role: 'tablist' }, U.abas), U.corpo, rod, U.toast
     ]);
     document.body.appendChild(painel);
+
+    // Setas nas abas (Home/End também).
     painel.querySelector('.dp-abas').addEventListener('keydown', function (e) {
       var k = e.key; if (k !== 'ArrowRight' && k !== 'ArrowLeft' && k !== 'Home' && k !== 'End') return;
       var i = U.abas.indexOf(document.activeElement); if (i < 0) return;
       var j = k === 'Home' ? 0 : k === 'End' ? U.abas.length - 1 : (i + (k === 'ArrowRight' ? 1 : -1) + U.abas.length) % U.abas.length;
-      e.preventDefault(); U.abas[j].focus(); U.abas[j].click();
+      e.preventDefault(); e.stopPropagation(); U.abas[j].focus(); U.abas[j].click();
     });
-    document.addEventListener('keydown', function (e) { if (aberto && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); mostrar(false); } }, true);
+    // Esc fecha; no painel aberto, Tab não escapa para a página de trás; ‹ › trocam de mês na aba Mês.
+    document.addEventListener('keydown', function (e) {
+      if (!aberto) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); mostrar(false); return; }
+      if (e.key === 'Tab') {
+        var nos = painel.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not(.dp-oculto),select,textarea'), lista = [], i;
+        for (i = 0; i < nos.length; i++) { if (nos[i].getAttribute('tabindex') !== '-1' && nos[i].offsetWidth + nos[i].offsetHeight > 0) lista.push(nos[i]); }
+        if (!lista.length) return;
+        var primeiro = lista[0], ultimo = lista[lista.length - 1];
+        if (!painel.contains(document.activeElement)) { e.preventDefault(); primeiro.focus(); }
+        else if (e.shiftKey && document.activeElement === primeiro) { e.preventDefault(); ultimo.focus(); }
+        else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primeiro.focus(); }
+        return;
+      }
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && aba === 'mes' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && U.corpo.contains(e.target)) {
+        var tg = (e.target.tagName || '').toUpperCase(); if (tg === 'INPUT' && e.target.type !== 'checkbox') return; if (tg === 'SELECT' || tg === 'TEXTAREA') return;
+        e.preventDefault(); mes = deslocar(mes, e.key === 'ArrowRight' ? 1 : -1); editando = null; avulsaForm = null; desenhar(true);
+      }
+    }, true);
+    // Deslizar para o lado troca de mês (celular).
+    var toque = null;
+    U.corpo.addEventListener('touchstart', function (e) { var t = e.touches && e.touches[0]; toque = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+    U.corpo.addEventListener('touchend', function (e) {
+      var t = e.changedTouches && e.changedTouches[0]; if (!toque || !t || aba !== 'mes') { toque = null; return; }
+      var dx = t.clientX - toque.x, dy = t.clientY - toque.y, el = e.target; toque = null;
+      if (Math.abs(dx) < 90 || Math.abs(dy) > 45) return;
+      while (el && el !== U.corpo) { if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || (el.classList && (el.classList.contains('dp-rolar') || el.classList.contains('dp-filtros')))) return; el = el.parentNode; }
+      mes = deslocar(mes, dx < 0 ? 1 : -1); editando = null; avulsaForm = null; desenhar(true);
+    }, { passive: true });
   }
   function mostrar(v) {
     if (!painel) criarPainel();
-    var abrir = typeof v === 'boolean' ? v : !aberto;
-    if (abrir && !aberto) { mes = mesDe(hojeData()); aba = 'mes'; editando = null; contaEd = null; confirmaExcluir = null; erroForm = ''; }
+    var abrir = typeof v === 'boolean' ? v : !aberto, estava = aberto;
+    if (abrir && !aberto) { mes = mesDe(hojeData()); aba = 'mes'; editando = null; contaEd = null; confirmaExcluir = null; erroForm = ''; filtro = 'todas'; avulsaForm = null; restaurar = null; recente = null; }
     aberto = abrir; painel.hidden = !aberto;
     var b = document.getElementById('dp'); if (b) { b.setAttribute('aria-expanded', String(aberto)); b.classList.toggle('on', aberto); }
-    if (aberto) { desenhar(); carregarNuvem(); } else marcarBotao();
+    if (aberto) { desenhar(true); carregarNuvem(); try { if (!estava) U.abas[0].focus(); } catch (e) { /* ok */ } }
+    else { marcarBotao(); if (U.toast) U.toast.hidden = true; try { if (estava && b) b.focus(); } catch (e) { /* ok */ } }
   }
 
   function iniciar() {
@@ -572,13 +972,14 @@
     marcarBotao();   // marca no botão se há despesa em atraso, sem abrir o painel
     // Mantém os aparelhos em dia sozinho: ao abrir o app, ao voltar para ele e a cada minuto com o painel aberto.
     setTimeout(function () { carregarNuvem(true); }, 2500);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) carregarNuvem(true); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { carregarNuvem(true); marcarBotao(); } });
     setInterval(function () { if (aberto && !document.hidden) carregarNuvem(true); }, 60000);
   }
 
   window.PaulusDespesas = {
     normalizar: normalizar, itensDoMes: itensDoMes, resumoMes: resumoMes, atrasadasGeral: atrasadasGeral, historico: historico,
-    montarIcs: montarIcs, montarCsv: montarCsv, abrir: mostrar, padrao: PADRAO, ambar: AMBAR, deslocar: deslocar
+    ultimoPago: ultimoPago, montarTexto: montarTexto, primeiroMes: primeiroMes,
+    montarIcs: montarIcs, montarCsv: montarCsv, abrir: mostrar, padrao: PADRAO, ambar: AMBAR, deslocar: deslocar, categorias: CATS
   };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
