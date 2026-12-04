@@ -289,20 +289,98 @@
 
   var ROTULO = { paga: 'Paga', atrasada: 'Em atraso', hoje: 'Vence hoje', pendente: 'A vencer' };
 
-  function resumo(r) {
-    var p = r.proxima, caixa = h('div', { class: 'ap-resumo' });
-    var destaque = p ? cartao('Próxima parcela', br(p.venc), p.num + 'ª de ' + r.estado.n + ' · ' + moeda(p.previsto) + ' · ' + textoPrazo(p.falta), p.status === 'atrasada' ? 'erro' : (p.falta <= 5 ? 'aviso' : 'ok')) : cartao('Parcelas', 'Todas pagas', 'Autofinanciamento quitado nas parcelas.', 'ok');
-    caixa.appendChild(destaque);
-    caixa.appendChild(cartao('Pagas', r.pagas + ' de ' + r.estado.n, moeda(r.totalPago) + ' pagos nas parcelas'));
-    caixa.appendChild(cartao('Faltam', r.abertas + (r.abertas === 1 ? ' parcela' : ' parcelas'), moeda(r.aPagarNominal) + ' (valor fixo, sem reajuste)'));
-    if (r.atrasadas) caixa.appendChild(cartao('Em atraso', r.atrasadas + (r.atrasadas === 1 ? ' parcela' : ' parcelas'), moeda(r.atrasoNominal) + ' + ≈ ' + moeda(r.encargosEstimados) + ' de multa e juros (estimativa)', 'erro'));
+  // ---- aba Parcelas: destaque da próxima parcela, números curtos, barras, filtros e lista
+  var filtro = 'abertas', avisoLote = null;
+  var FILTROS = [['abertas', 'A pagar'], ['atrasadas', 'Em atraso'], ['pagas', 'Pagas'], ['todas', 'Todas']];
+  function dentroDoFiltro(x, f) { return f === 'todas' ? true : f === 'pagas' ? x.status === 'paga' : f === 'atrasadas' ? x.status === 'atrasada' : x.status !== 'paga'; }
+  function filtrar(r) { return r.lista.filter(function (x) { return dentroDoFiltro(x, filtro); }); }
+
+  function heroProxima(r) {
+    var p = r.proxima;
+    if (!p) return h('div', { class: 'ap-hero ok' }, [h('small', { text: 'Parcelas' }), h('b', { text: 'Todas pagas' }), h('span', { class: 'ap-hero-s', text: 'Autofinanciamento quitado nas parcelas.' })]);
+    var cls = p.status === 'atrasada' ? 'erro' : (p.falta <= 5 ? 'aviso' : 'ok');
+    var extra = r.atrasadas > 1 ? ' · mais ' + (r.atrasadas - 1) + ' em atraso' : '';
+    return h('div', { class: 'ap-hero ' + cls }, [
+      h('small', { text: 'Próxima parcela · ' + p.num + 'ª de ' + r.estado.n }),
+      h('b', { text: br(p.venc) }),
+      h('span', { class: 'ap-hero-s', text: moeda(p.previsto) + ' · ' + textoPrazo(p.falta) + extra }),
+      h('div', { class: 'ap-hero-a' }, [
+        h('a', { class: 'ap-btn pri', href: PORTAL_BOLETOS, target: '_blank', rel: 'noopener noreferrer', text: '🧾 Pegar boleto' }),
+        h('button', { type: 'button', class: 'ap-btn', text: '✓ Registrar pagamento', on: { click: function () {
+          editando = p.chave; if (filtro === 'pagas') filtro = 'abertas'; desenhar();
+          try { var e = U.corpo.querySelector('.ap-edit'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'center' }); } catch (x) { /* ok */ }
+        } } })
+      ])
+    ]);
+  }
+  function mini(rotulo, valor, nota, cls) { return h('div', { class: 'ap-mini' + (cls ? ' ' + cls : '') }, [h('small', { text: rotulo }), h('b', { text: valor }), nota ? h('span', { text: nota }) : null]); }
+  function miniStats(r) {
+    var l = [mini('Pagas', r.pagas + ' de ' + r.estado.n, moeda(r.totalPago)), mini('Faltam', String(r.abertas), moeda(r.aPagarNominal))];
+    if (r.atrasadas) l.push(mini('Em atraso', String(r.atrasadas), moeda(r.atrasoNominal), 'erro'));
+    return h('div', { class: 'ap-minis' }, l);
+  }
+  function progressos(r) {
     var barra = h('div', { class: 'ap-barra', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(r.pct), 'aria-label': 'Parcelas pagas' }, [h('i', { style: 'width:' + r.pct + '%' })]);
     var barra2 = h('div', { class: 'ap-barra dois', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(r.autoPct), 'aria-label': 'Autofinanciamento quitado' }, [h('i', { style: 'width:' + r.autoPct + '%' })]);
-    return h('div', {}, [caixa,
+    return h('div', {}, [
       h('div', { class: 'ap-prog' }, [h('div', { class: 'ap-prog-t' }, [h('span', { text: 'Parcelas pagas' }), h('b', { text: r.pct + '%' })]), barra]),
       h('div', { class: 'ap-prog' }, [h('div', { class: 'ap-prog-t' }, [h('span', { text: 'Autofinanciamento (entrada + parcelas) · ' + moeda(r.autoPago) + ' de ' + moeda(CONTRATO.auto) }), h('b', { text: String(r.autoPct).replace('.', ',') + '%' })]), barra2]),
+      r.atrasadas ? h('p', { class: 'ap-nota', text: 'Multa e juros estimados do atraso: ≈ ' + moeda(r.encargosEstimados) + ' (2% + 1% ao mês, sem a correção do índice). O valor certo é o do boleto.' }) : null,
       r.diferencaCorrecao ? h('p', { class: 'ap-nota', text: 'Reajuste acumulado nas parcelas já pagas: ' + (r.diferencaCorrecao > 0 ? '+' : '−') + moeda(Math.abs(r.diferencaCorrecao)) + ' em relação ao valor fixo de ' + moeda(r.estado.valor) + '.' }) : null
     ]);
+  }
+  // "Já paguei até a 5ª": marca de uma vez as parcelas em aberto até a escolhida (valor fixo, data do vencimento). Dá para desfazer.
+  function blocoLote(r) {
+    var abertas = r.lista.filter(function (x) { return x.status !== 'paga'; });
+    if (!abertas.length) return null;
+    var sel = h('select', { 'aria-label': 'Marcar como pagas todas as parcelas até esta' });
+    abertas.forEach(function (x) { sel.appendChild(h('option', { value: String(x.num), text: 'até a ' + x.num + 'ª · ' + br(x.venc) + (x.status === 'atrasada' ? ' (atrasada)' : '') })); });
+    return h('details', { class: 'ap-lote' }, [
+      h('summary', { text: 'Já paguei várias? Marcar de uma vez' }),
+      h('div', { class: 'ap-lote-f' }, [sel, h('button', { type: 'button', class: 'ap-btn pri', text: 'Marcar como pagas', on: { click: function () {
+        var ate = +sel.value, antes = JSON.parse(JSON.stringify(estado.pag)), n = 0;
+        r.lista.forEach(function (x) { if (x.num <= ate && x.status !== 'paga') { estado.pag[x.chave] = { d: x.vencIso, v: x.previsto, o: 'marcada em lote' }; n++; } });
+        if (!n) return;
+        avisoLote = { n: n, antes: antes }; salvar(); desenhar();
+      } } })]),
+      h('p', { class: 'ap-nota', text: 'Usa o valor fixo e a data do vencimento. Se o boleto veio com reajuste, corrija o valor no ✎ de cada parcela.' })
+    ]);
+  }
+  function barraLista(r) {
+    var chips = h('div', { class: 'ap-chips', role: 'group', 'aria-label': 'Filtrar parcelas' }, FILTROS.map(function (f) {
+      var n = r.lista.filter(function (x) { return dentroDoFiltro(x, f[0]); }).length;
+      return h('button', { type: 'button', class: 'ap-chip' + (filtro === f[0] ? ' on' : ''), 'aria-pressed': String(filtro === f[0]), on: { click: function () { filtro = f[0]; editando = null; desenhar(); } } }, [f[1], h('b', { text: String(n) })]);
+    }));
+    var cal = h('button', { type: 'button', class: 'ap-chip', title: 'Baixar um arquivo .ics com o vencimento de cada parcela em aberto, com alarmes (3 dias antes, 1 dia antes e no dia). Abre no Google Agenda / calendário do celular.', text: '📅 Calendário', on: { click: function () { baixarIcs(r); } } });
+    var caixa = h('div', {}, []);
+    if (avisoLote) caixa.appendChild(h('div', { class: 'ap-aviso', role: 'status' }, [
+      h('span', { text: avisoLote.n + (avisoLote.n === 1 ? ' parcela marcada' : ' parcelas marcadas') + ' como paga' + (avisoLote.n === 1 ? '' : 's') + '.' }),
+      h('button', { type: 'button', class: 'ap-btn', text: 'Desfazer', on: { click: function () { estado.pag = avisoLote.antes; avisoLote = null; salvar(); desenhar(); } } })
+    ]));
+    caixa.appendChild(h('div', { class: 'ap-barra-l' }, [chips, cal]));
+    var lote = blocoLote(r); if (lote) caixa.appendChild(lote);
+    return caixa;
+  }
+  // Calendário (.ics): um evento de dia inteiro por parcela em aberto, com alarmes 3 dias antes, 1 dia antes e no dia do vencimento.
+  function icsTexto(t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
+  function icsDobrar(l) { var o = []; while (l.length > 73) { o.push(l.slice(0, 73)); l = ' ' + l.slice(73); } o.push(l); return o.join('\r\n'); }
+  function baixarIcs(r) {
+    var d0 = new Date(), carimbo = d0.getUTCFullYear() + z(d0.getUTCMonth() + 1) + z(d0.getUTCDate()) + 'T' + z(d0.getUTCHours()) + z(d0.getUTCMinutes()) + z(d0.getUTCSeconds()) + 'Z';
+    var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Paulus//Apartamento//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Parcelas do apartamento'], n = 0;
+    r.lista.forEach(function (x) {
+      if (x.status === 'paga') return; n++;
+      var fim = new Date(x.venc.getTime()); fim.setDate(fim.getDate() + 1);
+      L.push('BEGIN:VEVENT', 'UID:apto-' + x.chave + '@paulus', 'DTSTAMP:' + carimbo, 'DTSTART;VALUE=DATE:' + x.vencIso.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + dataIso(fim).replace(/-/g, ''),
+        'SUMMARY:' + icsTexto('Parcela ' + x.num + '/' + r.estado.n + ' do apartamento · ' + moeda(x.previsto)),
+        'DESCRIPTION:' + icsTexto('Pegue o boleto no portal Obra Prima: ' + PORTAL_BOLETOS + ' . O valor do boleto pode vir reajustado (INCC/IGP-M).'), 'TRANSP:TRANSPARENT',
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Parcela do apartamento vence em 3 dias', 'TRIGGER:-P2DT15H', 'END:VALARM',
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Parcela do apartamento vence amanha', 'TRIGGER:-PT15H', 'END:VALARM',
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Parcela do apartamento vence hoje', 'TRIGGER:PT8H', 'END:VALARM', 'END:VEVENT');
+    });
+    L.push('END:VCALENDAR');
+    if (!n) { dizer('Não há parcelas em aberto para pôr no calendário.', 'aviso'); return; }
+    baixarArquivo('parcelas-apartamento.ics', 'text/calendar;charset=utf-8', L.map(icsDobrar).join('\r\n') + '\r\n');
+    dizer('Calendário baixado (' + n + (n === 1 ? ' parcela' : ' parcelas') + '). Abra o arquivo para importar na sua agenda.', 'ok');
   }
 
   function editor(x) {
@@ -315,6 +393,7 @@
       h('label', {}, [h('span', { text: 'Pago em' }), data]), h('label', {}, [h('span', { text: 'Valor pago (R$)' }), valor]), h('label', { class: 'larga' }, [h('span', { text: 'Observação' }), obs]),
       h('div', { class: 'ap-edit-b' }, [
         h('button', { type: 'button', class: 'pri', text: x.status === 'paga' ? 'Salvar' : 'Marcar como paga', on: { click: function () { estado.pag[x.chave] = ler(); editando = null; salvar(); desenhar(); } } }),
+        h('a', { class: 'ap-edit-link', href: PORTAL_BOLETOS, target: '_blank', rel: 'noopener noreferrer', text: '🧾 Obra Prima' }),
         x.status === 'paga' ? h('button', { type: 'button', text: 'Desmarcar pagamento', on: { click: function () { delete estado.pag[x.chave]; editando = null; salvar(); desenhar(); } } }) : null,
         h('button', { type: 'button', text: 'Cancelar', on: { click: function () { editando = null; desenhar(); } } })
       ])
@@ -323,7 +402,9 @@
 
   function tabelaParcelas(r) {
     var corpo = h('div', { class: 'ap-lista', role: 'list' });
-    r.lista.forEach(function (x) {
+    var itens = filtrar(r);
+    if (!itens.length) corpo.appendChild(h('p', { class: 'ap-nota', text: filtro === 'pagas' ? 'Nenhuma parcela marcada como paga ainda.' : filtro === 'atrasadas' ? 'Nenhuma parcela em atraso. 👍' : 'Nenhuma parcela a pagar.' }));
+    itens.forEach(function (x) {
       var marcado = x.status === 'paga';
       var cx = h('input', { type: 'checkbox', class: 'ap-ck', checked: marcado, 'aria-label': 'Parcela ' + x.num + ' (' + br(x.venc) + ') paga', on: { change: function () {
         if (cx.checked) { estado.pag[x.chave] = { d: dataIso(hojeData()), v: x.previsto, o: '' }; } else { delete estado.pag[x.chave]; }
@@ -699,19 +780,18 @@
 
   // Portal do cliente da construtora (Obra Prima Web): é de lá que saem os boletos. Só o endereço; login e senha ficam no próprio site.
   var PORTAL_BOLETOS = 'https://www.obraprimaweb.com.br/portalcliente/cnrinc';
-  function acessoBoletos() {
-    return h('div', { class: 'ap-portal' }, [
-      h('a', { class: 'ap-portal-b', href: PORTAL_BOLETOS, target: '_blank', rel: 'noopener noreferrer', text: '🧾 Abrir Obra Prima (boletos)' }),
-      h('small', { text: 'Portal do cliente da construtora: baixe o boleto e registre aqui o valor pago (✎).' })
-    ]);
-  }
-
   function desenhar() {
     if (!painel) return;
     var r = calcular(estado, hojeData());
     U.corpo.textContent = '';
-    U.abas.forEach(function (b) { var on = b.getAttribute('data-aba') === aba; b.setAttribute('aria-selected', String(on)); b.classList.toggle('on', on); });
-    if (aba === 'parcelas') { U.corpo.appendChild(acessoBoletos()); U.corpo.appendChild(resumo(r)); U.corpo.appendChild(tabelaParcelas(r)); }
+    U.abas.forEach(function (b) { var on = b.getAttribute('data-aba') === aba; b.setAttribute('aria-selected', String(on)); b.setAttribute('tabindex', on ? '0' : '-1'); b.classList.toggle('on', on); if (on) { try { b.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* ok */ } } });
+    U.corpo.classList.toggle('larga', aba === 'parcelas'); U.corpo.setAttribute('aria-labelledby', 'ap-tab-' + aba);
+    if (aba === 'parcelas') {
+      U.corpo.appendChild(h('div', { class: 'ap-2col' }, [
+        h('div', { class: 'ap-col-e' }, [heroProxima(r), miniStats(r), progressos(r)]),
+        h('div', { class: 'ap-col-d' }, [barraLista(r), tabelaParcelas(r)])
+      ]));
+    }
     else if (aba === 'orcamento') U.corpo.appendChild(abaOrcamento());
     else if (aba === 'contrato') U.corpo.appendChild(abaContrato(r));
     else if (aba === 'memorial') U.corpo.appendChild(abaMemorial());
@@ -780,16 +860,49 @@
     '#ap2.has-alert{box-shadow:0 0 0 2px var(--red,#ff6b5e) inset}' +
     '@media (max-width:560px){.ap-l{grid-template-columns:auto 1fr auto;grid-template-areas:"a b e" "a c d"}.ap-l .ap-ck{grid-area:a}.ap-l .ap-l-info{grid-area:b}.ap-l .ap-tag{grid-area:e;justify-self:end}.ap-l .ap-l-val{grid-area:c;text-align:left}.ap-l .ap-det{grid-area:d;justify-self:end;min-height:40px}.ap-kv{flex-direction:column;gap:2px}.ap-kv b{text-align:left}}';
 
+  var CSS2 = '' +
+    '.ap-top h2{font-size:17px}.ap-bol{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;margin-left:auto;border:1px solid var(--c,#37e6ff);border-radius:10px;background:var(--panel2,#0e2938);color:var(--t,#d6f7ff);font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}' +
+    '.ap-top .ap-x{margin-left:0}.ap-bol:hover,.ap-bol:focus-visible{background:var(--c,#37e6ff);color:var(--bg,#02070c)}' +
+    '.ap-corpo.larga{max-width:1240px}.ap-2col{display:block}.ap-col-e>*+*{margin-top:12px}' +
+    '@media (min-width:1000px){.ap-2col{display:grid;grid-template-columns:minmax(320px,380px) 1fr;gap:24px;align-items:start}.ap-col-e{position:sticky;top:0}}' +
+    '.ap-hero{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px solid var(--bd,#37e6ff33);border-radius:16px;background:var(--panel,#081c26)}' +
+    '.ap-hero small{color:var(--mut,#7fb7c4);font-size:12px;text-transform:uppercase;letter-spacing:.06em}.ap-hero b{font-size:32px;line-height:1.1}.ap-hero-s{font-size:14px;color:var(--mut,#9cc3cd)}' +
+    '.ap-hero.erro{border-color:var(--red,#ff6b5e)}.ap-hero.aviso{border-color:var(--a,#ffb347)}.ap-hero.ok{border-color:var(--ok,#6ee7a8)}' +
+    '.ap-hero-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}' +
+    '.ap-btn{display:inline-flex;align-items:center;justify-content:center;flex:1 1 auto;min-height:46px;padding:0 16px;border-radius:12px;border:1px solid var(--bd2,#37e6ff55);background:transparent;color:inherit;font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer}' +
+    '.ap-btn.pri{background:var(--c,#37e6ff);border-color:var(--c,#37e6ff);color:#02141b}.ap-btn:not(.pri):hover{border-color:var(--c,#37e6ff)}' +
+    '.ap-minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}' +
+    '.ap-mini{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 12px;border:1px solid var(--bd,#37e6ff33);border-radius:12px;background:var(--panel,#081c26)}' +
+    '.ap-mini small{color:var(--mut,#7fb7c4);font-size:11px;text-transform:uppercase;letter-spacing:.05em}.ap-mini b{font-size:19px}.ap-mini span{font-size:12px;color:var(--mut,#9cc3cd);overflow-wrap:anywhere}.ap-mini.erro{border-color:var(--red,#ff6b5e)}' +
+    '.ap-barra-l{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}.ap-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto}' +
+    '.ap-chip{display:inline-flex;align-items:center;gap:6px;min-height:42px;padding:0 13px;border-radius:99px;border:1px solid var(--bd2,#37e6ff55);background:transparent;color:var(--mut,#9cc3cd);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}' +
+    '.ap-chip.on{color:var(--t,#d6f7ff);border-color:var(--c,#37e6ff);background:var(--panel2,#0e2938)}.ap-chip b{font-weight:700}' +
+    '.ap-lote{margin-bottom:10px;padding:0 12px;border:1px dashed var(--bd2,#37e6ff55);border-radius:12px}.ap-lote summary{display:flex;align-items:center;min-height:46px;cursor:pointer;font-size:14px;color:var(--c,#37e6ff)}' +
+    '.ap-lote-f{display:flex;flex-wrap:wrap;gap:8px}.ap-lote select{flex:1 1 220px;min-height:46px;box-sizing:border-box;padding:0 10px;font-size:16px;border-radius:10px;border:1px solid var(--bd2,#37e6ff55);background:var(--panel2,#0e2938);color:var(--t,#d6f7ff)}' +
+    '.ap-aviso{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px;padding:8px 12px;border:1px solid var(--ok,#6ee7a8);border-radius:12px;font-size:14px}.ap-aviso .ap-btn{flex:0 0 auto;min-height:40px;margin-left:auto}' +
+    '.ap-edit-link{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--bd2,#37e6ff55);color:inherit;font-size:15px;text-decoration:none}' +
+    '.ap-abas{scrollbar-width:none}.ap-abas::-webkit-scrollbar{display:none}.ap-abas button[aria-selected=true]{font-weight:700}' +
+    '.ap-pn a,.ap-pn button,.ap-pn summary{-webkit-tap-highlight-color:transparent;touch-action:manipulation}' +
+    '@media (max-width:520px){.ap-abas{gap:4px;padding:8px}.ap-abas button{flex:1 1 auto;padding:0 9px;font-size:13.5px}.ap-top{padding:10px 12px;gap:8px}.ap-bol{padding:0 11px}.ap-corpo{padding-left:12px;padding-right:12px}.ap-hero b{font-size:28px}}' +
+    '@media (prefers-reduced-motion:reduce){.ap-barra i{transition:none}}';
+
   function criarPainel() {
-    var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    var st = document.createElement('style'); st.textContent = CSS + CSS2; document.head.appendChild(st);
     var abas = [['parcelas', 'Parcelas'], ['orcamento', 'Orçamento'], ['contrato', 'Contrato'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
-    U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; desenhar(); U.corpo.scrollTop = 0; } } }); });
-    U.sub = h('small'); U.corpo = h('div', { class: 'ap-corpo' }); U.sync = h('div', { class: 'ap-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
+    U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', id: 'ap-tab-' + a[0], 'aria-controls': 'ap-painel', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; avisoLote = null; desenhar(); U.corpo.scrollTop = 0; } } }); });
+    U.sub = h('small'); U.corpo = h('div', { class: 'ap-corpo', id: 'ap-painel', role: 'tabpanel' }); U.sync = h('div', { class: 'ap-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
     painel = h('div', { class: 'ap-pn', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Apartamento: acompanhamento das parcelas', hidden: true }, [
-      h('div', { class: 'ap-top' }, [h('div', {}, [h('h2', { text: 'Meu apartamento' }), U.sub]), h('button', { type: 'button', class: 'ap-x', 'aria-label': 'Fechar', text: '✕', on: { click: function () { mostrar(false); } } })]),
+      h('div', { class: 'ap-top' }, [h('div', {}, [h('h2', { text: 'Meu apartamento' }), U.sub]), h('a', { class: 'ap-bol', href: PORTAL_BOLETOS, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir o portal Obra Prima (boletos)', text: '🧾 Boletos' }), h('button', { type: 'button', class: 'ap-x', 'aria-label': 'Fechar', text: '✕', on: { click: function () { mostrar(false); } } })]),
       h('div', { class: 'ap-abas', role: 'tablist' }, U.abas), U.corpo, U.sync
     ]);
     document.body.appendChild(painel);
+    // teclado: setas, Home e End trocam de aba
+    painel.querySelector('.ap-abas').addEventListener('keydown', function (e) {
+      var k = e.key; if (k !== 'ArrowRight' && k !== 'ArrowLeft' && k !== 'Home' && k !== 'End') return;
+      var i = U.abas.indexOf(document.activeElement); if (i < 0) return;
+      var j = k === 'Home' ? 0 : k === 'End' ? U.abas.length - 1 : (i + (k === 'ArrowRight' ? 1 : -1) + U.abas.length) % U.abas.length;
+      e.preventDefault(); U.abas[j].focus(); U.abas[j].click();
+    });
     document.addEventListener('keydown', function (e) { if (aberto && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); mostrar(false); } }, true);
   }
   function mostrar(v) {
