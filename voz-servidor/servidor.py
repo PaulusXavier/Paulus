@@ -19,7 +19,7 @@ import torch
 import uvicorn
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from scipy.io import wavfile
 from TTS.api import TTS
 
@@ -43,7 +43,7 @@ app = FastAPI(title="Voz do Paulus")
 
 
 class Pedido(BaseModel):
-    texto: str
+    texto: str = Field(max_length=8000)   # teto antes de qualquer processamento
 
 
 def limpar(t: str) -> str:
