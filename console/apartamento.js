@@ -389,7 +389,7 @@
       sync.carregando = false; sync.ligado = true;
       var f = d && d.fields, remoto = null;
       try { remoto = f && f.json ? normalizar(JSON.parse(f.json.stringValue)) : null; } catch (e) { remoto = null; }
-      if (remoto && remoto.atualizado > estado.atualizado) { estado = remoto; gravarLocal(); desenhar(); dizer('Sincronizado (dados mais novos de outro aparelho)', 'ok'); }
+      if (remoto && remoto.atualizado > estado.atualizado) { estado = remoto; gravarLocal(); desenhar(); dizer('Sincronizado (dados mais novos de outro aparelho)', 'ok'); try { if (window.PaulusApto && typeof window.PaulusApto.aoMudar === 'function') window.PaulusApto.aoMudar(); } catch (e) { /* ok */ } }
       else if (!remoto || remoto.atualizado < estado.atualizado) { estado.atualizado = estado.atualizado || Date.now(); enviar(); }
       else dizer('Sincronizado', 'ok');
     }, function (e) { sync.carregando = false; erroSync(e); });
@@ -1279,7 +1279,19 @@
     try { if (calcular(estado, hojeData()).atrasadas && b) b.classList.add('has-alert'); } catch (e) { /* ok */ }
   }
 
-  window.PaulusApto = { checklist: CHECKLIST, lerCopia: lerCopia, memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, planosSaldo: planosSaldo, capacidadeFinanciar: capacidadeFinanciar, financiarComExtra: financiarComExtra, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
+  // API para a aba Despesas (a parcela do apartamento aparece lá; este painel continua sendo a fonte dos dados)
+  var ponteDespesas = {
+    parcelas: function () { var e = normalizar(estado); return { n: e.n, valor: e.valor, dia: e.dia, inicio: e.inicio, pag: JSON.parse(JSON.stringify(e.pag)), portal: PORTAL_BOLETOS }; },
+    definirPagamento: function (chave, p) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(chave))) return false;
+      if (p == null) delete estado.pag[chave]; else estado.pag[chave] = { d: deIso(p.d) ? p.d : '', v: +p.v > 0 ? arred(+p.v) : 0, o: String(p.o || '').slice(0, 300) };
+      salvar(); if (aberto) desenhar(); return true;
+    },
+    restaurarPag: function (pag) { estado.pag = normalizar({ n: estado.n, valor: estado.valor, dia: estado.dia, inicio: estado.inicio, pag: pag }).pag; salvar(); if (aberto) desenhar(); },
+    sincronizar: function () { carregarNuvem(); },
+    aoMudar: null
+  };
+  window.PaulusApto = { parcelas: ponteDespesas.parcelas, definirPagamento: ponteDespesas.definirPagamento, restaurarPag: ponteDespesas.restaurarPag, sincronizar: ponteDespesas.sincronizar, aoMudar: null, checklist: CHECKLIST, lerCopia: lerCopia, memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, planosSaldo: planosSaldo, capacidadeFinanciar: capacidadeFinanciar, financiarComExtra: financiarComExtra, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   }

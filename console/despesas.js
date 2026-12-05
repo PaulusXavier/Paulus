@@ -130,9 +130,26 @@
     return n ? arred(s / n) : 0;
   }
 
+  // Parcela do apartamento: os dados moram no painel Apartamento (fonte única). Aqui ela entra como uma despesa a mais
+  // (conta virtual, nunca gravada neste documento) e o pagamento marcado aqui é gravado lá, e vice-versa.
+  var APTO_ID = 'apto-parcela';
+  function aptoApi() {
+    try { var A = typeof window !== 'undefined' ? window.PaulusApto : null; return A && typeof A.parcelas === 'function' && typeof A.definirPagamento === 'function' ? A : null; } catch (e) { return null; }
+  }
+  function comApto(e) {
+    if (e.contas.some(function (c) { return c.id === APTO_ID; })) return e;
+    var A = aptoApi(), a = null; if (!A) return e;
+    try { a = A.parcelas(); } catch (x) { return e; }
+    if (!a || !(a.n >= 1) || !(a.valor > 0) || !ehMes(a.inicio)) return e;
+    var conta = { id: APTO_ID, nome: 'Parcela do apartamento', dia: a.dia, valor: a.valor, link: a.portal && /^https:\/\//.test(a.portal) ? a.portal : '', desde: a.inicio, ate: deslocar(a.inicio, a.n - 1), icone: '🏠', cat: 'Moradia', nota: '', aviso: 1, parcelas: a.n >= 2 ? a.n : 0, reaj: [] };
+    var pag = {}; Object.keys(e.pag).forEach(function (k) { pag[k] = Object.assign({}, e.pag[k]); });
+    Object.keys(a.pag || {}).forEach(function (k) { if (ehMes(k)) (pag[k] = pag[k] || {})[APTO_ID] = a.pag[k]; });
+    return Object.assign({}, e, { contas: e.contas.concat([conta]), pag: pag });
+  }
+
   // As despesas de um mês (fixas e avulsas), em ordem de dia, com a situação em relação a "hoje".
   function itensDoMes(estado, chave, hoje) {
-    var e = normalizar(estado), h = limpa(hoje), out = [], mesAnt = deslocar(chave, -1);
+    var e = comApto(normalizar(estado)), h = limpa(hoje), out = [], mesAnt = deslocar(chave, -1);
     function montar(c) {
       var venc = dataVenc(chave, c.dia), p = (e.pag[chave] || {})[c.id], f = dias(h, venc), pg = p && deIso(p.d), a = (e.pag[mesAnt] || {})[c.id];
       var prev = valorEm(c, chave), prevAnt = valorEm(c, mesAnt), parc = 0;
@@ -179,7 +196,7 @@
 
   // Tudo o que venceu e não foi marcado como pago, de todos os meses (do mais antigo ao mais novo).
   function atrasadasGeral(estado, hoje) {
-    var e = normalizar(estado), lista = [], fim = mesDe(hoje), k = primeiroMes(e), i = 0;
+    var e = comApto(normalizar(estado)), lista = [], fim = mesDe(hoje), k = primeiroMes(e), i = 0;
     if (!k) return lista;
     while (k <= fim && i < 240) { itensDoMes(e, k, hoje).forEach(function (x) { if (x.status === 'atrasada') lista.push(x); }); k = deslocar(k, 1); i++; }
     return lista;
@@ -187,7 +204,7 @@
 
   // Últimos n meses (terminando no mês de "hoje"): quanto foi pago e quanto ainda se espera pagar.
   function historico(estado, hoje, n) {
-    var e = normalizar(estado), fim = mesDe(hoje), out = [], i;
+    var e = comApto(normalizar(estado)), fim = mesDe(hoje), out = [], i;
     for (i = n - 1; i >= 0; i--) {
       var k = deslocar(fim, -i), itens = itensDoMes(e, k, hoje), r = resumoMes(itens), por = {}, cat = {}, av = 0;
       itens.forEach(function (x) {
@@ -202,7 +219,7 @@
 
   // O último valor realmente pago de uma despesa antes do mês dado (procura até 12 meses para trás).
   function ultimoPago(estado, id, chave) {
-    var e = normalizar(estado), i, k, p;
+    var e = comApto(normalizar(estado)), i, k, p;
     for (i = 1; i <= 12; i++) { k = deslocar(chave, -i); p = (e.pag[k] || {})[id]; if (p && p.v > 0) return { valor: p.v, mes: k }; }
     return null;
   }
@@ -341,7 +358,7 @@
     else if (!/^\d+\.\d{1,2}$/.test(t)) t = t.replace(/\./g, '');
     var v = parseFloat(t); return v > 0 ? v : 0;
   }
-  function rotuloLink(c) { return c.link === AMBAR ? '⚡ Abrir a Âmbar' : '🔗 Abrir o site'; }
+  function rotuloLink(c) { return c.id === APTO_ID ? '🧾 Pegar boleto (Obra Prima)' : c.link === AMBAR ? '⚡ Abrir a Âmbar' : '🔗 Abrir o site'; }
   function marcarBotao() {
     var b = document.getElementById('dp'); if (!b) return;
     try { b.classList.toggle('has-alert', atrasadasGeral(estado, hojeData()).length > 0); } catch (e) { /* ok */ }
@@ -365,24 +382,30 @@
   }
 
   // Aviso curto no pé da tela, com "Desfazer" quando há uma cópia do estado anterior.
-  function avisar(msg, snap) {
+  function avisar(msg, snap, snapApto) {
     if (!U.toast) return;
     clearTimeout(U.tt); U.toast.textContent = '';
     U.toast.appendChild(h('span', { text: msg }));
     if (snap) U.toast.appendChild(h('button', { type: 'button', text: 'Desfazer', on: { click: function () {
       var antes; try { antes = normalizar(JSON.parse(snap)); } catch (e) { return; }
-      estado = antes; salvar(); U.toast.hidden = true; editando = null; contaEd = null; avulsaForm = null; desenhar();
+      estado = antes; salvar(); if (snapApto && aptoApi()) { try { aptoApi().restaurarPag(JSON.parse(snapApto)); } catch (e2) { /* ok */ } } U.toast.hidden = true; editando = null; contaEd = null; avulsaForm = null; desenhar();
     } } }));
     U.toast.hidden = false;
     U.tt = setTimeout(function () { U.toast.hidden = true; }, snap ? 8000 : 4000);
   }
   // Faz uma mudança, salva, redesenha e oferece desfazer.
   function mudar(msg, fn) {
-    var snap = JSON.stringify(estado);
+    var snap = JSON.stringify(estado), A = aptoApi(), sa = '';
+    try { sa = A ? JSON.stringify(A.parcelas().pag) : ''; } catch (e) { sa = ''; }
     fn(); salvar(); desenhar();
-    if (msg) avisar(msg, snap);
+    if (msg) avisar(msg, snap, sa);
+  }
+  function gravaPag(chave, id, v) {
+    if (id === APTO_ID) { var A = aptoApi(); if (A) A.definirPagamento(chave, v); return; }
+    (estado.pag[chave] = estado.pag[chave] || {})[id] = v;
   }
   function tirarPag(chave, id) {
+    if (id === APTO_ID) { var A = aptoApi(); if (A) A.definirPagamento(chave, null); return; }
     if (!estado.pag[chave]) return;
     delete estado.pag[chave][id];
     if (!Object.keys(estado.pag[chave]).length) delete estado.pag[chave];
@@ -470,14 +493,14 @@
   }
 
   function editor(x) {
-    var p = (estado.pag[x.chave] || {})[x.id] || {}, ult = ultimoPago(estado, x.id, x.chave);
+    var p = (comApto(estado).pag[x.chave] || {})[x.id] || {}, ult = ultimoPago(estado, x.id, x.chave);
     var data = h('input', { type: 'date', value: p.d || dataIso(hojeData()), 'aria-label': 'Data do pagamento' });
     var valor = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(p.v || x.previsto), placeholder: 'ex.: 189,90', 'aria-label': 'Valor pago em reais' });
     var obs = h('input', { type: 'text', maxlength: '300', value: p.o || '', placeholder: 'Observação (ex.: pago no PIX, 2ª via)', 'aria-label': 'Observação' });
     function ler() { var v = lerNum(valor.value); return { d: data.value, v: v > 0 ? arred(v) : x.previsto, o: obs.value.trim() }; }
     function gravar() {
       var v = ler();
-      mudar('Pagamento de ' + x.conta.nome + ' registrado.', function () { (estado.pag[x.chave] = estado.pag[x.chave] || {})[x.id] = v; editando = null; recente = null; });
+      mudar('Pagamento de ' + x.conta.nome + ' registrado.', function () { gravaPag(x.chave, x.id, v); editando = null; recente = null; });
     }
     function cancelar() {
       if (recente === x.chave + ':' + x.id) { tirarPag(x.chave, x.id); salvar(); }   // marcou a caixa e desistiu de informar o valor
@@ -552,7 +575,7 @@
       var cx = h('input', { type: 'checkbox', class: 'dp-ck', 'data-foco': 'ck:' + x.id, checked: marcado, 'aria-label': x.conta.nome + ' (' + br(x.venc) + ') paga', on: { change: function () {
         if (cx.checked) {
           mudar(x.conta.nome + ' marcada como paga.', function () {
-            (estado.pag[x.chave] = estado.pag[x.chave] || {})[x.id] = { d: dataIso(hojeData()), v: x.previsto, o: '' };
+            gravaPag(x.chave, x.id, { d: dataIso(hojeData()), v: x.previsto, o: '' });
             if (x.previsto > 0) { editando = null; recente = null; } else { editando = x.id; recente = x.chave + ':' + x.id; }
           });
         } else mudar('Pagamento de ' + x.conta.nome + ' desmarcado.', function () { tirarPag(x.chave, x.id); editando = null; });
@@ -846,6 +869,14 @@
       mini('Previsto por mês', previsto > 0 ? moeda(previsto) : '—', semValor ? semValor + (semValor === 1 ? ' despesa com valor variável' : ' despesas com valor variável') : 'só valores padrão')
     ]));
 
+    var ap = aptoApi(), apDados = null; try { apDados = ap ? ap.parcelas() : null; } catch (e) { apDados = null; }
+    if (apDados) f.appendChild(h('section', { class: 'dp-bloco' }, [h('h3', { text: 'Vem do painel Apartamento' }),
+      h('div', { class: 'dp-conta' }, [
+        h('span', { class: 'dp-ico', 'aria-hidden': 'true', text: '🏠' }),
+        h('div', { class: 'dp-conta-i' }, [h('b', { text: 'Parcela do apartamento' }), h('small', { text: 'dia ' + apDados.dia + ' · ' + moeda(apDados.valor) + ' · Moradia · ' + apDados.n + ' parcelas, de ' + mesCurto(apDados.inicio) + ' a ' + mesCurto(deslocar(apDados.inicio, apDados.n - 1)) })]),
+        h('button', { type: 'button', class: 'dp-det', title: 'Abrir o painel Apartamento (valor, dia, boletos)', 'aria-label': 'Abrir o painel Apartamento para ajustar a parcela', text: '✎', on: { click: function () { mostrar(false); try { window.PaulusApto.abrir('parcelas'); } catch (e) { /* ok */ } } } })
+      ]),
+      h('p', { class: 'dp-nota', text: 'Valor, dia e número de parcelas se ajustam no painel Apartamento. Marcar como paga aqui ou lá vale para os dois.' })]));
     function bloco(titulo, lista, vazio, extraFim) {
       var b = h('section', { class: 'dp-bloco' }, [h('h3', { text: titulo })]);
       if (!lista.length && vazio) b.appendChild(h('p', { class: 'dp-nota', text: vazio }));
@@ -1221,7 +1252,7 @@
     if (abrir && !aberto) { mes = mesDe(hojeData()); aba = 'mes'; editando = null; contaEd = null; confirmaExcluir = null; erroForm = ''; filtro = 'todas'; avulsaForm = null; restaurar = null; recente = null; busca = ''; ordem = 'dia'; catFiltro = ''; diaSel = 0; detAberto = {}; }
     aberto = abrir; painel.hidden = !aberto;
     var b = document.getElementById('dp'); if (b) { b.setAttribute('aria-expanded', String(aberto)); b.classList.toggle('on', aberto); }
-    if (aberto) { desenhar(true); carregarNuvem(); try { if (!estava) U.abas[0].focus(); } catch (e) { /* ok */ } }
+    if (aberto) { desenhar(true); carregarNuvem(); try { if (aptoApi() && !estava) aptoApi().sincronizar(); } catch (e) { /* ok */ } try { if (!estava) U.abas[0].focus(); } catch (e) { /* ok */ } }
     else { marcarBotao(); if (U.toast) U.toast.hidden = true; try { if (estava && b) b.focus(); } catch (e) { /* ok */ } }
   }
 
@@ -1230,6 +1261,7 @@
     var b = document.getElementById('dp'); if (b) b.addEventListener('click', function () { mostrar(); });
     marcarBotao();   // marca no botão se há despesa em atraso, sem abrir o painel
     // Mantém os aparelhos em dia sozinho: ao abrir o app, ao voltar para ele e a cada minuto com o painel aberto.
+    try { if (window.PaulusApto) window.PaulusApto.aoMudar = function () { if (aberto) desenhar(); marcarBotao(); }; } catch (e) { /* ok */ }
     setTimeout(function () { carregarNuvem(true); }, 2500);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { carregarNuvem(true); marcarBotao(); } });
     window.addEventListener('online', function () { if (sync.sujo && sync.ligado && !sync.temporizador) enviar(); });
