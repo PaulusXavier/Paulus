@@ -14,7 +14,15 @@ function ctResp(texto, extra) {
 }
 
 // ------------------------------------------------------------------ leitura da tabela (todas as colunas)
+let ctMemoTexto = null, ctMemoRes = null;
 export function consultaLerTabela(conteudo) {
+  const t = String(conteudo || '');
+  if (t.length > 50000 && ctMemoRes && ctMemoTexto === t) return ctMemoRes.v;
+  const v = consultaLerTabelaBruta(t);
+  if (t.length > 50000) { ctMemoTexto = t; ctMemoRes = { v: v }; }
+  return v;
+}
+function consultaLerTabelaBruta(conteudo) {
   let texto = String(conteudo || '').replace(/^﻿/, '');
   // vários arquivos chegam juntos como "=== nome ===": consulta só o primeiro bloco
   if (/^=== .* ===\s*$/m.test(texto)) {

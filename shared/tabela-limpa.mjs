@@ -16,7 +16,15 @@ function tlpSerialParaData(n) {
 }
 
 // Devolve { texto, mudou, acimaRemovidas, abaixoRemovidas, datas: [nomes das colunas convertidas] }.
+let tlpMemoTexto = null, tlpMemoRes = null;
 export function tabelaLimpar(texto) {
+  const t = String(texto == null ? '' : texto);
+  if (t.length > 50000 && tlpMemoRes && tlpMemoTexto === t) return tlpMemoRes;
+  const r = tabelaLimparBruta(t);
+  if (t.length > 50000) { tlpMemoTexto = t; tlpMemoRes = r; }
+  return r;
+}
+function tabelaLimparBruta(texto) {
   const original = String(texto == null ? '' : texto);
   const sem = { texto: original, mudou: false, acimaRemovidas: 0, abaixoRemovidas: 0, datas: [] };
   const linhas = original.replace(/^﻿/, '').split(/\r?\n/);

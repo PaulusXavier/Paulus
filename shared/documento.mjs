@@ -57,7 +57,8 @@ export function docSelecionar(trechos, pergunta, orcamento) {
 // No navegador: { nome, texto } -> { nome, trechos, omitidosPessoais, parcial, total } ou null
 export function docPreparar(doc, pergunta) {
   if (!doc || typeof doc.texto !== 'string' || !doc.texto.trim()) return null;
-  const todos = docDividir(doc.texto);
+  // tabelas grandes ficam inteiras no aparelho para as contas locais; à IA só vai trecho do começo (como sempre)
+  const todos = docDividir(doc.texto.length > 600000 ? doc.texto.slice(0, 600000) : doc.texto);
   const seguros = todos.filter(function (t) { return !temIdentificacaoPessoal(t); });
   const idx = docSelecionar(seguros, pergunta);
   const trechos = idx.map(function (i) { return seguros[i]; });

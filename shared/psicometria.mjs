@@ -222,7 +222,17 @@ export function psiNumero(s, virgula) {
   return parseFloat(t);
 }
 
+// Tabelas grandes (centenas de milhares de linhas) levam segundos para ler; as várias etapas de uma mesma pergunta (menu, gráfico, agrupar...)
+// leem o mesmo texto. Guarda a última leitura por texto e modo e reaproveita (ninguém altera o resultado).
+let psiMemoTexto = null, psiMemoLeve = null, psiMemoRes = null;
 export function psiLerTabela(texto, opc) {
+  const t = String(texto || ''), lv = !!(opc && opc.leve);
+  if (t.length > 50000 && psiMemoRes !== null && psiMemoTexto === t && psiMemoLeve === lv) return psiMemoRes.v;
+  const v = psiLerTabelaBruta(t, opc);
+  if (t.length > 50000) { psiMemoTexto = t; psiMemoLeve = lv; psiMemoRes = { v: v }; }
+  return v;
+}
+function psiLerTabelaBruta(texto, opc) {
   const leve = !!(opc && opc.leve); // gráficos locais aceitam tabelas menores e só categóricas
   const linhas = String(texto || '').replace(/^﻿/, '').split(/\r?\n/).filter(function (l) { return l.trim() !== ''; });
   if (linhas.length < (leve ? 3 : 4)) return null;
