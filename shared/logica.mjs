@@ -615,6 +615,7 @@ export function lgcAjudaTexto() {
     '- "p → q, q ⊢ p" ou "Se chove, então a rua molha. A rua molhou. Logo, choveu. É válido?"\n' +
     '- "negação de p ∧ (q ∨ r)" ou "negue: Todos os atendidos recebem o benefício"\n- "contrapositiva de se chove então a rua molha"\n- "simplifique (p ∧ q) ∨ (p ∧ ¬q)"\n' +
     '- "Todo A é B. Todo B é C. Logo, todo A é C." (silogismo)\n- "Ana diz: Bia mente. Bia diz: Ana e eu falamos a verdade." (quem mente)\n' +
+    '- "jarras de 5 e 3 litros, medir 4", "lobo, cabra e repolho", "Torre de Hanói com 4 discos", "12 moedas, uma falsa, balança", sudoku (81 números) e "andei 5 km ao norte e 3 a leste" (quebra-cabeças por busca)\n- "Ana: fui eu. Bia: foi a Ana. Apenas uma diz a verdade. Quem é a culpada?", lista de afirmações sobre a própria lista e "o filho do filho do meu avô é meu o quê?"\n' +
     'Símbolos aceitos: ¬ ~ ! (não), ∧ & (e), ∨ | (ou), → -> (se...então), ↔ <-> (se e somente se), ⊕ (ou exclusivo).';
 }
 
