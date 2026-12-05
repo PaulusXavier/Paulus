@@ -52,14 +52,14 @@ function gmClassificar(tabela) {
   const util = tabela.colunas.filter((c) => !c.pii && !c.id && !gmEhNome(c));
   const n = tabela.n;
   const datas = util.filter(gmEhData);
-  const nums = util.filter((c) => c.tipo === 'num' && c.nUnicos > 1);
+  const nums = util.filter((c) => c.tipo === 'num' && c.nUnicos > 1 && c.norm !== 'ano');
   // categoria útil para gráfico: poucos grupos (2 a 12) e que se repetem (não é quase um por linha)
   const cats = util.filter((c) => c.tipo === 'cat' && !datas.includes(c) && c.nUnicos >= 2 && c.nUnicos <= 12 && (n < 8 || c.nUnicos <= n * 0.7));
   // melhores primeiro: 3–6 grupos são os mais legíveis
   const pontua = (c) => Math.abs(c.nUnicos - 4.5);
   cats.sort((a, b) => pontua(a) - pontua(b));
   // coluna de valor (dinheiro, total...) é a que faz sentido SOMAR; idade, nota e afins só fazem média
-  const somavel = nums.find((c) => /(^| )(valor|salario|renda|receita|custo|preco|total|pagamento|despesa|gasto|faturamento|quantia|montante|beneficio)( |$)/.test(c.norm || ''));
+  const somavel = nums.find((c) => /(^| )(valor|salario|renda|receita|custo|preco|total|pagamento|despesa|gasto|faturamento|quantia|montante|beneficio|quantidade|participantes)( |$)/.test(c.norm || ''));
   return { util, datas, nums, cats, n, somavel };
 }
 
