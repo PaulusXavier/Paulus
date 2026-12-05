@@ -6,9 +6,10 @@
   'use strict';
   var MAX_BYTES = 25 * 1024 * 1024, MAX_PAGINAS = 80, MAX_PAGINAS_OCR = 5, MAX_CHARS = 600000,
       // Tabelas (CSV, TSV, XLSX, ODS) podem ser grandes: ficam inteiras no aparelho (as contas são locais). Só o trecho inicial vai à IA (shared/documento.mjs).
-      MAX_CHARS_TAB = 26 * 1024 * 1024, MAX_LINHAS_TAB = 1048576, TABELA = { csv: 1, tsv: 1, xlsx: 1, ods: 1 };
+      MAX_CHARS_TAB = 26 * 1024 * 1024, MAX_LINHAS_TAB = 1048576, TABELA = { csv: 1, tsv: 1, xlsx: 1, xls: 1, ods: 1 };
   var TEXTO = { txt: 1, md: 1, csv: 1, tsv: 1, json: 1, xml: 1, html: 1, htm: 1, rtf: 1 };
-  var PACOTE = { docx: 1, xlsx: 1, pptx: 1, odt: 1, ods: 1, odp: 1 };
+  var PACOTE = { docx: 1, xlsx: 1, xls: 1, pptx: 1, odt: 1, ods: 1, odp: 1 };
+  var AQUI = (document.currentScript && document.currentScript.src) || '', leitorXls = null;   // o leitor local de planilhas (xlsx.bundle.js) vem da mesma pasta deste arquivo
   var cortadoTab = false;   // a leitura de planilha parou no limite de linhas ou de tamanho
   var cache = typeof WeakMap === 'function' ? new WeakMap() : null, leitor = null;
   function ext(f) { var m = /\.([a-z0-9]+)$/i.exec((f && f.name) || ''); return m ? m[1].toLowerCase() : ''; }
@@ -117,6 +118,38 @@
         // o texto padrão continua sendo o da primeira aba com conteúdo; as outras ficam em "folhas" para quem quiser escolher
         return cheias.length > 1 ? { texto: cheias[0].texto, folhas: cheias.slice(0, 30) } : cheias[0].texto;
       });
+    });
+  }
+  // .xls antigo (BIFF): lido no aparelho pelo leitor local de planilhas (xlsx.bundle.js), carregado só quando aparece um .xls
+  function carregarLeitorXls() {
+    if (typeof window !== 'undefined' && window.XLSX) return Promise.resolve(window.XLSX);
+    if (leitorXls) return leitorXls;
+    leitorXls = new Promise(function (ok, falha) {
+      var sc = document.createElement('script');
+      sc.src = AQUI ? AQUI.replace(/[^\/]*(\?.*)?$/, 'xlsx.bundle.js') : 'xlsx.bundle.js';
+      sc.onload = function () { window.XLSX ? ok(window.XLSX) : falha(new Error('xls-leitor')); };
+      sc.onerror = function () { falha(new Error('xls-leitor')); };
+      document.head.appendChild(sc);
+    }).catch(function (er) { leitorXls = null; throw er; });
+    return leitorXls;
+  }
+  function xls(buf) {
+    return carregarLeitorXls().then(function (X) {
+      var wb = X.read(buf, { type: 'array', cellDates: false, raw: true }), info = (wb.Workbook && wb.Workbook.Sheets) || [], fs = [], chars = 0;
+      function fuga(v) { v = String(v == null ? '' : v).replace(/[\r\n]+/g, ' '); return /[\t"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+      wb.SheetNames.forEach(function (nome, i) {
+        if (fs.length >= 30 || (info[i] && info[i].Hidden)) return;
+        var linhas = X.utils.sheet_to_json(wb.Sheets[nome], { header: 1, defval: '', raw: true, blankrows: true }), out = [];
+        for (var k = 0; k < linhas.length && out.length < MAX_LINHAS_TAB; k++) {
+          var lin = linhas[k].map(fuga).join('\t'); out.push(lin); chars += lin.length + 1;
+          if (chars > MAX_CHARS_TAB) { cortadoTab = true; break; }
+        }
+        if (out.length < linhas.length) cortadoTab = true;
+        fs.push({ nome: nome || ('Aba ' + (fs.length + 1)), texto: out.join('\n').replace(/^(\t*\n)+/, '').replace(/(\n\t*)+$/, '') });
+      });
+      var cheias = fs.filter(function (f) { return f.texto.replace(/\s/g, '').length > 0; });
+      if (!cheias.length) throw new Error('xls-vazio');
+      return cheias.length > 1 ? { texto: cheias[0].texto, folhas: cheias.slice(0, 30) } : cheias[0].texto;
     });
   }
   function pptx(buf) {
@@ -277,7 +310,7 @@
     else if (!legivel(f)) { p = outro(f).then(function (t) { return { nome: f.name, texto: String(t).replace(/\u0000/g, '').trim() || f.name }; }).catch(function () { return { erro: f.name + ': não consegui abrir este arquivo.' }; }); if (cache) cache.set(f, p); return p; }
     else if (f.size > MAX_BYTES) p = Promise.resolve({ erro: f.name + ': maior que 25 MB.' });
     else p = (TEXTO[e] ? f.text().then(function (s) { return textoOutro(s, e); }) : f.arrayBuffer().then(function (b) {
-      if (e === 'docx') return docx(b); if (e === 'xlsx') return xlsx(b); if (e === 'pptx') return pptx(b);
+      if (e === 'docx') return docx(b); if (e === 'xlsx') return xlsx(b); if (e === 'xls') return xls(b); if (e === 'pptx') return pptx(b);
       if (e === 'odt' || e === 'ods' || e === 'odp') return odf(b, e); return pdf(b);
     })).then(function (t) {
       if (t && typeof t === 'object' && Array.isArray(t.imagens)) return t;
