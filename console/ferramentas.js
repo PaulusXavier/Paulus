@@ -1011,7 +1011,7 @@
       u.aba.textContent = ''; fl.forEach(function (x) { u.aba.appendChild(h('option', { value: x.nome, text: x.nome })); });
       u.abaBox.hidden = fl.length < 2;
       gfPerfilAba(); gfBotoes();
-      if (doc.cadastro && pr0 && pr0.grafico && pr0.grafico.cadastroResumo) u.tabela.textContent += ' · ' + pr0.grafico.cadastroResumo(doc) + ' Escolha a aba no campo “Aba do Excel”.';
+      if ((doc.cadastro || doc.rma) && pr0 && pr0.grafico && pr0.grafico.cadastroResumo) u.tabela.textContent += ' · ' + pr0.grafico.cadastroResumo(doc) + ' Escolha a aba no campo “Aba do Excel”.';
     }).catch(function () { /* sem sugestão de coluna: dá para digitar */ });
   }
 
