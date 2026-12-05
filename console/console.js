@@ -991,6 +991,7 @@
         if (typeof window.confirm !== 'function' || !window.confirm(avisoPrivacidade)) return { tipo: 'erro', texto: 'Leitura cancelada. Anexe uma versão sem dados pessoais ou um PDF com texto selecionável.', fontes: [], avisos: [] };
         docAtivo = null; renderAnexos();
       }
+      if (d && d.texto && d.texto.length > 2000000 && reagirMascote) { var nl = 0, pos = -1; while ((pos = d.texto.indexOf('\n', pos + 1)) >= 0) nl++; try { reagirMascote({ tipo: 'tabela-grande', linhas: nl }); } catch (e) { /* o mascote nunca atrapalha */ } }
       if (d && d.texto) { docAtivo = d; renderAnexos(); if (d.cortado) aviso(d.nome + ': tabela muito grande, li as primeiras ' + Number(d.cortado).toLocaleString('pt-BR') + ' linhas (limite do aparelho). As contas valem só para essas linhas; divida o arquivo para analisar o resto.'); }
       return P.perguntar(texto, {
       arquivos: querPdf ? arqs : docArqs, documento: querPdf ? null : docAtivo, imagem: foto && foto.dados ? foto : undefined,
@@ -2189,7 +2190,7 @@
     }
     // ---- rosto animado: tudo é desenhado POR CIMA do retrato, em coordenadas da imagem (512 x 512) ----
     // Piscar natural (às vezes duplo), olhar que segue o ponteiro, boca que fala, olho ciborgue que muda com o estado e fone que acende.
-    var humor = '', humorFim = 0, piscaIni = 0, piscaDur = 0, proxPisca = 0, piscaDupla = false, boca = 0, gazeX = 0, gazeY = 0, sacX = 0, sacY = 0, proxSac = 0, olho = [55, 230, 255];
+    var humor = '', humorFim = 0, humorIni = 0, piscaIni = 0, piscaDur = 0, proxPisca = 0, piscaDupla = false, boca = 0, gazeX = 0, gazeY = 0, sacX = 0, sacY = 0, proxSac = 0, olho = [55, 230, 255];
     function circ(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); }
     function amendoa(c1, c2) { ctx.beginPath(); ctx.moveTo(175, 247); ctx.quadraticCurveTo(200, c1, 225, 246); ctx.quadraticCurveTo(200, c2, 175, 247); ctx.closePath(); }
     function piscar(now) {
@@ -2347,15 +2348,18 @@
         // humor passageiro (reações às respostas): alegre = olhos meio fechados de sorriso, pupila maior e cabeça inclinada; curioso = olha para cima e para o lado, pupila grande
         var hm = humor && now < humorFim ? humor : '';
         if (hm === 'alegre') pisca = Math.max(pisca, 0.3 + 0.05 * Math.sin(t * 6));
+        else if (hm === 'orgulhoso') pisca = Math.max(pisca, 0.26 + 0.03 * Math.sin(t * 4));   // olhos de sorriso, queixo para cima
+        else if (hm === 'concentrado') pisca = Math.max(pisca, 0.16);   // olhar estreito de quem confere conta
+        else if (hm === 'surpreso' && now - humorIni < 260) pisca = 0;   // olhos bem abertos de susto bom
         // olhar: segue o ponteiro; pensando, olha para cima e para o lado; pequenos movimentos rápidos (sacadas) dão vida
         if (!reduzido && now > proxSac) { sacX = (Math.random() - 0.5) * 0.5; sacY = (Math.random() - 0.5) * 0.35; proxSac = now + 700 + Math.random() * 1900; }
         // digitando: o olhar desce até a caixa de texto e vai e volta, como quem lê o que você escreve
-        var alvoGx = sono > 0.1 ? 0 : hm === 'curioso' ? -0.55 : est === 'busy' ? 0.75 : est === 'erro' ? 0 : lendo ? Math.sin(t * 2.4) * 0.45 : Math.max(-1, Math.min(1, ax * 2.6)) + sacX * 0.4, alvoGy = sono > 0.1 ? 0.5 : hm === 'curioso' ? -0.45 : est === 'busy' ? -0.8 : est === 'erro' ? 0.3 : lendo ? 0.85 : Math.max(-1, Math.min(1, ay * 2.6)) + sacY * 0.4;
+        var alvoGx = sono > 0.1 ? 0 : hm === 'curioso' ? -0.55 : hm === 'concentrado' ? 0.3 : hm === 'surpreso' ? 0 : hm === 'orgulhoso' ? 0.15 : est === 'busy' ? 0.75 : est === 'erro' ? 0 : lendo ? Math.sin(t * 2.4) * 0.45 : Math.max(-1, Math.min(1, ax * 2.6)) + sacX * 0.4, alvoGy = sono > 0.1 ? 0.5 : hm === 'curioso' ? -0.45 : hm === 'concentrado' ? 0.4 : hm === 'surpreso' ? -0.15 : hm === 'orgulhoso' ? -0.1 : est === 'busy' ? -0.8 : est === 'erro' ? 0.3 : lendo ? 0.85 : Math.max(-1, Math.min(1, ay * 2.6)) + sacY * 0.4;
         gazeX += (Math.max(-1, Math.min(1, alvoGx)) - gazeX) * 0.2; gazeY += (Math.max(-1, Math.min(1, alvoGy)) - gazeY) * 0.2;
         // boca: ao falar a mandíbula acompanha a sílaba; cada fronteira de palavra da voz (impulso) abre um pouco mais
         var alvoBoca = spk ? (0.25 + 0.75 * Math.abs(Math.sin(t * 9.2) * (0.6 + 0.4 * Math.sin(t * 3.1 + 1)))) * 6.5 * (0.6 + amp * 0.5) : 0;
         boca += (alvoBoca + imp * 3.5 - boca) * 0.42;
-        var alvoIncl = hm === 'curioso' ? 0.09 : hm === 'alegre' ? -0.045 : est === 'busy' ? 0.07 : est === 'listen' ? -0.035 : lendo ? 0.03 : 0, tre = est === 'erro' ? Math.sin((now - estT) / 45) * Math.max(0, 1 - (now - estT) / 700) * 0.09 : 0;
+        var alvoIncl = hm === 'curioso' ? 0.09 : hm === 'alegre' ? -0.045 : hm === 'orgulhoso' ? -0.07 : hm === 'concentrado' ? 0.035 : hm === 'surpreso' ? -0.02 : est === 'busy' ? 0.07 : est === 'listen' ? -0.035 : lendo ? 0.03 : 0, tre = est === 'erro' ? Math.sin((now - estT) / 45) * Math.max(0, 1 - (now - estT) / 700) * 0.09 : 0;
         incl += (alvoIncl - incl) * 0.07;
         var bob = reduzido ? 0 : Math.sin(t * 1.4) * Ri * 0.012 + (spk ? -Math.abs(Math.sin(t * 9.2)) * Ri * 0.012 * amp : 0);
         // o rosto acompanha o ponteiro: desloca, inclina um pouco (skew) e aproxima no hover
@@ -2364,7 +2368,7 @@
         var fnt = fonte(R * 0.56 * 2.04 * 1.15 * dprQ);
         ctx.drawImage(fnt, 0, 0, 512, 512);
         if (boca > 0.35) bocaFalando(boca, fnt);
-        olhoNatural(pisca, gazeX * 5.2, gazeY * 3, est === 'busy' ? 1.18 : est === 'erro' ? 0.8 : hm === 'curioso' ? 1.24 : hm === 'alegre' ? 1.12 : 1 + imp * 0.22 + hov * 0.1);
+        olhoNatural(pisca, gazeX * 5.2, gazeY * 3, est === 'busy' ? 1.18 : est === 'erro' ? 0.8 : hm === 'curioso' ? 1.24 : hm === 'surpreso' ? 1.38 : hm === 'concentrado' ? 0.84 : hm === 'orgulhoso' ? 1.14 : hm === 'alegre' ? 1.12 : 1 + imp * 0.22 + hov * 0.1);
         for (i = 0; i < 3; i++) olho[i] = cur[i];
         olhoCiborgue(t, now, gazeX, gazeY, olho, est !== 'idle');
         fone(t);
@@ -2399,7 +2403,7 @@
     if (typeof ResizeObserver !== 'undefined') { try { new ResizeObserver(function () { tam(); if (reduzido) quadro(performance.now()); }).observe(cv); } catch (e) { /* segue */ } }
     if (reduzido) quadro(performance.now()); else requestAnimationFrame(laco);
     return { estado: function (e) { est = e; estT = performance.now(); if (reduzido) quadro(estT); }, impulso: function () { imp = 1; ultAtiv = performance.now(); ondas.push(performance.now()); }, hover: function (v) { hovAlvo = v ? 1 : 0; }, girar: function (dv) { giroVel = Math.max(-0.5, Math.min(0.5, giroVel + dv)); }, digitando: function () { dig = ultAtiv = performance.now(); }, dormindo: function () { return sono > 0.25; },
-      humor: function (h, ms) { if (reduzido) return; humor = h; humorFim = performance.now() + (ms || 1500); ultAtiv = performance.now(); },
+      humor: function (h, ms) { if (reduzido) return; humor = h; humorIni = performance.now(); humorFim = performance.now() + (ms || 1500); ultAtiv = performance.now(); },
       festa: function () { var n = performance.now(); ultAtiv = n; imp = 1; ondas.push(n); if (reduzido) return; setTimeout(function () { ondas.push(performance.now()); }, 150); setTimeout(function () { ondas.push(performance.now()); }, 300); giroVel = Math.min(0.5, giroVel + 0.3); humor = 'alegre'; humorFim = n + 1700; },
       inclinar: function (x, y) { if (performance.now() - ultPonteiro > 3000) { ax = Math.max(-1, Math.min(1, x)); ay = Math.max(-1, Math.min(1, y)); } }, piscadela: function () { if (!reduzido) wink = performance.now(); }, olhar: function (x, y) { ultPonteiro = performance.now(); ax = Math.max(-1, Math.min(1, x)); ay = Math.max(-1, Math.min(1, y)); } };
   }
@@ -2414,9 +2418,21 @@
       clearTimeout(tfala); tfala = setTimeout(function () { bolha.classList.remove('on'); }, ms || Math.max(2400, Math.min(7000, 1200 + String(txt).length * 55)));
     }
     cvCore.setAttribute('role', 'button'); cvCore.setAttribute('tabindex', '0'); cvCore.setAttribute('aria-label', 'Paulus: toque para cumprimentar; segure para ligar ou desligar as dicas');
-    function saudacao() { var h = new Date().getHours(); return (h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + '. Pois não?'; }
+    function saudacao() {
+      var dt = new Date(), md = (dt.getMonth() + 1) * 100 + dt.getDate();
+      if (md === 1225) return 'Feliz Natal! Pois não?';
+      if (md === 101) return 'Feliz Ano Novo! Pois não?';
+      if (md === 827) return 'Feliz Dia do Psicólogo! Pois não?';
+      if (md === 709) return 'Parabéns, Boa Vista! Pois não?';
+      var h = dt.getHours(); return (h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + '. Pois não?'; }
     function vibra(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (_) { /* sem vibração */ } }
-    var primeiraFala = true;
+    var primeiraFala = true, tEspera = 0, nEspera = 0;
+    // resposta demorando: depois de 8 s ocupado, o mascote avisa que segue trabalhando (uma vez por espera, e só com a tela visível)
+    var estadoOrig = nucleo.estado;
+    nucleo.estado = function (e) {
+      estadoOrig(e); clearTimeout(tEspera);
+      if (e === 'busy') tEspera = setTimeout(function () { if (estadoAtual === 'busy' && mascoteVisivel()) falar(['Ainda trabalhando nisso…', 'Quase lá. Conferindo os detalhes…', 'Tabelas grandes levam um instante.'][nEspera++ % 3], 3200); }, 8000);
+    };
     function tocar() {
       var dormia = nucleo.dormindo && nucleo.dormindo();
       nucleo.impulso(); nucleo.piscadela(); bip(660, 990, 0.1, 0.04); vibra(10);
@@ -2448,7 +2464,10 @@
       'Pergunte: quanto é 15% de 1.200? Eu calculo aqui mesmo.',
       'Posso contar prazos: 30 dias úteis a partir de 02/12/2026.',
       'Para revisar um texto, peça: corrija a ortografia e a gramática: e cole o texto.',
-      'Posso gerar um QR Code: gerar qr code de um link.'
+      'Posso gerar um QR Code: gerar qr code de um link.',
+      'Digite dados cas, rma cas ou registro diário cas e eu abro o sistema do CAS.',
+      'Anexe uma planilha e peça: gráfico de barras por bairro. Eu desenho aqui.',
+      'Tabela grande? Anexe e pergunte: quantos por bairro. Eu conto aqui, sem enviar.'
     ];
     function escolher(l) { return l[Math.floor(Math.random() * l.length)]; }
     function dicasOn() { try { return localStorage.getItem('paulus.dicas') !== '0'; } catch (e) { return true; } }
@@ -2458,6 +2477,9 @@
       if (!nucleo || !r) return;
       var tp = r.tipo;
       if (tp === 'crise' || tp === 'erro' || tp === 'sem_resposta' || tp === 'pens') return;
+      // assuntos pesados (violência, suicídio, agressão, clínica): o mascote fica quieto e sério, sem humor nem fala
+      if (tp === 'violencia' || tp === 'suicidio' || tp === 'agressao' || tp === 'clinica') return;
+      if (tp === 'tabela-grande') { nucleo.humor('surpreso', 1800); nucleo.impulso(); dizer('Que tabela grande! ' + Number(r.linhas || 0).toLocaleString('pt-BR') + ' linhas. Conto tudo aqui, sem enviar nada.'); return; }
       if (tp === 'voto-bom') { nucleo.festa(); falar('Obrigado! Fico feliz que ajudou.'); return; }
       if (tp === 'voto-ruim') { nucleo.humor('curioso', 1800); falar('Entendi. Reformule a pergunta que eu tento de novo.'); return; }
       ultUso = Date.now();
@@ -2465,6 +2487,11 @@
       else if (tp === 'calculo' || tp === 'matematica') { nucleo.humor('alegre', 1300); dizer('Conta feita aqui, sem gastar cota.'); }
       else if (tp === 'psicometria') { nucleo.humor('alegre', 1300); dizer('Análise feita neste aparelho: a base não sai daqui.'); }
       else if (tp === 'bloqueio') { nucleo.humor('curioso', 1500); dizer('Segurei o envio: tem dado pessoal no texto.'); }
+      else if (tp === 'grafico') { nucleo.humor('orgulhoso', 1800); dizer(escolher(['Gráfico desenhado aqui, sem gastar cota.', 'Pronto! Dá para baixar em SVG ou PNG.'])); }
+      else if (tp === 'tabela' || tp === 'consulta') { nucleo.humor('concentrado', 1600); dizer('Contei direto na tabela: nada saiu do aparelho.'); }
+      else if (tp === 'pdf') { nucleo.humor('concentrado', 1400); dizer('PDF trabalhado neste aparelho.'); }
+      else if (tp === 'rota') { nucleo.humor('orgulhoso', 1500); dizer('Rota traçada. Boa viagem!'); }
+      else if (tp === 'acao') nucleo.humor('alegre', 1000);
       else if (tp === 'saudacao') nucleo.humor('alegre', 1200);
       else nucleo.humor('alegre', 900);
     };
