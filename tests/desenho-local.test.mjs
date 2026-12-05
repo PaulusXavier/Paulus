@@ -23,7 +23,11 @@ const AMOSTRAS = {
   kanban: { tipo: 'kanban', colunas: [{ titulo: 'A', cartoes: ['x'] }, { titulo: 'B', cartoes: ['y'] }] },
   etapas: { tipo: 'etapas', etapas: ['um', 'dois', 'três'] },
   checklist: { tipo: 'checklist', itens: ['a', { texto: 'b', feito: true }] },
-  quadro: { tipo: 'quadro', blocos: [{ titulo: 'Quem?', itens: ['x'] }, { titulo: 'Onde?', itens: ['y'] }] }
+  quadro: { tipo: 'quadro', blocos: [{ titulo: 'Quem?', itens: ['x'] }, { titulo: 'Onde?', itens: ['y'] }] },
+  genograma: { tipo: 'genograma', pessoas: [{ id: 'a', nome: 'Mãe', sexo: 'f', idade: 34 }, { id: 'b', nome: 'Pai', sexo: 'm' }, { id: 'c', nome: 'Filho', sexo: 'm', idade: 5 }], unioes: [{ par: ['a', 'b'], filhos: ['c'] }] },
+  sequencia: { tipo: 'sequencia', atores: ['A', 'B'], mensagens: [['A', 'B', 'pede'], ['B', 'A', 'responde', 'retorno']] },
+  cronograma: { tipo: 'cronograma', tarefas: [{ titulo: 'A', inicio: '2026-01', fim: '2026-02' }, { titulo: 'B', inicio: '2026-03', fim: '2026-05' }] },
+  raias: { tipo: 'raias', raias: ['X', 'Y'], etapas: [{ id: 'a', texto: 'um', raia: 'X' }, { id: 'b', texto: 'dois', raia: 'Y' }] }
 };
 
 test('desenho local: todos os tipos geram SVG válido, acessível e sem script', () => {
