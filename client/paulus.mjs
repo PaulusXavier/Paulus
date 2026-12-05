@@ -47,6 +47,7 @@ import { graficoExtraResponder, graficoExtraSVG } from '../shared/grafico-extra.
 import { graficoNovosResponder, graficoNovosSVG, graficoTituloPersonalizado, graficoSemTitulo } from '../shared/grafico-novos.mjs';
 import { tabelaLimpar, tabelaEscolherAba } from '../shared/tabela-limpa.mjs';
 import { cadastroExpandir, cadastroAbaPorTema, cadastroResumoTexto } from '../shared/cadastro-cas.mjs';
+import { rmaExpandir, rmaAbaPorTema, rmaResumoTexto } from '../shared/rma-cas.mjs';
 import { graficoMenuResponder } from '../shared/grafico-menu.mjs';
 import { graficoDesenhar } from '../shared/grafico-cadeia.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
@@ -1645,9 +1646,10 @@ async function perguntarFluxo(texto, opcoes) {
     // planilha com título acima do cabeçalho, linha de TOTAL abaixo ou datas do Excel (45672): arruma antes de tudo, no aparelho
     // arquivo com várias abas: “gráficos da aba Visitas” escolhe a aba; sem isso vale a primeira com conteúdo
     // cadastro no molde responsáveis + dependentes + oficinas (CAS): ganha as abas Famílias, Dependentes e Oficinas (cada responsável = uma família); sem "aba X" no pedido, a aba vem pelo assunto
-    const docCad = cadastroExpandir(o.documento);
+    // RMA do CAS (blocos mensais por ano + abas de eventos): vira RMA mensal, RMA anual, Eventos, Relatórios, Visitas e Verificações
+    const docCad = rmaExpandir(cadastroExpandir(o.documento));
     let escolha = tabelaEscolherAba(docCad, t);
-    if (!escolha.aba && docCad && docCad.cadastro) { const fa = cadastroAbaPorTema(docCad, t); if (fa) escolha = { texto: fa.texto, pergunta: escolha.pergunta, aba: fa.nome, abas: escolha.abas }; }
+    if (!escolha.aba && docCad && (docCad.cadastro || docCad.rma)) { const fa = docCad.rma ? rmaAbaPorTema(docCad, t) : cadastroAbaPorTema(docCad, t); if (fa) escolha = { texto: fa.texto, pergunta: escolha.pergunta, aba: fa.nome, abas: escolha.abas }; }
     const tx = escolha.pergunta;
     const tabelaGrafico = docCad && typeof docCad.texto === 'string' ? tabelaLimpar(escolha.texto).texto : '';
     // só "gráficos" (ou "que gráficos dá para fazer?") com tabela anexada: abre o menu de opções para esta tabela, cada botão já testado
@@ -1971,7 +1973,7 @@ const Paulus = { init, perguntar,
   // Psicometria/estatística no aparelho, sem IA: ler(csv) -> tabela ou null; responder(texto, tabela) -> { texto, analise, avisos } ou null
   psicometria: { ler: psiLerTabela, responder: function (t, tb) { return spss2RespostaDoPedido(t, tb) || spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
-  grafico: { responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba, cadastro: cadastroExpandir, cadastroAba: cadastroAbaPorTema, cadastroResumo: cadastroResumoTexto },
+  grafico: { responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba, cadastro: function (d) { return rmaExpandir(cadastroExpandir(d)); }, rma: rmaExpandir, rmaAba: rmaAbaPorTema, cadastroAba: cadastroAbaPorTema, cadastroResumo: function (d) { return d && d.rma ? rmaResumoTexto(d) : cadastroResumoTexto(d); } },
   consulta: { responder: consultaResponder },
   // Tabela agrupada no aparelho: agrupar(texto, csv) -> { tipo:'tabela', texto, csv, csvNome, tabela } ou null
   tabela: { agrupar: agruparResponder },
