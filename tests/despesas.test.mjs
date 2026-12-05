@@ -272,3 +272,25 @@ test('despesas: busca, calendário, categorias, reajuste, parcelas, impressão e
     'Imprimir / PDF', 'Usar a média', 'No vencimento', 'Hábitos', 'Pagas em dia', 'data-foco', '@media print'].forEach(t => assert.ok(src.includes(t), t));
   assert.ok(!/=>|\blet\s|\bconst\s/.test(src.replace(/\/\*[\s\S]*?\*\//, '')), 'precisa continuar em ES5');
 });
+
+test('despesas: TIM (dia 1, R$ 83) e academia (dia 30, R$ 150) entram uma vez em quem já tem dados', () => {
+  const antigo = D.semear(D.normalizar({ contas: [{ id: 'a', nome: 'Aluguel', dia: 5, valor: 1500, desde: '2026-12' }] }));
+  assert.deepEqual(J(antigo.contas.map(c => [c.id, c.dia, c.valor])), [['a', 5, 1500], ['tim', 1, 83], ['academia', 30, 150]]);
+  assert.equal(antigo.contas[2].cat, 'Saúde');
+  // excluída pelo usuário, não volta depois de salvar e recarregar
+  antigo.contas = antigo.contas.filter(c => c.id !== 'tim');
+  const volta = D.semear(D.normalizar(JSON.parse(JSON.stringify(antigo))));
+  assert.deepEqual(J(volta.contas.map(c => c.id)), ['a', 'academia']);
+  // instalação nova: as quatro do padrão + as duas
+  assert.equal(D.semear(D.normalizar(null)).contas.length, 6);
+});
+
+test('despesas: vencimento dia 30 em mês curto cai no último dia e o dia aceita até 31', () => {
+  const e = D.normalizar({ contas: [{ id: 'g', nome: 'Academia', dia: 30, valor: 150, desde: '2027-01' }, { id: 'x', nome: 'Z', dia: 32 }] });
+  assert.equal(e.contas[0].dia, 30); assert.equal(e.contas[1].dia, 1);
+  const fev = D.itensDoMes(e, '2027-02', new Date(2027, 1, 10)).find(i => i.id === 'g');
+  assert.equal(fev.vencIso, '2027-02-28'); assert.equal(fev.conta.dia, 28);
+  const jan = D.itensDoMes(e, '2027-01', new Date(2027, 0, 10)).find(i => i.id === 'g');
+  assert.equal(jan.vencIso, '2027-01-30');
+  assert.match(D.montarIcs(e, new Date(Date.UTC(2026, 11, 5))), /BYMONTHDAY=28,29,30;BYSETPOS=-1/);
+});
