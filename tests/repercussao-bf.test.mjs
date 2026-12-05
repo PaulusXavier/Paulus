@@ -67,7 +67,7 @@ test('Repercussão: linha de continuação vira integrante da mesma família e h
 test('Repercussão: CRAS pelo nome da aba, rótulo trocado e família sem aba viram avisos', () => {
   const d = repercussaoExpandir(doc()), fam = tab(d, 'Famílias');
   assert.equal(fam.col('CRAS', 0), 'Centro');
-  assert.equal(fam.col('CRAS', 1), 'Sem CRAS (não consta nas abas por CRAS)');
+  assert.equal(fam.col('CRAS', 1), 'Sem CRAS');
   const ver = aba(d, 'Verificações').texto;
   assert.match(ver, /ITINERANTE\tRótulo da aba/);
   assert.match(ver, /Famílias sem aba de CRAS\t2 famílias|Famílias sem aba de CRAS\t1 famílias/);
