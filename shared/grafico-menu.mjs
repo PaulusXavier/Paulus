@@ -143,8 +143,14 @@ export function graficoMenuResponder(texto, conteudoTabela, tentar, ctx) {
   const lidas = `Li a tabela: ${tabela.n} linha(s) e ${nCol} coluna(s) úteis.`;
   const extras = [];
   if (limpa.acimaRemovidas) extras.push(`ignorei ${limpa.acimaRemovidas} linha(s) de título acima do cabeçalho`);
-  if (limpa.abaixoRemovidas) extras.push(`ignorei ${limpa.abaixoRemovidas} linha(s) de total ou nota abaixo dos dados`);
+  if (limpa.abaixoRemovidas - (limpa.totaisRemovidos || 0) > 0) extras.push(`ignorei ${limpa.abaixoRemovidas - (limpa.totaisRemovidos || 0)} linha(s) de nota abaixo dos dados`);
   if (limpa.datas.length) extras.push(`converti as datas do Excel em ${limpa.datas.join(', ')}`);
+  if (limpa.datasHora && limpa.datasHora.length) extras.push(`usei só a data (sem a hora) em ${limpa.datasHora.join(', ')}`);
+  if (limpa.numeros && limpa.numeros.length) extras.push(`li como número ${limpa.numeros.join(', ')} (tirei R$, % e separadores de milhar)`);
+  if (limpa.totaisRemovidos) extras.push(`deixei de fora ${limpa.totaisRemovidos} linha(s) de total, para não contar duas vezes`);
+  if (limpa.preenchidas && limpa.preenchidas.length) extras.push(`repeti os valores das células mescladas em ${limpa.preenchidas.join(', ')}`);
+  if (limpa.renomeadas && limpa.renomeadas.length) extras.push(`numerei os títulos repetidos (${limpa.renomeadas.join(', ')})`);
+  if (limpa.colunasVaziasRemovidas) extras.push(`tirei ${limpa.colunasVaziasRemovidas} coluna(s) vazia(s)`);
   if (foco) partes.push('Gráficos possíveis com ' + foco.map((c) => c.nome).join(' e ') + ':');
   partes.push(lidas + (extras.length ? ' Para isso, ' + extras.join('; ') + '.' : ''));
 
