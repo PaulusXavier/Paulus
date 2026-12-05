@@ -177,8 +177,9 @@ function gmxMontar(ctx, spec, r, d) {
 
   const limite = tipo === 'linha' || tipo === 'area' ? GMX_MAX_PONTOS : tipo === 'barras' ? GMX_MAX_BARRAS_H : GMX_MAX_CATS;
   if (g.cats.length > limite) {
+    const totalCats = g.cats.length;
     g.cats = g.cats.slice(0, limite); g.series.forEach((s) => { s.valores = s.valores.slice(0, limite); });
-    g.notas.push('O gráfico mostra as ' + limite + ' primeiras categorias de ' + d.rotulos.length + '.');
+    g.notas.push('O gráfico mostra as ' + limite + ' primeiras categorias de ' + (d.rotulos ? d.rotulos.length : totalCats) + '.');
   }
   g.series = g.series.filter((s) => s.valores.some(gmxFin));
   if (!g.series.length) return { erro: ctx.min && ctx.ad && ctx.ad.r && ctx.ad.r.protegido ? 'A proteção de privacidade (menos de ' + ctx.min + ' casos) deixou este gráfico sem nenhum valor para mostrar. Use uma divisão com grupos maiores (menos categorias ou um período mais longo).' : 'Não há valores para desenhar.' };
