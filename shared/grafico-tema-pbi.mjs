@@ -49,3 +49,26 @@ export function temaPowerBI(resp) {
   const novo = temaPowerBISvg(resp.svg);
   return novo === resp.svg ? resp : Object.assign({}, resp, { svg: novo });
 }
+
+// Tema de cor (aparência "tema=escuro" ou "tema=alto-contraste"): troca fundo, texto, grade e bordas, sem mexer nas cores dos dados.
+// Idempotente (data-cor) e só mexe em atributos fill/stroke e no estilo; devolve o original se algo não bater.
+const GPB_TEMAS_COR = {
+  escuro: { bg: '#252423', mapa: { '#ffffff': '#252423', '#fff': '#252423', '#f3f2f1': '#323130', '#faf9f8': '#2b2a29', '#eaeaea': '#3b3a39', '#e1dfdd': '#3b3a39', '#d9e1e5': '#3b3a39', '#252423': '#f3f2f1', '#263238': '#f3f2f1', '#596a73': '#8a8886', '#c8c6c4': '#605e5c', '#cfd8e0': '#3b3a39', '#cfd8dc': '#3b3a39', '#107c10': '#6ccb5f' },
+    css: 'text{fill:#F3F2F1}.title,.val{fill:#F3F2F1}.label,.small{fill:#C8C6C4}.grid{stroke:#3B3A39}.axis{stroke:#8A8886}' },
+  'alto-contraste': { bg: '#000000', mapa: { '#ffffff': '#000000', '#fff': '#000000', '#f3f2f1': '#1a1a1a', '#faf9f8': '#0d0d0d', '#eaeaea': '#4d4d4d', '#e1dfdd': '#ffffff', '#d9e1e5': '#595959', '#252423': '#ffffff', '#263238': '#ffffff', '#596a73': '#ffffff', '#c8c6c4': '#ffffff', '#cfd8e0': '#595959', '#cfd8dc': '#595959', '#107c10': '#00ff00' },
+    css: 'text{fill:#FFFFFF}.title,.val{fill:#FFFF00}.label,.small{fill:#FFFFFF}.grid{stroke:#595959}.axis{stroke:#FFFFFF}' }
+};
+export function temaCorSvg(svg, modo) {
+  const t = GPB_TEMAS_COR[modo];
+  if (!t || typeof svg !== 'string' || !/^<svg\b/.test(svg) || /data-cor=/.test(svg)) return svg;
+  try {
+    let s = svg.replace(/^<svg\b/, '<svg data-cor="' + modo + '"');
+    const BRANCO = { '#ffffff': 1, '#fff': 1 };
+    // texto branco (rótulo dentro de fatia ou barra) continua branco; só formas (rect, path, circle...) trocam o branco pelo fundo
+    s = s.replace(/<[a-zA-Z][^>]*>/g, (tag) => {
+      const ehTexto = /^<text\b/.test(tag), troca = (m, a, c) => { const k = c.toLowerCase(); return t.mapa[k] && !(ehTexto && BRANCO[k]) ? a + '="' + t.mapa[k] + '"' : m; };
+      return tag.replace(/(fill|stroke)="(#[0-9a-fA-F]{3,6})"/g, troca).replace(/(fill|stroke):(#[0-9a-fA-F]{3,6})/g, (m, a, c) => { const k = c.toLowerCase(); return t.mapa[k] && !(ehTexto && BRANCO[k]) ? a + ':' + t.mapa[k] : m; });
+    });
+    return s.replace(/<\/svg>\s*$/, '<style>' + t.css + '</style></svg>');
+  } catch (e) { return svg; }
+}

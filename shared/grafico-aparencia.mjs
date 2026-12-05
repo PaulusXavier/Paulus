@@ -21,8 +21,16 @@ export const APR_PALETAS = {
   suave: { nome: 'Suave', cores: ['#5b8fb9', '#e8a06a', '#7fb88f', '#c98aa8', '#9d8bd0', '#6bb5b9', '#d98080', '#97a594'] },
   frio: { nome: 'Tons frios', cores: ['#0b4f87', '#1769aa', '#2f8fc9', '#008c95', '#3f9fa5', '#5b8fb9', '#3a6ea5', '#6a8fa3'] },
   quente: { nome: 'Tons quentes', cores: ['#b5452a', '#d44a4a', '#e07621', '#c9861a', '#a64d79', '#8c5a3c', '#c0604a', '#9a6b4f'] },
-  cinza: { nome: 'Escala de cinza', cores: ['#263238', '#455a64', '#607d8b', '#78909c', '#8e9ea7', '#a1afb7', '#b3bec4', '#c5cdd2'] }
+  cinza: { nome: 'Escala de cinza', cores: ['#263238', '#455a64', '#607d8b', '#78909c', '#8e9ea7', '#a1afb7', '#b3bec4', '#c5cdd2'] },
+  executivo: { nome: 'Executivo', cores: ['#1F4E79', '#2E75B6', '#9DC3E6', '#7F7F7F', '#BF9000', '#548235', '#C55A11', '#44546A'] },
+  vibrante: { nome: 'Vibrante', cores: ['#FF595E', '#FFCA3A', '#8AC926', '#1982C4', '#6A4C93', '#FF924C', '#52A675', '#C06C84'] },
+  pastel: { nome: 'Pastel', cores: ['#A8D0E6', '#F8B195', '#B5D8A7', '#D5AAFF', '#FFE29A', '#F6A6B2', '#9FD8CB', '#C7CEEA'] },
+  oceano: { nome: 'Oceano', cores: ['#03045E', '#0077B6', '#00B4D8', '#48CAE4', '#90E0EF', '#2A9D8F', '#264653', '#8ECAE6'] },
+  floresta: { nome: 'Floresta', cores: ['#1B4332', '#2D6A4F', '#40916C', '#74C69D', '#B7E4C7', '#6B705C', '#A5A58D', '#DDBEA9'] },
+  'por-do-sol': { nome: 'Pôr do sol', cores: ['#3D1C56', '#8E2C6E', '#D1495B', '#EE7B30', '#F2B134', '#F9D56E', '#5C4B99', '#B5838D'] },
+  divergente: { nome: 'Divergente (azul ↔ laranja)', cores: ['#2166AC', '#67A9CF', '#92C5DE', '#BDBDBD', '#FDB863', '#E08214', '#B35806', '#542788'] }
 };
+export const APR_TEMAS = { claro: 'Claro', escuro: 'Escuro', 'alto-contraste': 'Alto contraste' };
 export const APR_TAMANHOS = { compacto: 0.7, padrao: 1, grande: 1.35, enorme: 1.8 };
 const APR_ORDENS = { valor: 'do maior para o menor', 'valor-asc': 'do menor para o maior', az: 'de A a Z', za: 'de Z a A', original: 'da tabela' };
 const APR_PADRAO = APR_PALETAS.padrao.cores;
@@ -46,6 +54,7 @@ export function aparenciaLer(pedido) {
     else if (k === 'valores') { if (v === 'sim') o.valores = true; else if (v === 'nao') o.valores = false; }
     else if (k === 'legenda') { if (v === 'nao') o.legenda = false; }
     else if (k === 'tamanho') { if (APR_TAMANHOS[v] && v !== 'padrao') o.tamanho = v; }
+    else if (k === 'tema') { const t = v.replace(/\s+/g, '-'); if (APR_TEMAS[t] && t !== 'claro') o.tema = t; }
     else if (k === 'eixo') {
       const e = /^(-?[\d.,]*)\s*a\s*(-?[\d.,]*)$/.exec(v);
       if (e) { const lo = aprNum(e[1]), hi = aprNum(e[2]); if (lo != null) o.ymin = lo; if (hi != null) o.ymax = hi; }
@@ -63,6 +72,7 @@ export function aparenciaFrase(o) {
   if (o.legenda === false) p.push('legenda=não');
   if (aprFin(o.ymin) || aprFin(o.ymax)) p.push('eixo=' + (aprFin(o.ymin) ? o.ymin : '') + ' a ' + (aprFin(o.ymax) ? o.ymax : ''));
   if (o.tamanho && o.tamanho !== 'padrao' && APR_TAMANHOS[o.tamanho]) p.push('tamanho=' + o.tamanho);
+  if (o.tema && o.tema !== 'claro' && APR_TEMAS[o.tema]) p.push('tema=' + o.tema);
   return p.length ? ' com aparência (' + p.join('; ') + ')' : '';
 }
 
@@ -97,10 +107,13 @@ function aprOrdenar(g, ordem, tabelaCsv) {
   return true;
 }
 
+// O desenho usa a paleta do Power BI (APR_PADRAO); a paleta escolhida troca cada cor pela de mesma posição.
+// Também trocam as cores da paleta antiga (azul #1769aa etc.), que ainda aparecem em alguns desenhos.
+const APR_ANTIGA = ['#1769aa', '#e07621', '#339966', '#a64d79', '#7e57c2', '#008c95', '#d44a4a', '#687864'];
 function aprPaleta(svg, chave) {
   const pal = APR_PALETAS[chave]; if (!pal) return svg;
-  const mapa = {}; APR_PADRAO.forEach((c, i) => { mapa[c] = pal.cores[i]; });
-  return svg.replace(/#(?:1769aa|e07621|339966|a64d79|7e57c2|008c95|d44a4a|687864)\b/gi, (c) => mapa[c.toLowerCase()] || c);
+  const mapa = {}; APR_PADRAO.forEach((c, i) => { mapa[c.toLowerCase()] = pal.cores[i]; }); APR_ANTIGA.forEach((c, i) => { mapa[c] = pal.cores[i]; });
+  return svg.replace(/#[0-9a-fA-F]{6}\b/g, (c) => mapa[c.toLowerCase()] || c);
 }
 
 function aprTamanho(svg, k) {
