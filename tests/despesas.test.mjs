@@ -195,3 +195,80 @@ test('despesas: a tela usa só textContent e traz desfazer, filtros, restauraç�
   ['Desfazer', 'Restaurar cópia', 'Despesa avulsa', 'Copiar resumo', 'Orçamento do mês', 'Por categoria'].forEach(t => assert.ok(src.includes(t), t));
   assert.ok(!/=>|\blet\s|\bconst\s/.test(src.replace(/\/\*[\s\S]*?\*\//, '')), 'precisa continuar em ES5');
 });
+
+test('despesas: reajuste muda só o valor padrão a partir do mês escolhido', () => {
+  const e = D.normalizar({ contas: [{ id: 'a', nome: 'Aluguel', dia: 5, valor: 1500, desde: '2026-12', reaj: [{ de: '2027-06', v: 1800 }, { de: '2027-03', v: 1650 }, { de: 'lixo', v: 5 }, { de: '2027-09', v: -1 }] }] });
+  assert.deepEqual(J(e.contas[0].reaj), [{ de: '2027-03', v: 1650 }, { de: '2027-06', v: 1800 }]);   // ordenados, inválidos descartados
+  const hoje = new Date(2027, 0, 1);
+  const prev = (k) => D.itensDoMes(e, k, hoje)[0].previsto;
+  assert.equal(prev('2027-02'), 1500); assert.equal(prev('2027-03'), 1650); assert.equal(prev('2027-05'), 1650); assert.equal(prev('2027-06'), 1800);
+  assert.equal(D.valorEm(e.contas[0], '2027-12'), 1800);
+  // pagamento sem valor assume o padrão do mês, e a variação contra o mês anterior usa o padrão daquele mês
+  const pag = { '2027-02': { a: { d: '2027-02-05', v: 0, o: '' } }, '2027-03': { a: { d: '2027-03-05', v: 0, o: '' } } };
+  const mar = D.itensDoMes({ contas: e.contas, pag }, '2027-03', new Date(2027, 2, 20))[0];
+  assert.equal(mar.pago, 1650); assert.equal(mar.ant, 1500);
+  assert.equal(D.normalizar({ contas: [{ nome: 'x', reaj: new Array(30).fill({ de: '2027-01', v: 1 }) }] }).contas[0].reaj.length, 12);
+});
+
+test('despesas: parcelas terminam sozinhas e mostram a parcela do mês', () => {
+  const e = D.normalizar({ contas: [{ id: 'c', nome: 'Carro', dia: 10, valor: 890, desde: '2026-12', ate: '2030-01', parcelas: 3 }, { id: 'd', nome: 'Curso', dia: 12, desde: '2026-12', parcelas: 1 }] });
+  assert.equal(e.contas[0].parcelas, 3); assert.equal(e.contas[0].ate, '2027-02');   // 12/2026, 01/2027 e 02/2027
+  assert.equal(e.contas[1].parcelas, 0); assert.equal(e.contas[1].ate, '');          // 1 parcela não é parcelamento
+  const hoje = new Date(2027, 0, 5);
+  const carro = (k) => D.itensDoMes(e, k, hoje).filter(x => x.id === 'c');
+  assert.equal(carro('2026-12')[0].parcela, 1); assert.equal(carro('2027-02')[0].parcela, 3); assert.equal(carro('2027-02')[0].parcelas, 3);
+  assert.equal(carro('2027-03').length, 0);
+  assert.equal(D.normalizar({ contas: [{ nome: 'x', parcelas: 999 }] }).contas[0].parcelas, 0);
+  assert.match(D.montarTexto(e, '2027-01', hoje), /Carro \(2\/3\) — R\$ 890,00/);
+  assert.match(D.montarIcs(e, new Date(Date.UTC(2026, 11, 4, 12))).replace(/\r\n /g, ''), /UNTIL=20270210/);
+});
+
+test('despesas: estimativa pela média dos últimos pagamentos, sem mexer em \"a pagar\"', () => {
+  const pag = { '2026-09': { energia: { d: '2026-09-03', v: 300, o: '' } }, '2026-10': { energia: { d: '2026-10-03', v: 330, o: '' } }, '2026-11': { energia: { d: '2026-11-03', v: 360, o: '' } }, '2026-08': { energia: { d: '2026-08-03', v: 9000, o: '' } } };
+  const hoje = new Date(2026, 11, 2);
+  const en = D.itensDoMes({ pag }, '2026-12', hoje).filter(x => x.id === 'energia')[0];
+  assert.equal(en.previsto, 0); assert.equal(en.estimado, 330);   // só os 3 mais recentes entram
+  assert.equal(D.mediaPaga({ pag }, 'energia', '2026-12'), 330);
+  assert.equal(D.mediaPaga({ pag }, 'agua', '2026-12'), 0);
+  const r = D.resumoMes(D.itensDoMes({ pag }, '2026-12', hoje));
+  assert.equal(r.aPagar, 0); assert.equal(r.total, 0); assert.equal(r.estimado, 330);   // a estimativa fica à parte
+  assert.equal(r.semValor, 4); assert.equal(r.semEstimativa, 3);   // água, internet e aluguel não têm histórico
+  // despesa com valor padrão não é estimada; a já paga também não
+  const paga = D.itensDoMes({ pag: { '2026-12': { energia: { d: '2026-12-03', v: 340, o: '' } }, ...pag } }, '2026-12', hoje).filter(x => x.id === 'energia')[0];
+  assert.equal(paga.estimado, 0);
+  assert.ok(D.itensDoMes({ contas: [{ id: 'a', nome: 'A', dia: 5, valor: 100, desde: '2026-12' }], pag: { '2026-11': { a: { d: '2026-11-05', v: 50, o: '' } } } }, '2026-12', hoje).every(x => x.estimado === 0));
+});
+
+test('despesas: categorias do mês e orçamento por categoria', () => {
+  const hoje = new Date(2026, 11, 4);
+  const e = { contas: [
+    { id: 'a', nome: 'Aluguel', dia: 5, valor: 1500, cat: 'Moradia', desde: '2026-12' },
+    { id: 'b', nome: 'Luz', dia: 3, valor: 0, cat: 'Contas da casa', desde: '2026-12' },
+    { id: 'c', nome: 'Água', dia: 1, valor: 90, cat: 'Contas da casa', desde: '2026-12' }
+  ], pag: { '2026-12': { c: { d: '2026-12-01', v: 95, o: '' } }, '2026-11': { b: { d: '2026-11-03', v: 300, o: '' } } },
+  orcCat: { Moradia: 1600, 'Contas da casa': 0, Inventada: 50, Saúde: 'abc' } };
+  assert.deepEqual(J(D.normalizar(e).orcCat), { Moradia: 1600 });   // só categorias conhecidas e valores positivos
+  assert.deepEqual(J(D.normalizar(null).orcCat), {});
+  const cs = D.categoriasDoMes(D.itensDoMes(e, '2026-12', hoje));
+  assert.deepEqual(J(cs.map(c => [c.cat, c.n, c.pago, c.aPagar, c.estimado, c.total])), [['Moradia', 1, 0, 1500, 0, 1500], ['Contas da casa', 2, 95, 0, 300, 395]]);
+  assert.deepEqual(J(D.categoriasDoMes([])), []);
+});
+
+test('despesas: pontualidade conta pagamentos feitos até o vencimento', () => {
+  const pag = {
+    '2026-12': { agua: { d: '2026-12-01', v: 80, o: '' }, internet: { d: '2026-12-02', v: 100, o: '' }, energia: { d: '2026-12-07', v: 300, o: '' }, aluguel: { d: '2026-12-10', v: 1500, o: '' } },
+    '2027-01': { agua: { d: '2027-01-01', v: 80, o: '' } }
+  };
+  const p = D.pontualidade(D.historico({ pag }, new Date(2027, 0, 20), 2));
+  assert.equal(p.pagas, 5); assert.equal(p.emDia, 3); assert.equal(p.atrasadas, 2);
+  assert.equal(p.pct, 60); assert.equal(p.mediaAtraso, 5); assert.equal(p.maior, 5);   // energia 4 dias, aluguel 5 dias
+  const v = D.pontualidade(D.historico(null, new Date(2027, 0, 20), 3));
+  assert.deepEqual(J(v), { pagas: 0, emDia: 0, atrasadas: 0, pct: 0, mediaAtraso: 0, maior: 0 });
+});
+
+test('despesas: busca, calendário, categorias, reajuste, parcelas, impressão e foco estão na tela', () => {
+  const src = readFileSync(new URL('../console/despesas.js', import.meta.url), 'utf8');
+  ['Buscar despesa', 'Limpar filtros', 'Calendário do mês', 'Por categoria neste mês', 'Orçamento por categoria', 'Adicionar reajuste', 'Parcelas (opcional)',
+    'Imprimir / PDF', 'Usar a média', 'No vencimento', 'Hábitos', 'Pagas em dia', 'data-foco', '@media print'].forEach(t => assert.ok(src.includes(t), t));
+  assert.ok(!/=>|\blet\s|\bconst\s/.test(src.replace(/\/\*[\s\S]*?\*\//, '')), 'precisa continuar em ES5');
+});
