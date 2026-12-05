@@ -1340,6 +1340,9 @@
       { id: 'sis-govbr', t: 'Acesso gov.br', r: ['gov br', 'acesso gov br', 'govbr', 'login gov'], u: 'https://sso.acesso.gov.br/login?client_id=portal-logado.estaleiro.serpro.gov.br&authorization_id=1a20df2fed9' },
       { id: 'sis-carteira-idosa', t: 'Carteira da Pessoa Idosa (Rede SUAS)', r: ['carteira da pessoa idosa', 'carteira do idoso', 'carteira idosa', 'carteira', 'rede suas', 'redesuas'], u: 'https://redesuas.mds.gov.br/carteiradapessoaidosa/' },
       { id: 'sis-cadunico', t: 'CadÚnico (Dataprev)', r: ['cadunico', 'cad unico', 'cadastro unico', 'cadunico dataprev', 'dataprev'], u: 'https://cadunico.dataprev.gov.br/portal/' },
+      { id: 'sis-cas-dados', t: 'Dados CAS (planilha)', r: ['dados cas', 'dados do cas', 'planilha dados cas', 'planilha do cas'], u: 'https://docs.google.com/spreadsheets/d/1wJRiXA-jCIoT9lXsRYDNBi6M2vBrynz0TLxCxhBsdPY/edit?gid=106275944#gid=106275944' },
+      { id: 'sis-cas-rma', t: 'RMA CAS (planilha)', r: ['rma cas', 'rma do cas', 'planilha rma cas', 'planilha rma'], u: 'https://docs.google.com/spreadsheets/d/1e90rJQms6E6mbOPWbtnEk76y101ntYKmn2mpC74R0Og/edit?gid=261916308#gid=261916308' },
+      { id: 'sis-cas-registro', t: 'Registro diário CAS (formulário)', r: ['registro diario cas', 'registro diario do cas', 'registro cas', 'formulario cas', 'formulario do cas'], u: 'https://docs.google.com/forms/d/e/1FAIpQLScTIV1jwi-p1RpyNM-_4_IET4MQXVwkP0zFPodbvJkvF7uw8Q/viewform' },
       { id: 'sis-drive', t: 'Pasta no Google Drive', r: ['drive', 'google drive', 'minha pasta', 'pasta do drive'], u: 'https://drive.google.com/drive/folders/1nR7c8AsrhwWPyBYfmWkOmEIfyH349gXR' }
     ];
     // Sites comuns da internet: abrem digitando só o nome ("youtube", "gmail", "google e gmail") ou com verbo ("abrir o youtube").
@@ -1509,7 +1512,7 @@
     });
     function abrirAba(u) { var w = null; try { w = window.open(u, '_blank', 'noopener'); } catch (e) { w = null; } return !!w; }
     SISTEMAS.forEach(function (a) {
-      P.registrarAcao({ id: a.id, titulo: a.t, rotulos: a.r, executar: function () {
+      P.registrarAcao({ id: a.id, titulo: a.t, rotulos: a.r, nome: /^sis-cas-/.test(a.id), executar: function () {
         if (!abrirAba(a.u)) aviso('O navegador bloqueou a nova aba. Libere pop-ups para este site e peça de novo.');
       } });
     });
