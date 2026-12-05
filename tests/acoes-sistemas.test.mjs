@@ -1,4 +1,4 @@
-// "abrir meus sistemas" abre os 12 sites de trabalho; "abrir sibec e drive" abre só esses.
+// "abrir meus sistemas" abre os 15 sites de trabalho; "abrir sibec e drive" abre só esses.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -20,13 +20,13 @@ function montar() {
   return { P, abertos };
 }
 
-test('são 12 sistemas, com endereço http(s) completo e ids únicos', () => {
-  assert.equal(SISTEMAS.length, 12);
-  assert.equal(new Set(SISTEMAS.map(a => a.id)).size, 12);
+test('são 15 sistemas, com endereço http(s) completo e ids únicos', () => {
+  assert.equal(SISTEMAS.length, 15);
+  assert.equal(new Set(SISTEMAS.map(a => a.id)).size, 15);
   for (const a of SISTEMAS) { assert.match(a.u, /^https?:\/\/[^\s]+$/, a.id); assert.ok(!/senha|password/i.test(a.u), a.id); }
 });
 
-test('"abrir meus sistemas" abre os 12', async () => {
+test('"abrir meus sistemas" abre os 15', async () => {
   const { P, abertos } = montar();
   const r = await P.perguntar('abrir meus sistemas');
   assert.equal(r.tipo, 'acao');
@@ -67,7 +67,7 @@ test('"chama o sibec e o cadunico" abre os dois; "acessar meus sistemas" abre to
   assert.deepEqual(abertos, [SISTEMAS.find(a => a.id === 'sis-sibec').u, SISTEMAS.find(a => a.id === 'sis-cadunico').u]);
   ({ P, abertos } = montar());
   await P.perguntar('acessar meus sistemas');
-  assert.equal(abertos.length, 12);
+  assert.equal(abertos.length, 15);
 });
 
 test('verbo solto com mais assunto na frase não abre nada: vai para a IA', async () => {
