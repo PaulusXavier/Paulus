@@ -385,10 +385,13 @@ function agrInterpretar(texto, tabela, direto, forcar) {
   // faixas
   const fx = {};
   let m;
-  if (/\bfaixas? etarias?\b/.test(nMain)) fx.etaria = true;
-  if ((m = /\bfaixas? de (\d+(?:[.,]\d+)?)\b/.exec(nMain))) fx.passo = agrNumero(m[1]);
-  else if ((m = /\b(\d{1,2}) (?:faixas|grupos|intervalos|classes)\b/.exec(nMain))) fx.n = +m[1];
-  else if (/\b(faixas?|intervalos?|classes)\b/.test(nMain)) fx.auto = true;
+  // coluna que já é uma faixa pronta ("Faixa etária", "Faixa de renda familiar" em cadastros): citá-la não pede faixas numéricas novas
+  let nFx = nMain;
+  men.forEach((x) => { if (x.c.tipo === 'cat' && /\bfaixas?\b/.test(x.c.norm)) nFx = nFx.split(x.c.norm).join(' '); });
+  if (/\bfaixas? etarias?\b/.test(nFx)) fx.etaria = true;
+  if ((m = /\bfaixas? de (\d+(?:[.,]\d+)?)\b/.exec(nFx))) fx.passo = agrNumero(m[1]);
+  else if ((m = /\b(\d{1,2}) (?:faixas|grupos|intervalos|classes)\b/.exec(nFx))) fx.n = +m[1];
+  else if (/\b(faixas?|intervalos?|classes)\b/.test(nFx)) fx.auto = true;
   const comFaixa = !!(fx.etaria || fx.passo || fx.n || fx.auto);
 
   const cand = [];        // dimensões candidatas, com posição no texto
