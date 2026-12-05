@@ -19,13 +19,18 @@
   var DESDE = '2026-12';   // a partir de quando as quatro contas do padrão passam a valer (dezembro/2026)
 
   var CATS = ['Moradia', 'Contas da casa', 'Assinaturas', 'Saúde', 'Transporte', 'Educação', 'Cartão e dívidas', 'Impostos', 'Outros'];
-  var CAT_PADRAO = { agua: 'Contas da casa', internet: 'Contas da casa', energia: 'Contas da casa', aluguel: 'Moradia' };
+  var CAT_PADRAO = { agua: 'Contas da casa', internet: 'Contas da casa', energia: 'Contas da casa', aluguel: 'Moradia', tim: 'Contas da casa', academia: 'Saúde' };
 
   var PADRAO = [
     { id: 'agua', nome: 'Água e esgoto', dia: 1, valor: 0, link: '', desde: DESDE, ate: '', icone: '💧', cat: 'Contas da casa', nota: '', aviso: 1 },
     { id: 'internet', nome: 'Internet', dia: 2, valor: 0, link: '', desde: DESDE, ate: '', icone: '🌐', cat: 'Contas da casa', nota: '', aviso: 1 },
     { id: 'energia', nome: 'Energia', dia: 3, valor: 0, link: AMBAR, desde: DESDE, ate: '', icone: '⚡', cat: 'Contas da casa', nota: '', aviso: 1 },
     { id: 'aluguel', nome: 'Aluguel', dia: 5, valor: 0, link: '', desde: DESDE, ate: '', icone: '🏠', cat: 'Moradia', nota: '', aviso: 1 }
+  ];
+  // Despesas acrescentadas depois: entram uma única vez em quem já tem dados salvos (se for excluída, não volta).
+  var SEMEAR = [
+    { id: 'tim', nome: 'Internet e telefone TIM', dia: 1, valor: 83, link: '', desde: DESDE, ate: '', icone: '📱', cat: 'Contas da casa', nota: '', aviso: 1 },
+    { id: 'academia', nome: 'Academia', dia: 30, valor: 150, link: '', desde: DESDE, ate: '', icone: '🏋️', cat: 'Saúde', nota: '', aviso: 1 }
   ];
 
   // ---------------------------------------------------------------- utilidades (puras)
@@ -45,7 +50,8 @@
   function mesCurto(k) { return ehMes(k) ? CURTO[+k.slice(5, 7) - 1] + '/' + k.slice(2, 4) : String(k); }
   function deslocar(k, n) { var t = (+k.slice(0, 4)) * 12 + (+k.slice(5, 7) - 1) + n; return chaveMes(Math.floor(t / 12), (t % 12) + 1); }
   function mesDe(d) { return chaveMes(d.getFullYear(), d.getMonth() + 1); }
-  function dataVenc(k, dia) { return new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, dia); }
+  function ultimoDia(k) { return new Date(+k.slice(0, 4), +k.slice(5, 7), 0).getDate(); }
+  function dataVenc(k, dia) { return new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, Math.min(dia, ultimoDia(k))); }   // dia 29 a 31 em mês curto vence no último dia
   function textoPrazo(f) { return f === 0 ? 'vence hoje' : f > 0 ? 'em ' + f + (f === 1 ? ' dia' : ' dias') : 'atrasada há ' + (-f) + (f === -1 ? ' dia' : ' dias'); }
   function novoId() { return 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
   function compacto(v) { return v >= 1000 ? (Math.round(v / 100) / 10).toString().replace('.', ',') + 'k' : String(Math.round(v)); }
@@ -55,7 +61,7 @@
   function normalizarConta(c, usados) {
     if (!c || typeof c !== 'object') return null;
     var nome = String(c.nome || '').trim().slice(0, 60); if (!nome) return null;
-    var dia = Math.floor(+c.dia); if (!(dia >= 1 && dia <= 28)) dia = 1;
+    var dia = Math.floor(+c.dia); if (!(dia >= 1 && dia <= 31)) dia = 1;
     var valor = +c.valor > 0 ? arred(Math.min(+c.valor, 1e7)) : 0;
     var link = String(c.link || '').trim(); if (!/^https:\/\/[^\s]+$/.test(link) || link.length > 300) link = '';
     var desde = ehMes(c.desde) ? c.desde : DESDE;
@@ -79,7 +85,7 @@
   function normalizarExtra(x, usados) {
     if (!x || typeof x !== 'object') return null;
     var nome = String(x.nome || '').trim().slice(0, 60); if (!nome) return null;
-    var dia = Math.floor(+x.dia); if (!(dia >= 1 && dia <= 28)) dia = 1;
+    var dia = Math.floor(+x.dia); if (!(dia >= 1 && dia <= 31)) dia = 1;
     var valor = +x.valor > 0 ? arred(Math.min(+x.valor, 1e7)) : 0;
     var icone = String(x.icone || '').trim().slice(0, 4) || '🧾';
     var cat = CATS.indexOf(x.cat) >= 0 ? x.cat : 'Outros';
@@ -93,6 +99,8 @@
     e = e && typeof e === 'object' ? e : {};
     var usados = {}, contas = [], extras = {};
     (Array.isArray(e.contas) ? e.contas : JSON.parse(JSON.stringify(PADRAO))).slice(0, 40).forEach(function (c) { var n = normalizarConta(c, usados); if (n) contas.push(n); });
+    var semeados = (Array.isArray(e.semeados) ? e.semeados : []).filter(function (i) { return /^[a-z0-9_-]{1,40}$/i.test(String(i)); }).slice(0, 40);
+
     var ex = e.extras && typeof e.extras === 'object' ? e.extras : {};
     Object.keys(ex).forEach(function (k) {
       if (!ehMes(k) || !Array.isArray(ex[k])) return;
@@ -110,7 +118,18 @@
     var orcamento = +e.orcamento > 0 ? arred(Math.min(+e.orcamento, 1e8)) : 0;
     var orcCat = {};
     if (e.orcCat && typeof e.orcCat === 'object') CATS.forEach(function (c) { var v = +e.orcCat[c]; if (v > 0) orcCat[c] = arred(Math.min(v, 1e8)); });
-    return { contas: contas, pag: pag, extras: extras, orcamento: orcamento, orcCat: orcCat, atualizado: +e.atualizado || 0 };
+    return { contas: contas, semeados: semeados, pag: pag, extras: extras, orcamento: orcamento, orcCat: orcCat, atualizado: +e.atualizado || 0 };
+  }
+
+  // Acrescenta uma única vez as despesas de SEMEAR (TIM, academia) a quem já tem dados; o que for excluído depois não volta.
+  function semear(e) {
+    var usados = {}; e.contas.forEach(function (c) { usados[c.id] = 1; });
+    SEMEAR.forEach(function (s0) {
+      if (e.semeados.indexOf(s0.id) >= 0) return;
+      e.semeados.push(s0.id);
+      if (!usados[s0.id]) { var n = normalizarConta(JSON.parse(JSON.stringify(s0)), usados); if (n) e.contas.push(n); }
+    });
+    return e;
   }
 
   function contaDoExtra(x, chave) {
@@ -150,7 +169,8 @@
   // As despesas de um mês (fixas e avulsas), em ordem de dia, com a situação em relação a "hoje".
   function itensDoMes(estado, chave, hoje) {
     var e = comApto(normalizar(estado)), h = limpa(hoje), out = [], mesAnt = deslocar(chave, -1);
-    function montar(c) {
+    function montar(c0) {
+      var c = c0.dia > ultimoDia(chave) ? Object.assign({}, c0, { dia: ultimoDia(chave) }) : c0;   // dia 30 em fevereiro vira 28/29
       var venc = dataVenc(chave, c.dia), p = (e.pag[chave] || {})[c.id], f = dias(h, venc), pg = p && deIso(p.d), a = (e.pag[mesAnt] || {})[c.id];
       var prev = valorEm(c, chave), prevAnt = valorEm(c, mesAnt), parc = 0;
       if (c.parcelas > 0) parc = (+chave.slice(0, 4)) * 12 + (+chave.slice(5, 7)) - ((+c.desde.slice(0, 4)) * 12 + (+c.desde.slice(5, 7))) + 1;
@@ -277,12 +297,12 @@
   }
 
   // ---------------------------------------------------------------- estado + armazenamento
-  var estado = normalizar(null), aberto = false, painel = null, aba = 'mes', mes = mesDe(new Date()), editando = null, contaEd = null, confirmaExcluir = null, erroForm = '', U = {};
+  var estado = semear(normalizar(null)), aberto = false, painel = null, aba = 'mes', mes = mesDe(new Date()), editando = null, contaEd = null, confirmaExcluir = null, erroForm = '', U = {};
   var filtro = 'todas', periodo = 12, avulsaForm = null, recente = null, restaurar = null;
   var busca = '', ordem = 'dia', catFiltro = '', diaSel = 0, detAberto = {};
   var sync = { ligado: false, texto: 'Só neste aparelho', sujo: false, temporizador: null, carregando: false };
 
-  function lerLocal() { try { var s = localStorage.getItem(CHAVE); return s ? normalizar(JSON.parse(s)) : null; } catch (e) { return null; } }
+  function lerLocal() { try { var s = localStorage.getItem(CHAVE); return s ? semear(normalizar(JSON.parse(s))) : null; } catch (e) { return null; } }
   function gravarLocal() { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (e) { /* sem armazenamento: continua na memória */ } }
 
   function jwt(token) { try { var p = String(token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(decodeURIComponent(escape(atob(p + '==='.slice((p.length + 3) % 4))))); } catch (e) { return null; } }
@@ -328,7 +348,7 @@
     chamar('GET').then(function (d) {
       sync.carregando = false; sync.ligado = true;
       var f = d && d.fields, remoto = null;
-      try { remoto = f && f.json ? normalizar(JSON.parse(f.json.stringValue)) : null; } catch (e) { remoto = null; }
+      try { remoto = f && f.json ? semear(normalizar(JSON.parse(f.json.stringValue))) : null; } catch (e) { remoto = null; }
       if (remoto && remoto.atualizado > estado.atualizado) {
         if (silencioso === true && (editando || contaEd || avulsaForm || restaurar)) return;   // em segundo plano, não apaga o que está sendo digitado
         estado = remoto; gravarLocal(); desenhar(); marcarBotao(); dizer('Sincronizado (dados mais novos de outro aparelho)', 'ok'); }
@@ -530,13 +550,13 @@
   function formAvulsa(c, nova) {
     var nome = h('input', { type: 'text', maxlength: '60', value: c.nome, placeholder: 'ex.: IPTU, conserto da geladeira', 'aria-label': 'Nome da despesa avulsa' });
     var icone = h('input', { type: 'text', maxlength: '4', value: c.icone, 'aria-label': 'Ícone (emoji)' });
-    var dia = h('input', { type: 'number', min: '1', max: '28', inputmode: 'numeric', value: String(c.dia), 'aria-label': 'Dia do vencimento' });
+    var dia = h('input', { type: 'number', min: '1', max: '31', inputmode: 'numeric', value: String(c.dia), 'aria-label': 'Dia do vencimento' });
     var valor = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(c.valor), placeholder: 'opcional', 'aria-label': 'Valor em reais' });
     var cat = seletorCat(c.cat), msg = h('p', { class: 'dp-erro', role: 'alert', text: erroForm });
     function gravar() {
       var d = { id: c.id, nome: nome.value.trim(), dia: Math.floor(+dia.value), valor: lerNum(valor.value), icone: icone.value.trim(), cat: cat.value };
       if (!d.nome) { erroForm = 'Escreva o nome da despesa.'; msg.textContent = erroForm; nome.focus(); return; }
-      if (!(d.dia >= 1 && d.dia <= 28)) { erroForm = 'O dia do vencimento vai de 1 a 28.'; msg.textContent = erroForm; dia.focus(); return; }
+      if (!(d.dia >= 1 && d.dia <= 31)) { erroForm = 'O dia do vencimento vai de 1 a 31.'; msg.textContent = erroForm; dia.focus(); return; }
       var n = normalizarExtra(d, idsUsados(c.id)), k = mes;
       if (!n) { erroForm = 'Não consegui salvar essa despesa.'; msg.textContent = erroForm; return; }
       mudar(nova ? 'Despesa avulsa adicionada.' : 'Despesa avulsa alterada.', function () {
@@ -548,7 +568,7 @@
     [nome, dia, valor, icone].forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); gravar(); } }); });
     return h('div', { class: 'dp-form' }, [
       h('label', { class: 'larga' }, [h('span', { text: 'Despesa avulsa em ' + mesNome(mes) }), nome]),
-      h('label', {}, [h('span', { text: 'Dia (1 a 28)' }), dia]), h('label', {}, [h('span', { text: 'Valor (R$)' }), valor]),
+      h('label', {}, [h('span', { text: 'Dia (1 a 31)' }), dia]), h('label', {}, [h('span', { text: 'Valor (R$)' }), valor]),
       h('label', {}, [h('span', { text: 'Categoria' }), cat]), h('label', {}, [h('span', { text: 'Ícone' }), icone]),
       msg,
       h('div', { class: 'dp-edit-b' }, [
@@ -720,7 +740,7 @@
       barra = h('div', { class: 'dp-tools' }, [campo, ord]);
     }
     var avulsa = avulsaForm === '__nova'
-      ? formAvulsa({ id: novoId(), nome: '', dia: mes === mesDe(hoje) ? Math.min(28, hoje.getDate()) : 10, valor: 0, icone: '🧾', cat: 'Outros' }, true)
+      ? formAvulsa({ id: novoId(), nome: '', dia: mes === mesDe(hoje) ? Math.min(31, hoje.getDate()) : 10, valor: 0, icone: '🧾', cat: 'Outros' }, true)
       : h('button', { type: 'button', class: 'dp-btn dp-add', text: '＋ Despesa avulsa neste mês', title: 'Uma despesa que vale só para este mês (IPTU, conserto, matrícula…)', on: { click: function () { avulsaForm = '__nova'; editando = null; erroForm = ''; desenhar(); } } });
     return h('div', { class: 'dp-2col' }, [
       h('div', { class: 'dp-col-e' }, [navMes(), hero(itens, r), prog, orcBarra(r), h('div', { class: 'dp-minis' }, minis), blocoCalendario(itens), blocoCategorias(itens), acoes]),
@@ -736,7 +756,7 @@
     var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Paulus//Despesas//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Despesas mensais'];
     e.contas.forEach(function (c) {
       var d0 = dataVenc(c.desde, c.dia), fim = new Date(d0.getTime()); fim.setDate(fim.getDate() + 1);
-      var rr = 'RRULE:FREQ=MONTHLY;BYMONTHDAY=' + c.dia + (c.ate ? ';UNTIL=' + dataIso(dataVenc(c.ate, c.dia)).replace(/-/g, '') : '');
+      var rr = 'RRULE:FREQ=MONTHLY;BYMONTHDAY=' + (c.dia > 28 ? [28, 29, 30, 31].filter(function (n) { return n <= c.dia; }).join(',') + ';BYSETPOS=-1' : c.dia) + (c.ate ? ';UNTIL=' + dataIso(dataVenc(c.ate, c.dia)).replace(/-/g, '') : '');
       var aviso = c.aviso == null ? 1 : c.aviso;
       L.push('BEGIN:VEVENT', 'UID:despesa-' + c.id + '@paulus', 'DTSTAMP:' + carimbo, 'DTSTART;VALUE=DATE:' + dataIso(d0).replace(/-/g, ''), 'DTEND;VALUE=DATE:' + dataIso(fim).replace(/-/g, ''), rr,
         'SUMMARY:' + icsTexto(c.nome + ' vence hoje' + (c.valor > 0 ? ' · ' + moeda(c.valor) : '')),
@@ -770,7 +790,7 @@
   function formConta(c, nova) {
     var nome = h('input', { type: 'text', maxlength: '60', value: c.nome, placeholder: 'ex.: Condomínio', 'aria-label': 'Nome da despesa' });
     var icone = h('input', { type: 'text', maxlength: '4', value: c.icone, 'aria-label': 'Ícone (emoji)' });
-    var dia = h('input', { type: 'number', min: '1', max: '28', inputmode: 'numeric', value: String(c.dia), 'aria-label': 'Dia do vencimento' });
+    var dia = h('input', { type: 'number', min: '1', max: '31', inputmode: 'numeric', value: String(c.dia), 'aria-label': 'Dia do vencimento' });
     var valor = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(c.valor), placeholder: 'opcional', 'aria-label': 'Valor padrão em reais' });
     var link = h('input', { type: 'url', maxlength: '300', value: c.link, placeholder: 'https://… (site onde se paga)', 'aria-label': 'Site para pagar' });
     var nota = h('input', { type: 'text', maxlength: '200', value: c.nota || '', placeholder: 'Pix, código de barras, nº do cliente…', 'aria-label': 'Dados para pagamento' });
@@ -806,7 +826,7 @@
     function gravar() {
       var d = ler();
       if (!d.nome) { erroForm = 'Escreva o nome da despesa.'; msg.textContent = erroForm; nome.focus(); return; }
-      if (!(d.dia >= 1 && d.dia <= 28)) { erroForm = 'O dia do vencimento vai de 1 a 28.'; msg.textContent = erroForm; dia.focus(); return; }
+      if (!(d.dia >= 1 && d.dia <= 31)) { erroForm = 'O dia do vencimento vai de 1 a 31.'; msg.textContent = erroForm; dia.focus(); return; }
       if (parcelas.value !== '' && !(d.parcelas >= 2 && d.parcelas <= 360)) { erroForm = 'Parcelas: de 2 a 360 (ou deixe em branco).'; msg.textContent = erroForm; parcelas.focus(); return; }
       if (d.parcelas >= 2) d.ate = '';   // com parcelas, o último mês é calculado
       if (d.ate && d.ate < d.desde) { erroForm = '“Vale até” não pode ser antes de “Vale desde”.'; msg.textContent = erroForm; ate.focus(); return; }
@@ -824,7 +844,7 @@
     var atualMes = mesDe(hojeData()), podeEncerrar = !nova && (!c.ate || c.ate > atualMes) && c.desde <= atualMes;
     return h('div', { class: 'dp-form' }, [
       h('label', { class: 'larga' }, [h('span', { text: 'Nome' }), nome]),
-      h('label', {}, [h('span', { text: 'Dia (1 a 28)' }), dia]), h('label', {}, [h('span', { text: 'Valor padrão (R$)' }), valor]),
+      h('label', {}, [h('span', { text: 'Dia (1 a 31)' }), dia]), h('label', {}, [h('span', { text: 'Valor padrão (R$)' }), valor]),
       h('label', {}, [h('span', { text: 'Categoria' }), cat]), h('label', {}, [h('span', { text: 'Ícone' }), icone]),
       h('label', { class: 'larga' }, [h('span', { text: 'Site para pagar (opcional)' }), link]),
       h('label', { class: 'larga' }, [h('span', { text: 'Dados para pagamento (opcional, com botão de copiar)' }), nota]),
@@ -1272,7 +1292,7 @@
     normalizar: normalizar, itensDoMes: itensDoMes, resumoMes: resumoMes, atrasadasGeral: atrasadasGeral, historico: historico,
     ultimoPago: ultimoPago, montarTexto: montarTexto, primeiroMes: primeiroMes,
     valorEm: valorEm, mediaPaga: mediaPaga, categoriasDoMes: categoriasDoMes, pontualidade: pontualidade,
-    montarIcs: montarIcs, montarCsv: montarCsv, abrir: mostrar, padrao: PADRAO, ambar: AMBAR, deslocar: deslocar, categorias: CATS
+    montarIcs: montarIcs, montarCsv: montarCsv, abrir: mostrar, padrao: PADRAO, semear: semear, semeadas: SEMEAR, ambar: AMBAR, deslocar: deslocar, categorias: CATS
   };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
