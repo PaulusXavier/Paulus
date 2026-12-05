@@ -82,9 +82,9 @@
         return destino;
       }
       function caminhoDe(destino) { return destino.charAt(0) === '/' ? destino.slice(1) : (destino.indexOf('xl/') === 0 ? destino : 'xl/' + destino.replace(/^\.\//, '')); }
-      // abas visíveis (até 8), na ordem do arquivo; sem lista, cai na folha 1 como antes
+      // abas visíveis (até 30), na ordem do arquivo; sem lista, cai na folha 1 como antes
       var abas = [], re = /<sheet\b([^>]*)\/?\s*>/gi, sh;
-      while ((sh = re.exec(wb)) && abas.length < 8) {
+      while ((sh = re.exec(wb)) && abas.length < 30) {
         if (/^(hidden|veryHidden)$/i.test(attr(sh[1], 'state'))) continue;
         abas.push({ nome: esc(attr(sh[1], 'name')) || ('Aba ' + (abas.length + 1)), destino: alvoDe(attr(sh[1], 'r:id')) });
       }
@@ -115,7 +115,7 @@
         var cheias = fs.filter(function (f) { return f.texto.replace(/\s/g, '').length > 0; });
         if (!cheias.length) { if (!fs.some(function (f) { return f.texto !== ''; }) && abas.length === 1 && !fs[0].texto) throw new Error('xlsx-folha'); throw new Error('xlsx-vazio'); }
         // o texto padrão continua sendo o da primeira aba com conteúdo; as outras ficam em "folhas" para quem quiser escolher
-        return cheias.length > 1 ? { texto: cheias[0].texto, folhas: cheias.slice(0, 8) } : cheias[0].texto;
+        return cheias.length > 1 ? { texto: cheias[0].texto, folhas: cheias.slice(0, 30) } : cheias[0].texto;
       });
     });
   }

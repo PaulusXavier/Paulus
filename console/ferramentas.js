@@ -1003,11 +1003,15 @@
     var D = window.PaulusDocs, fonte = an.length && D && D.ler ? D.ler(an.slice(0, 1)) : Promise.resolve(d || null);
     Promise.resolve(fonte).then(function (doc) {
       if (tk !== gf.token || !doc || !doc.texto) return;
+      // planilha de cadastro (responsáveis + dependentes + oficinas): cria as abas Famílias, Dependentes e Oficinas (cada responsável = uma família)
+      var pr0 = P();
+      try { if (pr0 && pr0.grafico && pr0.grafico.cadastro) doc = pr0.grafico.cadastro(doc) || doc; } catch (e) { /* segue com a tabela como veio */ }
       gf.doc = doc;
       var fl = (doc.folhas || []).filter(function (x) { return x && x.nome && x.texto; });
       u.aba.textContent = ''; fl.forEach(function (x) { u.aba.appendChild(h('option', { value: x.nome, text: x.nome })); });
       u.abaBox.hidden = fl.length < 2;
       gfPerfilAba(); gfBotoes();
+      if (doc.cadastro && pr0 && pr0.grafico && pr0.grafico.cadastroResumo) u.tabela.textContent += ' · ' + pr0.grafico.cadastroResumo(doc) + ' Escolha a aba no campo “Aba do Excel”.';
     }).catch(function () { /* sem sugestão de coluna: dá para digitar */ });
   }
 
