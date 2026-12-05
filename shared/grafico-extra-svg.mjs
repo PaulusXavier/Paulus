@@ -12,7 +12,7 @@ export const gexFmt = (x, dec) => (gexFin(x) ? Number(x).toLocaleString('pt-BR',
 export const gexCsv = (linhas) => linhas.map((l) => l.map((c) => { const t = typeof c === 'number' ? (Number.isFinite(c) ? String(Math.round(c * 10000) / 10000).replace('.', ',') : '') : String(c == null ? '' : c); return /[;"\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }).join(';')).join('\r\n') + '\r\n';
 export const gexN = (x) => String(Math.round(x * 100) / 100);
 export const gexCorta = (s, n) => { const t = String(s == null ? '' : s); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
-export const GEX_PAL = ['#1769aa', '#e07621', '#339966', '#a64d79', '#7e57c2', '#008c95', '#d44a4a', '#687864'];
+export const GEX_PAL = ['#118DFF', '#12239E', '#E66C37', '#6B007B', '#E044A7', '#744EC2', '#D9B300', '#D64550'];
 export const GEX_CINZA = '#9aa7b0';
 
 export function gexPasso(bruto) { const e = Math.pow(10, Math.floor(Math.log10(bruto))), f = bruto / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e; }

@@ -14,6 +14,7 @@ import { graficoV47Responder } from './grafico-v47.mjs';
 import { graficoNovosResponder, graficoSemTitulo, graficoTituloPersonalizado } from './grafico-novos.mjs';
 import { agruparMinimo } from './tabela-agrupar.mjs';
 import { aparenciaLer, aparenciaAplicar } from './grafico-aparencia.mjs';
+import { temaPowerBI } from './grafico-tema-pbi.mjs';
 
 // Proteção de grupos pequenos ("ocultando grupos com menos de 5 casos"): só entrega o desenho de quem aplicou a proteção
 // (o gráfico vem marcado com `protegido`). Os demais não são desenhados: é melhor avisar do que mostrar grupo pequeno em silêncio.
@@ -30,5 +31,5 @@ export function graficoDesenhar(pedido, tabelaCsv) {
       texto: 'Você pediu para ocultar grupos com menos de ' + k + ' casos, mas este tipo de gráfico ainda não aplica essa proteção, então não o desenhei. Aplicam: barras, colunas, pizza, linhas, áreas, mapa de calor, pareto, treemap, waffle, funil, cascata, radar, pirâmide, boxplot, violino, densidade, acumulada, QQ, sankey, nuvem, tiras e média com IC. Para os demais, tire a proteção e confira os grupos pequenos antes de compartilhar.'
     };
   }
-  return ap && r && r.svg ? aparenciaAplicar(r, ap.opcoes, tabelaCsv) : r;
+  return temaPowerBI(ap && r && r.svg ? aparenciaAplicar(r, ap.opcoes, tabelaCsv) : r);   // tema Power BI por cima de qualquer tipo de gráfico (shared/grafico-tema-pbi.mjs)
 }

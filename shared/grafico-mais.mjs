@@ -22,7 +22,7 @@ const gmxFmt = (x, dec) => (gmxFin(x) ? Number(x).toLocaleString('pt-BR', { maxi
 const gmxN = (x) => String(Math.round(x * 100) / 100);
 const gmxCorta = (s, n) => { const t = String(s == null ? '' : s); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 const gmxSoma = (a) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; };
-const GMX_PAL = ['#1769aa', '#e07621', '#339966', '#a64d79', '#7e57c2', '#008c95', '#d44a4a', '#687864'];
+const GMX_PAL = ['#118DFF', '#12239E', '#E66C37', '#6B007B', '#E044A7', '#744EC2', '#D9B300', '#D64550'];
 const GMX_CINZA = '#9aa7b0';
 const GMX_MAX_CATS = 60, GMX_MAX_PONTOS = 400, GMX_MAX_SERIES = 8, GMX_MAX_BARRAS_H = 30, GMX_MAX_CAIXAS = 12, GMX_MAX_CALOR_L = 25, GMX_MAX_CALOR_C = 15, GMX_MAX_CORR = 12;
 const GMX_AVISO = 'A base não saiu deste aparelho e não consumiu cota de IA.';

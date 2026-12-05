@@ -16,7 +16,7 @@ import { psiLerTabela, psiNorm } from './psicometria.mjs';
 import { graficoMaisSVG } from './grafico-mais.mjs';
 
 export const APR_PALETAS = {
-  padrao: { nome: 'Padrão', cores: ['#1769aa', '#e07621', '#339966', '#a64d79', '#7e57c2', '#008c95', '#d44a4a', '#687864'] },
+  padrao: { nome: 'Padrão', cores: ['#118DFF', '#12239E', '#E66C37', '#6B007B', '#E044A7', '#744EC2', '#D9B300', '#D64550'] },
   daltonismo: { nome: 'Daltonismo (Okabe-Ito)', cores: ['#0072b2', '#e69f00', '#009e73', '#cc79a7', '#56b4e9', '#d55e00', '#7a7a7a', '#332288'] },
   suave: { nome: 'Suave', cores: ['#5b8fb9', '#e8a06a', '#7fb88f', '#c98aa8', '#9d8bd0', '#6bb5b9', '#d98080', '#97a594'] },
   frio: { nome: 'Tons frios', cores: ['#0b4f87', '#1769aa', '#2f8fc9', '#008c95', '#3f9fa5', '#5b8fb9', '#3a6ea5', '#6a8fa3'] },

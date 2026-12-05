@@ -166,7 +166,7 @@ export function graficoResponder(texto, conteudoTabela) {
 
 export function graficoSVG(g) {
   if (!g || !['barras', 'linha', 'pizza', 'histograma', 'dispersao'].includes(g.tipo)) return '';
-  const W = 960, H = 560, pal = ['#1769aa', '#e07621', '#339966', '#a64d79', '#7e57c2', '#008c95', '#d44a4a', '#687864'];
+  const W = 960, H = 560, pal = ['#118DFF', '#12239E', '#E66C37', '#6B007B', '#E044A7', '#744EC2', '#D9B300', '#D64550'];
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="titulo desc"><title id="titulo">${xml(g.titulo)}</title><desc id="desc">${xml(g.tipo === 'dispersao' ? `${g.pontos.length} pontos; ${g.xLabel} por ${g.yLabel}` : `${g.labels.length} valores; ${g.yLabel}`)}</desc><rect width="100%" height="100%" fill="#ffffff"/><style>text{font-family:Arial,sans-serif;fill:#263238}.grid{stroke:#d9e1e5;stroke-width:1}.axis{stroke:#596a73;stroke-width:1.4}.title{font-size:24px;font-weight:700}.label{font-size:14px}.small{font-size:12px;fill:#455a64}</style><text class="title" x="480" y="34" text-anchor="middle">${xml(g.titulo)}</text>`;
   const left = 100, right = 920, top = 80, bottom = 455, plotW = right - left, plotH = bottom - top;
   if (g.tipo === 'pizza') {
@@ -186,10 +186,14 @@ export function graficoSVG(g) {
     pts.forEach((p) => { const x = left + (p.x - xmin) / xr * plotW, y = bottom - (p.y - ymin) / yr * plotH; s += `<circle cx="${x}" cy="${y}" r="5" fill="${pal[0]}" fill-opacity=".72"/>`; });
     s += `<line class="axis" x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}"/><text class="label" x="510" y="520" text-anchor="middle">${xml(g.xLabel)}</text><text class="label" transform="translate(24 280) rotate(-90)" text-anchor="middle">${xml(g.yLabel)}</text>`;
   } else {
-    const labels = g.labels || [], vals = (g.values || []).map((v) => Number(v) || 0), max = Math.max(0, ...vals), min = Math.min(0, ...vals), span = max - min || 1;
+    const labels = g.labels || [], vals = (g.values || []).map((v) => Number(v) || 0), min = Math.min(0, ...vals);
+    let max = Math.max(0, ...vals);
+    if (g.tipo === 'histograma' && max > 0) { const e = Math.pow(10, Math.floor(Math.log10(max))), f = max / e; max = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 4 ? 4 : f <= 5 ? 5 : 10) * e; }   // topo do eixo em número redondo (1.597 vira 2.000)
+    const span = max - min || 1;
     if (g.tipo === 'barras') {
-      const rowH = Math.min(30, plotH / Math.max(1, labels.length)), startY = top + 4;
-      labels.forEach((lab, i) => { const y = startY + i * rowH, ww = Math.max(1, (vals[i] - min) / span * 590); s += `<text class="label" x="${left - 12}" y="${y + rowH * .7}" text-anchor="end">${xml(String(lab).slice(0, 26))}</text><rect x="${left}" y="${y + 2}" width="${ww}" height="${Math.max(6, rowH - 6)}" rx="3" fill="${pal[i % pal.length]}"/><text class="small" x="${Math.min(right - 5, left + ww + 7)}" y="${y + rowH * .7}">${fmt(vals[i])}</text>`; });
+      const rowH = Math.min(30, plotH / Math.max(1, labels.length)), startY = top + 4, corta = (t) => (String(t).length > 32 ? String(t).slice(0, 31) + '…' : String(t));
+      const lb = Math.min(300, 28 + Math.max(1, ...labels.map((l) => corta(l).length)) * 7), esc = (right - lb - 70);
+      labels.forEach((lab, i) => { const y = startY + i * rowH, ww = Math.max(1, (vals[i] - min) / span * esc); s += `<text class="label" x="${lb - 12}" y="${y + rowH * .7}" text-anchor="end">${xml(corta(lab))}</text><rect x="${lb}" y="${y + 2}" width="${ww}" height="${Math.max(6, rowH - 6)}" fill="${pal[0]}"/><text class="small" x="${Math.min(right - 5, lb + ww + 7)}" y="${y + rowH * .7}">${fmt(vals[i])}</text>`; });
     } else {
       for (let i = 0; i <= 4; i++) { const y = top + plotH * i / 4, v = max - span * i / 4; s += `<line class="grid" x1="${left}" y1="${y}" x2="${right}" y2="${y}"/><text class="small" x="${left - 12}" y="${y + 4}" text-anchor="end">${fmt(v)}</text>`; }
       if (g.tipo === 'histograma') {
@@ -202,6 +206,12 @@ export function graficoSVG(g) {
       }
       s += `<line class="axis" x1="${left}" y1="${bottom}" x2="${right}" y2="${bottom}"/><text class="label" x="510" y="520" text-anchor="middle">${xml(g.xLabel || '')}</text><text class="label" transform="translate(24 280) rotate(-90)" text-anchor="middle">${xml(g.yLabel || '')}</text>`;
     }
+  }
+  if (g.tipo === 'barras' && (g.labels || []).length < 14) {   // poucas barras: o cartão encolhe em vez de sobrar espaço em branco
+    const H2 = Math.max(260, Math.round(top + 4 + (g.labels || []).length * Math.min(30, plotH / Math.max(1, (g.labels || []).length)) + 56));
+    s = s.replace(`viewBox="0 0 ${W} ${H}"`, `viewBox="0 0 ${W} ${H2}"`);
+    s += `<text class="small" x="480" y="${H2 - 12}" text-anchor="middle">Gráfico calculado localmente · Paulus</text></svg>`;
+    return s;
   }
   s += '<text class="small" x="480" y="548" text-anchor="middle">Gráfico calculado localmente · Paulus</text></svg>';
   return s;

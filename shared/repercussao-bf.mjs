@@ -126,7 +126,7 @@ function rpMontar(det) {
       cs.linhas.forEach((r) => { const k = rpDig(r[ci]); if (!k) return; const nm = nomeCras(cs.nome); if (crasDe.has(k) && crasDe.get(k) !== nm) multi.add(k); crasDe.set(k, nm); });
     });
   }
-  const semCras = 'Sem CRAS (não consta nas abas por CRAS)';
+  const semCras = 'Sem CRAS';
 
   // integrantes (preenche o responsável para baixo nas linhas de continuação)
   const ints = [], fams = new Map(); let atual = null, continuacao = 0, semBairro = 0;
