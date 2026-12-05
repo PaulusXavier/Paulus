@@ -4,9 +4,12 @@
 // A visão (worker/visao.mjs) só recebe imagens quando o console decide encaminhá-las; este arquivo prepara o conteúdo localmente.
 (function () {
   'use strict';
-  var MAX_BYTES = 25 * 1024 * 1024, MAX_PAGINAS = 80, MAX_PAGINAS_OCR = 5, MAX_CHARS = 600000;
+  var MAX_BYTES = 25 * 1024 * 1024, MAX_PAGINAS = 80, MAX_PAGINAS_OCR = 5, MAX_CHARS = 600000,
+      // Tabelas (CSV, TSV, XLSX, ODS) podem ser grandes: ficam inteiras no aparelho (as contas são locais). Só o trecho inicial vai à IA (shared/documento.mjs).
+      MAX_CHARS_TAB = 26 * 1024 * 1024, MAX_LINHAS_TAB = 1048576, TABELA = { csv: 1, tsv: 1, xlsx: 1, ods: 1 };
   var TEXTO = { txt: 1, md: 1, csv: 1, tsv: 1, json: 1, xml: 1, html: 1, htm: 1, rtf: 1 };
   var PACOTE = { docx: 1, xlsx: 1, pptx: 1, odt: 1, ods: 1, odp: 1 };
+  var cortadoTab = false;   // a leitura de planilha parou no limite de linhas ou de tamanho
   var cache = typeof WeakMap === 'function' ? new WeakMap() : null, leitor = null;
   function ext(f) { var m = /\.([a-z0-9]+)$/i.exec((f && f.name) || ''); return m ? m[1].toLowerCase() : ''; }
   function ehImagem(f) { var e = ext(f), t = (f && f.type || '').toLowerCase(); return /^image\/(jpeg|png|webp|gif|bmp|avif|heic|heif)$/.test(t) || /^(png|jpe?g|webp|gif|bmp|avif|heic|heif)$/.test(e); }
@@ -90,7 +93,8 @@
         var linhas = [], rm = /<row\b[^>]*>([\s\S]*?)<\/row>/gi, row;
         function indiceCol(ref) { var letras = (/^[A-Z]+/i.exec(ref) || ['A'])[0].toUpperCase(), n = 0; for (var z = 0; z < letras.length; z++) n = n * 26 + letras.charCodeAt(z) - 64; return n - 1; }
         function fuga(v) { v = String(v == null ? '' : v).replace(/[\r\n]+/g, ' '); return /[\t"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-        while ((row = rm.exec(xml)) && linhas.length < 15000) {
+        var chars = 0;
+        while ((row = rm.exec(xml)) && linhas.length < MAX_LINHAS_TAB) {
           var celulas = [], cm = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/gi, c;
           while ((c = cm.exec(row[1]))) {
             var ref = attr(c[1], 'r'), tipo = attr(c[1], 't'), mi = /<v\b[^>]*>([\s\S]*?)<\/v>/i.exec(c[2] || ''), valor = mi ? limpar(mi[1]) : '';
@@ -99,9 +103,10 @@
             else valor = esc(valor);
             celulas[indiceCol(ref)] = valor;
           }
-          linhas.push((celulas.length ? celulas : ['']).map(fuga).join('\t'));
-          if (linhas.join('\n').length > MAX_CHARS) break;
+          var lin = (celulas.length ? celulas : ['']).map(fuga).join('\t'); linhas.push(lin); chars += lin.length + 1;
+          if (chars > MAX_CHARS_TAB) break;
         }
+        if (row) cortadoTab = true;
         return linhas.join('\n');
       }
       return Promise.all(abas.map(function (ab, i) {
@@ -128,7 +133,8 @@
       var linhas = [], rm = /<table:table-row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/table:table-row>)/gi, row;
       function attr(s, n) { var re = new RegExp('(?:^|\\s)' + n.replace(':', '\\:') + '="([^"]*)"'); var m = re.exec(s); return m ? m[1] : ''; }
       function fuga(v) { v = String(v == null ? '' : v).replace(/[\r\n]+/g, ' '); return /[\t"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-      while ((row = rm.exec(corpo)) && linhas.length < 15000) {
+      var chars = 0;
+      while ((row = rm.exec(corpo)) && linhas.length < MAX_LINHAS_TAB) {
         var cells = [], cm = /<table:(?:table-cell|covered-table-cell)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/table:(?:table-cell|covered-table-cell)>)/gi, c, col = 0;
         while ((c = cm.exec(row[2] || '')) && col < 512) {
           var inn = c[2] || '', p = /<text:(?:p|h)\b[^>]*>([\s\S]*?)<\/text:(?:p|h)>/gi, m, pars = [];
@@ -138,10 +144,11 @@
           var rep = Math.min(512 - col, Math.max(1, Number(attr(c[1], 'table:number-columns-repeated')) || 1));
           for (var z = 0; z < rep; z++) cells[col++] = fuga(valor);
         }
-        var linha = cells.join('\t'), repetir = Math.min(15000 - linhas.length, Math.max(1, Number(attr(row[1], 'table:number-rows-repeated')) || 1));
-        for (var r = 0; r < repetir; r++) linhas.push(linha);
-        if (linhas.join('\n').length > MAX_CHARS) break;
+        var linha = cells.join('\t'), repetir = Math.min(MAX_LINHAS_TAB - linhas.length, Math.max(1, Number(attr(row[1], 'table:number-rows-repeated')) || 1));
+        for (var r = 0; r < repetir; r++) { linhas.push(linha); chars += linha.length + 1; }
+        if (chars > MAX_CHARS_TAB) break;
       }
+      if (row) cortadoTab = true;
       if (!linhas.length) throw new Error('ods-vazio');
       return linhas.join('\n');
     });
@@ -159,6 +166,7 @@
   }
   function textoOutro(s, formato) {
     s = String(s || '');
+    if (formato === 'csv' || formato === 'tsv') return s.replace(/^\uFEFF/, '').trim();   // tabela: nada de tirar "<...>" nem juntar tabs
     if (formato === 'json') { try { return JSON.stringify(JSON.parse(s), null, 2); } catch (e) { return s; } }
     if (formato === 'rtf') return s.replace(/\\'[0-9a-f]{2}/gi, function (m) { return String.fromCharCode(parseInt(m.slice(2), 16)); })
       .replace(/\\u(-?\d+)\??/g, function (_m, n) { var c = Number(n); return String.fromCharCode(c < 0 ? c + 65536 : c); })
@@ -264,7 +272,7 @@
   function aceita(f) { return !!f && typeof f.name === 'string'; }
   function uma(f) {
     if (cache && cache.has(f)) return cache.get(f);
-    var e = ext(f), p;
+    var e = ext(f), p; cortadoTab = false;
     if (ehImagem(f)) p = Promise.resolve({ erro: f.name + ': imagem anexada; use uma pergunta visual. Imagens não são lidas como texto.' });
     else if (!legivel(f)) { p = outro(f).then(function (t) { return { nome: f.name, texto: String(t).replace(/\u0000/g, '').trim() || f.name }; }).catch(function () { return { erro: f.name + ': não consegui abrir este arquivo.' }; }); if (cache) cache.set(f, p); return p; }
     else if (f.size > MAX_BYTES) p = Promise.resolve({ erro: f.name + ': maior que 25 MB.' });
@@ -275,9 +283,13 @@
       if (t && typeof t === 'object' && Array.isArray(t.imagens)) return t;
       var folhas = t && typeof t === 'object' && Array.isArray(t.folhas) ? t.folhas : null;
       if (t && typeof t === 'object' && typeof t.texto === 'string') t = t.texto;
-      t = String(t).replace(/\u0000/g, '').replace(/[ \t]+\n/g, '\n').trim().slice(0, MAX_CHARS);
+      var limite = TABELA[e] ? MAX_CHARS_TAB : MAX_CHARS, cortado = (TABELA[e] && cortadoTab) || String(t).length > limite;
+      t = String(t).replace(/\u0000/g, '').replace(/[ \t]+\n/g, '\n').trim().slice(0, limite);
+      if (cortado && TABELA[e]) { var ult = t.lastIndexOf('\n'); if (ult > 0 && t.length >= limite - 1) t = t.slice(0, ult); }   // não deixa meia linha no fim
       if (t.length < 40) return { erro: f.name + ': não achei texto nem consegui preparar páginas escaneadas para ler.' };
-      return folhas ? { nome: f.name, texto: t, folhas: folhas } : { nome: f.name, texto: t };
+      var res = folhas ? { nome: f.name, texto: t, folhas: folhas } : { nome: f.name, texto: t };
+      if (cortado && TABELA[e]) res.cortado = t.split('\n').length;
+      return res;
     }).catch(function (er) {
       var m = er && er.message, nome = er && er.name;
       return { erro: m === 'LEITOR' ? 'Falta instalar o leitor de PDF do Paulus (veja docs/DOCUMENTOS.md).' : nome === 'PasswordException' ? f.name + ': o PDF tem senha.' : f.name + ': não consegui ler este arquivo.' };
@@ -293,7 +305,7 @@
       if (escaneado.length) return escaneado.length === 1 ? escaneado[0] : { erro: 'Leia um PDF escaneado por vez.' };
       var ok = rs.filter(function (r) { return r.texto; });
       if (!ok.length) return rs[0] || { erro: 'Não há arquivo para ler.' };
-      return { nome: ok.map(function (r) { return r.nome; }).join(', '), folhas: ok.length === 1 ? ok[0].folhas : undefined, texto: ok.length === 1 ? ok[0].texto : ok.map(function (r) { return '=== ' + r.nome + ' ===\n' + r.texto; }).join('\n\n') };
+      return { nome: ok.map(function (r) { return r.nome; }).join(', '), cortado: ok.length === 1 ? ok[0].cortado : undefined, folhas: ok.length === 1 ? ok[0].folhas : undefined, texto: ok.length === 1 ? ok[0].texto : ok.map(function (r) { return '=== ' + r.nome + ' ===\n' + r.texto; }).join('\n\n') };
     });
   }
 

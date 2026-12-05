@@ -991,7 +991,7 @@
         if (typeof window.confirm !== 'function' || !window.confirm(avisoPrivacidade)) return { tipo: 'erro', texto: 'Leitura cancelada. Anexe uma versão sem dados pessoais ou um PDF com texto selecionável.', fontes: [], avisos: [] };
         docAtivo = null; renderAnexos();
       }
-      if (d && d.texto) { docAtivo = d; renderAnexos(); }
+      if (d && d.texto) { docAtivo = d; renderAnexos(); if (d.cortado) aviso(d.nome + ': tabela muito grande, li as primeiras ' + Number(d.cortado).toLocaleString('pt-BR') + ' linhas (limite do aparelho). As contas valem só para essas linhas; divida o arquivo para analisar o resto.'); }
       return P.perguntar(texto, {
       arquivos: querPdf ? arqs : docArqs, documento: querPdf ? null : docAtivo, imagem: foto && foto.dados ? foto : undefined,
       imagens: d && d.pdfEscaneado ? d.imagens : undefined, pdfEscaneado: !!(d && d.pdfEscaneado), paginasTotal: d && d.paginasTotal,
