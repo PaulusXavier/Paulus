@@ -41,6 +41,9 @@ Sem a regra, o painel avisa e continua salvando só neste aparelho.
 - Aviso vermelho quando há despesa em atraso em outros meses (o botão **Ver** abre o mês mais antigo já filtrado em “Em atraso”).
 - **📅 Calendário** baixa um arquivo .ics com lembretes que **se repetem todo mês**. **📋 Copiar resumo** copia o mês em texto, pronto para o WhatsApp. **🖨️ Imprimir / PDF** abre a impressão do navegador com um layout limpo (escolha “Salvar como PDF”).
 
+### Parcela do apartamento
+A parcela do autofinanciamento (painel Apartamento) aparece sozinha na aba Mês, em **Moradia**, no dia e valor definidos lá, com “parcela 9/24”, ↗ para pegar o boleto no portal da Obra Prima e entra nos totais, no calendário do mês, no resumo, no histórico e na planilha. Os dados continuam **só no painel Apartamento** (fonte única): marcar como paga ou registrar o valor realmente pago (✎) em um painel vale para o outro, inclusive o **Desfazer**. Valor, dia e número de parcelas se ajustam no painel Apartamento; na aba Contas há um cartão informando isso. Ela não é gravada no documento das despesas nem vai no .json de cópia. Sem o painel Apartamento carregado, nada muda.
+
 ### Aba Contas
 - Cadastre despesas fixas: nome, dia 1 a 28, valor padrão opcional, **categoria**, ícone, site para pagar, **dados para pagamento**, “vale desde”, “vale até” e **lembrete (dias antes, 0 a 7)**, usado no calendário.
 - **Parcelas** (2 a 360, opcional): a despesa termina sozinha na última parcela (o “vale até” é calculado) e a lista mostra “parcela 3/12”. Para cancelar antes, use **Encerrar**.
