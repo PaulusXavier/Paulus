@@ -204,3 +204,45 @@ test('Worker: questão 4 (complexos) chega com o roteiro de complexos e sem as c
   assert.match(sistema, /MODELO \(complexos B\)/); assert.doesNotMatch(sistema, /MODELO \(logaritmos\)/);
   assert.equal(ia.params.max_tokens, 4096);
 });
+
+// ---- assuntos acrescentados a partir das provas do ITA (1ª fase 2008, 2013 a 2018 e 2ª fase): conjuntos e lógica, cônicas, recorrência e indução ----
+const ITA = {
+  conjuntos: 'Sejam A e B conjuntos finitos tais que n(P(A)) = 128, n(P(B)) = 32 e n(P(A ∩ B)) = 4. Então n(P(A ∪ B)) é igual a',
+  conicas: 'Determine k para que a reta y = x + k seja tangente à elipse de equação 9x² + 25y² = 225 e calcule a excentricidade da elipse.',
+  recorrencia: 'Seja (aₙ) a sequência definida por a₁ = 1, a₂ = 5 e a_{n+2} = 5a_{n+1} − 6a_n. Demonstre por indução que o termo geral é 3ⁿ − 2ⁿ.'
+};
+test('ITA: conjuntos/lógica, cônicas e recorrência chamam o assunto certo e o roteiro cabe', () => {
+  for (const id of Object.keys(ITA)) {
+    assert.equal(pedidoDeMatematica(ITA[id]), true, id + ' não reconhecida');
+    assert.ok(topicosDaQuestao(ITA[id]).map(function (t) { return t.id; }).includes(id), 'sem o assunto ' + id);
+    const a = arsenalDaQuestao(ITA[id]);
+    assert.match(a, /MODELO/);
+    assert.ok(a.length < 6000, id + ' roteiro grande demais');
+  }
+  // as questões da prova de 2026 continuam chamando os mesmos assuntos de antes (os novos só se somam)
+  for (const k of Object.keys(Q)) assert.ok(topicosDaQuestao(Q[k]).map(function (t) { return t.id; }).includes(ASSUNTO[k]), 'questão ' + k + ' perdeu o assunto');
+});
+
+test('ITA: cada resposta dos modelos novos confere por conta independente', () => {
+  // partes: n(P) = 2^n
+  const n = (p) => Math.log2(p), nA = n(128), nB = n(32), nI = n(4);
+  assert.equal(2 ** (nA + nB - nI), 1024);
+  // inclusão-exclusão com três conjuntos
+  assert.equal(20 + 18 + 15 - 8 - 6 - 5 + 3, 37);
+  // elipse 9x²+25y²=225: a=5, b=3, c=4, e=4/5; PF2 = 2a − PF1
+  assert.equal(Math.sqrt(25 - 9), 4); assert.equal(4 / 5, 0.8); assert.equal(2 * 5 - 2, 8);
+  // tangência: discriminante de 34x²+50kx+25k²−225 = 0 zera em k² = 34
+  const k = Math.sqrt(34), delta = (50 * k) ** 2 - 4 * 34 * (25 * k * k - 225);
+  assert.ok(Math.abs(delta) < 1e-6);
+  assert.ok(Math.abs(9 + 25 - 34) < 1e-12);
+  // hipérbole x²/16 − y²/9 = 1: c = 5, e = 5/4; parábola y² = 8x: foco (2, 0)
+  assert.equal(Math.sqrt(16 + 9), 5); assert.equal(5 / 4, 1.25); assert.equal(8 / 4, 2);
+  // recorrência: aₙ = 3ⁿ − 2ⁿ obedece a₍ₙ₊₂₎ = 5a₍ₙ₊₁₎ − 6aₙ com a₁ = 1 e a₂ = 5
+  const a = (m) => 3 ** m - 2 ** m;
+  assert.equal(a(1), 1); assert.equal(a(2), 5);
+  for (let m = 1; m <= 12; m++) assert.equal(a(m + 2), 5 * a(m + 1) - 6 * a(m));
+  // soma com fatorial e telescópica
+  const fat = (m) => (m <= 1 ? 1 : m * fat(m - 1));
+  for (let m = 1; m <= 8; m++) { let s = 0; for (let j = 1; j <= m; j++) s += j * fat(j); assert.equal(s, fat(m + 1) - 1); }
+  for (let m = 1; m <= 20; m++) { let s = 0; for (let j = 1; j <= m; j++) s += 1 / (j * (j + 1)); assert.ok(Math.abs(s - m / (m + 1)) < 1e-12); }
+});
