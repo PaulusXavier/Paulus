@@ -17,7 +17,7 @@ function montar() {
   P.init({ app: 'paulus' });
   const abertos = [];
   // Mesmo registro do console: sites abrem por nome (menos os n: 0), por pesquisa (q:) e por endereço digitado.
-  APPS.concat(SISTEMAS).forEach(a => P.registrarAcao({ id: a.id, titulo: a.t, rotulos: a.r, executar: () => abertos.push(a.u) }));
+  APPS.concat(SISTEMAS).forEach(a => P.registrarAcao({ id: a.id, titulo: a.t, rotulos: a.r, nome: /^sis-cas-/.test(a.id), executar: () => abertos.push(a.u) }));
   SITES.forEach(a => P.registrarAcao({ id: a.id, titulo: a.t, rotulos: a.r, nome: a.n !== 0, executar: () => abertos.push(a.u), abrirBusca: a.q ? (assunto) => abertos.push(a.q + encodeURIComponent(assunto)) : undefined }));
   P.registrarSiteLivre((u) => abertos.push(u));
   return { P, abertos };
@@ -164,5 +164,16 @@ test('Âmbar: "âmbar", "ambar energia" e "conta de luz" abrem a agência virtua
     const r = await P.perguntar(frase);
     assert.equal(r.tipo, 'acao', frase);
     assert.deepEqual(abertos, ['https://agenciavirtual.ambarenergia-rr.com.br/'], frase);
+  }
+});
+
+test('CAS: "dados cas", "rma cas" e "registro diário cas" abrem os sistemas', async () => {
+  const casos = [['dados cas', '1wJRiXA-jCIoT9lXsRYDNBi6M2vBrynz0TLxCxhBsdPY'], ['abrir rma cas', '1e90rJQms6E6mbOPWbtnEk76y101ntYKmn2mpC74R0Og'], ['registro diário cas', '1FAIpQLScTIV1jwi-p1RpyNM']];
+  for (const [frase, id] of casos) {
+    const { P, abertos } = montar();
+    const r = await P.perguntar(frase);
+    assert.equal(r.tipo, 'acao', frase);
+    assert.equal(abertos.length, 1, frase);
+    assert.ok(abertos[0].includes(id), frase);
   }
 });
