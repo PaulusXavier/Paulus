@@ -48,6 +48,7 @@ import { graficoNovosResponder, graficoNovosSVG, graficoTituloPersonalizado, gra
 import { tabelaLimpar, tabelaEscolherAba } from '../shared/tabela-limpa.mjs';
 import { cadastroExpandir, cadastroAbaPorTema, cadastroResumoTexto } from '../shared/cadastro-cas.mjs';
 import { rmaExpandir, rmaAbaPorTema, rmaResumoTexto } from '../shared/rma-cas.mjs';
+import { repercussaoExpandir, repercussaoAbaPorTema } from '../shared/repercussao-bf.mjs';
 import { graficoMenuResponder } from '../shared/grafico-menu.mjs';
 import { graficoDesenhar } from '../shared/grafico-cadeia.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
@@ -1647,9 +1648,10 @@ async function perguntarFluxo(texto, opcoes) {
     // arquivo com várias abas: “gráficos da aba Visitas” escolhe a aba; sem isso vale a primeira com conteúdo
     // cadastro no molde responsáveis + dependentes + oficinas (CAS): ganha as abas Famílias, Dependentes e Oficinas (cada responsável = uma família); sem "aba X" no pedido, a aba vem pelo assunto
     // RMA do CAS (blocos mensais por ano + abas de eventos): vira RMA mensal, RMA anual, Eventos, Relatórios, Visitas e Verificações
-    const docCad = rmaExpandir(cadastroExpandir(o.documento));
+    // Repercussão do Bolsa Família (.xls/.xlsx do MDS, uma aba por CRAS): vira Famílias, Integrantes, Resumo por CRAS e Verificações, sem nome, NIS, CPF, endereço nem telefone
+    const docCad = repercussaoExpandir(rmaExpandir(cadastroExpandir(o.documento)));
     let escolha = tabelaEscolherAba(docCad, t);
-    if (!escolha.aba && docCad && (docCad.cadastro || docCad.rma)) { const fa = docCad.rma ? rmaAbaPorTema(docCad, t) : cadastroAbaPorTema(docCad, t); if (fa) escolha = { texto: fa.texto, pergunta: escolha.pergunta, aba: fa.nome, abas: escolha.abas }; }
+    if (!escolha.aba && docCad && (docCad.cadastro || docCad.rma || docCad.repercussao)) { const fa = docCad.repercussao ? repercussaoAbaPorTema(docCad, t) : docCad.rma ? rmaAbaPorTema(docCad, t) : cadastroAbaPorTema(docCad, t); if (fa) escolha = { texto: fa.texto, pergunta: escolha.pergunta, aba: fa.nome, abas: escolha.abas }; }
     const tx = escolha.pergunta;
     const tabelaGrafico = docCad && typeof docCad.texto === 'string' ? tabelaLimpar(escolha.texto).texto : '';
     // só "gráficos" (ou "que gráficos dá para fazer?") com tabela anexada: abre o menu de opções para esta tabela, cada botão já testado
