@@ -1459,7 +1459,7 @@
       { id: 'site-azul', t: 'Azul Linhas Aéreas', r: ['voeazul', 'azul linhas aereas'], u: 'https://www.voeazul.com.br/' },
       { id: 'site-gol', t: 'GOL Linhas Aéreas', r: ['voegol', 'gol linhas aereas'], u: 'https://www.voegol.com.br/' },
       { id: 'site-correios', t: 'Correios', r: ['correios', 'rastreio', 'rastrear encomenda'], u: 'https://www.correios.com.br/' },
-      { id: 'site-climatempo', t: 'Climatempo', r: ['climatempo', 'previsao do tempo'], u: 'https://www.climatempo.com.br/' },
+      { id: 'site-climatempo', t: 'Climatempo', r: ['climatempo', 'site do climatempo'], u: 'https://www.climatempo.com.br/' },
       { id: 'site-dicio', t: 'Dicio', r: ['dicio', 'dicionario online'], u: 'https://www.dicio.com.br/', q: 'https://www.dicio.com.br/pesquisa.php?q=' },
       { id: 'site-priberam', t: 'Priberam (dicionário)', r: ['priberam'], u: 'https://dicionario.priberam.org/' },
       { id: 'site-wikipedia', t: 'Wikipédia', r: ['wikipedia'], u: 'https://pt.wikipedia.org/', q: 'https://pt.wikipedia.org/w/index.php?search=' },
@@ -1583,6 +1583,7 @@
     function clicar(id) { return function () { var b = $(id); if (b) b.click(); }; }
     P.registrarAcao({ id: 'painel-notas', titulo: 'Anotações e compras', rotulos: ['anotacoes', 'anotações', 'notas', 'lista de compras', 'compras'], executar: clicar('nt') });
     P.registrarAcao({ id: 'painel-despesas', titulo: 'Minhas despesas', rotulos: ['minhas despesas', 'despesas', 'despesas mensais', 'despesas do mes', 'contas do mes', 'contas mensais', 'contas fixas'], executar: clicar('dp') });
+    P.registrarAcao({ id: 'painel-clima', titulo: 'Previsão do tempo', rotulos: ['previsao do tempo', 'previsao', 'previsao do tempo agora', 'tempo agora', 'clima', 'clima agora', 'como esta o tempo', 'como esta o clima', 'vai chover', 'vai chover hoje', 'temperatura', 'temperatura agora', 'tempo de hoje'], nome: true, executar: function () { if (window.PaulusClima) window.PaulusClima.abrir(true); else aviso('A previsão do tempo ainda não carregou. Tente de novo em instantes.'); } });
     P.registrarAcao({ id: 'painel-voz', titulo: 'Escolher a voz', rotulos: ['escolher a voz', 'voz do paulus', 'vozes'], executar: clicar('vc') });
     P.registrarAcao({ id: 'modo-voz', titulo: 'Modo voz', rotulos: ['modo voz', 'conversa por voz', 'conversa falada'], executar: clicar('jv') });
     P.registrarAcao({ id: 'modo-foco', titulo: 'Modo foco', rotulos: ['modo foco', 'foco'], executar: clicar('fo') });
@@ -2465,6 +2466,7 @@
       'Posso contar prazos: 30 dias úteis a partir de 02/12/2026.',
       'Para revisar um texto, peça: corrija a ortografia e a gramática: e cole o texto.',
       'Posso gerar um QR Code: gerar qr code de um link.',
+      'Toque no clima no topo ou digite: previsão do tempo. Eu mostro a previsão de onde você está.',
       'Digite dados cas, rma cas ou registro diário cas e eu abro o sistema do CAS.',
       'Anexe uma planilha e peça: gráfico de barras por bairro. Eu desenho aqui.',
       'Tabela grande? Anexe e pergunte: quantos por bairro. Eu conto aqui, sem enviar.'
@@ -2479,6 +2481,7 @@
       if (tp === 'crise' || tp === 'erro' || tp === 'sem_resposta' || tp === 'pens') return;
       // assuntos pesados (violência, suicídio, agressão, clínica): o mascote fica quieto e sério, sem humor nem fala
       if (tp === 'violencia' || tp === 'suicidio' || tp === 'agressao' || tp === 'clinica') return;
+      if (tp === 'clima') { nucleo.humor('curioso', 1800); nucleo.impulso(); if (r.texto) dizer(r.texto); return; }
       if (tp === 'tabela-grande') { nucleo.humor('surpreso', 1800); nucleo.impulso(); dizer('Que tabela grande! ' + Number(r.linhas || 0).toLocaleString('pt-BR') + ' linhas. Conto tudo aqui, sem enviar nada.'); return; }
       if (tp === 'voto-bom') { nucleo.festa(); falar('Obrigado! Fico feliz que ajudou.'); return; }
       if (tp === 'voto-ruim') { nucleo.humor('curioso', 1800); falar('Entendi. Reformule a pergunta que eu tento de novo.'); return; }
@@ -2495,6 +2498,7 @@
       else if (tp === 'saudacao') nucleo.humor('alegre', 1200);
       else nucleo.humor('alegre', 900);
     };
+    window.addEventListener('paulus:clima', function (e) { var d = e && e.detail; if (reagirMascote && d && d.aviso) reagirMascote({ tipo: 'clima', texto: d.aviso }); });
     ['pointerdown', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { ultUso = Date.now(); }, { passive: true, capture: true }); });
     cvCore.addEventListener('pointerdown', function (e) {
       var n = Date.now(); tapsRec = tapsRec.filter(function (t0) { return n - t0 < 1800; }); tapsRec.push(n);
