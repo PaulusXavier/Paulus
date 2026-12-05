@@ -184,15 +184,17 @@
   // A IA escreve o SVG num bloco ```svg. Nada dele vai para a página como está: o texto é lido como XML, só formas simples e atributos conhecidos
   // passam (sem script, style, link, imagem, foreignObject nem url() para fora), é reescrito e entra em <img> (que nunca executa script).
   var NS_SVG = 'http://www.w3.org/2000/svg';
-  var SVG_TAGS = { svg: 1, g: 1, defs: 1, title: 1, desc: 1, path: 1, rect: 1, circle: 1, ellipse: 1, line: 1, polyline: 1, polygon: 1, text: 1, tspan: 1, lineargradient: 1, radialgradient: 1, stop: 1, marker: 1 };
+  var SVG_TAGS = { svg: 1, g: 1, defs: 1, title: 1, desc: 1, path: 1, rect: 1, circle: 1, ellipse: 1, line: 1, polyline: 1, polygon: 1, text: 1, tspan: 1, lineargradient: 1, radialgradient: 1, stop: 1, marker: 1, clippath: 1, pattern: 1, symbol: 1, use: 1, filter: 1, fegaussianblur: 1, fedropshadow: 1, feoffset: 1, feflood: 1, fecomposite: 1, femerge: 1, femergenode: 1 };
   var SVG_ATTR = {};
-  ('viewbox x y cx cy r rx ry x1 y1 x2 y2 width height d points transform fill stroke stroke-width stroke-dasharray stroke-linecap stroke-linejoin opacity fill-opacity stroke-opacity fill-rule id offset stop-color stop-opacity gradientunits gradienttransform fx fy text-anchor font-size font-family font-weight font-style dominant-baseline dx dy marker-start marker-mid marker-end markerwidth markerheight refx refy orient markerunits preserveaspectratio letter-spacing text-decoration xmlns').split(' ').forEach(function (a) { SVG_ATTR[a] = 1; });
+  ('viewbox x y cx cy r rx ry x1 y1 x2 y2 width height d points transform fill stroke stroke-width stroke-dasharray stroke-linecap stroke-linejoin opacity fill-opacity stroke-opacity fill-rule id offset stop-color stop-opacity gradientunits gradienttransform fx fy text-anchor font-size font-family font-weight font-style dominant-baseline dx dy marker-start marker-mid marker-end markerwidth markerheight refx refy orient markerunits preserveaspectratio letter-spacing text-decoration stroke-miterlimit stroke-dashoffset clip-path filter patternunits patterntransform clippathunits filterunits href stddeviation in in2 result flood-color flood-opacity operator textlength lengthadjust paint-order baseline-shift xmlns').split(' ').forEach(function (a) { SVG_ATTR[a] = 1; });
   function valorSvgOk(nome, v) {
     if (v.length > 6000 || /[<>]|&#|javascript:|data:|expression\(|@import/i.test(v)) return false;
     if (/url\s*\(/i.test(v) && !/^url\(#[\w-]+\)$/.test(v.trim())) return false;     // url(#id) só para o próprio desenho
     if (nome === 'transform' || nome === 'gradienttransform') return /^[\d\s.,()+\-a-z]*$/i.test(v);
     if (nome === 'font-family') return /^[\w\s,'"-]*$/.test(v);
     if (nome === 'id') return /^[\w-]+$/.test(v);
+    if (nome === 'href') return /^#[\w-]+$/.test(v);                          // <use> só aponta para dentro do próprio desenho
+    if (nome === 'clip-path' || nome === 'filter') return /^url\(#[\w-]+\)$/.test(v.trim());
     return true;
   }
   function svgSeguro(src) {
@@ -220,6 +222,13 @@
       });
     }
     limpar(raiz);
+    // <use>: só para um elemento do próprio desenho que não contenha outro <use> (sem laço nem explosão), no máximo 150
+    var usos = Array.prototype.slice.call(raiz.getElementsByTagName('use')), nu = 0;
+    usos.forEach(function (u) {
+      var alvo = (u.getAttribute('href') || '').slice(1), ok = !!alvo && nu < 150 && !(u.parentNode && /^(defs|symbol|pattern|clippath|marker)$/i.test(u.parentNode.localName));
+      if (ok) { var el = null; Array.prototype.forEach.call(raiz.getElementsByTagName('*'), function (e) { if (!el && e.getAttribute('id') === alvo) el = e; }); ok = !!el && el !== u && !el.getElementsByTagName('use').length && !el.contains(u); }
+      if (ok) nu++; else if (u.parentNode) u.parentNode.removeChild(u);
+    });
     var vb = (raiz.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
     if (vb.length !== 4 || vb.some(function (v) { return !isFinite(v); }) || vb[2] <= 0 || vb[3] <= 0) {
       var w0 = parseFloat(raiz.getAttribute('width')), h0 = parseFloat(raiz.getAttribute('height'));
