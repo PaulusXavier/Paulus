@@ -1172,6 +1172,17 @@
     "caracteres": 19823
   },
   {
+    "doc": "roraima-geografia-mapa",
+    "titulo": "Roraima, geografia e mapa do estado (municípios, limites, relevo, rios e rodovias)",
+    "norma": "Contorno dos 15 municípios (IBGE, via geodata-br, CC0) calculado pelo Paulus; IBGE, Cidades e Estados (Roraima); fatos geográficos de ampla divulgação (IBGE, DNIT, ICMBio, FUNAI). Material de apoio, não é norma",
+    "ano": 2026,
+    "tipo": "apoio",
+    "url": "https://ibge.gov.br/cidades-e-estados/rr/",
+    "revisao": "pendente",
+    "trechos": 11,
+    "caracteres": 3225
+  },
+  {
     "doc": "roraima-municipios-2022",
     "titulo": "Municípios de Roraima (população do Censo 2022)",
     "norma": "IBGE, Censo Demográfico 2022, população dos municípios (relação publicada para o TCU em 2023); Governo de Roraima, SEPLAN, Informativo nº 013/2023, e SESAU/RR, Informação CDS (2024)",
