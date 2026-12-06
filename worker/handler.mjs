@@ -51,6 +51,7 @@ import { classificarPedido, consultaDoPedido, trechosParaOPedido, perfilDaIA, eh
 import { sanearEstado } from '../shared/conversa.mjs';
 import { escopoDaConversa } from '../shared/escopo.mjs';
 import { respostaDiretaDaFicha } from '../shared/consulta-direta.mjs';
+import { respostaDeMapaRR } from '../shared/mapa-rr-saber.mjs';
 import { respostaDeContagem, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
 import { respostaDeSaudacao } from '../shared/saudacao-local.mjs';
 import { ehPerguntaSobreSi, temasDaPergunta, montarAutoconhecimento, fichaComoTexto } from '../shared/autoconhecimento.mjs';
@@ -667,6 +668,8 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       return sse((fontesLocais && fontesLocais.length ? 'data: ' + JSON.stringify({ fontes: fontesLocais }) + '\n\n' : '') + 'data: ' + JSON.stringify({ t: texto }) + '\n\ndata: [DONE]\n\n');
     };
     if (respostaLocalLigada && !imagemLida && !documento && (modo === 'normal' || modo === 'consulta')) {
+      const mapaRR = respostaDeMapaRR(pergunta);
+      if (mapaRR) return responderLocal(mapaRR.texto, mapaRR.fontes);
       const contagem = respostaDeContagem(pergunta);
       if (contagem) return responderLocal(contagem.texto, contagem.fontes);
     }
