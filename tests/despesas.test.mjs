@@ -101,7 +101,7 @@ test('despesas: botão, script, cache offline, build e atalho no chat estão lig
   assert.match(ler('sw.js'), /BASE = \[[^\]]*'despesas\.js'/);
   assert.equal((ler('scripts/build.mjs').match(/'despesas\.js'/g) || []).length, 2);
   const c = ler('console/console.js');
-  assert.match(c, /ids: \['ap2', 'dp', 'sx', 'cq'\]/); assert.match(c, /dp: 'Minhas despesas'/);
+  assert.match(c, /ids: \['ap2', 'dp', 'mu', 'sx', 'cq'\]/); assert.match(c, /dp: 'Minhas despesas'/);
   assert.match(c, /id: 'painel-despesas'/);
 });
 
