@@ -8,7 +8,7 @@
 //
 // Reaproveita a leitura de pedidos do agrupamento (tabela-agrupar.mjs): colunas, filtros ("onde idade >= 60"), datas ("por mês"),
 // faixas ("faixas de 10") e top N valem aqui também.
-import { psiLerTabela, psiNorm, psiMencoes, psiNormInv, psiNormCdf, psiTInv, psiCorr } from './psicometria.mjs';
+import { psiLerTabela, psiNorm, psiMencoes, psiNormInv, psiNormCdf, psiTInv, psiCorr, psiMatrizCorr, psiAutoSim, psiChiSf } from './psicometria.mjs';
 import { agruparDados, agruparIndices, agruparMinimo, agruparProtecao, agruparUsadosTxt } from './tabela-agrupar.mjs';
 import { gexDesenhar, gexFin, gexFmt, gexCsv } from './grafico-extra-svg.mjs';
 import { MAPA_BAIRROS } from './mapa-bairros.mjs';
@@ -33,6 +33,10 @@ const GEX_TIPOS = [
   ['violino', /\bviolin\w*\b/],
   ['densidade', /\b(?:grafico de |curva de )?densidade\b|\bkde\b/],
   ['ecdf', /\bdistribuicao acumulada\b|\becdf\b|\bfrequencias? acumulada\b|\bcurva acumulada\b/],
+  ['cook', /\bdistancias? de cook\b|\bcook'?s? ?d\b|\bcook\b(?=.*\b(?:regressao|em|de)\b)|\bdiagnostico da regressao\b|\bcasos? influentes?\b|\balavancagem\b|\bleverage\b/],
+  ['caule', /\bcaule e folhas?\b|\bdiagrama de caule\b|\bstem ?-? ?and ?-? ?leaf\b|\bramo e folhas?\b|\bstemplot\b/],
+  ['sobrevida', /\bkaplan ?-? ?meier\b|\bcurvas? de sobrevivencia\b|\bcurvas? de sobrevida\b|\bsurvival (?:curve|plot)\b|\bsobrevida de\b/],
+  ['cargas', /\bgrafico de cargas\b|\bcomponent plot\b|\bgrafico de componentes\b|\bcargas (?:fatoriais|dos componentes) (?:no|em) grafico\b|\bloading plot\b|\bcirculo de correlacoes\b/],
   ['dendro', /\bdendrograma\b|\bdendrogram\b|\b(?:agrupamento|cluster|clusterizacao|analise de cluster)s? hierarquic\w*\b|\bhierarchical cluster\w*\b/],
   ['perfil', /\bgrafico de perfil\b|\bperfil de medias\b|\bprofile plot\b|\bgrafico de interacao\b|\bmedias marginais\b/],
   ['pp', /\bpp ?-?plot\b|\bp-p\b|\bgrafico pp\b|\bprobabilidade acumulada (?:observada|normal)\b/],
@@ -75,7 +79,7 @@ const GEX_TIPOS_AD = ['maparr', 'mapabv', 'blocos', 'linhas', 'pirulito', 'casca
 function gexFinal(ctx, g, usados, extra) {
   if (!g.titulo) g.titulo = 'Gráfico';
   if (ctx.min && !g.protegido && GEX_TIPOS_AD.indexOf(g.tipo) >= 0) { const pr = agruparProtecao(ctx.ad); if (pr) { g.protegido = pr.protegido; g.notas = (g.notas || []).concat(pr.notas); } }
-  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|pp|residuos|perfil|dendro|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
+  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|pp|residuos|perfil|dendro|cargas|sobrevida|caule|cook|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
   const total = ctx.total;
   const texto = 'Gráfico de ' + g.titulo.charAt(0).toLowerCase() + g.titulo.slice(1) + ' criado localmente. ' + (g.descr || '') + '\n\n' + (ctx.filtroTxt ? 'Filtro: ' + ctx.filtroTxt + '. ' : '') +
     agruparUsadosTxt(usados, total, g.protegido) + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GEX_AVISO;
@@ -163,7 +167,7 @@ export function graficoExtraResponder(texto, conteudoTabela) {
   const idx = esp ? agruparIndices(esp, tabela.n) : null, ctx = { tabela: tabela, n: n, texto: texto, tipo: tipo, ad: ad, esp: esp, filtroTxt: filtroTxt, idx: idx, total: tabela.n, min: agruparMinimo(texto) };
   // pedido de dispersão simples (sem tendência, grupo ou bolhas) fica com o gráfico simples
   if (tipo === 'dispersao' && !/\b(tendencia|regressao|ajuste|reta|por|segundo|cor|bolha)\b/.test(n) && !filtroTxt && gexNums(ctx, 2).length === 2 && !gexGrupo(ctx)) return null;
-  const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, pp: gexPP, residuos: gexResiduos, perfil: gexPerfil, dendro: gexDendro, controle: gexControle,
+  const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, pp: gexPP, residuos: gexResiduos, perfil: gexPerfil, dendro: gexDendro, cargas: gexCargas, sobrevida: gexSobrevida, caule: gexCaule, cook: gexCook, controle: gexControle,
     degraus: gexLinhas, mediamovel: gexLinhas, pirulito: gexPirulito, cascata: gexCascata, funil: gexFunil, piramide: gexPiramide, radar: gexRadar, medidor: gexMedidor,
     waffle: gexWaffle, blocos: gexBlocos, mapabv: gexMapaBV, maparr: gexMapaRR, treemap: gexTreemap, rosa: gexRosa, nuvem: gexNuvem, calendario: gexCalendario, sankey: gexSankey }[tipo];
   try { return f(ctx); } catch (e) { return gexMsg('Não consegui montar esse gráfico com os dados da tabela.', tabela); }
@@ -715,4 +719,149 @@ function gexDendro(ctx) {
   const linhas = [['Etapa', 'Grupo 1', 'Grupo 2', 'Coeficiente', 'Distância reescalada (0 a 25)', 'Tamanho do novo grupo']].concat(jun.map((j, i) => [i + 1, nome(j.a), nome(j.b), j.h, esc(j.h), j.tam]));
   if (k) { linhas.push([]); linhas.push(['Caso', 'Grupo (' + k + ')']); ord.forEach((l) => linhas.push([nome(l), grupoDe[l] + 1])); }
   return gexFinal(ctx, g, n, { csv: gexCsv(linhas), csvNome: 'dendrograma-' + gexNorm(cols.map((c) => c.nome).join('-')).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+
+
+// ------------------------------------------------------------------ estilo SPSS: gráfico de componentes (Component Plot) de uma análise de componentes principais
+// Cargas = autovetor × √autovalor da matriz de correlação (as correlações entre cada variável e o componente), sem rotação.
+// Sinal de cada componente fixado de modo que a maior carga (em módulo) fique positiva, só para o desenho não mudar entre execuções.
+function gexCargas(ctx) {
+  const men = gexMenc(ctx).filter((x) => x.c.tipo === 'num' && x.c.nUnicos > 1 && !x.grupo).map((x) => x.c), notas = [];
+  let cols = men.filter((c, i) => men.indexOf(c) === i).slice(0, 12);
+  if (cols.length === 1 || cols.length === 2) return gexMsg('O gráfico de componentes precisa de ao menos 3 colunas numéricas (exemplo: “gráfico de componentes de q1, q2, q3, q4”).', ctx.tabela);
+  if (!cols.length) { cols = gexUteis(ctx.tabela).filter((c) => c.tipo === 'num' && c.nUnicos > 2).slice(0, 8); if (cols.length >= 3) notas.push('Você não citou as colunas: usei ' + cols.map((c) => c.nome).join(', ') + '.'); }
+  if (cols.length < 3) return gexMsg('O gráfico de componentes precisa de ao menos 3 colunas numéricas (exemplo: “gráfico de componentes de q1, q2, q3, q4”).', ctx.tabela);
+  const idx = (ctx.idx || cols[0].valores.map((_, i) => i)).filter((i) => cols.every((c) => gexFin(c.valores[i])));
+  if (idx.length < cols.length + 2) return ctx.filtroTxt ? gexResp('Poucos registros atendem ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : gexMsg('Há poucas linhas completas para as ' + cols.length + ' colunas (preciso de pelo menos ' + (cols.length + 2) + ').', ctx.tabela);
+  if (ctx.min && idx.length < ctx.min) return gexMsg('Proteção de privacidade: menos de ' + ctx.min + ' registros para este gráfico.', ctx.tabela);
+  const R = psiMatrizCorr(cols.map((c) => idx.map((i) => c.valores[i])));
+  if (R.some((r) => r.some((x) => !Number.isFinite(x)))) return gexMsg('Alguma coluna não varia, então não dá para calcular a correlação.', ctx.tabela);
+  const eg = psiAutoSim(R), tot = gexSoma(eg.valores.map((v) => Math.max(0, v))) || 1, pc = [0, 1].map((k) => {
+    const v = eg.vetores[k].slice(), lam = Math.max(0, eg.valores[k]); let m = 0; v.forEach((x, j) => { if (Math.abs(x) > Math.abs(v[m])) m = j; }); if (v[m] < 0) for (let j = 0; j < v.length; j++) v[j] = -v[j];
+    return { lam: lam, pct: lam / tot * 100, carga: v.map((x) => x * Math.sqrt(lam)) };
+  });
+  const vars = cols.map((c, j) => ({ nome: c.nome, x: pc[0].carga[j], y: pc[1].carga[j] }));
+  const g = { tipo: 'cargas', titulo: 'Gráfico de componentes: ' + cols.length + ' variáveis (CP1 × CP2)', vars: vars, pct: [pc[0].pct, pc[1].pct], lam: [pc[0].lam, pc[1].lam], n: idx.length, notas: notas, sub: idx.length + ' casos · matriz de correlação · sem rotação' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  const forte = vars.slice().sort((a, b) => Math.abs(b.x) - Math.abs(a.x)).slice(0, 3).map((v) => v.nome + ' (' + gexFmt(v.x, 2) + ')').join(', ');
+  g.descr = 'CP1 explica ' + gexFmt(pc[0].pct, 1) + '% da variância (autovalor ' + gexFmt(pc[0].lam, 2) + ') e CP2 ' + gexFmt(pc[1].pct, 1) + '% (autovalor ' + gexFmt(pc[1].lam, 2) + '). Cada ponto é a correlação da variável com o componente: perto do círculo, bem representada nesse plano; variáveis próximas entre si andam juntas. Maiores cargas em CP1: ' + forte + '. O plano só mostra os dois primeiros componentes: para decidir quantos reter, veja o scree plot.';
+  const linhas = [['Variável', 'Carga CP1', 'Carga CP2']].concat(vars.map((v) => [v.nome, v.x, v.y]), [[], ['Componente', 'Autovalor', '% da variância'], ['CP1', pc[0].lam, pc[0].pct], ['CP2', pc[1].lam, pc[1].pct]]);
+  return gexFinal(ctx, g, idx.length, { csv: gexCsv(linhas), csvNome: 'componentes-cargas.csv' });
+}
+
+
+// ------------------------------------------------------------------ estilo SPSS: curva de sobrevivência de Kaplan-Meier (Análise > Sobrevivência) e teste log-rank
+// 1ª coluna numérica citada = tempo até o evento ou até a perda de seguimento; 2ª = evento (1 = ocorreu, 0 = censura); coluna de categoria citada = grupos.
+function gexInv(M) {                                   // inversa por Gauss-Jordan (matrizes pequenas); null se singular
+  const k = M.length, A = M.map((l, i) => l.concat(Array.from({ length: k }, (_, j) => (i === j ? 1 : 0))));
+  for (let c = 0; c < k; c++) {
+    let p = c; for (let r = c + 1; r < k; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    if (Math.abs(A[p][c]) < 1e-12) return null; [A[c], A[p]] = [A[p], A[c]];
+    const d = A[c][c]; for (let j = 0; j < 2 * k; j++) A[c][j] /= d;
+    for (let r = 0; r < k; r++) if (r !== c) { const f = A[r][c]; for (let j = 0; j < 2 * k; j++) A[r][j] -= f * A[c][j]; }
+  }
+  return A.map((l) => l.slice(k));
+}
+export function gexKM(casos) {                         // casos: [{t, e}] → passos, marcas de censura, mediana
+  const ts = Array.from(new Set(casos.map((c) => c.t))).sort((a, b) => a - b); let S = 1; const passos = [[0, 1]], cens = [], tab = [];
+  ts.forEach((t) => {
+    const risco = casos.filter((c) => c.t >= t).length, d = casos.filter((c) => c.t === t && c.e === 1).length, ce = casos.filter((c) => c.t === t && c.e === 0).length;
+    if (d) { S *= 1 - d / risco; passos.push([t, S]); }
+    if (ce) cens.push([t, S]);
+    tab.push([t, risco, d, ce, S]);
+  });
+  const m = passos.filter((p) => p[1] <= 0.5)[0];
+  return { passos: passos, cens: cens, tab: tab, med: m ? m[0] : null };
+}
+export function gexLogRank(grupos) {                   // grupos: [[{t,e}]] → { chi, gl, p }
+  const k = grupos.length, todos = [].concat.apply([], grupos.map((g, j) => g.map((c) => ({ t: c.t, e: c.e, j: j }))));
+  const ts = Array.from(new Set(todos.filter((c) => c.e === 1).map((c) => c.t))).sort((a, b) => a - b), U = new Array(k).fill(0), V = Array.from({ length: k }, () => new Array(k).fill(0));
+  ts.forEach((t) => {
+    const nj = new Array(k).fill(0), dj = new Array(k).fill(0); todos.forEach((c) => { if (c.t >= t) nj[c.j]++; if (c.t === t && c.e === 1) dj[c.j]++; });
+    const n = nj.reduce((a, b) => a + b, 0), d = dj.reduce((a, b) => a + b, 0);
+    for (let j = 0; j < k; j++) { U[j] += dj[j] - d * nj[j] / n; if (n > 1) for (let l = 0; l < k; l++) V[j][l] += d * (n - d) / (n * n * (n - 1)) * nj[j] * ((j === l ? n : 0) - nj[l]); }
+  });
+  const u = U.slice(0, k - 1), Vi = gexInv(V.slice(0, k - 1).map((l) => l.slice(0, k - 1))); if (!Vi) return null;
+  const chi = u.reduce((s, x, i) => s + x * u.reduce((a, y, j) => a + Vi[i][j] * y, 0), 0);
+  return { chi: chi, gl: k - 1, p: psiChiSf(chi, k - 1) };
+}
+function gexSobrevida(ctx) {
+  const men = gexMenc(ctx).filter((x) => x.c.tipo === 'num' && x.c.nUnicos > 1 && !x.grupo).map((x) => x.c), cols = men.filter((c, i) => men.indexOf(c) === i);
+  const ehBin = (c) => c.valores.every((v) => v == null || v === 0 || v === 1), cEv = cols.filter(ehBin)[0], cT = cols.filter((c) => c !== cEv && !ehBin(c))[0] || cols.filter((c) => c !== cEv)[0];
+  if (!cT || !cEv) return gexMsg('A curva de sobrevivência precisa de duas colunas numéricas: o tempo e o evento (1 = ocorreu, 0 = censura), mais, se quiser, uma categoria para comparar grupos (exemplo: “curva de sobrevivência de meses e desligou por sexo”).', ctx.tabela);
+  const cG = gexGrupo(ctx), idx = ctx.idx || cT.valores.map((_, i) => i), kP = ctx.min || 0, mp = new Map(); let ign = 0;
+  idx.forEach((i) => { const t = cT.valores[i], e = cEv.valores[i], k = cG ? cG.valores[i] : 'Todos'; if (!gexFin(t) || t < 0 || (e !== 0 && e !== 1) || k == null || k === '') { ign++; return; } if (!mp.has(k)) mp.set(k, []); mp.get(k).push({ t: t, e: e }); });
+  let gr = Array.from(mp.entries()).map((x) => ({ nome: cG ? String(x[0]) : 'Todos', casos: x[1] })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')); const notas = [];
+  if (gr.length > 6) { gr.sort((a, b) => b.casos.length - a.casos.length); gr = gr.slice(0, 6).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')); notas.push('Mostrei os 6 maiores grupos de ' + mp.size + '.'); }
+  const peq = gr.filter((x) => x.casos.length < Math.max(2, kP)); if (kP && peq.length) notas.push('Proteção de privacidade: ' + peq.length + ' grupo(s) com menos de ' + kP + ' casos ficaram de fora.');
+  gr = gr.filter((x) => x.casos.length >= Math.max(2, kP));
+  if (!gr.length) return ctx.filtroTxt ? gexResp('Nenhum registro atende ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : gexMsg('Não há casos suficientes com tempo e evento preenchidos.', ctx.tabela);
+  const usados = gr.reduce((a, x) => a + x.casos.length, 0); if (ign) notas.push(ign + ' registro(s) sem tempo, sem evento 0/1 ou sem grupo ficaram de fora.');
+  const series = gr.map((x) => { const km = gexKM(x.casos); return { nome: x.nome, n: x.casos.length, ev: x.casos.filter((c) => c.e === 1).length, passos: km.passos, cens: km.cens, tab: km.tab, med: km.med }; });
+  if (!series.some((x) => x.ev)) return gexMsg('Nenhum caso teve o evento (coluna ' + cEv.nome + ' = 1): não há queda para desenhar.', ctx.tabela);
+  const lr = gr.length > 1 ? gexLogRank(gr.map((x) => x.casos)) : null, tmax = Math.max.apply(null, [].concat.apply([], gr.map((x) => x.casos.map((c) => c.t))));
+  const g = { tipo: 'sobrevida', titulo: 'Curva de sobrevivência (Kaplan-Meier) de ' + cT.nome + (cG ? ' por ' + cG.nome : ''), series: series, tmax: tmax, xNome: cT.nome, lr: lr, notas: notas, sub: usados + ' casos · evento: ' + cEv.nome + ' = 1 · + = censura' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = series.map((x) => (cG ? x.nome + ': ' : '') + x.ev + ' evento(s) em ' + x.n + ' casos; ' + (x.med == null ? 'mediana não alcançada (a curva não chegou a 50%)' : 'mediana de sobrevivência = ' + gexFmt(x.med, 2))).join('; ') + '. ' +
+    (lr ? 'Teste log-rank: χ²(' + lr.gl + ') = ' + gexFmt(lr.chi, 3) + ', p = ' + gexFmt(lr.p, 4) + (lr.p < 0.05 ? ' (as curvas diferem)' : ' (sem diferença detectada; com poucos eventos o teste tem pouco poder)') + '. ' : '') +
+    'A curva supõe que a censura não tem relação com o risco do evento.';
+  const linhas = [[cG ? cG.nome : 'Grupo', 'Tempo', 'Em risco', 'Eventos', 'Censurados', 'Sobrevivência S(t)']];
+  series.forEach((x) => x.tab.forEach((r) => linhas.push([x.nome].concat(r))));
+  return gexFinal(ctx, g, usados, { csv: gexCsv(linhas), csvNome: 'sobrevivencia-' + gexNorm(cT.nome + '-' + cEv.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+
+
+// ------------------------------------------------------------------ estilo SPSS: diagrama de caule e folhas (Explorar > Gráficos > Caule e folhas)
+// Cada valor é truncado (não arredondado) na unidade da folha. Caule = parte à esquerda da folha; folha = 1 dígito. A unidade da folha nunca é menor que a
+// precisão dos dados (inteiros não ganham folhas "0" falsas). Valores muito afastados (além de 3 amplitudes interquartis dos quartis) saem como "Extremos".
+export function gexCauleDentro(xs) { const s = xs.slice().sort((a, b) => a - b), q1 = gexQuantil(s, 0.25), q3 = gexQuantil(s, 0.75), i = q3 - q1; return s.filter((v) => v >= q1 - 3 * i && v <= q3 + 3 * i); }
+export function gexCaulePlano(xs, L) {                 // L = unidade da folha; devolve {linhas:[{freq, caule, folhas}], ext:{baixo:[], cima:[]}}
+  const s = xs.slice().sort((a, b) => a - b), q1 = gexQuantil(s, 0.25), q3 = gexQuantil(s, 0.75), iqr = q3 - q1, lo = q1 - 3 * iqr, hi = q3 + 3 * iqr;
+  const baixo = s.filter((v) => v < lo), cima = s.filter((v) => v > hi), dentro = s.filter((v) => v >= lo && v <= hi);
+  const S = L * 10, mapa = new Map(), unid = (v) => { const a = Math.round(Math.abs(v) / L * 1e6) / 1e6; return Math.floor(a + 1e-9); };
+  const rg = dentro.length ? dentro[dentro.length - 1] - dentro[0] : 0, divide = rg / S < 25;
+  dentro.forEach((v) => {
+    const u = unid(v), cau = Math.floor(u / 10), folha = u % 10, neg = v < 0, meia = divide && folha >= 5 ? 1 : 0, chave = (neg ? -1 : 1) * (cau * 2 + (neg ? 1 - meia : meia)) + (neg ? -0.5 : 0);
+    const k = (neg ? 'n' : 'p') + cau + '|' + meia; if (!mapa.has(k)) mapa.set(k, { neg: neg, cau: cau, meia: meia, folhas: [], ord: neg ? -(cau * 2 + (1 - meia)) - 1 : cau * 2 + meia });
+    mapa.get(k).folhas.push(folha); void chave;
+  });
+  const linhas = Array.from(mapa.values()).sort((a, b) => a.ord - b.ord).map((o) => ({ freq: o.folhas.length, caule: (o.neg ? '-' : '') + o.cau, folhas: o.folhas.sort((a, b) => a - b).join('') }));
+  return { linhas: linhas, baixo: baixo, cima: cima, S: S };
+}
+function gexCaule(ctx) {
+  const b = gexBaseDistrib(ctx, 'caule e folhas'); if (b.erro) return b.erro;
+  const grupos = b.grupos.slice(0, 3), notas = (b.notas || []).slice(); if (b.grupos.length > 3) notas.push('Mostrei os 3 primeiros grupos de ' + b.grupos.length + '.');
+  const todos = [].concat.apply([], grupos.map((k) => k.xs)), uteis = [].concat.apply([], grupos.map((k) => gexCauleDentro(k.xs))), R = Math.max.apply(null, uteis) - Math.min.apply(null, uteis);   // escala pelos valores sem os extremos
+  if (!(R > 0)) return gexMsg('Todos os valores de ' + b.num.nome + ' são iguais: não há o que desenhar.', ctx.tabela);
+  let r = 1; for (let e = 3; e >= -6 && r === 1; e--) { const u = Math.pow(10, e); if (todos.every((v) => Math.abs(v / u - Math.round(v / u)) < 1e-7)) { r = u; break; } }
+  if (r === 1 && !todos.every((v) => Math.abs(v - Math.round(v)) < 1e-7)) r = 1e-6;
+  const ideal = Math.pow(10, Math.floor(Math.log10(R / 6)) - 1), L = Math.max(ideal, r === 1e-6 ? ideal : r);   // folha: ideal pela amplitude, nunca mais fina que a precisão
+  const paineis = grupos.map((k) => { const p = gexCaulePlano(k.xs, L); return { rot: k.rot, n: k.xs.length, linhas: p.linhas, baixo: p.baixo, cima: p.cima }; });
+  const g = { tipo: 'caule', titulo: 'Caule e folhas de ' + b.num.nome + (b.cat ? ' por ' + b.cat.nome : ''), paineis: paineis, L: L, nome: b.num.nome, notas: notas, sub: b.usados + ' observações · cada folha = ' + gexFmt(L, 6) + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  const ext = paineis.reduce((a, p) => a + p.baixo.length + p.cima.length, 0);
+  g.descr = 'Cada linha é um caule (' + gexFmt(L * 10, 6) + ' de intervalo; os caules se repetem em duas linhas, folhas 0–4 e 5–9, quando há poucos) e cada dígito é um caso, truncado na unidade ' + gexFmt(L, 6) + '. O comprimento das linhas mostra a forma da distribuição, como um histograma deitado que não perde os valores.' + (ext ? ' ' + ext + ' valor(es) extremo(s) (além de 3 amplitudes interquartis) listado(s) à parte.' : '');
+  const linhas = [['Grupo', 'Frequência', 'Caule', 'Folhas']];
+  paineis.forEach((p) => { if (p.baixo.length) linhas.push([p.rot, p.baixo.length, 'Extremos (baixo)', p.baixo.join(' ')]); p.linhas.forEach((l) => linhas.push([p.rot, l.freq, l.caule, l.folhas])); if (p.cima.length) linhas.push([p.rot, p.cima.length, 'Extremos (cima)', p.cima.join(' ')]); });
+  return gexFinal(ctx, g, b.usados, { csv: gexCsv(linhas), csvNome: 'caule-folhas-' + gexNorm(b.num.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+
+
+// ------------------------------------------------------------------ estilo SPSS: casos influentes da regressão (distância de Cook e alavancagem)
+// Regressão linear simples (1ª coluna = dependente, 2ª = preditora), como nos resíduos. h = 1/n + (x−x̄)²/Sxx; D de Cook = e²·h / (p·QME·(1−h)²), p = 2.
+// Referências usuais (não são testes): Cook > 4/n e alavancagem > 2p/n = 4/n.
+function gexCook(ctx) {
+  const nums = gexMenc(ctx).filter((x) => x.c.tipo === 'num' && x.c.nUnicos > 1 && !x.grupo).map((x) => x.c).slice(0, 2);
+  if (nums.length < 2) return gexMsg('Para os casos influentes preciso de duas colunas numéricas: a dependente e a preditora (exemplo: “distância de Cook da regressão de nota em horas”).', ctx.tabela);
+  const cy = nums[0], cx = nums[1], idx = ctx.idx || cx.valores.map((_, i) => i), pts = [];
+  idx.forEach((i) => { const x = cx.valores[i], y = cy.valores[i]; if (gexFin(x) && gexFin(y)) pts.push({ x: x, y: y, caso: i + 1 }); });
+  const n = pts.length; if (n < 6) return ctx.filtroTxt ? gexResp('Nenhum registro atende ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : gexMsg('Há poucos registros com ' + cy.nome + ' e ' + cx.nome + ' preenchidos (preciso de 6 ou mais).', ctx.tabela);
+  if (ctx.min && n < ctx.min) return gexMsg('Proteção de privacidade: menos de ' + ctx.min + ' registros para este gráfico.', ctx.tabela);
+  const r = gexRegressao(pts); if (!r) return gexMsg('Não deu para ajustar a reta: ' + cx.nome + ' ou ' + cy.nome + ' quase não varia.', ctx.tabela);
+  const mx = gexMedia(pts.map((p) => p.x)), sxx = gexSoma(pts.map((p) => (p.x - mx) * (p.x - mx))), res = pts.map((p) => p.y - (r.a + r.b * p.x)), qme = gexSoma(res.map((e) => e * e)) / (n - 2);
+  if (!(qme > 0)) return gexMsg('O ajuste é perfeito: não há resíduos para medir influência.', ctx.tabela);
+  const caso = pts.map((p, i) => { const h = 1 / n + (p.x - mx) * (p.x - mx) / sxx; return { caso: p.caso, x: p.x, y: p.y, h: h, e: res[i], d: res[i] * res[i] * h / (2 * qme * (1 - h) * (1 - h)) }; });
+  const lc = 4 / n, lh = 4 / n, infl = caso.filter((c) => c.d > lc), alav = caso.filter((c) => c.h > lh);
+  const top = caso.slice().sort((a, b) => b.d - a.d).slice(0, 5);
+  const g = { tipo: 'cook', titulo: 'Casos influentes: distância de Cook da regressão de ' + cy.nome + ' em ' + cx.nome, pts: caso.map((c) => ({ caso: c.caso, d: c.d, h: c.h })), lim: lc, top: top.map((c) => c.caso), n: n, notas: [], sub: n + ' casos · linha = 4/n = ' + gexFmt(lc, 3) + ' · ' + infl.length + ' acima' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = 'Mede o quanto a reta mudaria se cada caso saísse. ' + (infl.length ? infl.length + ' caso(s) passam da referência 4/n; os maiores: ' + top.filter((c) => c.d > lc).map((c) => 'Caso ' + c.caso + ' (D = ' + gexFmt(c.d, 3) + ')').join(', ') + '.' : 'Nenhum caso passa da referência 4/n (maior D = ' + gexFmt(top[0].d, 3) + ', Caso ' + top[0].caso + ').') +
+    ' Alavancagem acima de 4/n (valor de ' + cx.nome + ' distante do centro): ' + alav.length + ' caso(s). As referências são regras práticas, não testes; um caso influente merece conferência do registro antes de qualquer decisão, não exclusão automática.';
+  return gexFinal(ctx, g, n, { csv: gexCsv([['Caso (linha)', cx.nome, cy.nome, 'Alavancagem', 'Resíduo', 'Distância de Cook', 'Acima de 4/n (Cook)']].concat(caso.map((c) => [c.caso, c.x, c.y, c.h, c.e, c.d, c.d > lc ? 'sim' : 'não']))), csvNome: 'casos-influentes-' + gexNorm(cy.nome + '-' + cx.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
 }
