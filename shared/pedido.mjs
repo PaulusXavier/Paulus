@@ -95,7 +95,17 @@ export function partesDaPergunta(texto) {
 // ------------------------------------------------------------------ seguimento
 
 // Palavras que só fazem sentido com a conversa por trás.
-const ANAFORA = new Set('isso esse essa esses essas nisso nesse nessa nesses nessas disso desse dessa deles delas ele ela eles elas la ali tambem mesmo mesma anterior acima citado citada'.split(' '));
+const ANAFORA = new Set('isso esse essa esses essas nisso nesse nessa nesses nessas disso desse dessa deles delas ele ela eles elas la ali mesmo mesma anterior acima citado citada'.split(' '));
+
+// Palavras que não trazem assunto próprio: artigos, preposições, palavras de pergunta e atributos genéricos ("horário", "prazo", "valor").
+// Se a mensagem curta só tem isso, ela depende da conversa. Se sobra uma palavra de assunto ("Freud", "luto", "CPF"), ela traz o próprio assunto
+// e NÃO herda o da resposta anterior (era isto que fazia o Paulus responder o assunto antigo quando a pergunta era outra).
+const SEM_ASSUNTO = new Set(('a o as os um uma uns umas de do da dos das em no na nos nas por pelo pela para pra com sem sobre e ou mas que qual quais quem ' +
+  'quanto quanta quantos quantas quando onde como porque por que ser sao foi fale falar me diga diz explique explica pode tem ter ha existe ' +
+  'horario horarios telefone telefones fone contato endereco enderecos prazo prazos valor valores custo custa preco documento documentos ' +
+  'requisito requisitos criterio criterios exemplo exemplos mais menos outro outra outros outras idade funciona funcionam significa duracao periodo regra regras ' +
+  'resposta so apenas somente tambem entao agora').split(' '));
+const COMECA_FRAGMENTO = /^(?:para|pra|com|sem|no|na|nos|nas|em|de|do|da|dos|das|so|apenas|somente)\b/;
 
 // Pergunta curta que cita um termo próprio do SUAS (CRAS, BPC, PAIF...) se sustenta sozinha: "como funciona o BPC?"
 // não é seguimento, mesmo curta. Já "e o horário?" e "e para adolescente?" dependem da conversa.
@@ -107,9 +117,17 @@ export function ehSeguimento(texto) {
     // com sigla, só é seguimento se deixar isso explícito ("e para o BPC?", "isso vale para o PAIF?")
     return /^(e|mas|entao|ou|agora|e se|e quanto|e quando|e como|e onde|e quem|e para|e pra)\b/.test(n) || palavras.some(function (p) { return ANAFORA.has(p); });
   }
-  if (tokenizar(texto).length <= 3) return true;
+  // Conectivo no começo (\"e o horário?\", \"mas e para idoso?\") ou palavra que aponta para trás (\"isso\", \"ele\", \"lá\"): depende da conversa.
   if (/^(e|mas|entao|ou|agora|nesse caso|e se|e quanto|e quando|e como|e onde|e quem|e para|e pra)\b/.test(n)) return true;
-  return palavras.some(function (p) { return ANAFORA.has(p); }) && palavras.length <= 10;
+  if (palavras.some(function (p) { return ANAFORA.has(p); }) && palavras.length <= 10) return true;
+  // Mensagem curta: só herda o assunto se não traz assunto próprio. \"quem é Freud\", \"escala Beck\" e \"como emitir CPF\" são perguntas novas;
+  // \"horário?\", \"para adolescente\" e uma palavra solta (\"idosos?\") são pedaços de conversa.
+  if (palavras.length <= 1) return true;
+  if (tokenizar(texto).length <= 3) {
+    if (COMECA_FRAGMENTO.test(n) && palavras.length <= 4) return true;
+    return palavras.every(function (p) { return SEM_ASSUNTO.has(p); });
+  }
+  return false;
 }
 
 // Texto usado na BUSCA de normas. Pergunta que depende da anterior herda o assunto dela; pedido de ajuste
@@ -172,8 +190,13 @@ export function pedidoDeDesenho(texto) {
   if (!temAcao && !/\b(fluxograma|organograma|diagrama|infografico|mapa mental|mapa conceitual|linha do tempo|cartaz|banner|logotipo|logomarca|icone|pictograma|croqui|svg)\b/.test(t)) return false;
   // "desenho institucional", "desenho do programa/serviço/política" é assunto do SUAS, não pedido de imagem
   if (/\bdesenho (institucional|do (programa|servico|projeto|sistema|estudo)|da (politica|rede|pesquisa))\b/.test(t) && !/\b(desenh(a|e|ar)|faca|faz|crie|gere|monte)\b/.test(t)) return false;
+  // Pedido de TEXTO que só menciona algo visual (\"faça um resumo da imagem\", \"escreva um convite para a reunião\", \"relatório do gráfico\"):
+  // quem quer o texto não quer um SVG (que gastaria 5000 tokens e sairia uma figura no lugar do texto).
+  if (RE_FORMA_TEXTO.test(t) && !RE_FORMA_VISUAL.test(t)) return false;
   return true;
 }
+const RE_FORMA_VISUAL = /\b(fluxograma|organograma|diagrama|infografico|mapa mental|mapa conceitual|linha do tempo|cartaz|banner|logotipo|logomarca|icone|pictograma|croqui|svg|poster|genograma|ecomapa|desenh\w*|ilustr\w*|esboc\w*)\b/;
+const RE_FORMA_TEXTO = /\b(resumo|resumir|relatorio|texto|mensagem|oficio|carta|analise|registro|ata|parecer|descricao|comunicado|redija|redigir|escreva|escrever|convite para|convite formal|e-?mail|roteiro|plano)\b/;
 
 // Questão de MATEMÁTICA de prova (vestibular, concurso, olimpíada, estudo): polinômio, geometria analítica, trigonometria, contagem...
 // Resolve-se por raciocínio em passos (não por regra pronta), então a IA precisa de mais espaço, temperatura baixa e o roteiro de métodos.
