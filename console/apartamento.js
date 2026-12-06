@@ -20,6 +20,7 @@
     registro: 'R.07/43.749',
     composicao: '1 suíte, 1 quarto, banheiro social, sala de estar/jantar, cozinha, área de serviço, área técnica e varanda gourmet',
     areaPrivativa: '64,25 m²', areaTotal: '118,60 m²', fracaoIdeal: '0,01006', posicao: 'nascente',
+    tipo: 'Tipo 1 (2 quartos, 56 unidades no empreendimento)', torre: 'A', andar: 3, final: '01',
     total: 422425.35, entrada: 100000, entradaEmpresa: 83102.99, entradaImobiliaria: 16897.01,
     auto: 147848.80, autoPct: 35, saldo: 274576.55, saldoPct: 65,
     assinatura: '2025-04-30', obraPrevista: '2028-04-30', tolerancia: 180
@@ -754,6 +755,36 @@
     atualizar();
     return bloco;
   }
+  // Croqui das torres (esquema sem escala) feito a partir da foto do "Mapa de Disponibilidade" da CNR: 5 torres (A a E); cada torre
+  // tem 4 andares e, nas torres A a D, 4 apartamentos por andar (finais 01 a 04, uma "ala" por final; no mapa, uma cor por final).
+  // O A301 é o 3º andar, final 01. A posição das torres no terreno vem da foto e é aproximada.
+  function croquiTorres() {
+    var NS = 'http://www.w3.org/2000/svg';
+    function e(tag, at, txt) { var n = document.createElementNS(NS, tag); Object.keys(at || {}).forEach(function (k) { n.setAttribute(k, at[k]); }); if (txt) n.textContent = txt; return n; }
+    var svg = e('svg', { viewBox: '0 0 100 100', role: 'img', 'aria-label': 'Croqui das cinco torres do condomínio. A Torre A, onde fica o apartamento A301, está destacada.', class: 'ap-croqui' });
+    svg.appendChild(e('rect', { x: 1, y: 1, width: 98, height: 98, rx: 3, class: 'ap-cq-terreno' }));
+    // torres A a D: cruz de quatro alas ao redor do núcleo; ala 01 = noroeste (como no mapa)
+    function torre(letra, cx, cy, destaque) {
+      var g = e('g', { class: 'ap-cq-torre' + (destaque ? ' eu' : '') }), L = 7.2, A = 6.4;
+      [['01', -1, -1], ['02', -1, 1], ['03', 1, 1], ['04', 1, -1]].forEach(function (a) {
+        var alvo = destaque && a[0] === '01';
+        g.appendChild(e('rect', { x: cx + (a[1] < 0 ? -L - 0.8 : 0.8), y: cy + (a[2] < 0 ? -A - 0.8 : 0.8), width: L, height: A, rx: 1, class: 'ap-cq-ala' + (alvo ? ' alvo' : '') }));
+      });
+      g.appendChild(e('text', { x: cx, y: cy + 1.4, 'text-anchor': 'middle', class: 'ap-cq-letra' }, letra));
+      return g;
+    }
+    svg.appendChild(torre('B', 21, 17));
+    svg.appendChild(torre('A', 48, 22, true));
+    svg.appendChild(torre('C', 12, 49));
+    svg.appendChild(torre('D', 21, 82));
+    // torre E: bloco comprido com 8 apartamentos por andar
+    var gE = e('g', { class: 'ap-cq-torre' });
+    gE.appendChild(e('rect', { x: 33, y: 49, width: 40, height: 14, rx: 1.4, class: 'ap-cq-ala' }));
+    gE.appendChild(e('text', { x: 53, y: 58.2, 'text-anchor': 'middle', class: 'ap-cq-letra' }, 'E'));
+    svg.appendChild(gE);
+    svg.appendChild(e('text', { x: 44.5, y: 11.8, 'text-anchor': 'middle', class: 'ap-cq-rot' }, 'A301'));
+    return svg;
+  }
   function abaCondominio(r) {
     var C = CONTRATO, hoje = hojeData(), t0 = deIso(C.assinatura), total = Math.max(1, dias(t0, r.obra)), passou = Math.min(total, Math.max(0, dias(t0, new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()))));
     var pct = Math.round(passou / total * 100), mesesF = Math.max(0, Math.round(r.diasObra / 30.4375));
@@ -771,9 +802,14 @@
       ]),
       blocoChecklist(),
       h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Seu apartamento' }),
-        linha('Empreendimento', C.empreendimento), linha('Unidade', C.unidade), linha('Posição', C.posicao), linha('Área privativa', C.areaPrivativa), linha('Área total', C.areaTotal),
+        linha('Empreendimento', C.empreendimento), linha('Unidade', C.unidade), linha('Planta', C.tipo), linha('Torre e andar', 'Torre ' + C.torre + ' · ' + C.andar + 'º andar · final ' + C.final), linha('Posição', C.posicao), linha('Área privativa', C.areaPrivativa), linha('Área real total', C.areaTotal),
         linha('Endereço', C.endereco),
-        h('div', { class: 'ap-links' }, [atalho('📍 Ver no mapa', mapa)])
+        h('div', { class: 'ap-links' }, [atalho('📍 Ver no mapa', mapa), h('button', { type: 'button', class: 'ap-btn', text: '🧭 Ver a planta em 3D', on: { click: function () { irPara('3d'); } } })]),
+        h('p', { class: 'ap-nota', text: 'Área real total é a privativa mais a parte das áreas comuns que cabe à unidade (118,60 m² no folder do Tipo 1).' })
+      ]),
+      h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Onde fica o A301' }),
+        h('div', { class: 'ap-croqui-w' }, [croquiTorres()]),
+        h('p', { class: 'ap-nota', text: 'Croqui sem escala, feito a partir da foto do Mapa de Disponibilidade da CNR. São cinco torres (A a E) de quatro andares; nas torres A a D há quatro apartamentos por andar, um para cada final (01 a 04). O A301 fica na Torre A, no 3º andar, no final 01 (ala destacada). A posição das torres no terreno é aproximada; o mapa não diz qual lado é o nascente.' })
       ]),
       h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Diferenciais do condomínio' }),
         h('div', { class: 'ap-dif' }, SITE.diferenciais.map(function (d) { return h('div', {}, [h('i', { 'aria-hidden': 'true', text: d[0] }), h('p', {}, [h('b', { text: d[1] }), h('span', { text: d[2] })])]); })),
@@ -1494,6 +1530,9 @@
     '.ap-pn :focus-visible{outline:2px solid var(--c,#37e6ff);outline-offset:2px}' +
     '@media print{.ap-pn{position:static!important;background:#fff!important;color:#000!important}.ap-abas,.ap-sync,.ap-x,.ap-bol,.ap-hero-a,.ap-lote,.ap-barra-l,.ap-ver{display:none!important}.ap-corpo{overflow:visible!important;max-width:none!important}}';
   var CSS5 = '' +
+    '.ap-croqui-w{max-width:440px;margin:4px auto 2px}.ap-croqui{display:block;width:100%;height:auto}.ap-cq-terreno{fill:var(--panel2,#0e2938);stroke:var(--bd2,#37e6ff55);stroke-width:.5}' +
+    '.ap-cq-ala{fill:var(--bd,#37e6ff22);stroke:var(--bd2,#37e6ff55);stroke-width:.4}.ap-cq-ala.alvo{fill:var(--c,#37e6ff);stroke:var(--c,#37e6ff)}.ap-cq-torre.eu .ap-cq-ala{stroke:var(--c,#37e6ff)}' +
+    '.ap-cq-letra{font:700 5px system-ui,sans-serif;fill:var(--t,#d6f7ff)}.ap-cq-rot{font:700 3.6px system-ui,sans-serif;fill:var(--c,#37e6ff)}' +
     '.ap-ano{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:10px 2px 0;padding:0 2px 4px;border-bottom:1px solid var(--bd2,#37e6ff55);color:var(--c,#37e6ff)}.ap-ano b{font-size:15px;letter-spacing:.06em}.ap-ano span{font-size:12px;color:var(--mut,#9cc3cd)}' +
     '.ap-mapa{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px;margin:4px 0 10px}' +
     '.ap-pq{min-height:44px;border-radius:10px;border:1px solid #38bdf8;background:#38bdf822;color:var(--t,#d6f7ff);font:inherit;font-size:14px;font-weight:700;cursor:pointer}' +

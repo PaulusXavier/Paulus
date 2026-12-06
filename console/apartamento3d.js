@@ -4,75 +4,130 @@
  * então funciona offline no PWA. Arraste para girar, role/pince para aproximar, toque num cômodo para ver medidas e acabamentos.
  *
  * DE ONDE VÊM OS DADOS
- *  - Contrato: área privativa 64,25 m², 1 suíte, 1 quarto, banheiro social, sala de estar/jantar, cozinha com lavanderia integrada,
- *    área técnica, varanda gourmet, posição nascente.
+ *  - Planta do folder "Apartamento Tipo 1 · Planta baixa" (foto de 13/03/2026): 64,25 m² construídos, 2 quartos, 56 unidades,
+ *    área real total 118,60 m² e o quadro de ambientes numerado de 1 a 11 (sala de jantar, sala de estar, cozinha americana,
+ *    área técnica, área de serviço, varanda gourmet, WC social, home office, quarto, suíte master e WC suíte).
+ *    O DESENHO dos cômodos (posição e proporção) foi lido dessa imagem; as medidas em metros são calibradas para que a
+ *    pegada do apartamento (com as paredes) feche os 64,25 m² do contrato. O folder não traz cotas: medidas são estimativas.
  *  - Memorial: paredes de 13 cm, guarda-corpo de 1,20 m (alumínio preto + vidro laminado fumê), porta da varanda de correr em vidro fumê,
  *    janelas de correr de duas folhas em vidro fumê, balancins nos banheiros, porta de entrada branca, forro de gesso, granito Verde Pérola/Preto.
- *  - Site parquedoriobranco.com.br (consultado em 03/12/2026): só diz "apartamentos de 2 e 3 quartos" e lista diferenciais; NÃO traz plantas,
- *    m² nem medidas de cômodos. Por isso as DIVISÕES e MEDIDAS dos cômodos abaixo são uma interpretação: respeitam o total de 64,25 m²
- *    e a composição do contrato, mas não são a planta oficial. Para ficar exato, edite PLANTA (ou envie a planta do contrato).
+ *  - Suposições que continuam: pé-direito de 2,60 m, tamanho e posição de portas e janelas, mobília (só escala) e a varanda voltada ao nascente.
  * ES5 de propósito (Safari/Android antigos). Sem innerHTML: todo texto entra por textContent. */
 (function () {
   'use strict';
 
   // ---------------------------------------------------------------- dimensões (metros)
-  var AREA_PRIV = 64.25;                 // contrato (inclui paredes e varanda)
-  var W = 9.2;                           // largura (eixo x), paralela à fachada
-  var D = Math.round(AREA_PRIV / W * 10000) / 10000;   // profundidade (eixo y): W × D = 64,25 m²
+  var AREA_PRIV = 64.25;                 // contrato e folder (inclui paredes e varanda)
+  var AREA_REAL = 118.6;                 // folder: "área real total" (privativa + parte das áreas comuns)
   var T = 0.13;                          // espessura das paredes (memorial: tijolo vazado de 13 cm)
   var PE = 2.6;                          // pé-direito assumido (forro de gesso; o memorial não informa a altura)
   var PORTA = 2.1, GUARDA = 1.2;         // altura de porta/janela alta; guarda-corpo (memorial: 1,20 m)
 
-  // Cômodos: retângulos de eixo a eixo de parede. piso: 'pol' = porcelanato polido; 'anti' = porcelanato antiderrapante PEI 5 (memorial).
+  // Eixos da planta lidos do folder (metros "brutos"); a escala é calibrada abaixo para fechar 64,25 m².
+  var RX = [0, 1.05, 1.6, 4.6, 5.85, 6.75, 7.6, 8.7, 11.45];
+  var RY = [0, 0.55, 1.4, 2.7, 3.65, 4.7, 5.55, 6.9];
+  // Contorno em degraus: bloco da esquerda (varanda, sala, cozinha), o quarto saindo para cima e a suíte à direita.
+  var ESC = (function () {              // resolve ESC² · A + ESC · B = 64,25
+    var A, B;
+    var a0 = (RX[3] * RY[7] + (RX[6] - RX[3]) * (RY[7] - RY[1]) + (RX[8] - RX[6]) * (RY[7] - RY[4]));
+    var p0 = (RX[3] + RY[1] + (RX[6] - RX[3]) + (RY[4] - RY[1]) + (RX[8] - RX[6]) + (RY[7] - RY[4]) + RX[8] + RY[7]) * T / 2;
+    A = a0; B = p0;
+    return (-B + Math.sqrt(B * B + 4 * A * AREA_PRIV)) / (2 * A);
+  })();
+  function r2(v) { return Math.round(v * ESC * 100) / 100; }
+  var GX = RX.map(r2), GY = RY.map(r2);
+  var xa = GX[1], xb = GX[2], xc = GX[3], xd = GX[4], xe = GX[5], xf = GX[6], xg = GX[7], W = GX[8];
+  var ya = GY[1], yb = GY[2], yc = GY[3], yd = GY[4], ye = GY[5], yf = GY[6], D = GY[7];
+  var CONTORNO = [[0, 0, xc, D], [xc, ya, xf, D], [xf, yd, W, D]];   // laje
+
+  // Cômodos: retângulos de eixo a eixo de parede (rects = lista, para cômodos em L). n = número no quadro de ambientes do folder.
+  // piso: 'pol' = porcelanato polido; 'anti' = porcelanato antiderrapante PEI 5 (memorial).
   var PLANTA = {
-    largura: W, profundidade: D, areaPrivativa: AREA_PRIV, parede: T, peDireito: PE,
+    largura: W, profundidade: D, areaPrivativa: AREA_PRIV, areaReal: AREA_REAL, parede: T, peDireito: PE, escala: ESC, contorno: CONTORNO,
     comodos: [
-      { id: 'varanda', nome: 'Varanda gourmet', curto: 'Varanda', x0: 0, y0: 0, x1: 4.8, y1: 1.7, piso: 'anti',
-        info: 'Porcelanato antiderrapante (PEI 5). Guarda-corpo de alumínio preto com vidro laminado fumê de 1,20 m e porta de correr em vidro fumê de 8 mm. Granito nos guarda-corpos e peitoris.' },
-      { id: 'sala', nome: 'Sala de estar/jantar', curto: 'Sala', x0: 0, y0: 1.7, x1: 4.8, y1: 4.6, piso: 'pol',
-        info: 'Porcelanato polido liso, rodapé de 10 cm, forro de gesso, paredes em PVA fosca branco gelo. Infraestrutura de antena/TV, telefonia, internet e ar-condicionado (aparelho não incluso).' },
-      { id: 'cozinha', nome: 'Cozinha', curto: 'Cozinha', x0: 0, y0: 4.6, x1: 3.0, y1: D, piso: 'pol',
-        info: 'Porcelanato polido, paredes revestidas até o forro com cerâmica, bancada de granito (Verde Pérola ou Preto). Fogão, exaustor e armários por conta do comprador; a construtora entrega louças, metais e luminárias.' },
-      { id: 'lav', nome: 'Lavanderia integrada / área técnica', curto: 'Lav./área téc.', x0: 3.0, y0: 4.6, x1: 4.8, y1: D, piso: 'anti',
-        info: 'Porcelanato antiderrapante, paredes de cerâmica até o forro. Lavanderia integrada à cozinha e área técnica (o contrato não separa as duas medidas).' },
-      { id: 'suite', nome: 'Suíte', curto: 'Suíte', x0: 4.8, y0: 0, x1: 9.2, y1: 3.1, piso: 'pol',
-        info: 'Porcelanato polido, janela de correr de duas folhas em vidro fumê de 6 mm, infraestrutura de ar-condicionado, TV e telefonia. Armários embutidos por conta do comprador.' },
-      { id: 'bsuite', nome: 'Banheiro da suíte', curto: 'WC suíte', x0: 7.7, y0: 3.1, x1: 9.2, y1: 4.6, piso: 'anti',
-        info: 'Porcelanato antiderrapante, cerâmica até o forro, manta asfáltica, bancada de granito, balancim basculante em vidro fumê. Box e espelho por conta do comprador.' },
-      { id: 'bsocial', nome: 'Banheiro social', curto: 'WC social', x0: 5.9, y0: 3.1, x1: 7.7, y1: 4.6, piso: 'anti',
-        info: 'Porcelanato antiderrapante, cerâmica até o forro, manta asfáltica, bancada de granito. Box e espelho por conta do comprador.' },
-      { id: 'corredor', nome: 'Hall e circulação', curto: 'Circulação', x0: 4.8, y0: 3.1, x1: 5.9, y1: D, piso: 'pol',
-        info: 'Entrada pela porta de MDF com esmalte branco. O site cita fechadura digital e reconhecimento facial nas portas do condomínio; confira no contrato o que vale para a sua unidade.' },
-      { id: 'quarto', nome: 'Quarto', curto: 'Quarto', x0: 5.9, y0: 4.6, x1: 9.2, y1: D, piso: 'pol',
-        info: 'Porcelanato polido, janela de correr em vidro fumê, infraestrutura de ar-condicionado, TV e telefonia.' }
+      { id: 'jantar', n: 1, nome: 'Sala de jantar', curto: 'Jantar', rects: [[xb, yd, xc, D]], piso: 'pol',
+        info: 'Porcelanato polido liso, rodapé de 10 cm, forro de gesso, paredes em PVA fosca branco gelo. No folder a sala de jantar é aberta para a cozinha americana e para a sala de estar. Infraestrutura de ar-condicionado, TV, telefonia e internet.' },
+      { id: 'sala', n: 2, nome: 'Sala de estar', curto: 'Estar', rects: [[xb, yb, xc, yd]], piso: 'pol',
+        info: 'Porcelanato polido liso, rodapé de 10 cm, forro de gesso, paredes em PVA fosca branco gelo. Abre para a varanda gourmet por porta de correr em vidro fumê. Infraestrutura de antena/TV, telefonia, internet e ar-condicionado (aparelho não incluso).' },
+      { id: 'cozinha', n: 3, nome: 'Cozinha americana', curto: 'Cozinha', rects: [[0, yc, xb, D]], piso: 'pol',
+        info: 'Porcelanato polido, paredes revestidas até o forro com cerâmica, bancada de granito (Verde Pérola ou Preto). Integrada à sala de jantar (balcão com banquetas no folder). Fogão, exaustor e armários por conta do comprador; a construtora entrega louças, metais e luminárias.' },
+      { id: 'tecnica', n: 4, nome: 'Área técnica', curto: 'Área téc.', rects: [[0, 0, xa, yb]], piso: 'anti',
+        info: 'Porcelanato antiderrapante, paredes de cerâmica até o forro. Canto da fachada para equipamentos e ventilação; no desenho do folder fica ao lado da varanda e acima da área de serviço.' },
+      { id: 'servico', n: 5, nome: 'Área de serviço', curto: 'Serviço', rects: [[0, yb, xb, yc]], piso: 'anti',
+        info: 'Porcelanato antiderrapante, paredes de cerâmica até o forro. Espaço da máquina de lavar e do tanque, ligado à cozinha e à área técnica.' },
+      { id: 'varanda', n: 6, nome: 'Varanda gourmet', curto: 'Varanda', rects: [[xa, 0, xc, yb]], piso: 'anti',
+        info: 'Porcelanato antiderrapante (PEI 5). Guarda-corpo de alumínio preto com vidro laminado fumê de 1,20 m e porta de correr em vidro fumê de 8 mm. Granito nos guarda-corpos e peitoris. No folder tem mesa com cadeiras e bancada de apoio.' },
+      { id: 'bsocial', n: 7, nome: 'WC social', curto: 'WC social', rects: [[xc, ye, xd, D]], piso: 'anti',
+        info: 'Porcelanato antiderrapante, cerâmica até o forro, manta asfáltica, bancada de granito, balancim basculante em vidro fumê. Box e espelho por conta do comprador. Porta de frente para a circulação.' },
+      { id: 'office', n: 8, nome: 'Home office', curto: 'Home office', rects: [[xd, yd, xf, yf]], piso: 'pol',
+        info: 'Ambiente que o folder chama de home office: um canto de trabalho entre a circulação e a suíte, com bancada. Piso e paredes seguem o restante da área íntima (porcelanato polido; confira no memorial). Há infraestrutura de internet e telefonia no apartamento.' },
+      { id: 'quarto', n: 9, nome: 'Quarto', curto: 'Quarto', rects: [[xc, ya, xf, yd]], piso: 'pol',
+        info: 'Porcelanato polido, janela de correr em vidro fumê, infraestrutura de ar-condicionado, TV e telefonia. Armários embutidos por conta do comprador.' },
+      { id: 'suite', n: 10, nome: 'Suíte master', curto: 'Suíte', rects: [[xf, yd, W, yf], [xg, yf, W, D]], lab: [(xf + W) / 2 + 0.2, (yd + yf) / 2 + 0.35], piso: 'pol',
+        info: 'Porcelanato polido, janela de correr de duas folhas em vidro fumê de 6 mm, infraestrutura de ar-condicionado, TV e telefonia. Cômodo em L no folder (o WC fica no canto de baixo). Armários embutidos por conta do comprador.' },
+      { id: 'bsuite', n: 11, nome: 'WC suíte', curto: 'WC suíte', rects: [[xe, yf, xg, D]], piso: 'anti',
+        info: 'Porcelanato antiderrapante, cerâmica até o forro, manta asfáltica, bancada de granito, balancim basculante em vidro fumê. Box e espelho por conta do comprador. Porta de frente para a suíte.' },
+      { id: 'hall', n: 0, nome: 'Circulação', curto: 'Circulação', rects: [[xc, yd, xd, ye]], piso: 'pol',
+        info: 'Passagem entre a sala de jantar, o quarto, o WC social e o home office. Não tem número no quadro do folder.' },
+      { id: 'entrada', n: 0, nome: 'Entrada', curto: 'Entrada', rects: [[xd, yf, xe, D]], piso: 'pol',
+        info: 'Porta de entrada de MDF com esmalte branco (memorial), na fachada de baixo do desenho, entre o WC social e o WC suíte. O site cita fechadura digital e reconhecimento facial nas portas do condomínio; confira no contrato o que vale para a sua unidade.' }
     ]
   };
   var ROOMS = PLANTA.comodos;
+  // O folder desenha a planta com y crescendo para baixo (varanda no topo). O mundo 3D é de mão direita (visto de cima, y cresce para cima),
+  // então a planta é espelhada em y aqui, e a vista de topo sai com a mesma orientação do desenho do folder.
+  function fy(v) { return Math.round((D - v) * 10000) / 10000; }
+  CONTORNO.forEach(function (q) { var a = fy(q[3]), b = fy(q[1]); q[1] = a; q[3] = b; });
+  ROOMS.forEach(function (c) {
+    c.rects = c.rects.map(function (q) { return [q[0], fy(q[3]), q[2], fy(q[1])]; });
+    if (c.lab) c.lab = [c.lab[0], fy(c.lab[1])];
+    var r = c.rects; c.x0 = r[0][0]; c.y0 = r[0][1]; c.x1 = r[0][2]; c.y1 = r[0][3];
+    r.forEach(function (q) { c.x0 = Math.min(c.x0, q[0]); c.y0 = Math.min(c.y0, q[1]); c.x1 = Math.max(c.x1, q[2]); c.y1 = Math.max(c.y1, q[3]); });
+    if (!c.lab) { var m = r[0]; r.forEach(function (q) { if ((q[2] - q[0]) * (q[3] - q[1]) > (m[2] - m[0]) * (m[3] - m[1])) m = q; }); c.lab = [(m[0] + m[2]) / 2, (m[1] + m[3]) / 2]; }
+  });
 
   // Paredes (eixo). ext = normal que aponta para fora (paredes de fachada). Aberturas em coordenadas do eixo da parede.
   // tipo: janela | balancim | correr (vidro) · passagem | porta (vão aberto com verga) · entrada (porta fechada).
   function ab(de, ate, z0, z1, tipo) { return { de: de, ate: ate, z0: z0, z1: z1, tipo: tipo }; }
   var WALLS = [
-    { id: 'norte', ext: [0, -1], x0: 4.8, y0: 0, x1: W, y1: 0, ab: [ab(5.9, 8.1, 1.0, PORTA, 'janela')] },
-    { id: 'sul', ext: [0, 1], x0: 0, y0: D, x1: W, y1: D, ab: [ab(0.8, 2.2, 1.1, PORTA, 'janela'), ab(3.4, 4.4, 1.1, PORTA, 'janela'), ab(4.95, 5.75, 0, PORTA, 'entrada'), ab(6.6, 8.6, 1.0, PORTA, 'janela')] },
-    { id: 'oeste', ext: [-1, 0], x0: 0, y0: 0, x1: 0, y1: D, ab: [ab(2.4, 3.9, 1.0, PORTA, 'janela')] },
-    { id: 'leste', ext: [1, 0], x0: W, y0: 0, x1: W, y1: D, ab: [ab(3.5, 4.2, 1.6, PORTA, 'balancim'), ab(5.3, 6.4, 1.0, PORTA, 'janela')] },
-    { id: 'i-x48', ext: null, x0: 4.8, y0: 0, x1: 4.8, y1: D, ab: [ab(3.3, 4.3, 0, PORTA, 'passagem')] },
-    { id: 'i-y17', ext: null, x0: 0, y0: 1.7, x1: 4.8, y1: 1.7, ab: [ab(0.7, 3.1, 0, PORTA, 'correr')] },
-    { id: 'i-y46a', ext: null, x0: 0, y0: 4.6, x1: 4.8, y1: 4.6, ab: [ab(0.6, 2.4, 0, PORTA, 'passagem')] },
-    { id: 'i-x30', ext: null, x0: 3.0, y0: 4.6, x1: 3.0, y1: D, ab: [ab(5.3, 6.1, 0, PORTA, 'porta')] },
-    { id: 'i-y31', ext: null, x0: 4.8, y0: 3.1, x1: W, y1: 3.1, ab: [ab(5.0, 5.8, 0, PORTA, 'porta'), ab(8.0, 8.7, 0, PORTA, 'porta')] },
-    { id: 'i-x59', ext: null, x0: 5.9, y0: 3.1, x1: 5.9, y1: D, ab: [ab(3.4, 4.2, 0, PORTA, 'porta'), ab(5.5, 6.3, 0, PORTA, 'porta')] },
-    { id: 'i-x77', ext: null, x0: 7.7, y0: 3.1, x1: 7.7, y1: 4.6, ab: [] },
-    { id: 'i-y46b', ext: null, x0: 5.9, y0: 4.6, x1: W, y1: 4.6, ab: [] }
+    // fachadas
+    { id: 'n-tec', ext: [0, -1], x0: 0, y0: 0, x1: xa, y1: 0, ab: [ab(0.2, 0.8, 1.6, PORTA, 'balancim')] },
+    { id: 'l-varanda', ext: [1, 0], x0: xc, y0: 0, x1: xc, y1: ya, ab: [] },
+    { id: 'n-quarto', ext: [0, -1], x0: xc, y0: ya, x1: xf, y1: ya, ab: [ab(xc + 0.7, xc + 2.1, 1.0, PORTA, 'janela')] },
+    { id: 'l-quarto', ext: [1, 0], x0: xf, y0: ya, x1: xf, y1: yd, ab: [ab(ya + 1.0, ya + 2.2, 1.0, PORTA, 'janela')] },
+    { id: 'n-suite', ext: [0, -1], x0: xf, y0: yd, x1: W, y1: yd, ab: [ab(xf + 1.4, xf + 3.2, 1.0, PORTA, 'janela')] },
+    { id: 'leste', ext: [1, 0], x0: W, y0: yd, x1: W, y1: D, ab: [ab(yd + 1.1, yd + 2.4, 1.0, PORTA, 'janela')] },
+    { id: 'sul', ext: [0, 1], x0: 0, y0: D, x1: W, y1: D, ab: [ab(2.2, 3.8, 1.0, PORTA, 'janela'), ab(xc + 0.35, xc + 0.95, 1.6, PORTA, 'balancim'), ab(xd + 0.05, xe - 0.05, 0, PORTA, 'entrada'), ab(xe + 0.55, xe + 1.25, 1.6, PORTA, 'balancim'), ab(xg + 0.8, xg + 2.3, 1.0, PORTA, 'janela')] },
+    { id: 'oeste', ext: [-1, 0], x0: 0, y0: 0, x1: 0, y1: D, ab: [ab(yb + 0.25, yb + 0.95, 1.1, PORTA, 'janela'), ab(3.4, 4.6, 1.1, PORTA, 'janela')] },
+    // divisórias
+    { id: 'i-xa', ext: null, x0: xa, y0: 0, x1: xa, y1: yb, ab: [] },
+    { id: 'i-yb1', ext: null, x0: 0, y0: yb, x1: xa, y1: yb, ab: [ab(0.2, 0.9, 0, PORTA, 'passagem')] },
+    { id: 'i-yb2', ext: null, x0: xa, y0: yb, x1: xc, y1: yb, ab: [ab(xa + 0.5, xa + 2.5, 0, PORTA, 'correr')] },
+    { id: 'i-xb', ext: null, x0: xb, y0: yb, x1: xb, y1: yd, ab: [] },
+    { id: 'i-yc', ext: null, x0: 0, y0: yc, x1: xb, y1: yc, ab: [ab(0.25, 1.3, 0, PORTA, 'passagem')] },
+    { id: 'i-xc1', ext: null, x0: xc, y0: ya, x1: xc, y1: yd, ab: [] },
+    { id: 'i-yd', ext: null, x0: xc, y0: yd, x1: xf, y1: yd, ab: [ab(xc + 0.2, xc + 1.0, 0, PORTA, 'porta')] },
+    { id: 'i-ye', ext: null, x0: xc, y0: ye, x1: xd, y1: ye, ab: [ab(xc + 0.25, xc + 1.05, 0, PORTA, 'porta')] },
+    { id: 'i-xc2', ext: null, x0: xc, y0: ye, x1: xc, y1: D, ab: [] },
+    { id: 'i-xd', ext: null, x0: xd, y0: ye, x1: xd, y1: D, ab: [] },
+    { id: 'i-xe', ext: null, x0: xe, y0: yf, x1: xe, y1: D, ab: [] },
+    { id: 'i-xf', ext: null, x0: xf, y0: yd, x1: xf, y1: yf, ab: [ab(yd + 0.2, yd + 1.0, 0, PORTA, 'porta')] },
+    { id: 'i-yf', ext: null, x0: xe, y0: yf, x1: xg, y1: yf, ab: [ab(xe + 1.0, xe + 1.8, 0, PORTA, 'porta')] },
+    { id: 'i-xg', ext: null, x0: xg, y0: yf, x1: xg, y1: D, ab: [] }
   ];
+  WALLS.forEach(function (w) {
+    var vert = w.x0 === w.x1, y0 = fy(w.y1), y1 = fy(w.y0);
+    if (vert) w.ab = w.ab.map(function (o) { return ab(fy(o.ate), fy(o.de), o.z0, o.z1, o.tipo); }).reverse();
+    w.y0 = y0; w.y1 = y1;
+    if (w.ext) w.ext = [w.ext[0], -w.ext[1]];
+  });
 
   // ---------------------------------------------------------------- cores
   var COR = {
     parede: [238, 241, 240], paredeExt: [226, 230, 229], verga: [232, 235, 234], porta: [233, 231, 225], batente: [70, 74, 78],
     pisoPol: [216, 211, 200], pisoAnti: [180, 177, 166], laje: [58, 64, 70], granito: [38, 48, 42], aluminio: [34, 36, 38],
     madeira: [168, 124, 84], tecido: [96, 118, 140], tecido2: [150, 110, 96], branco: [236, 236, 232], inox: [190, 194, 198],
-    cinza: [120, 126, 132], tapete: [186, 168, 138], louca: [244, 244, 242], verde: [96, 140, 104]
+    cinza: [120, 126, 132], tapete: [186, 168, 138], louca: [244, 244, 242], verde: [96, 140, 104], tapete2: [150, 92, 80]
   };
 
   // ---------------------------------------------------------------- geometria (pura, testável)
@@ -91,37 +146,46 @@
     }
   }
   function moveis(L) {
-    function m(x0, y0, x1, y1, z0, z1, rgb) { caixa(L, x0, y0, z0, x1, y1, z1, rgb, 'movel'); }
+    function m(x0, y0, x1, y1, z0, z1, rgb) { caixa(L, x0, fy(y0), z0, x1, fy(y1), z1, rgb, 'movel'); }
     var i;
-    // varanda gourmet: bancada com tampo de granito e banquetas
-    m(0.2, 0.2, 2.7, 0.8, 0, 0.84, COR.cinza); m(0.15, 0.15, 2.75, 0.85, 0.84, 0.9, COR.granito);
-    for (i = 0; i < 3; i++) m(0.45 + i * 0.7, 1.0, 0.78 + i * 0.7, 1.33, 0, 0.62, COR.madeira);
-    // sala: tapete, rack com TV, sofá de 3 lugares, mesa de jantar com 4 cadeiras
-    m(0.85, 2.1, 2.7, 3.9, 0, 0.012, COR.tapete);
-    m(0.12, 2.35, 0.5, 3.55, 0, 0.45, COR.madeira); m(0.14, 2.6, 0.2, 3.3, 0.5, 1.0, [20, 22, 26]);
-    m(2.3, 2.0, 3.15, 3.95, 0, 0.42, COR.tecido); m(2.95, 2.0, 3.25, 3.95, 0, 0.85, COR.tecido);
-    m(3.45, 1.95, 4.55, 2.9, 0.72, 0.76, COR.madeira); m(3.7, 2.15, 4.3, 2.7, 0, 0.72, COR.madeira);
-    [[3.45, 1.78], [4.05, 1.78], [3.45, 2.95], [4.05, 2.95]].forEach(function (c) { m(c[0], c[1], c[0] + 0.4, c[1] + 0.4, 0, 0.46, COR.madeira); });
-    // cozinha: bancada em L com granito, pia, fogão (por conta do comprador), geladeira
-    m(0.12, 4.75, 0.72, 6.85, 0, 0.84, COR.branco); m(0.1, 4.73, 0.74, 6.87, 0.84, 0.9, COR.granito);
-    m(0.72, 6.25, 2.85, 6.85, 0, 0.84, COR.branco); m(0.72, 6.23, 2.87, 6.87, 0.84, 0.9, COR.granito);
-    m(1.25, 6.35, 1.95, 6.75, 0.9, 0.93, COR.inox);
-    m(0.14, 5.45, 0.7, 6.05, 0.9, 0.94, [28, 28, 30]);
-    m(2.25, 4.78, 2.9, 5.38, 0, 1.78, COR.inox);
-    // lavanderia: máquina de lavar e tanque
-    m(3.2, 6.2, 3.85, 6.85, 0, 0.86, COR.louca); m(4.05, 6.2, 4.7, 6.85, 0, 0.85, COR.louca); m(4.12, 6.27, 4.63, 6.78, 0.85, 0.9, COR.cinza);
-    // suíte: cama de casal com cabeceira, criados-mudos, armário (por conta do comprador)
-    m(7.05, 0.85, 9.05, 2.45, 0, 0.42, COR.branco); m(7.05, 0.85, 9.05, 2.45, 0.42, 0.55, COR.tecido2); m(9.04, 0.8, 9.14, 2.5, 0, 1.0, COR.madeira);
-    m(8.62, 0.4, 9.05, 0.82, 0, 0.45, COR.madeira); m(8.62, 2.48, 9.05, 2.9, 0, 0.45, COR.madeira);
-    m(4.93, 0.3, 5.55, 2.5, 0, 2.35, COR.madeira);
-    // quarto: cama de solteiro, escrivaninha e cadeira
-    m(7.1, 5.0, 9.05, 5.95, 0, 0.4, COR.branco); m(7.1, 5.0, 9.05, 5.95, 0.4, 0.5, COR.tecido); m(9.04, 4.95, 9.14, 6.0, 0, 0.85, COR.madeira);
-    m(6.0, 4.72, 7.2, 5.22, 0.72, 0.76, COR.madeira); m(6.05, 4.75, 6.12, 5.2, 0, 0.72, COR.cinza); m(7.1, 4.75, 7.17, 5.2, 0, 0.72, COR.cinza); m(6.45, 5.3, 6.85, 5.7, 0, 0.45, COR.aluminio);
-    // banheiro social e da suíte: vaso, bancada de granito com cuba, área do box
-    m(7.1, 3.9, 7.6, 4.42, 0, 0.4, COR.louca); m(7.35, 4.4, 7.6, 4.5, 0.4, 0.8, COR.louca);
-    m(7.0, 3.18, 7.62, 3.7, 0, 0.8, COR.branco); m(6.98, 3.16, 7.64, 3.72, 0.8, 0.85, COR.granito);
-    m(7.85, 4.0, 8.25, 4.5, 0, 0.4, COR.louca); m(8.1, 4.4, 8.3, 4.5, 0.4, 0.8, COR.louca);
-    m(8.6, 3.9, 9.12, 4.5, 0, 0.8, COR.branco); m(8.58, 3.88, 9.14, 4.52, 0.8, 0.85, COR.granito);
+    // varanda gourmet: bancada de apoio com tampo de granito, mesa e duas cadeiras
+    m(1.2, 0.15, 1.75, 1.25, 0, 0.84, COR.cinza); m(1.17, 0.12, 1.78, 1.28, 0.84, 0.9, COR.granito);
+    m(2.55, 0.4, 3.35, 1.1, 0.72, 0.76, COR.madeira); m(2.8, 0.65, 3.1, 0.85, 0, 0.72, COR.cinza);
+    m(2.05, 0.6, 2.45, 1.0, 0, 0.46, COR.madeira); m(3.45, 0.6, 3.85, 1.0, 0, 0.46, COR.madeira);
+    // área técnica e de serviço: equipamento, máquina de lavar e tanque
+    m(0.2, 0.25, 0.8, 0.75, 0, 0.55, COR.cinza);
+    m(0.14, 1.6, 0.78, 2.2, 0, 0.86, COR.louca); m(0.9, 1.55, 1.45, 2.05, 0, 0.85, COR.louca); m(0.97, 1.62, 1.38, 1.98, 0.85, 0.9, COR.cinza);
+    // cozinha americana: bancada na parede com cooktop e pia, geladeira, balcão com duas banquetas
+    m(0.1, 2.9, 0.75, 5.3, 0, 0.84, COR.branco); m(0.08, 2.88, 0.77, 5.32, 0.84, 0.9, COR.granito);
+    m(0.14, 3.25, 0.7, 3.85, 0.9, 0.94, [28, 28, 30]); m(0.2, 4.25, 0.7, 4.95, 0.9, 0.93, COR.inox);
+    m(0.1, 5.55, 0.78, 6.3, 0, 1.8, COR.inox);
+    m(1.45, 4.4, 2.0, 5.7, 0, 0.95, COR.branco); m(1.43, 4.38, 2.02, 5.72, 0.95, 1.0, COR.granito);
+    m(2.1, 4.55, 2.45, 4.9, 0, 0.66, COR.madeira); m(2.1, 5.2, 2.45, 5.55, 0, 0.66, COR.madeira);
+    // sala de estar: tapete, sofá encostado na divisória, mesa de centro, rack com TV
+    m(2.05, 1.75, 4.0, 3.3, 0, 0.012, COR.tapete);
+    m(1.72, 1.8, 2.5, 3.4, 0, 0.42, COR.tecido); m(1.72, 1.8, 2.02, 3.4, 0, 0.85, COR.tecido);
+    m(2.95, 2.3, 3.6, 2.95, 0, 0.4, COR.madeira);
+    m(4.1, 1.95, 4.5, 3.2, 0, 0.45, COR.madeira); m(4.46, 2.1, 4.5, 3.05, 0.5, 1.1, [20, 22, 26]);
+    // sala de jantar: mesa de seis lugares
+    m(3.0, 4.95, 4.1, 6.45, 0.72, 0.76, COR.madeira); m(3.1, 5.05, 3.2, 5.15, 0, 0.72, COR.madeira); m(3.9, 6.25, 4.0, 6.35, 0, 0.72, COR.madeira);
+    [[2.55, 5.05], [2.55, 5.65], [4.2, 5.05], [4.2, 5.65]].forEach(function (c) { m(c[0], c[1], c[0] + 0.4, c[1] + 0.4, 0, 0.46, COR.madeira); });
+    // home office: bancada de trabalho e cadeira
+    m(6.1, 4.95, 7.4, 5.45, 0.72, 0.76, COR.madeira); m(6.12, 4.98, 6.2, 5.42, 0, 0.72, COR.cinza); m(7.3, 4.98, 7.38, 5.42, 0, 0.72, COR.cinza); m(6.55, 4.45, 6.95, 4.85, 0, 0.45, COR.aluminio);
+    // quarto: cama de casal com cabeceira, criado-mudo, guarda-roupa (por conta do comprador)
+    m(5.8, 0.78, 7.3, 2.6, 0, 0.4, COR.branco); m(5.8, 0.78, 7.3, 2.6, 0.4, 0.52, COR.tecido2); m(5.8, 0.66, 7.3, 0.78, 0, 0.95, COR.madeira);
+    m(5.3, 0.7, 5.7, 1.1, 0, 0.45, COR.madeira);
+    m(4.75, 3.0, 7.3, 3.5, 0, 2.2, COR.madeira);
+    // WC social: bancada com cuba, vaso com caixa acoplada
+    m(5.0, 4.85, 5.75, 5.45, 0, 0.8, COR.branco); m(4.98, 4.83, 5.77, 5.47, 0.8, 0.85, COR.granito);
+    m(5.1, 6.15, 5.55, 6.6, 0, 0.4, COR.louca); m(5.1, 6.6, 5.55, 6.74, 0.4, 0.8, COR.louca);
+    // suíte: cama de casal com cabeceira na parede leste, criados-mudos, tapete, rack com TV; WC: bancada, vaso e box
+    m(9.0, 4.35, 10.95, 5.45, 0, 0.012, COR.tapete2);
+    m(9.35, 4.75, 11.1, 6.35, 0, 0.42, COR.branco); m(9.35, 4.75, 11.1, 6.35, 0.42, 0.54, COR.tecido2); m(11.1, 4.7, 11.2, 6.4, 0, 1.0, COR.madeira);
+    m(10.7, 4.3, 11.1, 4.7, 0, 0.45, COR.madeira); m(10.7, 6.38, 11.1, 6.75, 0, 0.45, COR.madeira);
+    m(9.2, 3.75, 10.9, 4.05, 0, 0.5, COR.madeira); m(9.4, 3.74, 10.7, 3.8, 0.9, 1.5, [20, 22, 26]);
+    m(6.85, 5.65, 7.55, 6.2, 0, 0.8, COR.branco); m(6.83, 5.63, 7.57, 6.22, 0.8, 0.85, COR.granito);
+    m(7.5, 6.3, 7.95, 6.7, 0, 0.4, COR.louca); m(7.5, 6.7, 7.95, 6.78, 0.4, 0.8, COR.louca);
+    m(8.05, 5.68, 8.5, 6.72, 0, 0.04, COR.louca);
   }
   // Tudo que é desenhado: caixas (paredes, móveis, guarda-corpo), vidros e o contorno da laje.
   function geometria() {
@@ -144,19 +208,24 @@
       if (a1 > cursor + 1e-9) paredeEmPedacos(caixas, w, cursor, a1, 0, PE, rgbP, 'parede');
     });
     // guarda-corpo da varanda (alumínio preto + vidro laminado fumê, 1,20 m)
-    vidros.push({ parede: 'guarda', ext: [0, -1], horiz: true, eixo: 0, de: 0, ate: 4.8, z0: 0.1, z1: GUARDA - 0.04, tipo: 'guarda' });
-    caixa(caixas, -T / 2, -0.04, GUARDA - 0.05, 4.8, 0.04, GUARDA, COR.aluminio, 'guarda', { ext: [0, -1], baixo: true });
-    caixa(caixas, -T / 2, -0.04, 0, 4.8, 0.04, 0.1, COR.aluminio, 'guarda', { ext: [0, -1], baixo: true });
-    [0, 1.6, 3.2, 4.8].forEach(function (x) { caixa(caixas, x - 0.03, -0.04, 0, x + 0.03, 0.04, GUARDA, COR.aluminio, 'guarda', { ext: [0, -1], baixo: true }); });
+    vidros.push({ parede: 'guarda', ext: [0, 1], horiz: true, eixo: D, de: xa, ate: xc, z0: 0.1, z1: GUARDA - 0.04, tipo: 'guarda' });
+    caixa(caixas, xa, D - 0.04, GUARDA - 0.05, xc + T / 2, D + 0.04, GUARDA, COR.aluminio, 'guarda', { ext: [0, 1], baixo: true });
+    caixa(caixas, xa, D - 0.04, 0, xc + T / 2, D + 0.04, 0.1, COR.aluminio, 'guarda', { ext: [0, 1], baixo: true });
+    [xa + 0.03, xa + (xc - xa) / 3, xa + (xc - xa) * 2 / 3, xc].forEach(function (x) { caixa(caixas, x - 0.03, D - 0.04, 0, x + 0.03, D + 0.04, GUARDA, COR.aluminio, 'guarda', { ext: [0, 1], baixo: true }); });
     moveis(mob);
     return { caixas: caixas, vidros: vidros, moveis: mob };
   }
-  function areaDe(c) { return Math.round((c.x1 - c.x0) * (c.y1 - c.y0) * 100) / 100; }
+  function areaDe(c) { var t = 0; c.rects.forEach(function (q) { t += (q[2] - q[0]) * (q[3] - q[1]); }); return Math.round(t * 100) / 100; }
   function areas() {
-    var total = 0, lista = ROOMS.map(function (c) { var a = areaDe(c); total += a; return { id: c.id, nome: c.nome, area: a, largura: Math.round((c.x1 - c.x0) * 100) / 100, profundidade: Math.round((c.y1 - c.y0) * 100) / 100 }; });
+    var total = 0, lista = ROOMS.map(function (c) { var a = areaDe(c); total += a; return { id: c.id, n: c.n, nome: c.nome, area: a }; });
     return { lista: lista, total: Math.round(total * 100) / 100 };
   }
-
+  // Pegada do apartamento (com as paredes): é o que se compara com os 64,25 m² do contrato.
+  function pegada() {
+    var a = 0; CONTORNO.forEach(function (q) { a += (q[2] - q[0]) * (q[3] - q[1]); });
+    var per = xc + ya + (xf - xc) + (yd - ya) + (W - xf) + (D - yd) + W + D;
+    return Math.round((a + per * T / 2) * 100) / 100;
+  }
   // ---------------------------------------------------------------- câmera (ortográfica, órbita)
   // c = do alvo para a câmera; r = direita da tela; u = para cima da tela. Yaw 0 olha a fachada (y = 0) de frente.
   function base(yaw, pitch) {
@@ -177,7 +246,7 @@
     return [dx + ALVO[0], dy + ALVO[1]];
   }
   function comodoEm(x, y) {
-    for (var i = 0; i < ROOMS.length; i++) { var c = ROOMS[i]; if (x >= c.x0 && x < c.x1 && y >= c.y0 && y < c.y1) return c; }
+    for (var i = 0; i < ROOMS.length; i++) { var c = ROOMS[i]; for (var k = 0; k < c.rects.length; k++) { var q = c.rects[k]; if (x >= q[0] && x < q[2] && y >= q[1] && y < q[3]) return c; } }
     return null;
   }
 
@@ -239,21 +308,23 @@
       ctx.setTransform(E.css.dpr, 0, 0, E.css.dpr, 0, 0); ctx.clearRect(0, 0, w, h);
       g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0c2230'); g.addColorStop(1, '#06121a'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
       // laje (base)
-      var lajeFaces = [], laje = { x0: -0.35, y0: -0.35, z0: -0.16, x1: W + 0.35, y1: D + 0.35, rgb: COR.laje };
-      facesDe(laje, 0, cam, lajeFaces);
+      var lajeFaces = [];
+      CONTORNO.forEach(function (q) { facesDe({ x0: q[0] - 0.3, y0: q[1] - 0.3, z0: -0.16, x1: q[2] + 0.3, y1: q[3] + 0.3, rgb: COR.laje }, 0, cam, lajeFaces); });
       lajeFaces.sort(function (a, c) { return a.prof - c.prof; }).forEach(function (f) { poly(f.pts, f.cor, f.cor); });
-      // pisos
+      // pisos (um cômodo pode ter mais de um retângulo, como a suíte em L)
       ROOMS.forEach(function (c) {
-        var p = [projetar(cam, c.x0, c.y0, 0), projetar(cam, c.x1, c.y0, 0), projetar(cam, c.x1, c.y1, 0), projetar(cam, c.x0, c.y1, 0)];
         var rgb = c.piso === 'pol' ? COR.pisoPol : COR.pisoAnti, k = 0.92 + 0.08 * Math.min(1, bs.c[2] * 1.2);
         var base1 = 'rgb(' + Math.round(rgb[0] * k) + ',' + Math.round(rgb[1] * k) + ',' + Math.round(rgb[2] * k) + ')';
-        poly(p, E.sel === c.id ? '#8fdcef' : base1, base1);
-        // juntas do porcelanato (60 cm)
-        ctx.strokeStyle = 'rgba(60,60,55,.14)'; ctx.lineWidth = 0.6; ctx.beginPath();
-        var t, a, b2;
-        for (t = Math.ceil(c.x0 / 0.6) * 0.6; t < c.x1 - 0.01; t += 0.6) { a = projetar(cam, t, c.y0, 0); b2 = projetar(cam, t, c.y1, 0); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); }
-        for (t = Math.ceil(c.y0 / 0.6) * 0.6; t < c.y1 - 0.01; t += 0.6) { a = projetar(cam, c.x0, t, 0); b2 = projetar(cam, c.x1, t, 0); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); }
-        ctx.stroke();
+        c.rects.forEach(function (q) {
+          var p = [projetar(cam, q[0], q[1], 0), projetar(cam, q[2], q[1], 0), projetar(cam, q[2], q[3], 0), projetar(cam, q[0], q[3], 0)];
+          poly(p, E.sel === c.id ? '#8fdcef' : base1, base1);
+          // juntas do porcelanato (60 cm)
+          ctx.strokeStyle = 'rgba(60,60,55,.14)'; ctx.lineWidth = 0.6; ctx.beginPath();
+          var t, a, b2;
+          for (t = Math.ceil(q[0] / 0.6) * 0.6; t < q[2] - 0.01; t += 0.6) { a = projetar(cam, t, q[1], 0); b2 = projetar(cam, t, q[3], 0); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); }
+          for (t = Math.ceil(q[1] / 0.6) * 0.6; t < q[3] - 0.01; t += 0.6) { a = projetar(cam, q[0], t, 0); b2 = projetar(cam, q[2], t, 0); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); }
+          ctx.stroke();
+        });
       });
       // faces das caixas e dos vidros, do fundo para a frente
       var faces = [];
@@ -277,33 +348,33 @@
       // contorno do cômodo selecionado
       if (E.sel) {
         var c = comodoPorId(E.sel);
-        if (c) {
-          var q = [projetar(cam, c.x0, c.y0, 0.02), projetar(cam, c.x1, c.y0, 0.02), projetar(cam, c.x1, c.y1, 0.02), projetar(cam, c.x0, c.y1, 0.02)];
+        if (c) c.rects.forEach(function (r) {
+          var q = [projetar(cam, r[0], r[1], 0.02), projetar(cam, r[2], r[1], 0.02), projetar(cam, r[2], r[3], 0.02), projetar(cam, r[0], r[3], 0.02)];
           ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (i = 1; i < 4; i++) ctx.lineTo(q[i][0], q[i][1]); ctx.closePath();
           ctx.setLineDash([6, 4]); ctx.strokeStyle = '#37e6ff'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
-        }
+        });
       }
       // rótulos
       if (E.rot) {
         var fs = Math.max(10, Math.min(14, cam.s * 0.24));
         ctx.font = '600 ' + fs + 'px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
         ROOMS.forEach(function (c) {
-          var p = projetar(cam, (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, 0.02), tx = (E.zoom > 0.85 ? c.curto : c.curto);
+          var p = projetar(cam, c.lab[0], c.lab[1], 0.02), tx = (c.n ? c.n + ' · ' : '') + c.curto;
           ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(2,12,18,.85)'; ctx.strokeText(tx, p[0], p[1]);
           ctx.fillStyle = E.sel === c.id ? '#8fefff' : '#f4fbff'; ctx.fillText(tx, p[0], p[1]);
           ctx.font = '500 ' + (fs - 1.5) + 'px system-ui,sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(2,12,18,.85)';
-          var ar = fmt(areaDe(c)) + ' m²'; ctx.strokeText(ar, p[0], p[1] + fs); ctx.fillStyle = '#b6dfe9'; ctx.fillText(ar, p[0], p[1] + fs);
+          if (areaDe(c) >= 2.4 || E.zoom > 1.4) { var ar = fmt(areaDe(c)) + ' m²'; ctx.strokeText(ar, p[0], p[1] + fs); ctx.fillStyle = '#b6dfe9'; ctx.fillText(ar, p[0], p[1] + fs); }
           ctx.font = '600 ' + fs + 'px system-ui,sans-serif';
         });
       }
-      // bússola: a fachada (varanda e suíte) foi suposta voltada ao nascente
-      var ang = projetar({ yaw: cam.yaw, pitch: cam.pitch, s: 1, cx: 0, cy: 0, b: bs }, ALVO[0], ALVO[1] - 1, ALVO[2]), ctr = projetar({ yaw: cam.yaw, pitch: cam.pitch, s: 1, cx: 0, cy: 0, b: bs }, ALVO[0], ALVO[1], ALVO[2]);
+      // bússola: a fachada da varanda foi suposta voltada ao nascente (o contrato diz só "posição nascente")
+      var ang = projetar({ yaw: cam.yaw, pitch: cam.pitch, s: 1, cx: 0, cy: 0, b: bs }, ALVO[0], ALVO[1] + 1, ALVO[2]), ctr = projetar({ yaw: cam.yaw, pitch: cam.pitch, s: 1, cx: 0, cy: 0, b: bs }, ALVO[0], ALVO[1], ALVO[2]);
       var vx = ang[0] - ctr[0], vy = ang[1] - ctr[1], vl = Math.sqrt(vx * vx + vy * vy) || 1, bx0 = w - 46, by0 = 46;
       ctx.beginPath(); ctx.arc(bx0, by0, 26, 0, 6.2832); ctx.fillStyle = 'rgba(2,12,18,.6)'; ctx.fill(); ctx.strokeStyle = 'rgba(55,230,255,.5)'; ctx.lineWidth = 1; ctx.stroke();
       var ex = bx0 + vx / vl * 17, ey = by0 + vy / vl * 17;
       ctx.beginPath(); ctx.moveTo(bx0 - vx / vl * 8, by0 - vy / vl * 8); ctx.lineTo(ex, ey); ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2.4; ctx.stroke();
       ctx.beginPath(); ctx.arc(ex, ey, 4, 0, 6.2832); ctx.fillStyle = '#ffb347'; ctx.fill();
-      ctx.font = '600 10px system-ui,sans-serif'; ctx.fillStyle = '#ffd699'; ctx.textAlign = 'center'; ctx.fillText('NASCENTE', bx0, by0 + 38);
+      ctx.font = '600 10px system-ui,sans-serif'; ctx.fillStyle = '#ffd699'; ctx.textAlign = 'center'; ctx.fillText('NASCENTE*', bx0, by0 + 38);
     }
     function comodoPorId(id) { for (var i = 0; i < ROOMS.length; i++) if (ROOMS[i].id === id) return ROOMS[i]; return null; }
     function selecionarEm(px, py) {
@@ -315,7 +386,7 @@
   function fmt(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ','); }
 
   // ---------------------------------------------------------------- tela
-  var VISTAS = [['iso', 'Isométrica', 0.52, 0.84], ['topo', 'Topo', 0, 1.5], ['frente', 'Frente', 0, 0.2], ['lado', 'Lateral', 1.5708, 0.2]];
+  var VISTAS = [['iso', 'Isométrica', 0.52, 0.84], ['topo', 'Topo', 0, 1.5], ['frente', 'Frente', 3.1416, 0.2], ['lado', 'Lateral', 1.5708, 0.2]];
   var MODOS = [['cheio', 'Paredes inteiras'], ['corte', 'Corte'], ['planta', 'Planta']];
   var estiloPronto = false, ativo = null;
   var CSS = '' +
@@ -355,7 +426,7 @@
   function montar() {
     parar();
     if (!estiloPronto) { var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); estiloPronto = true; }
-    var cv = h('canvas', { class: 'a3-cv', tabindex: '0', role: 'img', 'aria-label': 'Maquete 3D do apartamento A301. Arraste para girar, role ou pince para aproximar, toque num cômodo para ver as medidas. Setas giram, mais e menos aproximam.' });
+    var cv = h('canvas', { class: 'a3-cv', tabindex: '0', role: 'img', 'aria-label': 'Maquete 3D do apartamento A301, planta do Tipo 1. Arraste para girar, role ou pince para aproximar, toque num cômodo para ver as medidas. Setas giram, mais e menos aproximam.' });
     var cena = criarCena(cv), E = cena.E, estado = { raf: 0, ro: null, aoRedimensionar: null, pend: false, ult: 0 };
     ativo = estado;
     var info = h('div', { class: 'a3-info', 'aria-live': 'polite' });
@@ -391,12 +462,12 @@
       var c = null, i; for (i = 0; i < ROOMS.length; i++) if (ROOMS[i].id === E.sel) c = ROOMS[i];
       if (!c) {
         info.appendChild(h('h3', { text: 'Apartamento A301 · Tipo 01' }));
-        info.appendChild(h('p', {}, [h('b', { text: '64,25 m² privativos' }), ' · 1 suíte, 1 quarto, banheiro social, sala de estar/jantar, cozinha com lavanderia integrada, área técnica e varanda gourmet · posição nascente · 1 vaga coberta.']));
-        info.appendChild(h('p', { text: 'Toque num cômodo (na maquete ou na lista) para ver medidas e acabamentos do memorial.' }));
+        info.appendChild(h('p', {}, [h('b', { text: '64,25 m² privativos' }), ' · área real total ' + fmt(AREA_REAL) + ' m² (com a parte das áreas comuns) · 2 quartos, sendo 1 suíte master, mais home office · cozinha americana · varanda gourmet · posição nascente.']));
+        info.appendChild(h('p', { text: 'Planta do folder do Tipo 1 (56 unidades no empreendimento). Toque num cômodo, na maquete ou no quadro de ambientes, para ver medidas e acabamentos do memorial.' }));
         return;
       }
-      info.appendChild(h('h3', { text: c.nome }));
-      info.appendChild(h('p', {}, [h('b', { text: fmt(areaDe(c)) + ' m²' }), ' · ' + fmt(c.x1 - c.x0) + ' m × ' + fmt(c.y1 - c.y0) + ' m (de eixo a eixo de parede, medida estimada)']));
+      info.appendChild(h('h3', { text: (c.n ? c.n + ' · ' : '') + c.nome }));
+      info.appendChild(h('p', {}, [h('b', { text: fmt(areaDe(c)) + ' m²' }), c.rects.length > 1 ? ' · cômodo em L (de eixo a eixo de parede, medida estimada)' : ' · ' + fmt(c.x1 - c.x0) + ' m × ' + fmt(c.y1 - c.y0) + ' m (de eixo a eixo de parede, medida estimada)']));
       info.appendChild(h('p', { text: c.info }));
     }
     function selecionar(id) { E.sel = id; marcar(); mostrarInfo(); pedir(); }
@@ -442,16 +513,17 @@
       chip('Girar', 'tog', 'auto', function () { E.auto = !E.auto; estado.ult = 0; marcar(); pedir(); }),
       h('button', { type: 'button', class: 'a3-chip', text: '↺ Redefinir', on: { click: function () { E.zoom = 1; E.sel = null; E.modo = 'corte'; E.mob = true; E.rot = true; vista(VISTAS[0]); mostrarInfo(); } } })
     ]);
-    var lista = h('div', { class: 'a3-lista' }, ROOMS.map(function (c) {
-      var b = h('button', { type: 'button', class: 'a3-c', 'aria-pressed': 'false', on: { click: function () { selecionar(E.sel === c.id ? null : c.id); } } }, [h('span', { text: c.nome }), h('b', { text: fmt(areaDe(c)) + ' m²' })]);
+    var ordem = ROOMS.slice().sort(function (p, q) { return (p.n || 99) - (q.n || 99); });
+    var lista = h('div', { class: 'a3-lista', role: 'group', 'aria-label': 'Quadro de ambientes' }, ordem.map(function (c) {
+      var b = h('button', { type: 'button', class: 'a3-c', 'aria-pressed': 'false', on: { click: function () { selecionar(E.sel === c.id ? null : c.id); } } }, [h('span', { text: (c.n ? c.n + '  ' : '') + c.nome }), h('b', { text: fmt(areaDe(c)) + ' m²' })]);
       botoes.comodo[c.id] = b; return b;
     }));
     var A = areas();
     var raiz = h('div', { class: 'a3' }, [
       cv, barVistas, barModo, barTog, info,
       h('div', { class: 'a3-lista-t' }, [lista]),
-      h('p', { class: 'a3-nota', text: 'Soma dos cômodos: ' + fmt(A.total) + ' m², igual à área privativa do contrato (64,25 m², que inclui paredes e varanda).' }),
-      h('p', { class: 'a3-nota', text: 'Atenção: o site do empreendimento não publica plantas, m² nem medidas de cômodos, só diz que há apartamentos de 2 e 3 quartos e lista os diferenciais. As divisões e medidas desta maquete são uma interpretação, feitas para fechar 64,25 m² com a composição do contrato (1 suíte, 1 quarto, banheiro social, sala, cozinha com lavanderia, área técnica e varanda). Altura de 2,60 m, a posição das portas e janelas e a fachada voltada ao nascente também são suposições. Já vêm do memorial: paredes de 13 cm, guarda-corpo de 1,20 m, vidro fumê, porta de entrada branca e piso porcelanato (antiderrapante nas áreas molhadas). Móveis são só ilustração de escala. Vale a planta do contrato e do memorial.' })
+      h('p', { class: 'a3-nota', text: 'Quadro de ambientes na numeração do folder (1 a 11); circulação e entrada não têm número lá. Soma dos cômodos, de eixo a eixo: ' + fmt(A.total) + ' m². Com as paredes de 13 cm, a pegada do apartamento na maquete dá ' + fmt(pegada()) + ' m², para fechar os 64,25 m² do contrato.' }),
+      h('p', { class: 'a3-nota', text: 'Como foi feita: a disposição dos cômodos (quem fica ao lado de quem, onde estão a varanda, o quarto, a suíte em L, o home office, a entrada e os dois WCs) foi lida da planta baixa do folder do Tipo 1. O folder não traz cotas, então as medidas em metros são estimadas pela proporção do desenho e pelos 64,25 m². São suposições: pé-direito de 2,60 m, tamanho e posição de portas e janelas, e a varanda voltada ao nascente (*). Já vêm do memorial: paredes de 13 cm, guarda-corpo de 1,20 m, vidro fumê, porta de entrada branca e piso porcelanato (antiderrapante nas áreas molhadas). Móveis são só ilustração de escala. Vale a planta do contrato e do memorial.' })
     ]);
     mostrarInfo(); marcar();
     // dimensionar depois de entrar na página
@@ -460,7 +532,7 @@
   }
 
   window.PaulusApto3D = {
-    montar: montar, parar: parar, planta: PLANTA, paredes: WALLS, geometria: geometria, areas: areas, areaDe: areaDe,
+    montar: montar, parar: parar, planta: PLANTA, paredes: WALLS, geometria: geometria, areas: areas, areaDe: areaDe, pegada: pegada,
     base: base, projetar: projetar, planoDe: planoDe, comodoEm: comodoEm
   };
 })();
