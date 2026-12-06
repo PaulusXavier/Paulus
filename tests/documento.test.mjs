@@ -66,8 +66,8 @@ test('docs.js lê DOCX e TXT e não trata foto como documento de texto (ela segu
 
 test('reconhece formatos de escritório modernos, texto estruturado e imagens comuns', () => {
   const d = leitor();
-  for (const nome of ['a.pdf', 'a.docx', 'a.xlsx', 'a.pptx', 'a.odt', 'a.ods', 'a.odp', 'a.json', 'a.xml', 'a.html', 'a.rtf']) assert.equal(d.legivel({ name: nome }), true, nome);
-  for (const nome of ['a.doc', 'a.xls', 'a.ppt', 'a.mp4']) assert.equal(d.legivel({ name: nome }), false, nome);
+  for (const nome of ['a.pdf', 'a.docx', 'a.xlsx', 'a.xls', 'a.pptx', 'a.odt', 'a.ods', 'a.odp', 'a.json', 'a.xml', 'a.html', 'a.rtf']) assert.equal(d.legivel({ name: nome }), true, nome);
+  for (const nome of ['a.doc', 'a.ppt', 'a.mp4']) assert.equal(d.legivel({ name: nome }), false, nome);
   for (const nome of ['foto.jpg', 'foto.gif', 'foto.bmp', 'foto.avif', 'foto.heic']) assert.equal(d.ehImagem({ name: nome }), true, nome);
 });
 
