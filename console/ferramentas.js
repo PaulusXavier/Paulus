@@ -658,6 +658,10 @@
     { g: 5, r: 'P-P plot', d: '1 coluna numérica (normalidade)', min: 1, f: function (a) { return 'pp plot de ' + a; } },
     { g: 5, r: 'Gráfico de perfil', d: 'A = número, B = fator no eixo X, C = fator das linhas (médias com IC 95%)', min: 2, f: function (a, b, o) { return 'gráfico de perfil de ' + a + ' por ' + b + (o && o.c ? ' e ' + o.c : ''); } },
     { g: 5, r: 'Dendrograma', d: 'sem coluna: todas as numéricas (casos agrupados, até 60)', min: 0, f: function () { return 'dendrograma'; } },
+    { g: 5, r: 'Gráfico de componentes', d: 'sem coluna: todas as numéricas (cargas de CP1 × CP2)', min: 0, f: function () { return 'gráfico de componentes'; } },
+    { g: 5, r: 'Curva de sobrevivência', d: 'A = tempo, B = evento (1 ou 0), C = grupos (opcional)', min: 2, f: function (a, b, o) { return 'curva de sobrevivência de ' + a + ' e ' + b + (o && o.c ? ' por ' + o.c : ''); } },
+    { g: 5, r: 'Caule e folhas', d: '1 coluna numérica (B = grupos, opcional)', min: 1, f: function (a, b) { return 'caule e folhas de ' + a + (b ? ' por ' + b : ''); } },
+    { g: 5, r: 'Casos influentes (Cook)', d: 'A = dependente, B = preditora (distância de Cook e alavancagem)', min: 2, f: function (a, b) { return 'distância de Cook da regressão de ' + a + ' em ' + b; } },
     { g: 5, r: 'Resíduos da regressão', d: 'A = dependente, B = preditora (ZRESID × ZPRED)', min: 2, f: function (a, b) { return 'resíduos da regressão de ' + a + ' em ' + b; } }
   ];
   // "Linhas no tempo", "Área empilhada" e afins usam a coluna de data da tabela; a coluna A é só o grupo.
@@ -722,7 +726,7 @@
     u.aba = h('select', { 'aria-label': 'Aba do Excel' });
     u.abaBox = h('label', { class: 'ft-campo', hidden: true }, [h('span', { text: 'Aba do Excel' }), u.aba]);
     u.ajustes = h('details', { class: 'ft-ajustes' }, [h('summary', { text: 'Ajustes (filtro, top N, faixas, período, métrica, coluna C, aba)' }),
-      h('label', { class: 'ft-campo' }, [h('span', { text: 'Coluna C (3ª coluna: bolhas, dispersão por grupo, mapa de calor, 2º fator do gráfico de perfil)' }), u.c]),
+      h('label', { class: 'ft-campo' }, [h('span', { text: 'Coluna C (3ª coluna: bolhas, dispersão por grupo, mapa de calor, 2º fator do gráfico de perfil, grupos da curva de sobrevivência)' }), u.c]),
       h('label', { class: 'ft-campo' }, [h('span', { text: 'Filtro' }), u.filtro]),
       h('div', { class: 'ft-dois' }, [h('label', { class: 'ft-campo' }, [h('span', { text: 'Top N' }), h('div', { class: 'ft-linha' }, [u.topn, u.topdir])]), h('label', { class: 'ft-campo' }, [h('span', { text: 'Faixas de' }), u.faixa])]),
       h('div', { class: 'ft-dois' }, [h('label', { class: 'ft-campo' }, [h('span', { text: 'Período' }), u.per]), h('label', { class: 'ft-campo' }, [h('span', { text: 'Métrica' }), u.met])]),
@@ -783,11 +787,12 @@
     'Bolhas': function (a, b, c) { return 'bolhas de ' + a + ', ' + b + ' e ' + c; },
     'Dispersão': function (a, b, c) { return 'dispersão de ' + a + ' e ' + b + ' por ' + c + ' com tendência'; },
     'Mapa de calor': function (a, b, c) { return 'mapa de calor de média de ' + c + ' por ' + a + ' e ' + b; },
+    'Curva de sobrevivência': function (a, b, c) { return 'curva de sobrevivência de ' + a + ' e ' + b + ' por ' + c; },
     'Gráfico de perfil': function (a, b, c) { return 'gráfico de perfil de ' + a + ' por ' + b + ' e ' + c; }
   };
   // tipo exigido por coluna: num = número; cat = categoria (A / B)
   var EXIGE = {
-    'Histograma': ['num'], 'Histograma com curva normal': ['num'], 'Densidade': ['num'], 'Distribuição acumulada': ['num'], 'QQ plot': ['num'], 'P-P plot': ['num'], 'Resíduos da regressão': ['num', 'num'], 'Gráfico de perfil': ['num', 'cat'],
+    'Histograma': ['num'], 'Histograma com curva normal': ['num'], 'Densidade': ['num'], 'Distribuição acumulada': ['num'], 'QQ plot': ['num'], 'P-P plot': ['num'], 'Caule e folhas': ['num', 'cat'], 'Casos influentes (Cook)': ['num', 'num'], 'Resíduos da regressão': ['num', 'num'], 'Gráfico de perfil': ['num', 'cat'], 'Curva de sobrevivência': ['num', 'num'],
     'Média por grupo': ['num', 'cat'], 'Soma por grupo': ['num', 'cat'], 'Barras divergentes': ['num', 'cat'], 'Cascata': ['num', 'cat'], 'Radar': ['num', 'cat'],
     'Bala (meta por grupo)': ['num', 'cat'], 'Boxplot': ['num', 'cat'], 'Violino': ['num', 'cat'], 'Tiras (strip plot)': ['num', 'cat'], 'Média com IC 95%': ['num', 'cat'],
     'Pirâmide': ['num', 'cat'], 'Curva ROC': ['num', 'cat'], 'Dispersão': ['num', 'num'], 'Bolhas': ['num', 'num'], 'Bland-Altman': ['num', 'num'],
