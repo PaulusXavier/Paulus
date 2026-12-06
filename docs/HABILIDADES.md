@@ -107,3 +107,9 @@ Regras do grupo: o roteiro ensina o conceito e a conta com número fictício; va
 
 Regras do grupo: escritos a partir dos painéis `console/despesas.js` e `console/apartamento.js`, sem repetir valores do contrato; o Paulus não vê os dados dos painéis (ficam no aparelho), então só calcula com números que a pessoa informar; contrato, boleto e fatura mandam; índice, tarifa, taxa e regra de financiamento vêm de fonte oficial; não recomenda investir, comprar ou vender; caso jurídico vai para advogado, Procon ou Defensoria. Quando o painel mudar, atualize o roteiro e rode `npm test`.
 
+
+## Psicologia geral (`psicologia-*`)
+
+Roteiros `habilidades/psicologia-*.md` (22): visão geral e mapa dos temas; abordagens e como compará-las; aprendizagem e condicionamento; psicanálise; terapia cognitivo-comportamental; humanista, existencial e Gestalt-terapia; histórico-cultural (Vigotski); teorias do desenvolvimento (Piaget, Erikson, Wallon, Bronfenbrenner); apego; adolescência; envelhecimento; cognição, memória e vieses; emoção e estresse; trauma e luto; personalidade e testes populares; entrevista motivacional e estágios de mudança; neurodesenvolvimento; psicologia escolar e medicalização; psicologia da saúde e adesão; evidências e pseudociência; glossário; trilha de estudo. O guia de apoio na base é `psicologia-guia-apoio` (tipo apoio, pacote psicologia, `revisao: pendente`). Teste: `tests/psicologia-roteiros.test.mjs`.
+
+Regras do grupo: os roteiros são didáticos e explicam conceito com palavras próprias; não diagnosticam, não rotulam pessoa e não dão parecer sobre caso concreto (caso vai para a equipe e para a rede); testes de uso profissional só pelo SATEPSI; sem inventar estudo, número ou ano ("há debate" é resposta válida). Os gatilhos usam termos próprios de cada teoria para não disputar com os grupos de psicologia social, psicopatologia, avaliação psicológica e psicometria.
