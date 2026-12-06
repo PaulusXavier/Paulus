@@ -11,7 +11,7 @@ revisao: pendente
 Síntese comparativa. Os fatos (público, formas de acesso, unidade, funcionamento, abrangência, articulação) foram conferidos com grep no documento tipificacao-2009 da base, que reproduz o texto ORIGINAL de 2009. Alterações posteriores à Tipificação (por exemplo a Resolução CNAS/MDS nº 218/2025, que trata do Serviço de Proteção Social Básica no Domicílio) não alteram o que está aqui, mas outras mudanças podem existir: conferir a versão vigente no MDS/CNAS antes de citar. Nada aqui define fluxo, prazo ou equipe do município.
 -->
 
-## Para que serve esta síntese
+## Finalidade desta síntese
 
 A Tipificação descreve cada serviço com os mesmos campos: descrição, usuários, objetivos, provisões, trabalho social essencial, aquisições, condições e formas de acesso, unidade, período de funcionamento, abrangência, articulação em rede e impacto esperado. Aqui os serviços de média complexidade ficam lado a lado, para responder rápido "qual serviço é este, quem entra, por onde, onde funciona". O texto integral de cada serviço está em tipificacao-2009 e deve ser usado para citar.
 
