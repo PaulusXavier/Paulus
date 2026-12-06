@@ -176,3 +176,80 @@ test('apartamento: quanto a renda permite financiar (30%) e amortização extra'
   assert.equal(A.financiarComExtra(0, 11, 240, 'sac', 500).meses, 0);
   assert.equal(A.normalizar({ orc: { extra: -5 } }).orc.extra, 0);
 });
+
+// ---------------------------------------------------------------- Resumo, Obra, Diário, extrato e passos
+const dia = (a, m, d) => new Date(a, m - 1, d);
+
+test('apartamento: obra e diário entram no estado só quando válidos, ordenados e limitados', () => {
+  const e = A.normalizar({
+    obra: [{ d: '2026-08-10', p: 30.04 }, { d: '2026-04-10', p: 12 }, { d: 'x', p: 5 }, { d: '2026-05-01', p: 140 }, { d: '2026-06-01', p: -1 }, null],
+    reg: [{ d: '2026-11-01', c: 'zap', a: '  Boleto  ', s: 'resolvido' }, { d: '2026-12-01', c: 'email', a: '' }, { d: '2026-12-02', c: 'portal', a: 'Segunda via', p: '123', s: 'qualquer' }],
+    bk: 'abc'
+  });
+  assert.equal(JSON.stringify(e.obra.map((x) => [x.d, x.p])), JSON.stringify([['2026-04-10', 12], ['2026-08-10', 30]]));
+  assert.equal(e.reg.length, 2);
+  assert.equal(e.reg[0].d, '2026-12-02');            // mais recente primeiro
+  assert.equal(e.reg[0].s, 'aberto');
+  assert.equal(e.reg[1].c, 'outro');                 // canal desconhecido
+  assert.equal(e.reg[1].a, 'Boleto');
+  assert.ok(e.reg.every((x) => x.id && x.id.length <= 24));
+  assert.equal(e.bk, 0);
+  assert.equal(A.normalizar(null).obra.length, 0);
+  assert.equal(A.normalizar({ obra: Array.from({ length: 500 }, (_, i) => ({ d: '2026-01-01', p: i % 100 })) }).obra.length, 200);
+});
+
+test('apartamento: andamento da obra compara com a reta, calcula ritmo e projeta a conclusão', () => {
+  assert.equal(A.andamentoObra(null, dia(2026, 12, 6)).estado, 'sem-dados');
+  const obra = [{ d: '2026-04-10', p: 14 }, { d: '2026-08-10', p: 29.5 }, { d: '2026-11-10', p: 41 }];
+  const o = A.andamentoObra({ obra }, dia(2026, 12, 6));
+  assert.equal(o.ultimo.p, 41);
+  assert.equal(o.estado, 'atrasada');                // reta da data do registro está perto de 51%
+  assert.ok(o.diferenca < -2);
+  assert.ok(o.ritmoMes > 3 && o.ritmoMes < 5, String(o.ritmoMes));
+  assert.equal(o.projecao.getFullYear(), 2028);
+  assert.equal(o.semRegistro, 26);
+  const adiant = A.andamentoObra({ obra: [{ d: '2026-04-10', p: 60 }] }, dia(2026, 12, 6));
+  assert.equal(adiant.estado, 'adiantada');
+  assert.equal(adiant.projecao, null);               // um registro só não dá ritmo
+  assert.equal(A.andamentoObra({ obra: [{ d: '2026-04-10', p: 60 }, { d: '2026-05-10', p: 60 }] }, dia(2026, 12, 6)).projecao, null);   // obra parada
+  assert.equal(A.andamentoObra({ obra: [{ d: '2028-01-10', p: 100 }] }, dia(2028, 2, 1)).estado, 'concluida');
+  // ritmo muito lento: a conclusão passa do limite com a tolerância
+  const lento = A.andamentoObra({ obra: [{ d: '2026-09-10', p: 10 }, { d: '2026-11-10', p: 12 }] }, dia(2026, 12, 6));
+  assert.ok(lento.vsLimite > 0);
+});
+
+test('apartamento: "o que fazer agora" põe atraso primeiro e confirma quando está tudo em dia', () => {
+  const tudo = {}; for (let m = 4; m <= 11; m++) tudo['2026-' + String(m).padStart(2, '0')] = { d: '2026-' + String(m).padStart(2, '0') + '-14', v: 1993.7, o: '' };
+  const atrasado = A.proximosPassos({ pag: { '2026-04': { d: '2026-04-14', v: 1993.7, o: '' } } }, dia(2026, 12, 6));
+  assert.equal(atrasado[0].nivel, 'erro');
+  assert.equal(atrasado[0].aba, 'parcelas');
+  assert.ok(atrasado.every((p, i, a) => i === 0 || ['erro', 'aviso', 'info', 'ok'].indexOf(a[i - 1].nivel) <= ['erro', 'aviso', 'info', 'ok'].indexOf(p.nivel)));
+  const emDia = A.proximosPassos({ pag: tudo }, dia(2026, 12, 6));   // a de 14/12 ainda vence em 8 dias
+  assert.equal(emDia[0].nivel, 'ok');
+  const venceLogo = A.proximosPassos({ pag: tudo }, dia(2026, 12, 10));
+  assert.equal(venceLogo[0].nivel, 'aviso');
+  const abertas = A.proximosPassos({ pag: tudo, reg: [{ d: '2026-12-01', a: 'Boleto', s: 'aberto' }] }, dia(2026, 12, 6));
+  assert.ok(abertas.some((p) => p.aba === 'diario'));
+  const bk = A.proximosPassos({ pag: tudo, bk: dia(2026, 12, 1).getTime() }, dia(2026, 12, 6));
+  assert.ok(!bk.some((p) => p.aba === 'ajustes'));
+  assert.ok(A.proximosPassos({ pag: tudo, bk: dia(2026, 1, 1).getTime() }, dia(2026, 12, 6)).some((p) => p.aba === 'ajustes'));
+});
+
+test('apartamento: extrato em CSV tem totais e neutraliza fórmulas na observação', () => {
+  const pag = { '2026-04': { d: '2026-04-14', v: 1993.7, o: '=HYPERLINK("x")' }, '2026-05': { d: '2026-05-14', v: 2010.1, o: '' } };
+  const csv = A.csvParcelas(A.calcular({ pag }, dia(2026, 12, 6)));
+  const linhas = csv.replace('﻿', '').split('\r\n');
+  assert.equal(linhas.length, 1 + 24 + 1);
+  assert.match(linhas[0], /^"Parcela";"Vencimento"/);
+  assert.match(linhas[1], /;"'=HYPERLINK\(""x""\)"$/);
+  assert.match(linhas[2], /;2010,10;16,40;/);
+  assert.match(linhas[25], /"Total";;;47848,80;4003,80;16,40/);
+});
+
+test('apartamento: resumo para enviar traz parcelas, próxima, pago, falta, chaves e obra', () => {
+  const t = A.resumoZap({ pag: { '2026-04': { d: '2026-04-14', v: 1993.7, o: '' } }, obra: [{ d: '2026-11-10', p: 41.5 }] }, dia(2026, 12, 6));
+  assert.match(t, /1 de 24 pagas \(4%\) · 7 em atraso/);
+  assert.match(t, /Falta pagar: R\$ 320\.4\d\d,\d\d/);
+  assert.match(t, /Chaves: 30\/04\/2028 · faltam 511 dias/);
+  assert.match(t, /Obra: 41,5% em 10\/11\/2026/);
+});
