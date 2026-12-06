@@ -1643,6 +1643,13 @@ async function perguntarFluxo(texto, opcoes) {
     if (lg) return { tipo: 'logica', texto: lg.texto, analise: lg.analise, sensivel: true, fontes: [], avisos: lg.avisos, pergunta: '', docs: [] };
   }
 
+  // Só o nome da aba ("gráficos", "abrir gráficos") SEM tabela anexada abre o painel de Gráficos (se o app o registrou), em vez de só explicar como anexar.
+  // Com tabela anexada, \"gráficos\" continua mostrando o menu de gráficos possíveis para ela (abaixo).
+  if (!comImagem && !(o.documento && typeof o.documento.texto === 'string') && /^(?:(?:por favor|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|os\s+)?graficos?$/.test(normalizar(t))) {
+    const ag = estado.acoes.find(function (x) { return x.id === 'painel-graficos'; });
+    if (ag) { ag.executar(); estado.mem.aprenderAcao(ag.id); return { tipo: 'acao', acao: ag.id, texto: 'Pronto: ' + ag.titulo + '.', executada: true }; }
+  }
+
   // Gráficos: cálculo e desenho locais, antes do filtro e da IA; a tabela nunca sai do aparelho.
   if (!comImagem) {
     // planilha com título acima do cabeçalho, linha de TOTAL abaixo ou datas do Excel (45672): arruma antes de tudo, no aparelho
@@ -2004,7 +2011,7 @@ const Paulus = { init, perguntar,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.59.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.59.1',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
