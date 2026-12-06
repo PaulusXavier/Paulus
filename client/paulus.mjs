@@ -30,6 +30,7 @@ import { marcarFontesUsadas, citacoesSemFonte } from '../shared/verificacao.mjs'
 import { respostaDoPedido } from '../shared/calculo-mais.mjs';
 import { responderPorExtracao } from '../shared/resposta-extrativa.mjs';
 import { respostaDeSaudacao } from '../shared/saudacao-local.mjs';
+import { respostaDeMapaRR } from '../shared/mapa-rr-saber.mjs';
 import { respostaDeContagem, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
 import { respostaDeMatematicaLocal } from '../shared/matematica-local.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
@@ -1938,6 +1939,8 @@ function respostaLocalDoAparelho(t, achados, modo) {
   if (idiomaDoPedido(t, []).resposta !== 'pt') return null;
   if (/\b(?:posso|devo|meu|minha|meus|minhas|nosso|nossa|dele|dela|caso|situacao)\b/.test(normalizar(t))) return null;
   try {
+    const mr = respostaDeMapaRR(t);
+    if (mr) return { texto: mr.texto, fontes: mr.fontes || [], avisos: ['Calculado pelo Paulus a partir do contorno simplificado dos municípios (IBGE): aproximado.'] };
     const c = respostaDeContagem(t);
     if (c) return { texto: c.texto, fontes: c.fontes || [], avisos: ['Dado do diretório de Boa Vista do Paulus, que pode estar desatualizado ou incompleto: confirme antes de usar em atendimento.'] };
     const base = estado.base;
