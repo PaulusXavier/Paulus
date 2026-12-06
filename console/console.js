@@ -1592,6 +1592,17 @@
     function clicar(id) { return function () { var b = $(id); if (b) b.click(); }; }
     P.registrarAcao({ id: 'painel-notas', titulo: 'Anotações e compras', rotulos: ['anotacoes', 'anotações', 'notas', 'bloco de notas', 'lista de compras', 'compras'], nome: true, executar: clicar('nt') });
     P.registrarAcao({ id: 'painel-despesas', titulo: 'Minhas despesas', rotulos: ['minhas despesas', 'despesas', 'despesas mensais', 'despesas do mes', 'contas do mes', 'contas mensais', 'contas fixas'], nome: true, executar: clicar('dp') });
+    P.registrarAcao({ id: 'painel-musica', titulo: 'Música', rotulos: ['musica', 'musicas', 'minhas musicas', 'player de musica', 'reprodutor de musica', 'reprodutor', 'player', 'itunes', 'biblioteca de musicas'], nome: true, executar: clicar('mu') });
+    // Controles do player de música, por texto ou voz. Só rótulos específicos: "pausar" sozinho continua indo para o resto do Paulus.
+    (function () {
+      function M() { return window.PaulusMusica; }
+      function ctl(id, titulo, rotulos, fn) { P.registrarAcao({ id: id, titulo: titulo, rotulos: rotulos, executar: function () { if (M()) fn(M()); else aviso('O player de música ainda não carregou. Tente de novo em instantes.'); } }); }
+      ctl('musica-tocar', 'Tocar música', ['tocar musica', 'tocar musicas', 'ouvir musica', 'por uma musica', 'colocar musica', 'continuar musica', 'continuar a musica', 'retomar musica', 'retomar a musica'], function (m) { m.tocar(); });
+      ctl('musica-aleatoria', 'Tocar em ordem aleatória', ['musica aleatoria', 'tocar aleatorio', 'tocar musicas aleatorias', 'tocar musica aleatoria', 'modo aleatorio'], function (m) { m.tocarAleatorio(); });
+      ctl('musica-pausar', 'Pausar a música', ['pausar musica', 'pausar a musica', 'parar musica', 'parar a musica', 'pausa na musica', 'silenciar musica'], function (m) { m.pausar(); });
+      ctl('musica-proxima', 'Próxima música', ['proxima musica', 'proxima faixa', 'pular musica', 'pular a musica', 'trocar de musica', 'trocar musica'], function (m) { m.proxima(); });
+      ctl('musica-anterior', 'Música anterior', ['musica anterior', 'faixa anterior', 'voltar musica', 'voltar a musica'], function (m) { m.anterior(); });
+    })();
     P.registrarAcao({ id: 'painel-clima', titulo: 'Previsão do tempo', rotulos: ['previsao do tempo', 'previsao', 'previsao do tempo agora', 'tempo agora', 'clima', 'clima agora', 'como esta o tempo', 'como esta o clima', 'vai chover', 'vai chover hoje', 'temperatura', 'temperatura agora', 'tempo de hoje'], nome: true, executar: function () { if (window.PaulusClima) window.PaulusClima.abrir(true); else aviso('A previsão do tempo ainda não carregou. Tente de novo em instantes.'); } });
     // Abas que abrem só digitando o nome (sem verbo): "apartamento", "gráficos", "despesas", "mapa"... Só vale se a frase inteira for o nome (nome: true);
     // "como funciona o mapa de Roraima?" continua indo para a IA. O botão é clicado, então o painel abre igual ao toque.
@@ -1940,9 +1951,9 @@
       { t: 'Conta', ids: ['sair', 'ins'] },
       { t: 'Conversa', ids: ['nv', 'ex', 'jv', 'vz', 'vc'] },
       { t: 'Ferramentas', ids: ['rb', 'pd', 'gf', 'mr', 'nt'] },
-      { t: 'Meu dia a dia', ids: ['ap2', 'dp', 'sx', 'cq'] },
+      { t: 'Meu dia a dia', ids: ['ap2', 'dp', 'mu', 'sx', 'cq'] },
       { t: 'Tela', ids: ['fo', 'ap'] }
-    ], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', pd: 'Central de PDF', gf: 'Gráficos', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', ap2: 'Meu apartamento', dp: 'Minhas despesas', nt: 'Anotações e compras', ap: 'Aparência', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
+    ], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', pd: 'Central de PDF', gf: 'Gráficos', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', ap2: 'Meu apartamento', dp: 'Minhas despesas', mu: 'Música', nt: 'Anotações e compras', ap: 'Aparência', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
     var mm = matchMedia('(max-width:640px)');
     // Um contêiner por grupo na barra (.hg) e um por grupo no menu do celular (.mg, com título). Grupo sem botão visível some por CSS.
     var noDock = {}, noMenu = {};

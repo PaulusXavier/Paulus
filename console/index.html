@@ -7,7 +7,7 @@
 <meta name="paulus-endpoint" content="https://paulus-ia.paulo-ae18.workers.dev">
 <!-- Login pelo Firebase (opcional): chave web do projeto (Firebase → Configurações do projeto → Geral → Chave de API da Web). Vazio = sem Firebase. -->
 <meta name="paulus-firebase-key" content="AIzaSyAIj8Un7IVal25a-aaJGspcL_C1O6-SZno">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.open-meteo.com https://firestore.googleapis.com https://*.workers.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://routing.openstreetmap.de https://router.project-osrm.org https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee; img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com; object-src 'none'; frame-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.open-meteo.com https://firestore.googleapis.com https://*.workers.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://routing.openstreetmap.de https://router.project-osrm.org https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee; img-src 'self' data: blob: https://tile.openstreetmap.org https://server.arcgisonline.com; media-src 'self' blob:; object-src 'none'; frame-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="mapa-rotas.css">
 <link rel="stylesheet" href="ferramentas.css">
 <style>
@@ -1877,6 +1877,7 @@ body.foco::before,body.foco #fx{display:none}
 <button id="ap2" class="hb" title="Meu apartamento: parcelas, vencimentos e contrato" aria-label="Meu apartamento" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9l8-5 8 5v12"/><path d="M9 21v-6h6v6M3 21h18"/><path d="M9 11h.01M15 11h.01" stroke-width="2.4"/></svg></button>
 <button id="dp" class="hb" title="Minhas despesas: água, internet, energia, aluguel e outras contas do mês" aria-label="Minhas despesas" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></button>
 <button id="nt" class="hb" title="Anotações e lista de compras" aria-label="Anotações" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></button>
+<button id="mu" class="hb" title="Música: reprodutor de MP3 com biblioteca, playlists e fila" aria-label="Música" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></button>
 <button id="jv" class="hb" title="Modo voz: conversa falada contínua" aria-label="Modo voz" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg></button>
 <button id="ap" class="hb" title="Aparência: tema claro ou escuro e tamanho do texto" aria-label="Aparência" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17" fill="currentColor" stroke="none"/></svg></button>
 <button id="vc" class="hb" title="Escolher a voz do Paulus" aria-label="Escolher a voz" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/></svg></button>
@@ -2229,6 +2230,7 @@ body.foco::before,body.foco #fx{display:none}
 <script src="apartamento.js"></script>
 <script src="despesas.js"></script>
 <script src="clima.js"></script>
+<script src="musica.js"></script>
 <script src="agenda-datas.js"></script>
 <script src="agenda-busca.js"></script>
 <script src="agenda-mds.js"></script>
