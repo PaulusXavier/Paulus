@@ -25,6 +25,9 @@ Sem a regra, o painel avisa e continua salvando só neste aparelho.
 ## Como usar
 
 ### Aba Mês
+- **Próximos 30 dias** (só no mês atual): o que ainda vai vencer daqui para a frente, **de qualquer mês** (no fim do mês já aparecem as despesas do começo do próximo), separado em esta semana, semana seguinte e resto, com o total de cada faixa. Estimativas (≈) vêm da média dos últimos pagamentos.
+- **Renda do mês**: se você informar a renda na aba Contas, aparece uma barra com quanto dela já está comprometido e quanto sobra (âmbar a partir de 70%, vermelho acima de 100%).
+- **Alerta de valor**: ao digitar o valor pago, se ele ficar 25% ou mais acima da média dos últimos pagamentos (ou do último valor), o editor avisa para conferir a conta (consumo alto, multa, juros ou cobrança indevida); se ficar 40% ou mais abaixo, pede para conferir também.
 - **Mês**: setas ‹ › trocam de mês, **Hoje** volta ao atual e um toque no nome do mês abre o seletor de mês. No celular, **deslize para o lado**; no teclado, use as setas ← →.
 - No topo, a **próxima despesa** (data, valor, prazo) com **Registrar pagamento**, o botão do site de pagamento (na Energia: **⚡ Abrir a Âmbar**) e **📋 Copiar dados** (Pix, código de barras ou nº do cliente, quando cadastrado na conta).
 - **Orçamento do mês**: se você definir um valor na aba Contas, aparece uma barra com o previsto (pago + a pagar) contra o orçamento. Fica âmbar a partir de 85% e vermelha ao passar de 100%. Despesas sem valor não entram na conta (o aviso diz isso).
@@ -45,6 +48,8 @@ Sem a regra, o painel avisa e continua salvando só neste aparelho.
 A parcela do autofinanciamento (painel Apartamento) aparece sozinha na aba Mês, em **Moradia**, no dia e valor definidos lá, com “parcela 9/24”, ↗ para pegar o boleto no portal da Obra Prima e entra nos totais, no calendário do mês, no resumo, no histórico e na planilha. Os dados continuam **só no painel Apartamento** (fonte única): marcar como paga ou registrar o valor realmente pago (✎) em um painel vale para o outro, inclusive o **Desfazer**. Valor, dia e número de parcelas se ajustam no painel Apartamento; na aba Contas há um cartão informando isso. Ela não é gravada no documento das despesas nem vai no .json de cópia. Sem o painel Apartamento carregado, nada muda.
 
 ### Aba Contas
+- **Repete** (nova): além de “Todo mês”, uma despesa pode vencer **a cada 2, 3, 4 ou 6 meses ou uma vez por ano** (IPTU, IPVA, seguro, anuidade do conselho, matrícula). O mês de “Vale desde” é o primeiro vencimento e as repetições seguem dali. Nos outros meses ela não aparece; “parcela 2/4”, a comparação com o pagamento anterior e a média de valor variável usam o vencimento anterior (até 3 anos para trás). O calendário .ics repete com o intervalo certo. Na lista de contas, “Previsto por mês” rateia as periódicas.
+- **Renda e reserva (opcional)**: renda líquida mensal e reserva de emergência, usadas na aba Mês (comprometimento da renda) e no Resumo (por quantos meses a reserva cobre a média dos próximos 12 meses).
 - Cadastre despesas fixas: nome, dia 1 a 31 (dia 29 a 31 em mês curto vence no último dia), valor padrão opcional, **categoria**, ícone, site para pagar, **dados para pagamento**, “vale desde”, “vale até” e **lembrete (dias antes, 0 a 7)**, usado no calendário.
 - **Parcelas** (2 a 360, opcional): a despesa termina sozinha na última parcela (o “vale até” é calculado) e a lista mostra “parcela 3/12”. Para cancelar antes, use **Encerrar**.
 - **Reajuste do valor**: informe o mês e o novo valor (ex.: aluguel sobe em março). Vale do mês escolhido em diante e muda só o valor padrão; pagamentos já registrados não mudam. Até 12 reajustes por despesa.
@@ -54,6 +59,7 @@ A parcela do autofinanciamento (painel Apartamento) aparece sozinha na aba Mês,
 - **Orçamento por categoria**: um limite opcional para cada categoria (Moradia, Saúde…), usado no bloco “Por categoria neste mês” da aba Mês.
 
 ### Aba Resumo
+- **Próximos 12 meses**: quanto já está comprometido em cada mês (valor padrão, reajustes, parcelas, despesas periódicas e médias das de valor variável), com média, mês mais pesado, total e, se houver reserva, quantos meses ela cobre. Toque numa coluna para abrir o mês. Embaixo, o que muda: despesa que **termina** (alívio), que **começa** e **reajustes**. Despesas avulsas futuras não entram.
 - **Evolução** de 3, 6, 12 ou 24 meses: total pago, média, projeção anual (só com 3 meses ou mais com valores), mês mais caro e gráfico (parte cheia = pago, parte tracejada = ainda a pagar pelo valor padrão, linha laranja = média). **Toque numa coluna para abrir aquele mês.**
 - **Hábitos**: % de despesas **pagas em dia** (até o vencimento), atraso médio e maior atraso do período, e a comparação do mês atual com o anterior (pago + a pagar pelo valor padrão).
 - **Por categoria** (quando há mais de uma) e **Por despesa** (total, média e último valor, com ▲/▼ contra o pagamento anterior; as avulsas aparecem numa linha própria).
