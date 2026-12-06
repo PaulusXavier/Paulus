@@ -1055,8 +1055,8 @@
     var p = P();
     if (p && p.registrarAcao) {
       try {
-        p.registrarAcao({ id: 'painel-central-pdf', titulo: 'Central de PDF', rotulos: ['central de pdf', 'ferramentas de pdf', 'editar pdf', 'mexer em pdf', 'painel de pdf'], executar: function () { abrirPdf(); } });
-        p.registrarAcao({ id: 'painel-graficos', titulo: 'Gráficos', rotulos: ['painel de graficos', 'painel de gráficos', 'central de graficos', 'central de gráficos', 'abrir graficos', 'abrir gráficos', 'gerar grafico', 'gerar gráfico'], executar: function () { abrirGraficos(); } });
+        p.registrarAcao({ id: 'painel-central-pdf', titulo: 'Central de PDF', rotulos: ['central de pdf', 'ferramentas de pdf', 'editar pdf', 'mexer em pdf', 'painel de pdf', 'pdf', 'pdfs', 'oficina de pdf'], nome: true, executar: function () { abrirPdf(); } });
+        p.registrarAcao({ id: 'painel-graficos', titulo: 'Gráficos', rotulos: ['painel de graficos', 'painel de gráficos', 'central de graficos', 'central de gráficos', 'abrir graficos', 'abrir gráficos', 'gerar grafico', 'gerar gráfico', 'grafico', 'gráfico', 'graficos', 'gráficos'], nome: true, executar: function () { abrirGraficos(); } });
       } catch (e) { /* o botão continua valendo */ }
     }
   }

@@ -1590,9 +1590,15 @@
       }, 350);
     } });
     function clicar(id) { return function () { var b = $(id); if (b) b.click(); }; }
-    P.registrarAcao({ id: 'painel-notas', titulo: 'Anotações e compras', rotulos: ['anotacoes', 'anotações', 'notas', 'lista de compras', 'compras'], executar: clicar('nt') });
-    P.registrarAcao({ id: 'painel-despesas', titulo: 'Minhas despesas', rotulos: ['minhas despesas', 'despesas', 'despesas mensais', 'despesas do mes', 'contas do mes', 'contas mensais', 'contas fixas'], executar: clicar('dp') });
+    P.registrarAcao({ id: 'painel-notas', titulo: 'Anotações e compras', rotulos: ['anotacoes', 'anotações', 'notas', 'bloco de notas', 'lista de compras', 'compras'], nome: true, executar: clicar('nt') });
+    P.registrarAcao({ id: 'painel-despesas', titulo: 'Minhas despesas', rotulos: ['minhas despesas', 'despesas', 'despesas mensais', 'despesas do mes', 'contas do mes', 'contas mensais', 'contas fixas'], nome: true, executar: clicar('dp') });
     P.registrarAcao({ id: 'painel-clima', titulo: 'Previsão do tempo', rotulos: ['previsao do tempo', 'previsao', 'previsao do tempo agora', 'tempo agora', 'clima', 'clima agora', 'como esta o tempo', 'como esta o clima', 'vai chover', 'vai chover hoje', 'temperatura', 'temperatura agora', 'tempo de hoje'], nome: true, executar: function () { if (window.PaulusClima) window.PaulusClima.abrir(true); else aviso('A previsão do tempo ainda não carregou. Tente de novo em instantes.'); } });
+    // Abas que abrem só digitando o nome (sem verbo): "apartamento", "gráficos", "despesas", "mapa"... Só vale se a frase inteira for o nome (nome: true);
+    // "como funciona o mapa de Roraima?" continua indo para a IA. O botão é clicado, então o painel abre igual ao toque.
+    P.registrarAcao({ id: 'painel-apartamento', titulo: 'Meu apartamento', rotulos: ['meu apartamento', 'apartamento', 'apto', 'parcelas do apartamento', 'parcelas', 'contrato do apartamento', 'financiamento do apartamento'], nome: true, executar: clicar('ap2') });
+    P.registrarAcao({ id: 'painel-relatorios', titulo: 'Relatórios locais', rotulos: ['relatorios', 'relatorio', 'relatorios locais', 'gerar relatorios', 'tabelas e relatorios'], nome: true, executar: clicar('rb') });
+    P.registrarAcao({ id: 'painel-mapa', titulo: 'Mapa e rotas', rotulos: ['mapa', 'mapa e rotas', 'mapas', 'rotas', 'rota', 'rota de visita', 'rotas de visita', 'gps'], nome: true, executar: clicar('mr') });
+    P.registrarAcao({ id: 'painel-agenda', titulo: 'Agenda', rotulos: ['agenda', 'minha agenda', 'agenda do paulus', 'compromissos', 'meus compromissos', 'lembretes'], nome: true, executar: function () { if (window.PaulusAgenda && window.PaulusAgenda.abrir) window.PaulusAgenda.abrir(true); else clicar('nt')(); } });
     P.registrarAcao({ id: 'painel-voz', titulo: 'Escolher a voz', rotulos: ['escolher a voz', 'voz do paulus', 'vozes'], executar: clicar('vc') });
     P.registrarAcao({ id: 'modo-voz', titulo: 'Modo voz', rotulos: ['modo voz', 'conversa por voz', 'conversa falada'], executar: clicar('jv') });
     P.registrarAcao({ id: 'modo-foco', titulo: 'Modo foco', rotulos: ['modo foco', 'foco'], executar: clicar('fo') });
@@ -1859,7 +1865,7 @@
   (function () {
     var bx = $('cq'); if (bx) bx.addEventListener('click', function (e) { e.stopPropagation(); cota.painel(); });
     ATALHOS.push({ c: '/cota', d: 'Cota da IA: quanto resta, quando acaba e quando renova', f: function () { cota.painel(true); } });
-    P.registrarAcao({ id: 'painel-cota', titulo: 'Cota da IA', rotulos: ['cota', 'cota da ia', 'minha cota', 'cota do paulus', 'consumo da ia', 'franquia da ia'], executar: function () { cota.painel(true); } });
+    P.registrarAcao({ id: 'painel-cota', titulo: 'Cota da IA', rotulos: ['cota', 'cota da ia', 'minha cota', 'cota do paulus', 'consumo da ia', 'franquia da ia'], nome: true, executar: function () { cota.painel(true); } });
     // Primeira leitura logo depois da abertura (alimenta o trilho lateral) e, depois, a cada 5 minutos com a aba à vista.
     setTimeout(function () { cota.buscar(); }, 2500);
     setInterval(function () { if (!document.hidden) cota.buscar(); }, 300000);
@@ -1922,7 +1928,7 @@
     var bAp = $('ap'); if (bAp) bAp.addEventListener('click', function (e) { e.stopPropagation(); painelAparencia(); });
     document.addEventListener('click', function (e) { if (apn && !apn.hidden && !apn.contains(e.target) && !(bAp && bAp.contains(e.target))) painelAparencia(false); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && apn && !apn.hidden) { painelAparencia(false); if (bAp && bAp.offsetParent) bAp.focus(); } });
-    P.registrarAcao && P.registrarAcao({ id: 'painel-aparencia', titulo: 'Aparência', rotulos: ['aparencia', 'aparência', 'tema', 'tema claro', 'tema escuro', 'tamanho do texto'], executar: function () { painelAparencia(true); } });
+    P.registrarAcao && P.registrarAcao({ id: 'painel-aparencia', titulo: 'Aparência', rotulos: ['aparencia', 'aparência', 'tema', 'tema claro', 'tema escuro', 'tamanho do texto'], nome: true, executar: function () { painelAparencia(true); } });
   })();
 
   // Celular: só "nova conversa", "modo voz" e "mais" ficam no cabeçalho; o resto vai para um menu (os mesmos botões, mudados de lugar).
