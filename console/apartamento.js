@@ -143,8 +143,35 @@
     });
     var chk = {};
     Object.keys(e.chk && typeof e.chk === 'object' ? e.chk : {}).forEach(function (k) { if (CHECK_IDS[k] && e.chk[k] === true) chk[k] = true; });
-    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, orc: normalizarOrc(e.orc), chk: chk, atualizado: +e.atualizado || 0 };
+    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, orc: normalizarOrc(e.orc), chk: chk, obra: normalizarObra(e.obra), reg: normalizarReg(e.reg), bk: +e.bk > 0 ? Math.floor(+e.bk) : 0, atualizado: +e.atualizado || 0 };
   }
+
+  // Andamento da obra: o que a construtora informa (relatório, foto, boletim) vira um ponto {d: data, p: % concluído, o: nota}.
+  function normalizarObra(l) {
+    var o = [];
+    (Array.isArray(l) ? l : []).slice(0, 200).forEach(function (x) {
+      if (!x || typeof x !== 'object') return; var p = +x.p;
+      if (!deIso(x.d) || !(p >= 0 && p <= 100)) return;
+      o.push({ d: x.d, p: Math.round(p * 10) / 10, o: String(x.o || '').slice(0, 300) });
+    });
+    o.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.p - b.p; });
+    return o;
+  }
+  // Diário de contatos com a construtora (protocolos, combinados): prova de que você pediu e o que responderam.
+  var CANAIS = [['whatsapp', 'WhatsApp'], ['telefone', 'Telefone'], ['email', 'E-mail'], ['portal', 'Portal'], ['presencial', 'Presencial'], ['outro', 'Outro']];
+  function normalizarReg(l) {
+    var o = [], vistos = {};
+    (Array.isArray(l) ? l : []).slice(0, 300).forEach(function (x) {
+      if (!x || typeof x !== 'object' || !deIso(x.d)) return;
+      var id = String(x.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 24); if (!id || vistos[id]) id = novoId(); vistos[id] = true;
+      var c = CANAIS.some(function (k) { return k[0] === x.c; }) ? x.c : 'outro', a = String(x.a || '').trim().slice(0, 140);
+      if (!a) return;
+      o.push({ id: id, d: x.d, c: c, a: a, p: String(x.p || '').trim().slice(0, 60), s: x.s === 'resolvido' ? 'resolvido' : 'aberto', o: String(x.o || '').slice(0, 600) });
+    });
+    o.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+    return o;
+  }
+  function novoId() { return Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36); }
 
   // Checklist até as chaves (documentos, vistoria de recebimento, mudança). Só o que o dono marca é guardado (estado.chk) e sincroniza junto.
   var CHECKLIST = [
@@ -335,10 +362,79 @@
     return o2;
   }
 
+  // Andamento da obra: compara o que a construtora informou com uma linha de referência (reta da assinatura até a entrega prevista)
+  // e projeta a conclusão pelo ritmo recente. A reta é só régua: obra de verdade anda em curva (fundação lenta, acabamento rápido).
+  function andamentoObra(estado, hoje) {
+    var e = normalizar(estado), h = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+    var t0 = deIso(CONTRATO.assinatura), fim = deIso(CONTRATO.obraPrevista), lim = new Date(fim.getTime()); lim.setDate(lim.getDate() + CONTRATO.tolerancia);
+    var total = Math.max(1, dias(t0, fim));
+    function esperadoEm(d) { return Math.round(Math.min(100, Math.max(0, dias(t0, d) / total * 100)) * 10) / 10; }
+    var reg = e.obra, n = reg.length, r = { n: n, reg: reg, esperadoHoje: esperadoEm(h), t0: t0, fim: fim, limite: lim, ultimo: null, ritmoMes: 0, projecao: null, estado: 'sem-dados' };
+    if (!n) return r;
+    var u = reg[n - 1], ref = null, k;
+    for (k = 0; k < n - 1; k++) { if (dias(deIso(reg[k].d), deIso(u.d)) <= 120) { ref = reg[k]; break; } }
+    if (!ref && n > 1) ref = reg[n - 2];
+    r.ultimo = u; r.esperadoNoUltimo = esperadoEm(deIso(u.d)); r.diferenca = Math.round((u.p - r.esperadoNoUltimo) * 10) / 10; r.semRegistro = dias(deIso(u.d), h);
+    var du = ref ? dias(deIso(ref.d), deIso(u.d)) : 0;
+    r.ritmoMes = ref && du > 0 ? Math.round((u.p - ref.p) / du * 30.4375 * 10) / 10 : 0;
+    if (u.p >= 100) { r.estado = 'concluida'; return r; }
+    r.estado = r.diferenca >= 2 ? 'adiantada' : (r.diferenca <= -2 ? 'atrasada' : 'no-ritmo');
+    if (r.ritmoMes > 0) {
+      var falta = (100 - u.p) / (r.ritmoMes / 30.4375), proj = deIso(u.d); proj.setDate(proj.getDate() + Math.ceil(falta));
+      r.projecao = proj; r.vsPrevisto = dias(fim, proj); r.vsLimite = dias(lim, proj);
+    }
+    return r;
+  }
+
+  // O que fazer agora: regras simples sobre o estado. Ordem: erro, aviso, informação.
+  function proximosPassos(estado, hoje) {
+    var r = calcular(estado, hoje), e = r.estado, o = e.orc, L = [], ob = andamentoObra(estado, hoje), bkDias = e.bk ? dias(new Date(e.bk), hoje) : null, abertos = e.reg.filter(function (x) { return x.s === 'aberto'; }).length;
+    function add(nivel, texto, aba, rotulo) { L.push({ nivel: nivel, texto: texto, aba: aba, rotulo: rotulo }); }
+    if (r.atrasadas) add('erro', r.atrasadas + (r.atrasadas === 1 ? ' parcela em atraso' : ' parcelas em atraso') + ': para quitar hoje, ≈ ' + moeda(r.devidoAtrasoHoje) + ' (multa e juros estimados).', 'parcelas', 'Ver parcelas');
+    if (r.proxima && r.proxima.status !== 'atrasada' && r.proxima.falta <= 7) add('aviso', 'A ' + r.proxima.num + 'ª parcela (' + moeda(r.proxima.previsto) + ') ' + textoPrazo(r.proxima.falta) + '. Pegue o boleto no portal.', 'parcelas', 'Registrar pagamento');
+    if (ob.projecao && ob.vsLimite > 0) add('aviso', 'Pelo ritmo registrado, a obra termina em ' + br(ob.projecao) + ', depois do limite com a tolerância (' + br(ob.limite) + ').', 'obra', 'Ver andamento');
+    else if (ob.n && ob.estado === 'atrasada') add('aviso', 'A obra está ' + Math.abs(ob.diferenca).toString().replace('.', ',') + ' pontos abaixo da linha de referência. Guarde os registros: eles servem se o prazo estourar.', 'obra', 'Ver andamento');
+    if (ob.n && ob.semRegistro > 60 && ob.estado !== 'concluida') add('info', 'O último registro da obra tem ' + ob.semRegistro + ' dias. Peça um relatório novo à construtora.', 'obra', 'Atualizar');
+    if (!ob.n) add('info', 'Registre o andamento da obra (relatório ou fotos da construtora) para acompanhar o prazo.', 'obra', 'Registrar');
+    if (abertos) add('info', abertos + (abertos === 1 ? ' pendência aberta' : ' pendências abertas') + ' no diário de contatos com a construtora.', 'diario', 'Abrir diário');
+    if (!(o.incc > 0)) add('info', 'Sem INCC estimado, o saldo das chaves e o custo total aparecem sem reajuste. Informe uma estimativa.', 'orcamento', 'Informar INCC');
+    if (!(o.proprios > 0) && !o.fin.ativo && !(o.guardado > 0) && !(o.poupanca > 0)) add('info', 'Ainda não há plano para os ' + moeda(CONTRATO.saldo) + ' do saldo nas chaves. Compare as formas de pagar.', 'orcamento', 'Montar plano');
+    if (!Object.keys(e.chk).length) add('info', 'O checklist até as chaves ainda não foi começado.', 'condominio', 'Abrir checklist');
+    if (r.pagas && (bkDias === null || bkDias > 45)) add('info', bkDias === null ? 'Você ainda não baixou uma cópia dos seus dados.' : 'A última cópia dos seus dados tem ' + bkDias + ' dias.', 'ajustes', 'Fazer cópia');
+    var ordem = { erro: 0, aviso: 1, info: 2, ok: 3 };
+    L.sort(function (a, b) { return ordem[a.nivel] - ordem[b.nivel]; });
+    if (!L.some(function (x) { return x.nivel === 'erro' || x.nivel === 'aviso'; })) L.unshift({ nivel: 'ok', texto: 'Tudo em dia: nenhuma parcela atrasada nem vencendo na próxima semana.', aba: 'parcelas', rotulo: 'Ver parcelas' });
+    return L;
+  }
+
+  // Extrato das parcelas em CSV (abre no Excel): vencimento, situação, previsto, pago, diferença (reajuste), data e observação.
+  function csvParcelas(r) {
+    function q(v) { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
+    function n2(v) { return (Math.round(v * 100) / 100).toFixed(2).replace('.', ','); }
+    var L = [['Parcela', 'Vencimento', 'Situação', 'Previsto', 'Pago', 'Diferença', 'Pago em', 'Observação'].map(q).join(';')];
+    r.lista.forEach(function (x) {
+      var paga = x.status === 'paga';
+      L.push([q(x.num), q(br(x.venc)), q(ROTULO[x.status]), n2(x.previsto), paga ? n2(x.pago) : '', paga ? n2(x.pago - x.previsto) : '', q(paga && x.dataPago ? br(x.dataPago) : ''), q(x.obs || '')].join(';'));
+    });
+    L.push([q('Total'), '', '', n2(r.totalPrevisto), n2(r.totalPago), n2(r.diferencaCorrecao), '', ''].join(';'));
+    return '﻿' + L.join('\r\n');
+  }
+  function resumoZap(estado, hoje) {
+    var r = calcular(estado, hoje), O = orcamento(estado, hoje), L = [];
+    L.push('🏠 ' + CONTRATO.empreendimento + ' · ' + CONTRATO.unidade + ' (' + br(hoje) + ')');
+    L.push('Parcelas: ' + r.pagas + ' de ' + r.estado.n + ' pagas (' + r.pct + '%)' + (r.atrasadas ? ' · ' + r.atrasadas + ' em atraso' : ''));
+    if (r.proxima) L.push('Próxima: ' + br(r.proxima.venc) + ' · ' + moeda(r.proxima.previsto) + ' · ' + textoPrazo(r.proxima.falta));
+    L.push('Já pago (entrada + parcelas): ' + moeda(O.pago) + ' (' + pc(O.pctPago) + ' do contrato)');
+    L.push('Falta pagar: ' + moeda(O.faltaContrato) + ' (inclui ' + moeda(CONTRATO.saldo) + ' nas chaves)');
+    L.push('Chaves: ' + br(r.obra) + (r.diasObra > 0 ? ' · faltam ' + r.diasObra + ' dias' : ' · prazo previsto passou') + ' · limite com tolerância ' + br(r.limiteTolerancia));
+    var ob = andamentoObra(estado, hoje); if (ob.ultimo) L.push('Obra: ' + String(ob.ultimo.p).replace('.', ',') + '% em ' + br(ob.ultimo.d));
+    return L.join('\n');
+  }
+
   // ---------------------------------------------------------------- estado + armazenamento
-  var estado = normalizar(null), aberto = false, painel = null, aba = 'parcelas', editando = null, U = {}, voltarPara = null;
+  var estado = normalizar(null), aberto = false, painel = null, aba = 'resumo', editando = null, U = {}, voltarPara = null;
   // lembra a última aba e o último filtro neste aparelho (só conveniência; sem isso abre em Parcelas)
-  var UI_CHAVE = 'paulus_apto_ui_v1', ABAS_OK = ['parcelas', 'orcamento', 'contrato', 'condominio', '3d', 'memorial', 'ajustes'], FILTROS_OK = ['abertas', 'atrasadas', 'pagas', 'todas'];
+  var UI_CHAVE = 'paulus_apto_ui_v1', ABAS_OK = ['resumo', 'parcelas', 'orcamento', 'obra', 'contrato', 'condominio', 'diario', '3d', 'memorial', 'ajustes'], FILTROS_OK = ['abertas', 'atrasadas', 'pagas', 'todas'];
   function lerUi() { try { var u = JSON.parse(localStorage.getItem(UI_CHAVE) || '{}'); if (ABAS_OK.indexOf(u.aba) >= 0) aba = u.aba; if (FILTROS_OK.indexOf(u.filtro) >= 0) filtro = u.filtro; } catch (e) { /* sem memória: abre em Parcelas */ } }
   function gravarUi() { try { localStorage.setItem(UI_CHAVE, JSON.stringify({ aba: aba, filtro: filtro })); } catch (e) { /* ok */ } }
   var sync = { ligado: false, texto: 'Só neste aparelho', sujo: false, temporizador: null, carregando: false };
@@ -485,23 +581,29 @@
         var ate = +sel.value, antes = JSON.parse(JSON.stringify(estado.pag)), n = 0;
         r.lista.forEach(function (x) { if (x.num <= ate && x.status !== 'paga') { estado.pag[x.chave] = { d: x.vencIso, v: x.previsto, o: 'marcada em lote' }; n++; } });
         if (!n) return;
-        avisoLote = { n: n, antes: antes }; salvar(); desenhar();
+        avisoLote = { texto: n + (n === 1 ? ' parcela marcada como paga.' : ' parcelas marcadas como pagas.'), antes: antes }; salvar(); desenhar();
       } } })]),
       h('p', { class: 'ap-nota', text: 'Usa o valor fixo e a data do vencimento. Se o boleto veio com reajuste, corrija o valor no ✎ de cada parcela.' })
     ]);
+  }
+  // Muda os pagamentos e guarda o estado anterior, para o botão Desfazer da faixa verde.
+  function comDesfazer(texto, mudar) {
+    var antes = JSON.parse(JSON.stringify(estado.pag)); mudar();
+    avisoLote = { texto: texto, antes: antes }; salvar(); desenhar();
   }
   function barraLista(r) {
     var chips = h('div', { class: 'ap-chips', role: 'group', 'aria-label': 'Filtrar parcelas' }, FILTROS.map(function (f) {
       var n = r.lista.filter(function (x) { return dentroDoFiltro(x, f[0]); }).length;
       return h('button', { type: 'button', class: 'ap-chip' + (filtro === f[0] ? ' on' : ''), 'aria-pressed': String(filtro === f[0]), on: { click: function () { filtro = f[0]; editando = null; desenhar(); } } }, [f[1], h('b', { text: String(n) })]);
     }));
+    var ext = h('button', { type: 'button', class: 'ap-chip', title: 'Baixar o extrato das parcelas (.csv) para abrir no Excel ou Google Planilhas.', text: '⬇ Extrato', on: { click: function () { baixarArquivo('parcelas-apartamento.csv', 'text/csv;charset=utf-8', csvParcelas(r)); dizer('Extrato baixado (' + r.lista.length + ' parcelas).', 'ok'); } } });
     var cal = h('button', { type: 'button', class: 'ap-chip', title: 'Baixar um arquivo .ics com o vencimento de cada parcela em aberto (alarmes 3 dias antes, 1 dia antes e no dia) e as datas da obra. Abre no Google Agenda / calendário do celular.', text: '📅 Calendário', on: { click: function () { baixarIcs(r); } } });
     var caixa = h('div', {}, []);
     if (avisoLote) caixa.appendChild(h('div', { class: 'ap-aviso', role: 'status' }, [
-      h('span', { text: avisoLote.n + (avisoLote.n === 1 ? ' parcela marcada' : ' parcelas marcadas') + ' como paga' + (avisoLote.n === 1 ? '' : 's') + '.' }),
+      h('span', { text: avisoLote.texto }),
       h('button', { type: 'button', class: 'ap-btn', text: 'Desfazer', on: { click: function () { estado.pag = avisoLote.antes; avisoLote = null; salvar(); desenhar(); } } })
     ]));
-    caixa.appendChild(h('div', { class: 'ap-barra-l' }, [chips, cal]));
+    caixa.appendChild(h('div', { class: 'ap-barra-l' }, [chips, ext, cal]));
     var lote = blocoLote(r); if (lote) caixa.appendChild(lote);
     return caixa;
   }
@@ -543,9 +645,9 @@
     return h('div', { class: 'ap-edit' }, [
       h('label', {}, [h('span', { text: 'Pago em' }), data]), h('label', {}, [h('span', { text: 'Valor pago (R$)' }), valor]), h('label', { class: 'larga' }, [h('span', { text: 'Observação' }), obs]),
       h('div', { class: 'ap-edit-b' }, [
-        h('button', { type: 'button', class: 'pri', text: x.status === 'paga' ? 'Salvar' : 'Marcar como paga', on: { click: function () { estado.pag[x.chave] = ler(); editando = null; salvar(); desenhar(); } } }),
+        h('button', { type: 'button', class: 'pri', text: x.status === 'paga' ? 'Salvar' : 'Marcar como paga', on: { click: function () { var novo = ler(); editando = null; comDesfazer('Parcela ' + x.num + (x.status === 'paga' ? ' atualizada.' : ' marcada como paga.'), function () { estado.pag[x.chave] = novo; }); } } }),
         h('a', { class: 'ap-edit-link', href: PORTAL_BOLETOS, target: '_blank', rel: 'noopener noreferrer', text: '🧾 Obra Prima' }),
-        x.status === 'paga' ? h('button', { type: 'button', text: 'Desmarcar pagamento', on: { click: function () { delete estado.pag[x.chave]; editando = null; salvar(); desenhar(); } } }) : null,
+        x.status === 'paga' ? h('button', { type: 'button', text: 'Desmarcar pagamento', on: { click: function () { editando = null; comDesfazer('Pagamento da parcela ' + x.num + ' desmarcado.', function () { delete estado.pag[x.chave]; }); } } }) : null,
         h('button', { type: 'button', text: 'Cancelar', on: { click: function () { editando = null; desenhar(); } } })
       ])
     ]);
@@ -555,11 +657,17 @@
     var corpo = h('div', { class: 'ap-lista', role: 'list' });
     var itens = filtrar(r);
     if (!itens.length) corpo.appendChild(h('p', { class: 'ap-nota', text: filtro === 'pagas' ? 'Nenhuma parcela marcada como paga ainda.' : filtro === 'atrasadas' ? 'Nenhuma parcela em atraso. 👍' : 'Nenhuma parcela a pagar.' }));
+    var anoAtual = '';
     itens.forEach(function (x) {
+      var ano = x.chave.slice(0, 4);
+      if (ano !== anoAtual) {
+        anoAtual = ano; var doAno = itens.filter(function (y) { return y.chave.slice(0, 4) === ano; });
+        corpo.appendChild(h('div', { class: 'ap-ano', role: 'presentation' }, [h('b', { text: ano }), h('span', { text: doAno.length + (doAno.length === 1 ? ' parcela · ' : ' parcelas · ') + moeda(doAno.reduce(function (t, y) { return t + (y.status === 'paga' ? y.pago : y.previsto); }, 0)) })]));
+      }
       var marcado = x.status === 'paga';
       var cx = h('input', { type: 'checkbox', class: 'ap-ck', checked: marcado, 'aria-label': 'Parcela ' + x.num + ' (' + br(x.venc) + ') paga', on: { change: function () {
-        if (cx.checked) { estado.pag[x.chave] = { d: dataIso(hojeData()), v: x.previsto, o: '' }; } else { delete estado.pag[x.chave]; }
-        salvar(); desenhar();
+        var marcar = cx.checked;
+        comDesfazer('Parcela ' + x.num + (marcar ? ' marcada como paga.' : ' desmarcada.'), function () { if (marcar) estado.pag[x.chave] = { d: dataIso(hojeData()), v: x.previsto, o: '' }; else delete estado.pag[x.chave]; });
       } } });
       if (marcado) cx.setAttribute('checked', '');
       var info = h('div', { class: 'ap-l-info' }, [
@@ -1008,6 +1116,161 @@
   }
 
   // aba 3D: maquete do apartamento A301 (motor em apartamento3d.js, sem internet)
+  // ---------------------------------------------------------------- aba Resumo (a situação inteira numa tela)
+  function irPara(destino, chave) {
+    aba = destino; editando = chave || null; if (chave) filtro = 'todas'; desenhar(); U.corpo.scrollTop = 0;
+    if (chave) { try { var e = U.corpo.querySelector('.ap-edit'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'center' }); } catch (x) { /* ok */ } }
+  }
+  function mapaParcelas(r) {
+    var g = h('div', { class: 'ap-mapa', role: 'group', 'aria-label': 'Mapa das ' + r.estado.n + ' parcelas' });
+    r.lista.forEach(function (x) {
+      g.appendChild(h('button', { type: 'button', class: 'ap-pq ' + x.status, title: x.num + 'ª · ' + br(x.venc) + ' · ' + moeda(x.status === 'paga' ? x.pago : x.previsto) + ' · ' + ROTULO[x.status], 'aria-label': 'Parcela ' + x.num + ', ' + br(x.venc) + ', ' + ROTULO[x.status], text: String(x.num), on: { click: function () { irPara('parcelas', x.chave); } } }));
+    });
+    var leg = h('div', { class: 'ap-leg linha' }, [['Paga', '#6ee7a8'], ['A vencer', '#38bdf8'], ['Vence hoje', '#ffb347'], ['Em atraso', '#ff6b5e']].map(function (a) { return h('div', {}, [h('i', { style: 'background:' + a[1] }), h('span', { text: a[0] })]); }));
+    return h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Mapa das parcelas' }), g, leg, h('p', { class: 'ap-nota', text: 'Toque numa parcela para registrar o pagamento ou ver os detalhes.' })]);
+  }
+  function abaResumo(r) {
+    var C = CONTRATO, hoje = hojeData(), O = orcamento(estado, hoje), passos = proximosPassos(estado, hoje), ob = andamentoObra(estado, hoje), f = h('div', { class: 'ap-sec' });
+    var topo = passos[0], cls = topo.nivel === 'erro' ? 'erro' : topo.nivel === 'aviso' ? 'aviso' : 'ok';
+    var acoes = [atalho('🧾 Pegar boleto', PORTAL_BOLETOS, 'pri')];
+    if (r.proxima) acoes.push(h('button', { type: 'button', class: 'ap-btn', text: '✓ Registrar pagamento', on: { click: function () { irPara('parcelas', r.proxima.chave); } } }));
+    f.appendChild(h('div', { class: 'ap-hero ' + cls }, [
+      h('small', { text: 'Situação de hoje · ' + br(hoje) }),
+      h('b', { text: cls === 'erro' ? 'Atenção: há atraso' : cls === 'aviso' ? 'Algo pede atenção' : 'Tudo em dia' }),
+      h('span', { class: 'ap-hero-s', text: topo.texto }),
+      h('div', { class: 'ap-hero-a' }, acoes)
+    ]));
+    var chaves = r.diasObra > 0 ? r.diasObra + ' dias' : (r.diasLimite > 0 ? 'na tolerância' : 'prazo passou');
+    f.appendChild(h('div', { class: 'ap-resumo' }, [
+      cartao('Já investido', moeda(O.pago), pc(O.pctPago) + ' do contrato · entrada + ' + r.pagas + ' parcelas', 'ok'),
+      cartao('Falta pagar', moeda(O.faltaContrato), moeda(O.parcelasRestantes) + ' em parcelas + ' + moeda(C.saldo) + ' nas chaves'),
+      cartao('Próxima parcela', r.proxima ? br(r.proxima.venc) : 'Quitadas', r.proxima ? moeda(r.proxima.previsto) + ' · ' + textoPrazo(r.proxima.falta) : 'Todas as parcelas pagas', r.proxima && r.proxima.status === 'atrasada' ? 'erro' : (r.proxima && r.proxima.falta <= 5 ? 'aviso' : '')),
+      cartao('Chaves', chaves, br(r.obra) + ' · limite com tolerância ' + br(r.limiteTolerancia)),
+      cartao('Obra', ob.ultimo ? String(ob.ultimo.p).replace('.', ',') + '%' : 'Sem registro', ob.ultimo ? 'em ' + br(ob.ultimo.d) + ' · referência hoje ' + String(ob.esperadoHoje).replace('.', ',') + '%' : 'Registre o andamento na aba Obra', ob.estado === 'atrasada' ? 'aviso' : ''),
+      cartao('Parcelas pagas', r.pagas + ' de ' + r.estado.n, r.pct + '% · ' + moeda(r.totalPago))
+    ]));
+    var comp = [{ rot: 'Entrada', v: C.entrada, cor: COR.entrada }, { rot: 'Parcelas pagas', v: r.totalPago, cor: COR.pagas }, { rot: 'Parcelas a pagar', v: r.aPagarNominal, cor: COR.abertas }, { rot: 'Saldo nas chaves', v: C.saldo, cor: COR.saldo }];
+    f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Onde está o dinheiro do contrato' }), barraEmpilhada(comp), legenda(comp, O.pago + O.faltaContrato)]));
+    f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'O que fazer agora' }), h('div', { class: 'ap-passos' }, passos.map(function (p) {
+      return h('div', { class: 'ap-passo ' + p.nivel }, [h('i', { 'aria-hidden': 'true', text: p.nivel === 'erro' ? '⚠' : p.nivel === 'aviso' ? '!' : p.nivel === 'ok' ? '✓' : 'i' }), h('span', { text: p.texto }), h('button', { type: 'button', class: 'ap-btn', text: p.rotulo, on: { click: function () { irPara(p.aba, p.aba === 'parcelas' && r.proxima && p.nivel === 'aviso' ? r.proxima.chave : null); } } })]);
+    }))]));
+    f.appendChild(mapaParcelas(r));
+    f.appendChild(linhaDoTempo(r));
+    var bz = h('button', { type: 'button', text: 'Copiar resumo para enviar', on: { click: function () { copiar(resumoZap(estado, hoje), bz); } } });
+    f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Levar com você' }), h('div', { class: 'ap-edit-b' }, [bz,
+      h('button', { type: 'button', text: '⬇ Extrato (.csv)', on: { click: function () { baixarArquivo('parcelas-apartamento.csv', 'text/csv;charset=utf-8', csvParcelas(r)); } } }),
+      h('button', { type: 'button', text: '📅 Calendário (.ics)', on: { click: function () { baixarIcs(r); } } })
+    ]), h('p', { class: 'ap-nota', text: 'O resumo é um texto curto para colar no WhatsApp ou e-mail; o extrato abre no Excel; o calendário leva os vencimentos e as datas da obra para a sua agenda.' })]));
+    return f;
+  }
+
+  // ---------------------------------------------------------------- aba Obra (andamento informado pela construtora)
+  function graficoObra(ob) {
+    var W = 600, H = 200, t0 = ob.t0, fimX = ob.projecao && ob.projecao > ob.limite ? ob.projecao : ob.limite, fx = new Date(fimX.getTime()); fx.setDate(fx.getDate() + 20);
+    var span = Math.max(1, dias(t0, fx));
+    function X(d) { return Math.max(0, Math.min(1, dias(t0, d) / span)); }
+    function Y(v) { return 1 - Math.max(0, Math.min(100, v)) / 100; }
+    var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', role: 'img', 'aria-label': 'Andamento da obra: ' + (ob.ultimo ? ob.ultimo.p + '% em ' + br(ob.ultimo.d) : 'sem registros') + ', comparado com a linha de referência até a entrega prevista' });
+    function px(d) { return (X(d) * W).toFixed(1); } function py(v) { return (Y(v) * (H - 6) + 3).toFixed(1); }
+    [25, 50, 75, 100].forEach(function (g) { svg.appendChild(sv('line', { x1: 0, x2: W, y1: py(g), y2: py(g), stroke: 'rgba(127,183,196,.25)', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' })); });
+    [[ob.fim, '#6ee7a8'], [ob.limite, '#ff6b5e']].forEach(function (m) { svg.appendChild(sv('line', { x1: px(m[0]), x2: px(m[0]), y1: 0, y2: H, stroke: m[1], 'stroke-width': 1.5, 'stroke-dasharray': '2 5', 'vector-effect': 'non-scaling-stroke' })); });
+    svg.appendChild(sv('line', { x1: px(t0), y1: py(0), x2: px(ob.fim), y2: py(100), stroke: '#94a3b8', 'stroke-width': 2, 'stroke-dasharray': '7 5', 'vector-effect': 'non-scaling-stroke' }));
+    var hj = hojeData(); if (dias(t0, hj) > 0 && dias(hj, fx) > 0) svg.appendChild(sv('line', { x1: px(hj), x2: px(hj), y1: 0, y2: H, stroke: '#37e6ff', 'stroke-width': 1.5, 'stroke-dasharray': '3 4', 'vector-effect': 'non-scaling-stroke' }));
+    if (ob.reg.length) {
+      var pts = ob.reg.map(function (x) { return px(deIso(x.d)) + ',' + py(x.p); }).join(' ');
+      if (ob.projecao) svg.appendChild(sv('line', { x1: px(deIso(ob.ultimo.d)), y1: py(ob.ultimo.p), x2: px(ob.projecao), y2: py(100), stroke: ob.vsLimite > 0 ? '#ff6b5e' : '#ffb347', 'stroke-width': 2.5, 'stroke-dasharray': '7 5', 'vector-effect': 'non-scaling-stroke' }));
+      svg.appendChild(sv('polyline', { points: pts, fill: 'none', stroke: '#6ee7a8', 'stroke-width': 3, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
+    }
+    var caixa = h('div', { class: 'ap-og-c' }, [svg]);
+    ob.reg.forEach(function (x) { caixa.appendChild(h('i', { class: 'ap-og-p', 'aria-hidden': 'true', title: br(x.d) + ' · ' + String(x.p).replace('.', ',') + '%', style: 'left:' + (X(deIso(x.d)) * 100).toFixed(2) + '%;top:calc(3px + (100% - 6px) * ' + Y(x.p).toFixed(4) + ')' })); });
+    var yl = h('div', { class: 'ap-yl', 'aria-hidden': 'true' }, [100, 75, 50, 25, 0].map(function (g) { return h('span', { text: g + '%' }); }));
+    var xl = h('div', { class: 'ap-xl ap-og-x', 'aria-hidden': 'true' }, [[ob.t0, 'início'], [ob.fim, 'chaves'], [ob.limite, 'limite']].map(function (m) { return h('span', { style: 'left:' + (X(m[0]) * 100).toFixed(2) + '%', text: m[1] }); }));
+    var leg = h('div', { class: 'ap-leg linha' }, [['Registrado', '#6ee7a8'], ['Referência (reta)', '#94a3b8'], ['Projeção', '#ffb347']].map(function (a) { return h('div', {}, [h('i', { style: 'background:' + a[1] }), h('span', { text: a[0] })]); }));
+    return h('div', {}, [h('div', { class: 'ap-linha' }, [yl, caixa, xl]), leg]);
+  }
+  var TXT_OBRA = { 'sem-dados': 'Sem registros', adiantada: 'Adiantada em relação à referência', 'no-ritmo': 'No ritmo da referência', atrasada: 'Abaixo da referência', concluida: 'Concluída' };
+  function abaObra() {
+    var ob = andamentoObra(estado, hojeData()), f = h('div', { class: 'ap-sec' }), u = ob.ultimo;
+    var cls = ob.estado === 'atrasada' || (ob.projecao && ob.vsLimite > 0) ? 'aviso' : 'ok';
+    f.appendChild(h('div', { class: 'ap-hero ' + (u ? cls : 'aviso') }, [
+      h('small', { text: 'Andamento da obra' }), h('b', { text: u ? String(u.p).replace('.', ',') + '%' : 'Sem registros' }),
+      h('span', { class: 'ap-hero-s', text: u ? TXT_OBRA[ob.estado] + ' · último registro em ' + br(u.d) + ' · referência da data: ' + String(ob.esperadoNoUltimo).replace('.', ',') + '%' : 'Anote o percentual que a construtora informar (relatório mensal, boletim, grupo de clientes) e o Paulus mostra o ritmo e a previsão.' })
+    ]));
+    if (u) f.appendChild(h('div', { class: 'ap-resumo' }, [
+      cartao('Referência hoje', String(ob.esperadoHoje).replace('.', ',') + '%', 'reta da assinatura até ' + br(ob.fim)),
+      cartao('Ritmo recente', ob.ritmoMes > 0 ? String(ob.ritmoMes).replace('.', ',') + ' pontos/mês' : (ob.n > 1 ? 'parado' : 'precisa de 2 registros'), ob.n > 1 ? 'entre os últimos registros' : 'registre de novo no próximo mês'),
+      cartao('Conclusão pelo ritmo', ob.estado === 'concluida' ? 'Concluída' : ob.projecao ? br(ob.projecao) : '—', ob.projecao ? (ob.vsPrevisto > 0 ? ob.vsPrevisto + ' dias depois do previsto' : ob.vsPrevisto < 0 ? (-ob.vsPrevisto) + ' dias antes do previsto' : 'no dia previsto') + (ob.vsLimite > 0 ? ' · passa do limite' : '') : 'sem ritmo para projetar', ob.projecao && ob.vsLimite > 0 ? 'erro' : ''),
+      cartao('Sem registro há', ob.semRegistro + (ob.semRegistro === 1 ? ' dia' : ' dias'), ob.semRegistro > 60 ? 'peça um relatório novo' : 'registro em dia', ob.semRegistro > 60 ? 'aviso' : '')
+    ]));
+    f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Obra ao longo do tempo' }), graficoObra(ob),
+      h('p', { class: 'ap-nota', text: 'A reta cinza é só uma régua: obra de verdade anda em curva (começa devagar e acelera nos acabamentos), por isso a projeção só fica confiável com vários registros. O prazo que vale é o do contrato (' + br(ob.fim) + ', com tolerância até ' + br(ob.limite) + ').' })]));
+    var inD = h('input', { type: 'date', value: dataIso(hojeData()), 'aria-label': 'Data do registro' });
+    var inP = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'ex.: 38,5', 'aria-label': 'Percentual da obra concluído' });
+    var inO = h('input', { type: 'text', maxlength: '300', placeholder: 'Fonte ou nota (ex.: relatório de outubro)', 'aria-label': 'Nota do registro' });
+    var msg = h('p', { class: 'ap-nota', role: 'status' });
+    f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Novo registro' }),
+      h('div', { class: 'ap-form' }, [h('label', {}, [h('span', { text: 'Data' }), inD]), h('label', {}, [h('span', { text: '% concluído' }), inP]), h('label', { class: 'larga' }, [h('span', { text: 'Fonte ou nota' }), inO])]),
+      h('div', { class: 'ap-edit-b' }, [h('button', { type: 'button', class: 'pri', text: 'Registrar', on: { click: function () {
+        var v = parseFloat(String(inP.value).replace(/\./g, '').replace(',', '.'));
+        if (!deIso(inD.value) || !(v >= 0 && v <= 100)) { msg.textContent = 'Informe a data e um percentual entre 0 e 100.'; return; }
+        estado.obra = estado.obra.filter(function (x) { return x.d !== inD.value; });
+        estado.obra.push({ d: inD.value, p: Math.round(v * 10) / 10, o: inO.value.trim() });
+        estado.obra = normalizarObra(estado.obra); salvar(); desenhar();
+      } } })]), msg]));
+    if (ob.n) {
+      var corpo = h('div', { class: 'ap-lista', role: 'list' });
+      ob.reg.slice().reverse().forEach(function (x, k, a) {
+        var ant = a[k + 1], dif = ant ? Math.round((x.p - ant.p) * 10) / 10 : null;
+        corpo.appendChild(h('div', { class: 'ap-l ap-r', role: 'listitem' }, [h('div', { class: 'ap-l-info' }, [h('b', { text: String(x.p).replace('.', ',') + '% · ' + br(x.d) }), h('small', { text: (dif === null ? 'primeiro registro' : (dif >= 0 ? '+' : '−') + String(Math.abs(dif)).replace('.', ',') + ' pontos desde o anterior') + (x.o ? ' · ' + x.o : '') })]),
+          h('button', { type: 'button', class: 'ap-det', 'aria-label': 'Excluir o registro de ' + br(x.d), text: '🗑', on: { click: function () { if (window.confirm('Excluir o registro de ' + br(x.d) + ' (' + x.p + '%)?')) { estado.obra = estado.obra.filter(function (y) { return y !== x && !(y.d === x.d && y.p === x.p); }); salvar(); desenhar(); } } } })]));
+      });
+      f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Registros' }), corpo]));
+    }
+    return f;
+  }
+
+  // ---------------------------------------------------------------- aba Diário (contatos e protocolos com a construtora)
+  var filtroReg = 'abertos';
+  function textoReg(x) { var c = CANAIS.filter(function (k) { return k[0] === x.c; })[0]; return br(x.d) + ' · ' + (c ? c[1] : 'Outro') + (x.p ? ' · protocolo ' + x.p : '') + ' · ' + (x.s === 'resolvido' ? 'resolvido' : 'em aberto') + '\n' + x.a + (x.o ? '\n' + x.o : ''); }
+  function abaDiario() {
+    var f = h('div', { class: 'ap-sec' }), lista = estado.reg, abertos = lista.filter(function (x) { return x.s === 'aberto'; });
+    f.appendChild(h('p', { class: 'ap-nota', text: 'Anote cada contato com a construtora: data, canal, assunto, número do protocolo e o que foi combinado. Se o prazo estourar ou houver discordância no boleto, este histórico é a sua prova.' }));
+    var inD = h('input', { type: 'date', value: dataIso(hojeData()), 'aria-label': 'Data do contato' });
+    var inC = h('select', { 'aria-label': 'Canal do contato' }, CANAIS.map(function (k) { return h('option', { value: k[0], text: k[1] }); }));
+    var inA = h('input', { type: 'text', maxlength: '140', placeholder: 'Assunto (ex.: segunda via do boleto de dezembro)', 'aria-label': 'Assunto' });
+    var inP = h('input', { type: 'text', maxlength: '60', placeholder: 'Protocolo, se houver', 'aria-label': 'Protocolo' });
+    var inO = h('input', { type: 'text', maxlength: '600', placeholder: 'O que foi respondido ou combinado', 'aria-label': 'Anotação' });
+    var msg = h('p', { class: 'ap-nota', role: 'status' });
+    f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Novo contato' }),
+      h('div', { class: 'ap-form' }, [h('label', {}, [h('span', { text: 'Data' }), inD]), h('label', {}, [h('span', { text: 'Canal' }), inC]), h('label', { class: 'larga' }, [h('span', { text: 'Assunto' }), inA]), h('label', {}, [h('span', { text: 'Protocolo' }), inP]), h('label', { class: 'larga' }, [h('span', { text: 'Resposta ou combinado' }), inO])]),
+      h('div', { class: 'ap-edit-b' }, [h('button', { type: 'button', class: 'pri', text: 'Registrar contato', on: { click: function () {
+        if (!deIso(inD.value) || !inA.value.trim()) { msg.textContent = 'Informe a data e o assunto.'; return; }
+        estado.reg = normalizarReg(estado.reg.concat([{ id: novoId(), d: inD.value, c: inC.value, a: inA.value, p: inP.value, s: 'aberto', o: inO.value }])); filtroReg = 'abertos'; salvar(); desenhar();
+      } } })]), msg]));
+    var chips = h('div', { class: 'ap-chips', role: 'group', 'aria-label': 'Filtrar contatos' }, [['abertos', 'Em aberto'], ['resolvidos', 'Resolvidos'], ['todos', 'Todos']].map(function (c) {
+      var n = lista.filter(function (x) { return c[0] === 'todos' || (c[0] === 'abertos') === (x.s === 'aberto'); }).length;
+      return h('button', { type: 'button', class: 'ap-chip' + (filtroReg === c[0] ? ' on' : ''), 'aria-pressed': String(filtroReg === c[0]), on: { click: function () { filtroReg = c[0]; desenhar(); } } }, [c[1], h('b', { text: String(n) })]);
+    }));
+    var bc = h('button', { type: 'button', class: 'ap-chip', text: 'Copiar histórico', on: { click: function () { copiar(lista.length ? 'Histórico de contatos · ' + CONTRATO.unidade + '\n\n' + lista.map(textoReg).join('\n\n') : 'Sem contatos registrados.', bc); } } });
+    var itens = lista.filter(function (x) { return filtroReg === 'todos' || (filtroReg === 'abertos') === (x.s === 'aberto'); });
+    var corpo = h('div', { class: 'ap-lista', role: 'list' });
+    if (!itens.length) corpo.appendChild(h('p', { class: 'ap-nota', text: lista.length ? 'Nenhum contato neste filtro.' : 'Nenhum contato registrado ainda.' }));
+    itens.forEach(function (x) {
+      var c = CANAIS.filter(function (k) { return k[0] === x.c; })[0], res = x.s === 'resolvido';
+      corpo.appendChild(h('div', { class: 'ap-reg ' + (res ? 'resolvido' : 'aberto'), role: 'listitem' }, [
+        h('div', { class: 'ap-reg-t' }, [h('b', { text: x.a }), h('span', { class: 'ap-tag', text: res ? 'Resolvido' : 'Em aberto' })]),
+        h('small', { text: br(x.d) + ' · ' + (c ? c[1] : 'Outro') + (x.p ? ' · protocolo ' + x.p : '') }),
+        x.o ? h('p', { text: x.o }) : null,
+        h('div', { class: 'ap-edit-b' }, [
+          h('button', { type: 'button', text: res ? 'Reabrir' : '✓ Marcar resolvido', on: { click: function () { x.s = res ? 'aberto' : 'resolvido'; salvar(); desenhar(); } } }),
+          h('button', { type: 'button', class: 'perigo', text: 'Excluir', on: { click: function () { if (window.confirm('Excluir este contato do diário?')) { estado.reg = estado.reg.filter(function (y) { return y.id !== x.id; }); salvar(); desenhar(); } } } })
+        ])
+      ]));
+    });
+    f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Histórico' + (abertos.length ? ' · ' + abertos.length + ' em aberto' : '') }), h('div', { class: 'ap-barra-l' }, [chips, bc]), corpo]));
+    return f;
+  }
+
   function abaMaquete() {
     if (!window.PaulusApto3D || !window.PaulusApto3D.montar) return h('p', { class: 'ap-nota', text: 'A maquete 3D não carregou (apartamento3d.js). Atualize a página.' });
     try { return window.PaulusApto3D.montar(); } catch (e) { return h('p', { class: 'ap-nota', text: 'Este aparelho não conseguiu desenhar a maquete 3D (canvas indisponível).' }); }
@@ -1047,6 +1310,7 @@
         msg
       ]),
       h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Dados' }),
+        h('p', { class: 'ap-nota', text: estado.bk ? 'Última cópia (.json) baixada em ' + br(new Date(estado.bk)) + ' (há ' + Math.max(0, dias(new Date(estado.bk), hojeData())) + ' dias).' : 'Nenhuma cópia (.json) baixada ainda. Guarde uma de vez em quando: ela leva pagamentos, orçamento, obra e diário.' }),
         h('div', { class: 'ap-edit-b' }, [
           h('button', { type: 'button', text: 'Baixar cópia (.json)', on: { click: baixar } }),
           restaurarBotao(),
@@ -1073,7 +1337,7 @@
         if (!novo) { dizer('Esse arquivo não parece uma cópia do apartamento (.json baixado em Ajustes).', 'erro'); return; }
         var pagas = Object.keys(novo.pag).length;
         if (!window.confirm('Restaurar a cópia? Os dados atuais serão trocados por: ' + novo.n + ' parcelas de ' + moeda(novo.valor) + ', ' + pagas + (pagas === 1 ? ' paga' : ' pagas') + '.')) return;
-        estado = novo; avisoLote = null; editando = null; salvar(); aba = 'parcelas'; desenhar(); dizer('Cópia restaurada (' + pagas + (pagas === 1 ? ' parcela paga' : ' parcelas pagas') + ').', 'ok');
+        estado = novo; avisoLote = null; editando = null; salvar(); aba = 'resumo'; desenhar(); dizer('Cópia restaurada (' + pagas + (pagas === 1 ? ' parcela paga' : ' parcelas pagas') + ').', 'ok');
       };
       fr.onerror = function () { campo.value = ''; dizer('Não consegui ler o arquivo.', 'erro'); };
       fr.readAsText(f);
@@ -1081,6 +1345,7 @@
     return h('span', {}, [b, campo]);
   }
   function baixar() {
+    estado.bk = Date.now(); salvar();
     try {
       var b = new Blob([JSON.stringify(estado, null, 2)], { type: 'application/json' }), a = document.createElement('a');
       a.href = URL.createObjectURL(b); a.download = 'apartamento-parcelas.json'; document.body.appendChild(a); a.click();
@@ -1097,7 +1362,10 @@
     U.corpo.textContent = '';
     U.abas.forEach(function (b) { var on = b.getAttribute('data-aba') === aba; b.setAttribute('aria-selected', String(on)); b.setAttribute('tabindex', on ? '0' : '-1'); b.classList.toggle('on', on); if (on) { try { b.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* ok */ } } });
     U.corpo.classList.toggle('larga', aba === 'parcelas'); U.corpo.setAttribute('aria-labelledby', 'ap-tab-' + aba);
-    if (aba === 'parcelas') {
+    if (aba === 'resumo') U.corpo.appendChild(abaResumo(r));
+    else if (aba === 'obra') U.corpo.appendChild(abaObra());
+    else if (aba === 'diario') U.corpo.appendChild(abaDiario());
+    else if (aba === 'parcelas') {
       U.corpo.appendChild(h('div', { class: 'ap-2col' }, [
         h('div', { class: 'ap-col-e' }, [heroProxima(r), blocoRisco(r), miniStats(r), progressos(r)]),
         h('div', { class: 'ap-col-d' }, [barraLista(r), tabelaParcelas(r)])
@@ -1225,12 +1493,31 @@
     '.ap-chk-i input{flex:none;width:24px;height:24px;margin-top:0;accent-color:var(--ok,#6ee7a8);cursor:pointer}.ap-chk-i input:checked+span{color:var(--mut,#9cc3cd);text-decoration:line-through}' +
     '.ap-pn :focus-visible{outline:2px solid var(--c,#37e6ff);outline-offset:2px}' +
     '@media print{.ap-pn{position:static!important;background:#fff!important;color:#000!important}.ap-abas,.ap-sync,.ap-x,.ap-bol,.ap-hero-a,.ap-lote,.ap-barra-l,.ap-ver{display:none!important}.ap-corpo{overflow:visible!important;max-width:none!important}}';
+  var CSS5 = '' +
+    '.ap-ano{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:10px 2px 0;padding:0 2px 4px;border-bottom:1px solid var(--bd2,#37e6ff55);color:var(--c,#37e6ff)}.ap-ano b{font-size:15px;letter-spacing:.06em}.ap-ano span{font-size:12px;color:var(--mut,#9cc3cd)}' +
+    '.ap-mapa{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px;margin:4px 0 10px}' +
+    '.ap-pq{min-height:44px;border-radius:10px;border:1px solid #38bdf8;background:#38bdf822;color:var(--t,#d6f7ff);font:inherit;font-size:14px;font-weight:700;cursor:pointer}' +
+    '.ap-pq.paga{border-color:#6ee7a8;background:#6ee7a833}.ap-pq.atrasada{border-color:#ff6b5e;background:#ff6b5e33}.ap-pq.hoje{border-color:#ffb347;background:#ffb34733}.ap-pq:hover{filter:brightness(1.25)}' +
+    '.ap-passos{display:flex;flex-direction:column;gap:8px}.ap-passo{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--bd,#37e6ff33);border-radius:12px;background:var(--panel2,#0e2938);font-size:14px;line-height:1.45}' +
+    '.ap-passo i{font-style:normal;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;border:1px solid var(--bd2,#37e6ff55)}' +
+    '.ap-passo.erro{border-color:var(--red,#ff6b5e)}.ap-passo.erro i{color:var(--red,#ff6b5e);border-color:var(--red,#ff6b5e)}.ap-passo.aviso{border-color:var(--a,#ffb347)}.ap-passo.aviso i{color:var(--a,#ffb347);border-color:var(--a,#ffb347)}.ap-passo.ok i{color:var(--ok,#6ee7a8);border-color:var(--ok,#6ee7a8)}' +
+    '.ap-passo .ap-btn{flex:none;min-height:40px;padding:0 12px;font-size:13.5px}' +
+    '@media (max-width:520px){.ap-passo{grid-template-columns:28px 1fr}.ap-passo .ap-btn{grid-column:1/-1}}' +
+    '.ap-og-c{position:relative;height:200px}.ap-og-c svg{width:100%;height:200px;display:block}.ap-og-p{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#6ee7a8;border:2px solid var(--bg,#02070c);pointer-events:auto}' +
+    '.ap-og-x{position:relative;height:18px;display:block}.ap-og-x span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}.ap-og-x span:first-child{transform:none}' +
+    '.ap-r{grid-template-columns:1fr auto}' +
+    '.ap-reg{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--bd,#37e6ff33);border-radius:12px;background:var(--panel,#081c26)}.ap-reg.aberto{border-color:var(--a,#ffb347)}.ap-reg.resolvido{opacity:.8}' +
+    '.ap-reg-t{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.ap-reg-t b{font-size:15px;overflow-wrap:anywhere}.ap-reg small{color:var(--mut,#9cc3cd);font-size:12.5px}.ap-reg p{margin:2px 0;font-size:14px;line-height:1.45;overflow-wrap:anywhere}' +
+    '.ap-reg.resolvido .ap-tag{color:var(--ok,#6ee7a8);border-color:var(--ok,#6ee7a8)}.ap-reg.aberto .ap-tag{color:var(--a,#ffb347);border-color:var(--a,#ffb347)}' +
+    '@media (max-width:560px){.ap-l.ap-r{grid-template-columns:1fr auto;grid-template-areas:none}.ap-l.ap-r .ap-l-info,.ap-l.ap-r .ap-det{grid-area:auto}}' +
+    '@media print{.ap-passos .ap-btn,.ap-mapa{display:none!important}}';
+
   function criarPainel() {
-    var st = document.createElement('style'); st.textContent = CSS + CSS2 + CSS3 + CSS4; document.head.appendChild(st);
-    var abas = [['parcelas', 'Parcelas'], ['orcamento', 'Orçamento'], ['contrato', 'Contrato'], ['condominio', 'Condomínio'], ['3d', '3D'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
+    var st = document.createElement('style'); st.textContent = CSS + CSS2 + CSS3 + CSS4 + CSS5; document.head.appendChild(st);
+    var abas = [['resumo', 'Resumo'], ['parcelas', 'Parcelas'], ['orcamento', 'Orçamento'], ['obra', 'Obra'], ['contrato', 'Contrato'], ['condominio', 'Condomínio'], ['diario', 'Diário'], ['3d', '3D'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
     U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', id: 'ap-tab-' + a[0], 'aria-controls': 'ap-painel', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; avisoLote = null; desenhar(); U.corpo.scrollTop = 0; } } }); });
     U.sub = h('small'); U.corpo = h('div', { class: 'ap-corpo', id: 'ap-painel', role: 'tabpanel' }); U.sync = h('div', { class: 'ap-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
-    painel = h('div', { class: 'ap-pn', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Apartamento: acompanhamento das parcelas', hidden: true }, [
+    painel = h('div', { class: 'ap-pn', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Apartamento: parcelas, obra, orçamento e contrato', hidden: true }, [
       h('div', { class: 'ap-top' }, [h('div', {}, [h('h2', { text: 'Meu apartamento' }), U.sub]), h('a', { class: 'ap-bol', href: PORTAL_BOLETOS, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir o portal Obra Prima (boletos)', text: '🧾 Boletos' }), h('button', { type: 'button', class: 'ap-x', 'aria-label': 'Fechar', text: '✕', on: { click: function () { mostrar(false); } } })]),
       h('div', { class: 'ap-abas', role: 'tablist' }, U.abas), U.corpo, U.sync
     ]);
@@ -1291,7 +1578,7 @@
     sincronizar: function () { carregarNuvem(); },
     aoMudar: null
   };
-  window.PaulusApto = { parcelas: ponteDespesas.parcelas, definirPagamento: ponteDespesas.definirPagamento, restaurarPag: ponteDespesas.restaurarPag, sincronizar: ponteDespesas.sincronizar, aoMudar: null, checklist: CHECKLIST, lerCopia: lerCopia, memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, planosSaldo: planosSaldo, capacidadeFinanciar: capacidadeFinanciar, financiarComExtra: financiarComExtra, normalizar: normalizar, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
+  window.PaulusApto = { parcelas: ponteDespesas.parcelas, definirPagamento: ponteDespesas.definirPagamento, restaurarPag: ponteDespesas.restaurarPag, sincronizar: ponteDespesas.sincronizar, aoMudar: null, checklist: CHECKLIST, lerCopia: lerCopia, memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, planosSaldo: planosSaldo, capacidadeFinanciar: capacidadeFinanciar, financiarComExtra: financiarComExtra, normalizar: normalizar, andamentoObra: andamentoObra, proximosPassos: proximosPassos, csvParcelas: csvParcelas, resumoZap: resumoZap, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   }
