@@ -36,6 +36,7 @@
   /* ---------- estado ---------- */
   var state = { days: {}, locked: {}, dirty: {}, code: '', key: null, db: null, unsub: null, sync: 'off', lastSync: null, connecting: '' };
   var ui = null, month = new Date(), chosen = new Date(), tab = 'month', editing = null, armed = null, armTimer = null, alerted = {};
+  var bs = { estado: '', ordem: 'relevancia' }, hlQ = null;
   var view = { week: false, hideDone: false, dots: false, full: false, side: true, fs: true, cat: '' };
 
   /* ---------- utilidades ---------- */
@@ -659,10 +660,11 @@
     });
     return best;
   }
+  function hlText(t) { return hlQ && window.PaulusAgendaBusca ? window.PaulusAgendaBusca.destacar(t, hlQ) : esc(t); }
   function entryHtml(k, i, e, showDate, nxt) {
     var d = day(k), isArm = armed && armed.k === k && armed.i === i;
     return '<li class="ag-entry' + (e.done ? ' done' : '') + (nxt ? ' next' : '') + '"><label class="ag-chk"><input type="checkbox" data-done="' + i + '" data-day="' + k + '"' + (e.done ? ' checked' : '') + ' aria-label="Concluída"><span></span></label>' +
-      '<div class="ag-etext" data-jump="' + k + '">' + (showDate ? '<em class="ag-ed">' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3) + '</em>' : '') + (nxt ? '<span class="ag-next">próxima</span>' : '') + (e.time ? '<b class="ag-et">' + esc(e.time) + '</b>' : '') + catBadge(e.cat) + '<span>' + esc(e.text) + '</span></div>' +
+      '<div class="ag-etext" data-jump="' + k + '">' + (showDate ? '<em class="ag-ed">' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3) + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '') + '</em>' : '') + (nxt ? '<span class="ag-next">próxima</span>' : '') + (e.time ? '<b class="ag-et">' + esc(e.time) + '</b>' : '') + catBadge(e.cat) + '<span>' + hlText(e.text) + '</span></div>' +
       '<div class="ag-eact">' + (isArm
         ? (e.series ? '<button type="button" class="ag-danger" data-del="' + i + '" data-day="' + k + '" data-scope="one">Só esta</button><button type="button" class="ag-danger" data-del="' + i + '" data-day="' + k + '" data-scope="series">Esta e as próximas</button>' : '<button type="button" class="ag-danger" data-del="' + i + '" data-day="' + k + '" data-scope="one">Apagar mesmo?</button>')
         : '<button type="button" data-edit="' + i + '" data-day="' + k + '" aria-label="Editar anotação">✎</button>' + (e.done ? '' : (k < key(new Date()) ? '<button type="button" class="ag-mv" data-move="today" data-day="' + k + '" data-i="' + i + '" title="Mover para hoje" aria-label="Mover para hoje">Hoje</button>' : '<button type="button" class="ag-mv" data-move="1" data-day="' + k + '" data-i="' + i + '" title="Adiar para amanhã" aria-label="Adiar para o dia seguinte">+1d</button>') + '<button type="button" class="ag-mv" data-move="7" data-day="' + k + '" data-i="' + i + '" title="Adiar uma semana" aria-label="Adiar uma semana">+7d</button>') + '<button type="button" data-arm="' + i + '" data-day="' + k + '" aria-label="Apagar anotação">×</button>') + '</div></li>';
@@ -679,9 +681,10 @@
       (ord.length ? '<ul class="ag-list">' + ord.map(function (i) { return entryHtml(k, i, all[i], false, i === nextI); }).join('') + '</ul><p class="ag-small ag-swipehint">Deslize a anotação: → conclui · ← adia</p>' : '<p class="ag-small">' + (state.key ? 'Sem anotações neste dia.' : 'Agenda trancada.') + '</p>');
   }
   // Lista de anotações com um cabeçalho por dia ("Hoje · qui, 26 nov", "Amanhã · ...", com feriado/pagamento ao lado).
-  function groupedHtml(list) {
+  function groupedHtml(list, flat) {
     var last = '', h = '';
     list.forEach(function (x) {
+      if (flat) { h += entryHtml(x.k, x.i, x.e, true); return; }
       if (x.k !== last) {
         last = x.k;
         var rel = relDay(x.k), o = official(x.k);
@@ -699,7 +702,27 @@
       return '<button type="button" data-f="' + c + '" style="--cat:' + CATS[c].color + '" aria-pressed="' + (view.cat === c) + '">' + CATS[c].label + '<span>' + cnt[c] + '</span></button>';
     }).join('');
   }
+  // Busca completa (PaulusAgendaBusca): várias palavras, "frase", -excluir, #tipo, status:, de:/ate:, mes:, hora:; destaca o que achou.
+  function renderSearch(raw, B) {
+    var r = B.buscar(state.days, raw, { hoje: key(new Date()), tipo: view.cat, estado: bs.estado, ordem: bs.ordem, limite: 1000 });
+    var ro = B.resumo(r.consulta), av = r.avisos.length ? '⚠ ' + r.avisos.join(' · ') : '';
+    if (view.cat && !r.consulta.tipo) ro += (ro ? ' · ' : '') + 'tipo ' + CATS[view.cat].label.toLowerCase();
+    q('[data-sbar]').hidden = false;
+    q('[data-sinfo]').textContent = (ro ? 'Busca: ' + ro : '') + (av ? (ro ? ' · ' : '') + av : '');
+    q('[data-sbar]').querySelectorAll('[data-sst]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sst === bs.estado)); });
+    q('[data-sord]').textContent = bs.ordem === 'relevancia' ? 'Relevância' : bs.ordem === 'recentes' ? 'Data ↓' : 'Data ↑';
+    q('[data-tabs]').querySelectorAll('[data-tab]').forEach(function (b) { b.classList.remove('on'); b.setAttribute('aria-selected', 'false'); });
+    q('[data-summary]').textContent = r.total + ' resultado(s) para a busca' + (r.total > r.itens.length ? ' · mostrando os ' + r.itens.length + ' primeiros' : '');
+    hlQ = r.consulta;
+    try {
+      q('[data-events]').innerHTML = r.itens.length ? groupedHtml(r.itens, bs.ordem === 'relevancia')
+        : '<p class="ag-small">' + (B.temCriterio(r.consulta) ? 'Nada encontrado. Tente menos palavras, tire um filtro ou confira a grafia.' : 'Escreva uma palavra, uma data (14/11) ou um filtro como #visita.') + '</p>';
+    } finally { hlQ = null; }
+  }
   function renderList() {
+    var rawSearch = q('[data-search]').value, B = window.PaulusAgendaBusca;
+    if (rawSearch.trim() && B) { renderSearch(rawSearch, B); return; }
+    q('[data-sbar]').hidden = true; bs.estado = '';
     var search = norm(q('[data-search]').value), mk = month.getFullYear() + '-' + pad(month.getMonth() + 1), t = key(new Date()), ev = [];
     Object.keys(state.days).sort().forEach(function (k) {
       state.days[k].forEach(function (e, i) {
@@ -778,6 +801,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
 @media(max-width:860px){.ag-body{grid-template-columns:minmax(0,1fr) 270px}}\
 @media(max-width:700px){#pa-agenda{inset:4px}.ag-body{grid-template-columns:1fr;overflow:auto;align-content:start}.ag-cal{min-height:420px}.ag-grid{min-height:330px}.ag-side{border-left:0;border-top:1px solid var(--ln);padding:10px 0 0}.ag-months{grid-template-columns:repeat(6,1fr)}.ag-status{margin-left:0}}\
 @media(max-width:560px){#pa-agenda{inset:0;clip-path:none;border:0}.ag-top{gap:5px;padding:7px 8px}.ag-title small{display:none}.ag-btn,.ag-top select{padding:6px 8px}.ag-body{padding:4px 8px}.ag-cell{min-height:46px;padding:2px 3px}.ag-tag,.ag-note{font-size:8.5px}.ag-kpis{grid-template-columns:repeat(3,1fr)}}\
+#pa-agenda mark{background:#ffd54a;color:#1a1400;border-radius:2px;padding:0 1px}.ag-sbar{display:flex;flex-direction:column;gap:5px;margin:6px 0}.ag-sbtns{display:flex;flex-wrap:wrap;gap:4px}.ag-sbtns button{padding:5px 9px;min-height:30px;border:1px solid var(--ln);background:#04141d99;border-radius:3px;color:var(--t);font-size:12px;cursor:pointer}.ag-sbtns button[aria-pressed=true]{border-color:var(--c);background:#37e6ff26;color:var(--c2)}.ag-sbtns button[data-sclear]{margin-left:auto}.ag-shelp{margin:4px 0;font-size:12px;color:var(--mut)}.ag-shelp summary{cursor:pointer}.ag-shelp p{margin:4px 0 0;line-height:1.5}body.claro .ag-sbtns button{background:#fff}body.claro #pa-agenda mark{background:#ffe27a}\
 @media(prefers-reduced-motion:reduce){#pa-agenda *{animation:none!important;transition:none!important}}';
 
   /* ---------- celular: barra inferior, folha do dia, alvos de toque grandes ---------- */
@@ -933,7 +957,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
 <div class="ag-sheethead" data-sheethead><button type="button" class="ag-grab" data-sheet-tall aria-label="Ampliar ou reduzir"><i></i></button><span data-sheet-title></span><button type="button" class="ag-sheetx" data-sheet-x aria-label="Fechar">✕</button></div>\
 <div><div class="ag-add"><input data-entry placeholder="Anotar… ex.: amanhã 14h #visita Silva" aria-label="Nova anotação" maxlength="2060" autocomplete="off" enterkeyhint="done" autocapitalize="sentences"><button type="button" data-add aria-label="Salvar anotação">＋</button><button type="button" data-cancel-edit hidden aria-label="Cancelar edição">✕</button></div><div class="ag-hint" data-hint></div><div class="ag-quick" data-quick aria-label="Atalhos de data e hora"></div><div class="ag-catbar" data-catbar></div></div>\
 <div class="ag-card" data-day-card></div>\
-<div><input class="ag-search" data-search placeholder="Buscar anotações, datas, tipos…" aria-label="Buscar" type="search"><div class="ag-tabs" data-tabs role="tablist"><button type="button" role="tab" data-tab="month">Neste mês</button><button type="button" role="tab" data-tab="pending">Pendências</button><button type="button" role="tab" data-tab="next">Próximos</button><button type="button" role="tab" data-tab="all">Todas</button></div><div class="ag-small" data-summary></div><div data-events></div></div>\
+<div><input class="ag-search" data-search placeholder="Buscar anotações, datas, tipos…" aria-label="Buscar" type="search" autocomplete="off" spellcheck="false"><div class="ag-sbar" data-sbar hidden><span class="ag-small" data-sinfo></span><div class="ag-sbtns"><button type="button" data-sst="" aria-pressed="true">Todas</button><button type="button" data-sst="pendente" aria-pressed="false">Pendentes</button><button type="button" data-sst="feita" aria-pressed="false">Concluídas</button><button type="button" data-sord title="Mudar a ordem dos resultados">Relevância</button><button type="button" data-sclear>Limpar</button></div></div><details class="ag-shelp"><summary>Como buscar</summary><p>Todas as palavras precisam aparecer (sem acento; erro pequeno de digitação é aceito). <b>"frase exata"</b> · <b>-palavra</b> exclui · <b>#visita</b> tipo · <b>status:pendente</b> ou <b>status:feita</b> · <b>de:01/11 ate:30/11</b> período · <b>mes:novembro</b> · <b>hora:14</b> ou <b>hora:sem</b>. Também acha por data (14/11), dia da semana e mês. Atalhos: <b>/</b> abre a busca, <b>Esc</b> limpa.</p></details><div class="ag-tabs" data-tabs role="tablist"><button type="button" role="tab" data-tab="month">Neste mês</button><button type="button" role="tab" data-tab="pending">Pendências</button><button type="button" role="tab" data-tab="next">Próximos</button><button type="button" role="tab" data-tab="all">Todas</button></div><div class="ag-small" data-summary></div><div data-events></div></div>\
 </aside></div>\
 <footer class="ag-foot" data-footer></footer>\
 <nav class="ag-dock" data-dock aria-label="Ações rápidas"><button type="button" data-dock-today><b>◉</b>Hoje</button><button type="button" data-dock-view><b>▦</b><span data-dock-view-t>Semana</span></button><button type="button" class="fab" data-dock-add aria-label="Nova anotação"><b>＋</b>Anotar</button><button type="button" data-dock-av><b>🔔</b>Avisos</button><button type="button" data-dock-sync><b>⟳</b>Sincr.</button></nav>\
@@ -1140,6 +1164,14 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     var inp = q('[data-entry]'); inp.oninput = hint; inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addEntry(); } else if (e.key === 'Escape' && editing) { e.stopPropagation(); cancelEdit(); } };
     q('[data-catbar]').onclick = function (e) { var b = e.target.closest('[data-cat]'); if (!b) return; var v = inp.value.replace(/(^|\s)#\p{L}+(?=\s|$)/gu, '$1').trim(); inp.value = (v ? v + ' ' : '') + '#' + b.dataset.cat + ' '; inp.focus(); hint(); };
     q('[data-search]').oninput = renderList;
+    q('[data-search]').onkeydown = function (e) { if (e.key === 'Escape' && this.value) { e.stopPropagation(); this.value = ''; renderList(); } };
+    q('[data-sbar]').onclick = function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.hasAttribute('data-sst')) bs.estado = b.dataset.sst;
+      else if (b.hasAttribute('data-sord')) bs.ordem = { relevancia: 'data', data: 'recentes', recentes: 'relevancia' }[bs.ordem] || 'relevancia';
+      else if (b.hasAttribute('data-sclear')) { var si = q('[data-search]'); si.value = ''; si.focus(); }
+      renderList();
+    };
     q('[data-tabs]').onclick = function (e) { var b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; q('[data-search]').value = ''; renderList(); } };
     function listClick(e) {
       var t;
