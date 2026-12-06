@@ -72,7 +72,7 @@ test('todo botão de tipo de gráfico gera um pedido que os gráficos locais des
     'Média por grupo': ['Salário', 'Departamento'], 'Soma por grupo': ['Salário', 'Departamento'], 'Barras divergentes': ['Salário', 'Departamento'],
     'Cascata': ['Salário', 'Departamento'], 'Radar': ['Salário', 'Departamento'], 'Antes e depois (haltere)': ['Salário', 'Bônus'], 'Antes e depois (slope)': ['Salário', 'Bônus'],
     'Likert': ['Nota', ''], 'Sankey': ['Departamento', 'Status'], 'Pirâmide': ['Idade', 'Status'],
-    'Histograma': ['Idade', ''], 'Densidade': ['Idade', ''], 'Distribuição acumulada': ['Salário', ''], 'QQ plot': ['Idade', ''],
+    'P-P plot': ['Idade', ''], 'Resíduos da regressão': ['Salário', 'Idade'], 'Gráfico de perfil': ['Salário', 'Departamento', 'Status'], 'Histograma': ['Idade', ''], 'Densidade': ['Idade', ''], 'Distribuição acumulada': ['Salário', ''], 'QQ plot': ['Idade', ''],
     'Boxplot': ['Salário', 'Departamento'], 'Violino': ['Salário', 'Departamento'], 'Tiras (strip plot)': ['Salário', 'Departamento'], 'Média com IC 95%': ['Salário', 'Departamento'],
     'Dispersão': ['Idade', 'Salário'], 'Bolhas': ['Idade', 'Salário'], 'Mapa de calor': ['Departamento', 'Status'], 'Mapa de Boa Vista (bairros)': ['Bairro', ''], 'Mapa de Roraima (municípios)': ['Município', ''], 'Mapa 3D de Boa Vista (bairros)': ['Bairro', ''], 'Curva ROC': ['Idade', 'Status'],
     'Área empilhada': ['Status', ''], 'Ranking no tempo (bump)': ['Departamento', ''], 'Cronograma (Gantt)': ['Departamento', ''], 'Bala (meta por grupo)': ['Salário', 'Departamento'], 'Dispersão': ['Idade', 'Salário']
@@ -80,8 +80,8 @@ test('todo botão de tipo de gráfico gera um pedido que os gráficos locais des
   const nTipos = F._teste.TIPOS.length;
   assert.ok(nTipos >= 54, 'o painel deve oferecer todos os tipos que o motor desenha (' + nTipos + ')');
   for (const t of F._teste.TIPOS) {
-    const [a, b] = por[t.r] || (t.min === 0 ? ['', ''] : ['Departamento', '']);
-    const pedido = t.f(a, b, { meta: 5000 });
+    const [a, b, c] = por[t.r] || (t.min === 0 ? ['', ''] : ['Departamento', '']);
+    const pedido = t.f(a, b, { meta: 5000, c: c });
     const r = desenhar(pedido);
     assert.ok(r && r.svg, t.r + ' → "' + pedido + '" não gerou gráfico: ' + (r && r.texto));
     assert.ok(!/NaN|undefined|Infinity/.test(r.svg), t.r + ' com NaN/undefined no desenho');
