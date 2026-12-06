@@ -1032,6 +1032,17 @@
     "caracteres": 1816
   },
   {
+    "doc": "psicologia-guia-apoio",
+    "titulo": "Psicologia geral: guia de apoio ao estudo (não é norma)",
+    "norma": "Síntese própria de apoio ao estudo de psicologia, a partir de conceitos de uso corrente em manuais de introdução, de desenvolvimento e de psicologia social. Não reproduz nenhum texto e não é norma nem parecer. Conceitos, autores e datas devem ser conferidos nos livros e nas resoluções do Conselho Federal de Psicologia",
+    "ano": 2026,
+    "tipo": "apoio",
+    "pacote": "psicologia",
+    "revisao": "pendente",
+    "trechos": 10,
+    "caracteres": 3062
+  },
+  {
     "doc": "psicometria-guia-apoio",
     "titulo": "Psicometria: guia de apoio ao estudo (não é norma)",
     "norma": "Síntese própria de apoio ao estudo de psicometria, a partir de conceitos de uso corrente em livros-texto e em diretrizes internacionais (Standards for Educational and Psychological Testing, de AERA, APA e NCME; diretrizes da International Test Commission). Não reproduz nenhum texto. Material didático, sem valor de norma; referências numéricas (como 0,70 ou 0,95) são convenções da prática, não exigências.",
