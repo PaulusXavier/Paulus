@@ -294,3 +294,77 @@ test('despesas: vencimento dia 30 em mês curto cai no último dia e o dia aceit
   assert.equal(jan.vencIso, '2027-01-30');
   assert.match(D.montarIcs(e, new Date(Date.UTC(2026, 11, 5))), /BYMONTHDAY=28,29,30;BYSETPOS=-1/);
 });
+
+// ---------------------------------------------------------------- periodicidade, próximos 30 dias, projeção, renda e reserva
+const base = (id, nome, dia, valor, extra) => ({ id, nome, dia, valor, desde: '2026-12', ate: '', cat: 'Outros', ...extra });
+
+test('despesas: despesa anual e semestral só vencem nos meses certos', () => {
+  const e = { contas: [base('iptu', 'IPTU', 10, 920, { freq: 12, desde: '2027-01' }), base('seguro', 'Seguro', 20, 640, { freq: 6 })] };
+  const hoje = new Date(2026, 11, 4);
+  const meses = (id) => { const l = []; for (let k = '2026-12'; k <= '2028-12'; k = D.deslocar(k, 1)) if (D.itensDoMes(e, k, hoje).some(x => x.id === id)) l.push(k); return l; };
+  assert.deepEqual(J(meses('iptu')), ['2027-01', '2028-01']);
+  assert.deepEqual(J(meses('seguro')), ['2026-12', '2027-06', '2027-12', '2028-06', '2028-12']);
+  assert.equal(D.normalizar({ contas: [base('x', 'X', 1, 1, { freq: 5 })] }).contas[0].freq, 1);   // frequência desconhecida volta a mensal
+  assert.equal(D.normalizar({ contas: [base('x', 'X', 1, 1)] }).contas[0].freq, 1);
+});
+
+test('despesas: parcelas de despesa trimestral contam por vencimento e o fim sai da periodicidade', () => {
+  const e = { contas: [base('tri', 'Seguro', 15, 300, { freq: 3, parcelas: 4 })] };
+  const c = D.normalizar(e).contas[0];
+  assert.equal(c.ate, '2027-09');                        // 4 vencimentos: dez, mar, jun, set
+  const hoje = new Date(2026, 11, 1);
+  assert.equal(D.itensDoMes(e, '2027-03', hoje)[0].parcela, 2);
+  assert.equal(D.itensDoMes(e, '2027-09', hoje)[0].parcela, 4);
+  assert.equal(D.itensDoMes(e, '2027-12', hoje).length, 0);
+});
+
+test('despesas: o "mês anterior" e a média de uma despesa anual olham o vencimento anterior', () => {
+  const e = { contas: [base('crp', 'Anuidade', 28, 0, { freq: 12, desde: '2026-03' })], pag: { '2026-03': { crp: { d: '2026-03-28', v: 600 } }, '2025-03': { crp: { d: '2025-03-28', v: 560 } } } };
+  const it = D.itensDoMes(e, '2027-03', new Date(2027, 1, 1))[0];
+  assert.equal(it.ant, 600);
+  assert.equal(it.estimado, 580);                         // média de 600 e 560
+  assert.equal(D.mediaPaga(e, 'crp', '2027-03'), 580);
+  assert.equal(D.ultimoPago(e, 'crp', '2027-03').valor, 600);
+});
+
+test('despesas: calendário .ics repete a cada N meses', () => {
+  const ics = D.montarIcs({ contas: D.normalizar({ contas: [base('s', 'Seguro', 20, 640, { freq: 6 }), base('m', 'Internet', 2, 100)] }).contas }, new Date(2026, 11, 4));
+  assert.match(ics, /RRULE:FREQ=MONTHLY;INTERVAL=6;BYMONTHDAY=20/);
+  assert.match(ics, /RRULE:FREQ=MONTHLY;BYMONTHDAY=2/);
+});
+
+test('despesas: próximos 30 dias atravessam a virada do mês e ignoram o que já foi pago', () => {
+  const e = { contas: [base('a', 'Água', 28, 80), base('b', 'Internet', 2, 100), base('c', 'Aluguel', 5, 1800), base('d', 'Curso', 25, 300)], pag: { '2026-12': { a: { d: '2026-12-27', v: 80 } } } };
+  const r = D.proximosDias(e, new Date(2026, 11, 26), 30);
+  assert.deepEqual(J(r.itens.map(x => x.id)), ['b', 'c', 'd']);   // água foi paga; o curso de 25/12 já venceu, mas o de 25/01 cabe nos 30 dias
+  assert.equal(r.total, 2200);
+  assert.deepEqual(J(r.faixas.map(f => f.total)), [100, 1800, 300]);
+  const r2 = D.proximosDias(e, new Date(2026, 11, 20), 30);
+  assert.deepEqual(J(r2.itens.map(x => x.id)), ['d', 'b', 'c']);
+  assert.equal(r2.faixas.length, 3);
+});
+
+test('despesas: projeção de 12 meses soma valor padrão e média, e aponta o que muda', () => {
+  const e = { contas: [base('iptu', 'IPTU', 10, 900, { freq: 12, desde: '2027-01' }), base('alu', 'Aluguel', 5, 1800, { reaj: [{ de: '2027-03', v: 1900 }] }), base('curso', 'Curso', 12, 300, { parcelas: 3 })] };
+  const p = D.projecao(e, new Date(2026, 11, 4), 12);
+  assert.equal(p.meses.length, 12);
+  assert.equal(p.meses[0].chave, '2026-12');
+  assert.equal(p.meses[0].total, 2100);                   // aluguel + curso
+  assert.equal(p.meses[1].total, 3000);                   // + IPTU em janeiro
+  assert.equal(p.meses[3].total, 1900);                   // março: aluguel reajustado, curso acabou
+  assert.equal(p.maisCaro.chave, '2027-01');
+  const ev = D.eventosFuturos(e, new Date(2026, 11, 4), 12).map(x => x.tipo + ':' + x.mes + ':' + x.nome);
+  assert.deepEqual(J(ev.sort()), ['comeca:2027-01:IPTU', 'reajuste:2027-03:Aluguel', 'termina:2027-03:Curso']);
+});
+
+test('despesas: renda e reserva mostram o comprometimento, a sobra e quantos meses a reserva cobre', () => {
+  assert.equal(D.normalizar({ renda: -1, reserva: 'x' }).renda, 0);
+  const e = { contas: [base('alu', 'Aluguel', 5, 1800), base('int', 'Internet', 2, 200)], renda: 5000, reserva: 8000 };
+  const pl = D.planejamento(e, new Date(2026, 11, 4));
+  assert.equal(pl.comprometido, 2000);
+  assert.equal(pl.sobra, 3000);
+  assert.equal(pl.pct, 40);
+  assert.equal(pl.mediaMensal, 2000);
+  assert.equal(pl.mesesReserva, 4);
+  assert.equal(D.planejamento({ contas: e.contas }, new Date(2026, 11, 4)).sobra, 0);   // sem renda informada
+});
