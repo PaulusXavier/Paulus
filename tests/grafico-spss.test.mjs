@@ -1,4 +1,4 @@
-// Central de gráficos no estilo SPSS — lotes 1 a 4 (lote 1: P-P plot e resíduos da regressão (ZRESID × ZPRED). Números conferidos por cálculo independente.
+// Central de gráficos no estilo SPSS — lotes 1 a 8 (lote 1: P-P plot e resíduos da regressão (ZRESID × ZPRED). Números conferidos por cálculo independente.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -134,4 +134,75 @@ test('dendrograma: corte em k grupos, limite de 60 casos, mínimo de colunas e d
   const tab = 'nome;idade;nota\n' + Array.from({ length: 20 }, (_, i) => 'Pessoa' + i + ';' + (20 + i) + ';' + (5 + (i % 4) + i / 10)).join('\n');
   const p = graficoDesenhar('dendrograma de idade e nota', tab); assert.ok(!/Pessoa/.test(p.svg + p.csv), 'nomes não entram');
   assert.ok(!graficoDesenhar('quanto é a média de nota?', csv));
+});
+
+// ---- lote 5: gráfico de componentes (cargas CP1 × CP2), conferido com numpy (eigh da matriz de correlação)
+test('gráfico de componentes: cargas e % da variância conferem com o cálculo independente', () => {
+  const r = graficoDesenhar('gráfico de componentes de t1, t2, t3, j1, j2', csv);
+  assert.equal(r.analise, 'cargas'); assert.ok(r.svg && !/NaN|undefined|Infinity/.test(r.svg));
+  const lin = r.csv.replace('﻿', '').trim().split(/\r?\n/), cargas = lin.slice(1, 6).map((l) => l.split(';').slice(1).map((v) => Number(v.replace(',', '.'))));
+  const cols = ['t1', 't2', 't3', 'j1', 'j2'].map(col), k = cols.length, R = cols.map((a) => cols.map((b) => { const ma = media(a), mb = media(b); return a.reduce((s, v, i) => s + (v - ma) * (b[i] - mb), 0) / Math.sqrt(a.reduce((s, v) => s + (v - ma) ** 2, 0) * b.reduce((s, v) => s + (v - mb) ** 2, 0)); }));
+  // potência com deflação: autovalores/vetores dominantes, independente da rotina do Paulus
+  let M = R.map((l) => l.slice()); const comp = [];
+  for (let c = 0; c < 2; c++) {
+    let v = Array.from({ length: k }, (_, i) => 1 + i * 0.1), lam = 0;
+    for (let it = 0; it < 5000; it++) { const w = M.map((l) => l.reduce((s, x, j) => s + x * v[j], 0)); lam = Math.sqrt(w.reduce((s, x) => s + x * x, 0)); v = w.map((x) => x / lam); }
+    let m = 0; v.forEach((x, j) => { if (Math.abs(x) > Math.abs(v[m])) m = j; }); if (v[m] < 0) v = v.map((x) => -x);
+    comp.push({ lam: lam, carga: v.map((x) => x * Math.sqrt(lam)) }); M = M.map((l, i) => l.map((x, j) => x - lam * v[i] * v[j]));
+  }
+  for (let j = 0; j < k; j++) { assert.ok(Math.abs(cargas[j][0] - comp[0].carga[j]) < 2e-3, 'CP1 ' + j); assert.ok(Math.abs(cargas[j][1] - comp[1].carga[j]) < 2e-3, 'CP2 ' + j); }
+  assert.match(r.texto, new RegExp('CP1 explica ' + (comp[0].lam / k * 100).toFixed(1).replace('.', ',') + '%'));
+  assert.match(graficoDesenhar('gráfico de componentes de t1 e t2', csv).texto, /ao menos 3 colunas/);
+});
+
+// ---- lote 6: curva de sobrevivência (Kaplan-Meier) e log-rank, conferidos com o lifelines 0.30.3 (3 grupos, empates e censura)
+const KM_CSV = 'meses;desligou;turma\n8;1;A\n7;1;B\n6;0;C\n10;1;A\n2;0;B\n31;1;C\n1;0;A\n18;1;B\n6;1;C\n4;1;A\n4;0;B\n4;1;C\n10;1;A\n7;1;B\n18;1;C\n3;1;A\n20;1;B\n8;0;C\n4;1;A\n6;0;B\n2;1;C\n2;1;A\n8;1;B\n8;1;C\n23;1;A\n4;1;B\n6;1;C\n13;1;A\n4;1;B\n1;0;C\n4;1;A\n7;1;B\n7;1;C\n15;0;A\n1;1;B\n9;1;C';
+test('curva de sobrevivência: S(t), medianas e log-rank conferem com o lifelines', () => {
+  const r = graficoDesenhar('curva de sobrevivência de meses e desligou por turma', KM_CSV);
+  assert.equal(r.analise, 'sobrevida'); assert.ok(r.svg && !/NaN|undefined|Infinity/.test(r.svg));
+  const exp = { A: { med: 8, S: [0.818182, 0.545455, 0.272727] }, B: { med: 7, S: [0.916667, 0.733333, 0.244444] }, C: { med: 8, S: [0.909091, 0.636364, 0.282828] } };
+  const lin = r.csv.replace('﻿', '').trim().split(/\r?\n/).slice(1).map((l) => l.split(';')), num = (v) => Number(v.replace(',', '.'));
+  for (const k of ['A', 'B', 'C']) {
+    const mine = lin.filter((l) => l[0] === k);
+    [3, 6, 10].forEach((t, i) => { const ult = mine.filter((l) => num(l[1]) <= t).pop(); assert.ok(Math.abs(num(ult[5]) - exp[k].S[i]) < 2e-4, k + ' S(' + t + ')'); });
+    assert.match(r.texto, new RegExp(k + ': \\d+ evento\\(s\\) em \\d+ casos; mediana de sobrevivência = ' + exp[k].med + '[,.;]'));
+  }
+  assert.match(r.texto, /χ²\(2\) = 0,343, p = 0,8423/);
+  const um = graficoDesenhar('kaplan-meier de meses e desligou', KM_CSV); assert.ok(um.svg && !/Log-rank/.test(um.svg));
+  assert.match(graficoDesenhar('curva de sobrevivência de meses', KM_CSV).texto, /duas colunas numéricas/);
+});
+
+// ---- lote 7: caule e folhas. Conferido por reconstrução: cada valor truncado na unidade da folha tem de cair no caule e na folha certos.
+test('caule e folhas: cada caso aparece uma vez, no caule e na folha certos (inteiros e decimais), com o CSV e o desenho', () => {
+  for (const [nome, unid] of [['idade', 1], ['renda', 0.1]]) {
+    const r = graficoDesenhar('caule e folhas de ' + nome, csv);
+    assert.equal(r.analise, 'caule'); assert.ok(r.svg && !/NaN|undefined|Infinity/.test(r.svg));
+    const v = col(nome), lin = r.csv.replace('﻿', '').trim().split(/\r?\n/).slice(1).map((l) => l.split(';')), esp = new Map();
+    v.forEach((x) => { const u = Math.floor(Math.round(x / unid * 1e6) / 1e6 + 1e-9), cau = Math.floor(u / 10), f = u % 10; esp.set(cau, (esp.get(cau) || []).concat([f])); });
+    const obt = new Map(); let ext = 0;
+    lin.forEach((l) => { if (/Extremos/.test(l[2])) { ext += Number(l[1]); return; } const c = Number(l[2]); obt.set(c, (obt.get(c) || []).concat(l[3].split('').map(Number))); assert.equal(l[3].length, Number(l[1]), 'frequência = nº de folhas'); });
+    const q = (a) => a.slice().sort((p, s) => p - s), tot = Array.from(obt.values()).reduce((a, l) => a + l.length, 0);
+    assert.equal(tot + ext, v.length, nome + ': todo caso aparece uma vez');
+    if (!ext) for (const [c, fs] of esp) assert.deepEqual(q(obt.get(c) || []), q(fs), nome + ' caule ' + c);
+    assert.match(r.svg, /Frequência/);
+  }
+  // valor muito fora vai para "Extremos"; inteiros não ganham folha decimal falsa; coluna constante é recusada
+  const base = csv.trim().split(/\r?\n/); base.push('41;3,0;1;1;1;1;1;1;1;0;99,0');
+  const e = graficoDesenhar('caule e folhas de nota', base.join('\n')); assert.match(e.csv, /Extremos \(cima\);99/); assert.ok(e.csv.split(/\r?\n/).filter((l) => /^nota;\d+;\d/.test(l)).every((l) => Number(l.split(';')[1]) < 40), 'o extremo não distorce a escala');
+  assert.ok(!graficoDesenhar('quanto é a média de nota?', csv));
+});
+
+// ---- lote 8: casos influentes (D de Cook e alavancagem), conferidos com o statsmodels 0.14 (OLS nota ~ idade, 120 casos)
+test('casos influentes: distância de Cook e alavancagem conferem com o statsmodels', () => {
+  const r = graficoDesenhar('distância de Cook da regressão de nota em idade', csv);
+  assert.equal(r.analise, 'cook'); assert.ok(r.svg && !/NaN|undefined|Infinity/.test(r.svg));
+  const lin = r.csv.replace('﻿', '').trim().split(/\r?\n/).slice(1).map((l) => l.split(';').map((v) => Number(v.replace(',', '.'))));
+  assert.equal(lin.length, 120);
+  [0.002267746, 0.02171197832, 0.00000998525, 0.009143614, 0.002428797].forEach((d, i) => assert.ok(Math.abs(lin[i][5] - d) < 2e-4, 'Cook ' + i + ': ' + lin[i][5]));
+  [0.008555564, 0.010510747, 0.008617188].forEach((h, i) => assert.ok(Math.abs(lin[i][3] - h) < 2e-4, 'alavancagem ' + i));
+  const mx = lin.reduce((a, l) => (l[5] > a[5] ? l : a), lin[0]); assert.equal(mx[0], 23); assert.ok(Math.abs(mx[5] - 0.06955024) < 2e-4);
+  assert.match(r.texto, /Caso 23/);
+  assert.match(graficoDesenhar('distância de Cook de nota', csv).texto, /duas colunas numéricas/);
+  const base = csv.trim().split(/\r?\n/); base.push('90;3,0;1;1;1;1;1;1;1;0;99,0');                // caso muito fora: aparece como influente
+  assert.match(graficoDesenhar('casos influentes da regressão de nota em idade', base.join('\n')).texto, /Caso 121/);
 });
