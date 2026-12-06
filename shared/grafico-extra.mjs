@@ -8,7 +8,7 @@
 //
 // Reaproveita a leitura de pedidos do agrupamento (tabela-agrupar.mjs): colunas, filtros ("onde idade >= 60"), datas ("por mês"),
 // faixas ("faixas de 10") e top N valem aqui também.
-import { psiLerTabela, psiNorm, psiMencoes, psiNormInv, psiCorr } from './psicometria.mjs';
+import { psiLerTabela, psiNorm, psiMencoes, psiNormInv, psiNormCdf, psiTInv, psiCorr } from './psicometria.mjs';
 import { agruparDados, agruparIndices, agruparMinimo, agruparProtecao, agruparUsadosTxt } from './tabela-agrupar.mjs';
 import { gexDesenhar, gexFin, gexFmt, gexCsv } from './grafico-extra-svg.mjs';
 import { MAPA_BAIRROS } from './mapa-bairros.mjs';
@@ -33,6 +33,10 @@ const GEX_TIPOS = [
   ['violino', /\bviolin\w*\b/],
   ['densidade', /\b(?:grafico de |curva de )?densidade\b|\bkde\b/],
   ['ecdf', /\bdistribuicao acumulada\b|\becdf\b|\bfrequencias? acumulada\b|\bcurva acumulada\b/],
+  ['dendro', /\bdendrograma\b|\bdendrogram\b|\b(?:agrupamento|cluster|clusterizacao|analise de cluster)s? hierarquic\w*\b|\bhierarchical cluster\w*\b/],
+  ['perfil', /\bgrafico de perfil\b|\bperfil de medias\b|\bprofile plot\b|\bgrafico de interacao\b|\bmedias marginais\b/],
+  ['pp', /\bpp ?-?plot\b|\bp-p\b|\bgrafico pp\b|\bprobabilidade acumulada (?:observada|normal)\b/],
+  ['residuos', /\bgrafico de residuos\b|\bresiduos (?:padronizados |da regressao |do modelo )?(?:de|da|do|por|em)\b|\bresiduos da regressao\b|\bzresid\b/],
   ['qq', /\bqq ?-?plot\b|\bq-q\b|\bquantil-quantil\b|\bgrafico qq\b/],
   ['controle', /\b(?:grafico|carta) de controle\b|\bcontrol chart\b|\bspc\b/],
   ['cascata', /\bcascata\b|\bwaterfall\b/],
@@ -71,7 +75,7 @@ const GEX_TIPOS_AD = ['maparr', 'mapabv', 'blocos', 'linhas', 'pirulito', 'casca
 function gexFinal(ctx, g, usados, extra) {
   if (!g.titulo) g.titulo = 'Gráfico';
   if (ctx.min && !g.protegido && GEX_TIPOS_AD.indexOf(g.tipo) >= 0) { const pr = agruparProtecao(ctx.ad); if (pr) { g.protegido = pr.protegido; g.notas = (g.notas || []).concat(pr.notas); } }
-  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
+  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|pp|residuos|perfil|dendro|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
   const total = ctx.total;
   const texto = 'Gráfico de ' + g.titulo.charAt(0).toLowerCase() + g.titulo.slice(1) + ' criado localmente. ' + (g.descr || '') + '\n\n' + (ctx.filtroTxt ? 'Filtro: ' + ctx.filtroTxt + '. ' : '') +
     agruparUsadosTxt(usados, total, g.protegido) + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GEX_AVISO;
@@ -159,7 +163,7 @@ export function graficoExtraResponder(texto, conteudoTabela) {
   const idx = esp ? agruparIndices(esp, tabela.n) : null, ctx = { tabela: tabela, n: n, texto: texto, tipo: tipo, ad: ad, esp: esp, filtroTxt: filtroTxt, idx: idx, total: tabela.n, min: agruparMinimo(texto) };
   // pedido de dispersão simples (sem tendência, grupo ou bolhas) fica com o gráfico simples
   if (tipo === 'dispersao' && !/\b(tendencia|regressao|ajuste|reta|por|segundo|cor|bolha)\b/.test(n) && !filtroTxt && gexNums(ctx, 2).length === 2 && !gexGrupo(ctx)) return null;
-  const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, controle: gexControle,
+  const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, pp: gexPP, residuos: gexResiduos, perfil: gexPerfil, dendro: gexDendro, controle: gexControle,
     degraus: gexLinhas, mediamovel: gexLinhas, pirulito: gexPirulito, cascata: gexCascata, funil: gexFunil, piramide: gexPiramide, radar: gexRadar, medidor: gexMedidor,
     waffle: gexWaffle, blocos: gexBlocos, mapabv: gexMapaBV, maparr: gexMapaRR, treemap: gexTreemap, rosa: gexRosa, nuvem: gexNuvem, calendario: gexCalendario, sankey: gexSankey }[tipo];
   try { return f(ctx); } catch (e) { return gexMsg('Não consegui montar esse gráfico com os dados da tabela.', tabela); }
@@ -262,6 +266,73 @@ function gexQQ(ctx) {
   if (b.prot) g.protegido = b.prot;
   g.descr = 'Quanto mais perto da linha, mais próxima da normal. Para teste formal, peça “teste de normalidade de ' + b.num.nome + '”.';
   return gexFinal(ctx, g, b.usados, { csv: gexCsv([['Grupo', 'Quantil teórico (normal)', b.num.nome]].concat([].concat.apply([], grupos.map((k) => k.q.map((p) => [k.rot, p[0], p[1]]))))), csvNome: 'qq-' + gexNorm(b.num.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+
+// ------------------------------------------------------------------ estilo SPSS: P-P plot e resíduos da regressão
+function gexPP(ctx) {
+  const b = gexBaseDistrib(ctx, 'P-P plot'); if (b.erro) return b.erro;
+  const grupos = b.grupos.map((k) => {
+    const s = k.xs.slice().sort((a, c) => a - c), m = s.length, mu = gexMedia(s), sd = gexDp(s);
+    const q = gexAmostra(s.map((v, i) => [(i + 0.5) / m, sd > 0 ? psiNormCdf((v - mu) / sd) : (v >= mu ? 1 : 0)]), 300);
+    let dmax = 0; s.forEach((v, i) => { const e = sd > 0 ? psiNormCdf((v - mu) / sd) : 0; dmax = Math.max(dmax, Math.abs((i + 1) / m - e), Math.abs(i / m - e)); });
+    return { rot: k.rot, q: q, mu: mu, sd: sd, n: m, dmax: dmax };
+  });
+  const g = { tipo: 'pp', titulo: 'Normalidade (P-P plot) de ' + b.num.nome + (b.cat ? ' por ' + b.cat.nome : ''), yNome: b.num.nome, grupos: grupos, notas: b.notas, sub: b.usados + ' observações · diagonal = ajuste perfeito à normal' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  if (b.prot) g.protegido = b.prot;
+  g.descr = 'Compara a proporção acumulada observada com a esperada numa normal de mesma média e desvio-padrão; pontos sobre a diagonal indicam distribuição próxima da normal. ' +
+    grupos.slice(0, 4).map((k) => (k.rot !== b.num.nome ? k.rot + ': ' : '') + 'maior distância à diagonal = ' + gexFmt(k.dmax, 3) + ' (n=' + k.n + ')').join('; ') + '. Para teste formal, peça “teste de normalidade de ' + b.num.nome + '”.';
+  return gexFinal(ctx, g, b.usados, { csv: gexCsv([['Grupo', 'Prob. acumulada observada', 'Prob. acumulada esperada (normal)']].concat([].concat.apply([], grupos.map((k) => k.q.map((p) => [k.rot, p[0], p[1]]))))), csvNome: 'pp-' + gexNorm(b.num.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+// Como no SPSS (Regressão > Gráficos): resíduo padronizado (ZRESID) contra o valor previsto padronizado (ZPRED). A 1ª coluna citada é a dependente, a 2ª o preditor.
+function gexResiduos(ctx) {
+  const nums = gexMenc(ctx).filter((x) => x.c.tipo === 'num' && x.c.nUnicos > 1 && !x.grupo).map((x) => x.c).slice(0, 2);   // sem chute: as duas colunas têm de vir no pedido
+  if (nums.length < 2) return gexMsg('Para os resíduos da regressão preciso de duas colunas numéricas: a dependente e a preditora (exemplo: “resíduos da regressão de nota em horas”).', ctx.tabela);
+  const cy = nums[0], cx = nums[1], idx = ctx.idx || cx.valores.map((_, i) => i), pts = [];
+  idx.forEach((i) => { const x = cx.valores[i], y = cy.valores[i]; if (gexFin(x) && gexFin(y)) pts.push({ x: x, y: y }); });
+  const n = pts.length; if (n < 5) return ctx.filtroTxt ? gexResp('Nenhum registro atende ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : gexMsg('Há poucos registros com ' + cy.nome + ' e ' + cx.nome + ' preenchidos (preciso de 5 ou mais).', ctx.tabela);
+  if (ctx.min && n < ctx.min) return gexMsg('Proteção de privacidade: menos de ' + ctx.min + ' registros para este gráfico.', ctx.tabela);
+  const r = gexRegressao(pts); if (!r) return gexMsg('Não deu para ajustar a reta: ' + cx.nome + ' ou ' + cy.nome + ' quase não varia.', ctx.tabela);
+  const res = pts.map((p) => { const f = r.a + r.b * p.x; return { f: f, e: p.y - f, x: p.x, y: p.y }; });
+  const se = Math.sqrt(gexSoma(res.map((o) => o.e * o.e)) / (n - 2)), mf = gexMedia(res.map((o) => o.f)), sf = gexDp(res.map((o) => o.f));
+  if (!(se > 0) || !(sf > 0)) return gexMsg('O ajuste é perfeito (ou sem variação): não há resíduos para desenhar.', ctx.tabela);
+  const all = res.map((o) => ({ zp: (o.f - mf) / sf, zr: o.e / se, x: o.x, y: o.y })), fora = all.filter((o) => Math.abs(o.zr) > 3).length, notas = [];
+  const pontos = all.length > GEX_MAX_PONTOS ? gexAmostra(all, GEX_MAX_PONTOS) : all; if (pontos !== all) notas.push('Desenhei ' + GEX_MAX_PONTOS + ' pontos de ' + n + ' (amostra regular).');
+  const g = { tipo: 'residuos', titulo: 'Resíduos da regressão de ' + cy.nome + ' em ' + cx.nome, xNome: 'Valor previsto padronizado (ZPRED)', yNome: 'Resíduo padronizado (ZRESID)', pts: pontos, fora: fora, r2: r.r2, notas: notas, sub: n + ' casos · R² = ' + gexFmt(r.r2, 3) + ' · linhas: 0, ±2 e ±3' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = 'Regressão linear simples de ' + cy.nome + ' (dependente) em ' + cx.nome + ': ' + cy.nome + ' = ' + gexFmt(r.a, 3) + (r.b < 0 ? ' − ' : ' + ') + gexFmt(Math.abs(r.b), 3) + ' × ' + cx.nome + ', R² = ' + gexFmt(r.r2, 3) + '. ' +
+    (fora ? fora + ' caso(s) com |resíduo padronizado| > 3 (possíveis valores atípicos). ' : 'Nenhum caso com |resíduo padronizado| > 3. ') + 'Nuvem sem padrão em torno de zero e com faixa de largura parecida indica linearidade e variância constante (homocedasticidade); curva ou funil sugerem violação.';
+  return gexFinal(ctx, g, n, { csv: gexCsv([['Previsto padronizado', 'Resíduo padronizado', cx.nome, cy.nome]].concat(all.map((o) => [o.zp, o.zr, o.x, o.y]))), csvNome: 'residuos-' + gexNorm(cy.nome + '-' + cx.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+
+// Gráfico de perfil (SPSS: ANOVA univariada > Gráficos > Gráficos de perfil): média da variável numérica por dois fatores.
+// "perfil de nota por sexo e turma": o 1º fator vai no eixo X, o 2º vira uma linha cada; barras = IC 95% da média.
+function gexPerfil(ctx) {
+  const men = gexMenc(ctx).map((x) => x.c), vistos = [], cols = men.filter((c) => { if (vistos.indexOf(c) >= 0) return false; vistos.push(c); return true; });
+  const medida = cols.filter((c) => c.tipo === 'num' && c.nUnicos > 8)[0] || cols.filter((c) => c.tipo === 'num')[0];
+  const fat = cols.filter((c) => c !== medida && (c.tipo === 'cat' || c.nUnicos <= 8)).slice(0, 2);
+  if (!medida || fat.length < 2) return gexMsg('O gráfico de perfil precisa de uma coluna numérica e dois fatores (exemplo: “gráfico de perfil de nota por sexo e turma”: sexo no eixo X, uma linha por turma).', ctx.tabela);
+  const [fx, fl] = fat, idx = ctx.idx || medida.valores.map((_, i) => i), cel = new Map(), nx = new Set(), nl = new Set();
+  idx.forEach((i) => { const v = medida.valores[i], a = fx.valores[i], b = fl.valores[i]; if (!gexFin(v) || a == null || b == null || a === '' || b === '') return; const k = String(a) + '\u0001' + String(b); if (!cel.has(k)) cel.set(k, []); cel.get(k).push(v); nx.add(String(a)); nl.add(String(b)); });
+  const ord = (set) => Array.from(set).sort((p, q) => { const a = parseFloat(p), b = parseFloat(q); return isFinite(a) && isFinite(b) ? a - b : p.localeCompare(q, 'pt-BR'); });
+  const notas = []; let xs = ord(nx), ls = ord(nl);
+  if (xs.length > 12) { xs = xs.slice(0, 12); notas.push('Mostrei os 12 primeiros níveis de ' + fx.nome + '.'); }
+  if (ls.length > GEX_MAX_GRUPOS) { ls = ls.slice(0, GEX_MAX_GRUPOS); notas.push('Mostrei os ' + GEX_MAX_GRUPOS + ' primeiros níveis de ' + fl.nome + '.'); }
+  if (xs.length < 2 || ls.length < 2) return gexMsg('Cada fator precisa de ao menos 2 níveis; ' + fx.nome + ' tem ' + xs.length + ' e ' + fl.nome + ' tem ' + ls.length + '.', ctx.tabela);
+  const kP = ctx.min || 0; let usados = 0, escondidas = 0, vazias = 0;
+  const series = ls.map((lv) => ({ nome: lv, valores: xs.map((xv) => {
+    const v = cel.get(xv + '\u0001' + lv); if (!v) { vazias++; return { n: 0 }; }
+    if (v.length < Math.max(1, kP)) { escondidas++; return { n: v.length, oculta: true }; }
+    usados += v.length; const m = gexMedia(v), sd = v.length > 1 ? gexDp(v) : NaN, h = v.length > 1 ? psiTInv(0.05, v.length - 1) * sd / Math.sqrt(v.length) : NaN;
+    return { n: v.length, m: m, sd: sd, lo: m - h, hi: m + h };
+  }) }));
+  if (!usados) return gexMsg('Nenhuma combinação de ' + fx.nome + ' e ' + fl.nome + ' atende ao pedido' + (ctx.filtroTxt ? ' (filtro: ' + ctx.filtroTxt + ')' : '') + '.', ctx.tabela);
+  if (vazias) notas.push(vazias + ' combinação(ões) sem nenhum caso ficaram sem ponto.');
+  if (escondidas) notas.push('Proteção de privacidade: ' + escondidas + ' combinação(ões) com menos de ' + kP + ' casos ficaram de fora.');
+  const g = { tipo: 'perfil', titulo: 'Gráfico de perfil: média de ' + medida.nome + ' por ' + fx.nome + ' e ' + fl.nome, yNome: 'Média de ' + medida.nome, xNome: fx.nome, cats: xs, series: series, notas: notas, sub: usados + ' casos · pontos = média · barras = IC 95%' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  const melhor = [].concat.apply([], series.map((sr) => sr.valores.map((c, i) => ({ c: c, l: sr.nome, x: xs[i] })))).filter((o) => o.c.m != null).sort((p, q) => q.c.m - p.c.m)[0];
+  g.descr = 'Linhas paralelas sugerem que os dois fatores agem de forma independente; linhas que se cruzam ou divergem sugerem interação. Maior média: ' + gexFmt(melhor.c.m, 2) + ' (' + fx.nome + ' ' + melhor.x + ', ' + fl.nome + ' ' + melhor.l + ', n=' + melhor.c.n + '). Para o teste formal da interação, peça a ANOVA fatorial.';
+  const linhas = [[fx.nome, fl.nome, 'n', 'Média', 'DP', 'IC 95% inferior', 'IC 95% superior']];
+  series.forEach((sr) => sr.valores.forEach((c, i) => { if (c.m != null) linhas.push([xs[i], sr.nome, c.n, c.m, c.sd, c.lo, c.hi]); }));
+  return gexFinal(ctx, g, usados, { csv: gexCsv(linhas), csvNome: 'perfil-' + gexNorm(medida.nome + '-' + fx.nome + '-' + fl.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
 }
 
 // ------------------------------------------------------------------ séries: controle, degraus, média móvel
@@ -570,3 +641,78 @@ function gexSankey(ctx) {
 }
 
 export function graficoExtraSVG(g) { return gexDesenhar(g); }
+
+
+// ------------------------------------------------------------------ estilo SPSS: dendrograma (Classificar > Conglomerados hierárquicos)
+// Casos = linhas; distância = euclidiana ao quadrado sobre as colunas numéricas em escore Z (como se costuma fazer no SPSS quando as
+// unidades diferem). Ligação padrão = "entre grupos" (média, UPGMA); também Ward, completa (vizinho mais distante) e simples (mais próximo).
+// Atualização de distâncias pela fórmula de Lance-Williams. Escala do eixo: distância reescalada de 0 a 25, como a saída do SPSS.
+const GEX_DEN_MAX = 60;
+export function gexLigacao(D, n, metodo) {            // D: matriz n×n de distâncias² (modificada); devolve junções [{a, b, h, tam}] com ids ≥ n para grupos novos
+  const ativo = new Array(n).fill(true), id = Array.from({ length: n }, (_, i) => i), tam = new Array(n).fill(1), out = [];
+  for (let passo = 0; passo < n - 1; passo++) {
+    let bi = -1, bj = -1, bd = Infinity;
+    for (let i = 0; i < n; i++) { if (!ativo[i]) continue; for (let j = i + 1; j < n; j++) if (ativo[j] && D[i][j] < bd - 1e-12) { bd = D[i][j]; bi = i; bj = j; } }
+    const ni = tam[bi], nj = tam[bj];
+    out.push({ a: id[bi], b: id[bj], h: bd, tam: ni + nj });
+    for (let k = 0; k < n; k++) {
+      if (!ativo[k] || k === bi || k === bj) continue;
+      const dik = D[bi][k], djk = D[bj][k], nk = tam[k]; let d;
+      if (metodo === 'ward') d = ((ni + nk) * dik + (nj + nk) * djk - nk * bd) / (ni + nj + nk);
+      else if (metodo === 'completa') d = Math.max(dik, djk);
+      else if (metodo === 'simples') d = Math.min(dik, djk);
+      else d = (ni * dik + nj * djk) / (ni + nj);
+      D[bi][k] = D[k][bi] = d;
+    }
+    ativo[bj] = false; tam[bi] = ni + nj; id[bi] = n + passo;
+  }
+  return out;
+}
+function gexDendro(ctx) {
+  const men = gexMenc(ctx).filter((x) => x.c.tipo === 'num' && x.c.nUnicos > 1 && !x.grupo).map((x) => x.c), notas = [];
+  let cols = men.filter((c, i) => men.indexOf(c) === i).slice(0, 8);
+  if (cols.length === 1) return gexMsg('O dendrograma precisa de ao menos duas colunas numéricas; você citou só ' + cols[0].nome + ' (exemplo: “dendrograma de ' + cols[0].nome + ' e outra coluna”).', ctx.tabela);
+  if (cols.length < 2) { cols = gexUteis(ctx.tabela).filter((c) => c.tipo === 'num' && c.nUnicos > 2).slice(0, 6); if (cols.length >= 2) notas.push('Você não citou as colunas: usei ' + cols.map((c) => c.nome).join(', ') + '.'); }
+  if (cols.length < 2) return gexMsg('O dendrograma precisa de ao menos duas colunas numéricas (exemplo: “dendrograma de idade, renda e nota”).', ctx.tabela);
+  const n0 = ctx.n || '', metodo = /\bward\b/.test(n0) ? 'ward' : /\b(?:ligacao |metodo )?(?:completa|vizinho mais distante|complete)\b/.test(n0) ? 'completa' : /\b(?:ligacao |metodo )?(?:simples|vizinho mais proximo|single)\b/.test(n0) ? 'simples' : 'media';
+  const nomeMet = { ward: 'método de Ward', completa: 'ligação completa (vizinho mais distante)', simples: 'ligação simples (vizinho mais próximo)', media: 'ligação média entre grupos' }[metodo];
+  const padron = !/\bsem padroniz\w*\b|\bsem escore z\b|\bbrutos?\b/.test(n0);
+  let idx = (ctx.idx || cols[0].valores.map((_, i) => i)).filter((i) => cols.every((c) => gexFin(c.valores[i])));
+  if (idx.length < 4) return ctx.filtroTxt ? gexResp('Poucos registros atendem ao pedido (preciso de 4 ou mais). Filtro: ' + ctx.filtroTxt + '.', null) : gexMsg('Há poucos registros com todas essas colunas preenchidas (preciso de 4 ou mais).', ctx.tabela);
+  if (ctx.min && idx.length < ctx.min) return gexMsg('Proteção de privacidade: menos de ' + ctx.min + ' registros para este gráfico.', ctx.tabela);
+  const total = idx.length;
+  if (total > GEX_DEN_MAX) { idx = gexAmostra(idx, GEX_DEN_MAX); notas.push('Com ' + total + ' casos o desenho ficaria ilegível: usei ' + GEX_DEN_MAX + ' (amostra regular).'); }
+  const n = idx.length, X = idx.map((i) => cols.map((c) => c.valores[i]));
+  const mu = cols.map((_, j) => gexMedia(X.map((r) => r[j]))), sd = cols.map((_, j) => gexDp(X.map((r) => r[j])));
+  const constantes = cols.filter((_, j) => !(sd[j] > 0)); if (constantes.length) return gexMsg('A coluna ' + constantes[0].nome + ' não varia entre esses casos; tire-a do pedido.', ctx.tabela);
+  const Z = X.map((r) => r.map((v, j) => (padron ? (v - mu[j]) / sd[j] : v)));
+  const D = Z.map((a) => Z.map((b) => { let s = 0; for (let j = 0; j < a.length; j++) s += (a[j] - b[j]) * (a[j] - b[j]); return s; }));
+  const jun = gexLigacao(D, n, metodo), hmax = jun[jun.length - 1].h;
+  if (!(hmax > 0)) return gexMsg('Todos os casos são idênticos nessas colunas: não há o que agrupar.', ctx.tabela);
+  const esc = (h) => h / hmax * 25;
+  // ordem das folhas (percorre a árvore) e nós
+  const filhos = (id) => (id < n ? null : jun[id - n]), ord = [];
+  (function pos(id) { const f = filhos(id); if (!f) ord.push(id); else { pos(f.a); pos(f.b); } })(2 * n - 2);
+  // corte em k grupos (opcional: “com 3 grupos”)
+  const mk = /\b(?:com|em|de)\s+(\d{1,2})\s+(?:grupos|clusters|conglomerados|agrupamentos)\b/.exec(n0); let k = mk ? +mk[1] : 0;
+  if (k && (k < 2 || k > Math.min(8, n - 1))) { notas.push('Pedi ' + k + ' grupos, mas aceito de 2 a ' + Math.min(8, n - 1) + '; desenhei sem cortar.'); k = 0; }
+  let grupoDe = null;
+  if (k) {
+    const raizes = new Set([2 * n - 2]);
+    for (let p = n - 2; p > n - 1 - k; p--) { const f = jun[p]; raizes.delete(n + p); raizes.add(f.a); raizes.add(f.b); }
+    grupoDe = new Array(n).fill(0); let gi = 0;   // grupos numerados pela ordem em que aparecem no desenho
+    const rot = Array.from(raizes), folhas = (id) => { const f = filhos(id); return f ? folhas(f.a).concat(folhas(f.b)) : [id]; };
+    rot.sort((p, q) => ord.indexOf(folhas(p)[0]) - ord.indexOf(folhas(q)[0])).forEach((r) => { folhas(r).forEach((l) => { grupoDe[l] = gi; }); gi++; });
+  }
+  const nome = (id) => (id < n ? 'Caso ' + (idx[id] + 1) : 'Etapa ' + (id - n + 1));
+  const g = { tipo: 'dendro', titulo: 'Dendrograma (' + nomeMet + ') de ' + n + ' casos', n: n, ord: ord, jun: jun.map((j) => ({ a: j.a, b: j.b, h: esc(j.h) })), rotulos: idx.map((i) => 'Caso ' + (i + 1)), grupoDe: grupoDe, k: k, notas: notas,
+    sub: cols.map((c) => c.nome).join(', ') + ' · distância euclidiana² ' + (padron ? 'em escore Z' : 'sem padronizar') + ' · eixo reescalado de 0 a 25' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  const ult = jun[n - 2], pen = n > 2 ? jun[n - 3] : null;
+  g.descr = 'Cada junção une dois casos ou grupos; quanto mais à direita a junção, mais diferentes eram os dois. Colunas: ' + cols.map((c) => c.nome).join(', ') + (padron ? ' (padronizadas em escore Z, para unidades diferentes pesarem igual)' : '') + '. ' +
+    'A última junção ocorre em ' + gexFmt(ult.h, 2) + (pen ? ' e a anterior em ' + gexFmt(pen.h, 2) + ' (coeficientes; um salto grande antes de uma junção sugere parar ali)' : '') + '. ' +
+    (k ? 'Cortei em ' + k + ' grupos, com cores diferentes (tamanhos: ' + Array.from({ length: k }, (_, q) => grupoDe.filter((v) => v === q).length).join(', ') + '). ' : 'Para cortar em grupos, peça “dendrograma de ... com 3 grupos”. ') +
+    'É exploratório: o número de grupos é decisão sua, não um teste.';
+  const linhas = [['Etapa', 'Grupo 1', 'Grupo 2', 'Coeficiente', 'Distância reescalada (0 a 25)', 'Tamanho do novo grupo']].concat(jun.map((j, i) => [i + 1, nome(j.a), nome(j.b), j.h, esc(j.h), j.tam]));
+  if (k) { linhas.push([]); linhas.push(['Caso', 'Grupo (' + k + ')']); ord.forEach((l) => linhas.push([nome(l), grupoDe[l] + 1])); }
+  return gexFinal(ctx, g, n, { csv: gexCsv(linhas), csvNome: 'dendrograma-' + gexNorm(cols.map((c) => c.nome).join('-')).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}

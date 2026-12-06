@@ -241,7 +241,10 @@ function gnvSvgHistNormal(g) {
   const ax = gexEixos({ xlo: lo, xhi: hi, ylo: 0, yhi: fm * 1.12, xNome: g.nome, yNome: 'Frequência', H: 540, top: 80 }); let s = ax.s;
   g.bins.forEach((b) => { s += '<rect x="' + gexN(ax.x(b.lo)) + '" y="' + gexN(ax.y(b.n)) + '" width="' + gexN(Math.max(1, ax.x(b.hi) - ax.x(b.lo) - 1)) + '" height="' + gexN(Math.max(0, ax.y(0) - ax.y(b.n))) + '" fill="' + gnvAzul + '" fill-opacity="0.7">' + gnvTit(gnvFmtP(b.lo) + ' a ' + gnvFmtP(b.hi) + ': ' + b.n) + '</rect>'; });
   s += '<polyline fill="none" stroke="' + gnvLaranja + '" stroke-width="3" points="' + g.curva.map((c) => gexN(ax.x(c[0])) + ',' + gexN(ax.y(c[1]))).join(' ') + '"/>';
-  s += gexTxt(ax.right - 6, ax.top + 14, 'Curva normal: média ' + gexFmt(g.mu, 2) + ', desvio padrão ' + gexFmt(g.dp, 2), 'small', 'end');
+  // legenda no estilo SPSS: caixa com Média, Desvio padrão e N (a curva normal usa esses dois valores)
+  const L = ['Média = ' + gexFmt(g.mu, 2), 'Desvio padrão = ' + gexFmt(g.dp, 2), 'N = ' + g.n], bw = 190, bx = ax.right - bw - 8, by = ax.top + 8;
+  s += '<rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="' + (L.length * 18 + 28) + '" rx="4" fill="#ffffff" fill-opacity=".92" stroke="#b0bec5"/>' + gexTxt(bx + 10, by + 17, 'Curva normal', 'small', 'start', ' style="font-weight:700;fill:' + gnvLaranja + '"');
+  L.forEach((t, k) => { s += gexTxt(bx + 10, by + 36 + k * 18, t, 'small', 'start'); });
   return gexMontar(g, ax.H, s);
 }
 
