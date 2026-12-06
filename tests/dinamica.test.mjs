@@ -191,9 +191,9 @@ test('Worker: devolve os artigos e leis que a IA leu (citaveis), em JSON e em st
 test('prompt: histórico mantém a última resposta maior só quando pedido', () => {
   const h = [{ papel: 'usuario', texto: 'a' }, { papel: 'paulus', texto: 'x'.repeat(2500) }, { papel: 'usuario', texto: 'b' }, { papel: 'paulus', texto: 'y'.repeat(2500) }];
   const normal = historicoComoMensagens(h);
-  assert.equal(normal.filter(x => x.role === 'assistant').map(x => x.content.length).join(), '1200,1200');
+  assert.equal(normal.filter(x => x.role === 'assistant').map(x => x.content.length).join(), '500,1200'); // resposta antiga vai curta (500); só a última vai até 1200
   const ajuste = historicoComoMensagens(h, { maxUltimaResposta: 3000 });
-  assert.equal(ajuste.filter(x => x.role === 'assistant').map(x => x.content.length).join(), '1200,2500');
+  assert.equal(ajuste.filter(x => x.role === 'assistant').map(x => x.content.length).join(), '500,2500');
   assert.equal(historicoComoMensagens(h, { maxUltimaResposta: 99999 }).filter(x => x.role === 'assistant')[1].content.length, 2500, 'teto absoluto de 3000');
 });
 
