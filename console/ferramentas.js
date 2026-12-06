@@ -589,7 +589,7 @@
   /* ================================================================= GRÁFICOS */
   // Cada tipo vira um pedido completo, já testado nos gráficos locais (shared/grafico*.mjs + grafico-cadeia.mjs).
   // r = rótulo; d = ajuda; g = grupo (índice em GRUPOS_G); min = quantas colunas precisa; f(a, b, o) devolve a frase (o.meta = meta opcional).
-  var GRUPOS_G = ['Comparar valores', 'Partes de um todo', 'Distribuição de números', 'Relação entre números', 'Tempo e acompanhamento'];
+  var GRUPOS_G = ['Comparar valores', 'Partes de um todo', 'Distribuição de números', 'Relação entre números', 'Tempo e acompanhamento', 'Estilo SPSS (checar pressupostos)'];
   function meta(o) { return o && o.meta != null && String(o.meta).trim() !== '' ? ' com meta ' + String(o.meta).trim().replace(/[^\d.,-]/g, '') : ''; }
   var TIPOS = [
     // 0 — comparar valores
@@ -654,7 +654,11 @@
     { g: 4, r: 'Gráfico de controle', d: 'contagem por semana', min: 0, f: function () { return 'gráfico de controle de contagem por semana'; } },
     { g: 4, r: 'Degraus', d: 'contagem por mês', min: 0, f: function () { return 'gráfico em degraus de contagem por mês'; } },
     { g: 4, r: 'Calendário', d: 'atendimentos por dia', min: 0, f: function () { return 'calendário de atendimentos'; } },
-    { g: 4, r: 'Cronograma (Gantt)', d: 'precisa de duas colunas de data', min: 0, f: function () { return 'gantt'; } }
+    { g: 4, r: 'Cronograma (Gantt)', d: 'precisa de duas colunas de data', min: 0, f: function () { return 'gantt'; } },
+    { g: 5, r: 'P-P plot', d: '1 coluna numérica (normalidade)', min: 1, f: function (a) { return 'pp plot de ' + a; } },
+    { g: 5, r: 'Gráfico de perfil', d: 'A = número, B = fator no eixo X, C = fator das linhas (médias com IC 95%)', min: 2, f: function (a, b, o) { return 'gráfico de perfil de ' + a + ' por ' + b + (o && o.c ? ' e ' + o.c : ''); } },
+    { g: 5, r: 'Dendrograma', d: 'sem coluna: todas as numéricas (casos agrupados, até 60)', min: 0, f: function () { return 'dendrograma'; } },
+    { g: 5, r: 'Resíduos da regressão', d: 'A = dependente, B = preditora (ZRESID × ZPRED)', min: 2, f: function (a, b) { return 'resíduos da regressão de ' + a + ' em ' + b; } }
   ];
   // "Linhas no tempo", "Área empilhada" e afins usam a coluna de data da tabela; a coluna A é só o grupo.
 
@@ -718,7 +722,7 @@
     u.aba = h('select', { 'aria-label': 'Aba do Excel' });
     u.abaBox = h('label', { class: 'ft-campo', hidden: true }, [h('span', { text: 'Aba do Excel' }), u.aba]);
     u.ajustes = h('details', { class: 'ft-ajustes' }, [h('summary', { text: 'Ajustes (filtro, top N, faixas, período, métrica, coluna C, aba)' }),
-      h('label', { class: 'ft-campo' }, [h('span', { text: 'Coluna C (3ª coluna: bolhas, dispersão por grupo, mapa de calor)' }), u.c]),
+      h('label', { class: 'ft-campo' }, [h('span', { text: 'Coluna C (3ª coluna: bolhas, dispersão por grupo, mapa de calor, 2º fator do gráfico de perfil)' }), u.c]),
       h('label', { class: 'ft-campo' }, [h('span', { text: 'Filtro' }), u.filtro]),
       h('div', { class: 'ft-dois' }, [h('label', { class: 'ft-campo' }, [h('span', { text: 'Top N' }), h('div', { class: 'ft-linha' }, [u.topn, u.topdir])]), h('label', { class: 'ft-campo' }, [h('span', { text: 'Faixas de' }), u.faixa])]),
       h('div', { class: 'ft-dois' }, [h('label', { class: 'ft-campo' }, [h('span', { text: 'Período' }), u.per]), h('label', { class: 'ft-campo' }, [h('span', { text: 'Métrica' }), u.met])]),
@@ -778,11 +782,12 @@
   var COLUNA_C = {
     'Bolhas': function (a, b, c) { return 'bolhas de ' + a + ', ' + b + ' e ' + c; },
     'Dispersão': function (a, b, c) { return 'dispersão de ' + a + ' e ' + b + ' por ' + c + ' com tendência'; },
-    'Mapa de calor': function (a, b, c) { return 'mapa de calor de média de ' + c + ' por ' + a + ' e ' + b; }
+    'Mapa de calor': function (a, b, c) { return 'mapa de calor de média de ' + c + ' por ' + a + ' e ' + b; },
+    'Gráfico de perfil': function (a, b, c) { return 'gráfico de perfil de ' + a + ' por ' + b + ' e ' + c; }
   };
   // tipo exigido por coluna: num = número; cat = categoria (A / B)
   var EXIGE = {
-    'Histograma': ['num'], 'Histograma com curva normal': ['num'], 'Densidade': ['num'], 'Distribuição acumulada': ['num'], 'QQ plot': ['num'],
+    'Histograma': ['num'], 'Histograma com curva normal': ['num'], 'Densidade': ['num'], 'Distribuição acumulada': ['num'], 'QQ plot': ['num'], 'P-P plot': ['num'], 'Resíduos da regressão': ['num', 'num'], 'Gráfico de perfil': ['num', 'cat'],
     'Média por grupo': ['num', 'cat'], 'Soma por grupo': ['num', 'cat'], 'Barras divergentes': ['num', 'cat'], 'Cascata': ['num', 'cat'], 'Radar': ['num', 'cat'],
     'Bala (meta por grupo)': ['num', 'cat'], 'Boxplot': ['num', 'cat'], 'Violino': ['num', 'cat'], 'Tiras (strip plot)': ['num', 'cat'], 'Média com IC 95%': ['num', 'cat'],
     'Pirâmide': ['num', 'cat'], 'Curva ROC': ['num', 'cat'], 'Dispersão': ['num', 'num'], 'Bolhas': ['num', 'num'], 'Bland-Altman': ['num', 'num'],
@@ -845,6 +850,7 @@
     if (o.c) { var cc = gfCol(perfil, o.c); if (!cc) return { ok: false, motivo: 'Coluna C "' + o.c + '" não encontrada.' }; if (cc.pessoa) return { ok: false, motivo: 'A coluna "' + cc.nome + '" identifica pessoas e fica de fora dos gráficos.' }; }
     if (t.r === 'Cronograma (Gantt)' && perfil.datas < 2) return { ok: false, motivo: 'Precisa de duas colunas de data (início e fim).' };
     if (PRECISA_DATA.indexOf(t.r) >= 0 && perfil.datas < 1) return { ok: false, motivo: 'Precisa de uma coluna de data.' };
+    if (t.r === 'Gráfico de perfil' && !String(o.c == null ? '' : o.c).trim()) return { ok: false, motivo: 'Informe a coluna C (o segundo fator, uma linha para cada nível).' };
     if (t.r === 'Bala (meta por grupo)' && !String(o.meta == null ? '' : o.meta).trim()) return { ok: false, motivo: 'Informe a meta.' };
     return { ok: true };
   }
