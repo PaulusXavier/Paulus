@@ -219,6 +219,16 @@
     "caracteres": 7627
   },
   {
+    "doc": "cfp-creas-psicologia-sintese-limites-e-registro",
+    "titulo": "Psicologia no CREAS: síntese sobre limites da atuação, psicoterapia, laudos, sigilo e registro (a partir das Referências Técnicas do CFP/CREPOP)",
+    "norma": "Síntese escrita para o Paulus a partir do documento cfp-ref-creas-2013 da base (CFP/CREPOP, Referências Técnicas para a Prática de Psicólogas(os) no CREAS, 1ª edição). Não é o texto literal e não substitui o documento original nem as normas do CFP vigentes.",
+    "ano": 2013,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 12,
+    "caracteres": 4995
+  },
+  {
     "doc": "cfp-gestores-suas-2011",
     "titulo": "Como os psicólogos e as psicólogas podem contribuir para avançar o SUAS: informações para gestoras e gestores",
     "norma": "CFP/CREPOP, Como os psicólogos e as psicólogas podem contribuir para avançar o Sistema Único de Assistência Social (SUAS): informações para gestoras e gestores, 1ª edição",
@@ -1021,6 +1031,26 @@
     "caracteres": 4911
   },
   {
+    "doc": "pse-alta-complexidade-acolhimento-tipificacao-sintese",
+    "titulo": "Proteção Social Especial de alta complexidade: síntese dos serviços de acolhimento da Tipificação (institucional, repúblicas, família acolhedora, calamidades e emergências)",
+    "norma": "Síntese escrita para o Paulus a partir do texto original da Tipificação Nacional de Serviços Socioassistenciais (Resolução CNAS nº 109/2009), documento tipificacao-2009 da base. Não é o texto literal. Para citar, use o documento original da base e confira alterações posteriores e normas específicas de acolhimento.",
+    "ano": 2009,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 18,
+    "caracteres": 9140
+  },
+  {
+    "doc": "pse-media-complexidade-tipificacao-sintese",
+    "titulo": "Proteção Social Especial de média complexidade: síntese comparativa dos serviços da Tipificação (PAEFI, Abordagem Social, Medidas Socioeducativas, PSE para pessoas com deficiência e idosas, Pop Rua)",
+    "norma": "Síntese escrita para o Paulus a partir do texto original da Tipificação Nacional de Serviços Socioassistenciais (Resolução CNAS nº 109/2009), documento tipificacao-2009 da base, e da Lei nº 8.742/1993 (LOAS), documento loas-1993 da base. Não é o texto literal. Para citar, use o documento original da base e confira alterações posteriores.",
+    "ano": 2009,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 21,
+    "caracteres": 10355
+  },
+  {
     "doc": "psicodiagnostico-guia-apoio",
     "titulo": "Psicodiagnóstico: guia de apoio conceitual e limites no SUAS",
     "norma": "Síntese de apoio sobre psicodiagnóstico como modalidade de avaliação psicológica, a partir da Res. CFP 31/2022 e 06/2019 (ver guia de avaliação psicológica) e da prática descrita na literatura da área. Partes marcadas como \"prática sugerida\" são orientação de trabalho, não norma. Resumo, não é o texto literal.",
@@ -1246,6 +1276,16 @@
     "revisao": "pendente",
     "trechos": 14,
     "caracteres": 10053
+  },
+  {
+    "doc": "suas-planejamento-pacto-id-suas-nob-sintese",
+    "titulo": "Planejamento no SUAS: Plano de Assistência Social, diagnóstico socioterritorial, Pacto de Aprimoramento, ID SUAS e níveis de gestão (síntese da NOB/SUAS 2012)",
+    "norma": "Síntese escrita para o Paulus a partir da NOB/SUAS 2012 (Resolução CNAS nº 33/2012), documento nob-suas-2012 da base, e da Lei nº 8.742/1993 (LOAS), documento loas-1993 da base. Não é o texto literal. Para citar artigo, use o documento original da base e confira a versão vigente.",
+    "ano": 2012,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 12,
+    "caracteres": 5366
   },
   {
     "doc": "sus-atencao-primaria-pnab-resumo",
