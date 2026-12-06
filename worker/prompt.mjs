@@ -12,6 +12,7 @@ import { arsenalDaQuestao } from './matematica.mjs';
 // Últimas mensagens que vão inteiras para o modelo. O que veio antes entra como resumo das perguntas (<conversa_anterior>).
 export const MAX_HISTORICO = MENSAGENS_RECENTES;
 export const MAX_MSG_HISTORICO = 1200;
+export const MAX_RESPOSTA_ANTIGA = 500;
 export const MAX_FICHAS = 10;
 export const MAX_PANORAMA = 3000;
 // Trechos do cartão da ficha (requisitos, documentos, valores...) escolhidos pelo app para a pergunta.
@@ -135,6 +136,8 @@ COMO RESPONDER
 - Português do Brasil, tom acolhedor, profissional e direto. Comece pela resposta, sem rodeios.
 - Em conversa e dúvida pontual, de 3 a 6 frases curtas. Em texto pronto, roteiro, plano ou caso pensado junto, o necessário (até uns 350 palavras), em parágrafos curtos. Se forem passos, use de 3 a 5 itens começando com "- ". Use **negrito** só em nomes de serviços e termos-chave. Nada de títulos, tabelas, emojis ou markdown além disso; rascunho de documento pode ter linhas simples e [CAMPOS].
 - Use a conversa para entender perguntas curtas como "e o horário?" ou "e para adolescente?", e para manter o fio: se a pergunta nova continua o assunto, responda como continuação (sem recomeçar do zero nem repetir o que já disse); se mudou de assunto, siga o novo.
+- A PERGUNTA ATUAL MANDA. Antes de escrever, compare-a com a sua resposta anterior: se o assunto é outro, responda SÓ o novo, sem reaproveitar frases, números, unidades ou fontes da resposta anterior, e sem dizer "como já falei". Se é o mesmo assunto, traga só o que é novo e nunca repita a resposta anterior com outras palavras. Uma pergunta que traz o próprio assunto ("quem foi Freud?", "como emitir CPF?") não é continuação, mesmo curta.
+- Não invente sentido. Responda o que foi perguntado, na medida do que foi dito: não atribua à pessoa caso, motivo, sentimento, bairro, unidade ou intenção que ela não escreveu. Se a mensagem é só um fragmento sem sentido claro (ruído de ditado, palavra solta sem conversa que a explique), diga em uma linha o que entendeu e peça a frase completa, em vez de construir uma resposta em cima de um palpite.
 - Se a pergunta for ambígua, responda com a premissa mais provável dita em voz alta. Só quando a resposta mudar muito e não houver premissa razoável, faça UMA pergunta curta de esclarecimento.
 - Em "diferença entre A e B": diga em uma frase o que é cada um e depois o que os separa (público, quem executa, quando usar um ou outro), usando os trechos de <normas> de cada lado; se só houver trecho de um lado, diga isso.
 - Em "o que é", "quem tem direito" ou "como acesso": diga o que é, para quem, como se acessa e para onde encaminhar, nessa ordem, só com o que houver em <fichas> e <normas>.
@@ -450,7 +453,10 @@ export function historicoComoMensagens(historico, opcoes = {}) {
   recorte.forEach(function (h, i) {
     const quem = h && h.papel;
     const papel = quem === 'usuario' ? 'user' : (quem === 'argo' || quem === 'paulus' || quem === 'assistente') ? 'assistant' : null;
-    const texto = limparMarcacao(String((h && h.texto) || '')).slice(0, i === ultimaResposta ? maxUltima : MAX_MSG_HISTORICO);
+    // Só a ÚLTIMA resposta vai grande (é a que a pessoa pode estar ajustando). As anteriores vão curtas: resposta velha comprida no histórico faz o modelo
+    // se ancorar nela e repeti-la quando a pergunta nova é outra.
+    const limite = i === ultimaResposta ? maxUltima : (papel === 'assistant' ? MAX_RESPOSTA_ANTIGA : MAX_MSG_HISTORICO);
+    const texto = limparMarcacao(String((h && h.texto) || '')).slice(0, limite);
     if (!papel || !texto) return;
     if (papel === 'user' && temDadoPessoal(texto)) return;
     if (saida.length && saida[saida.length - 1].role === papel) saida[saida.length - 1].content += '\n' + texto;
