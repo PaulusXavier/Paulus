@@ -132,7 +132,7 @@
   ].join('\n');
 
   var ERRO_PADRAO = 'Não consegui reproduzir este arquivo. O navegador não tem o codec dele (comum em AVI, WMV, FLV e MKV com HEVC, DTS ou AC3). Converta para MP4 (H.264/AAC) ou abra no VLC ou MX Player.';
-  var botao, painel, video, palco, U = {}, lista = [], idx = -1, tentativa = 0, aberto = false, loop = false, wake = null, wakeN = 0, ocultaT, avisoT, ultimoSalvo = 0, arrastando = false, pronto = false, ultimoToqueFim = 0, legUrl = '';
+  var botao, painel, video, palco, U = {}, lista = [], idx = -1, tentativa = 0, aberto = false, loop = false, wake = null, wakeN = 0, ocultaT, avisoT, ultimoSalvo = 0, ultimoSeg = -1, ultimaSessao = 0, ultimaGravacao = 0, arrastando = false, pronto = false, ultimoToqueFim = 0, legUrl = '';
 
   function h(tag, attrs, filhos) {
     var e = document.createElement(tag), k;
@@ -221,6 +221,8 @@
   function carregar(i) {
     if (i < 0 || i >= lista.length) return;
     salvarPos(true); pronto = false; ultimoSalvo = 0;
+    var ant = lista[idx];   // o vídeo anterior solta a memória do blob (volta a ser criado se for tocado de novo)
+    if (ant && ant !== lista[i] && ant.url && ant.url.indexOf('blob:') === 0) { try { URL.revokeObjectURL(ant.url); } catch (e0) { /* ok */ } ant.url = ''; }
     idx = i; tentativa = 0;
     var p = lista[i];
     U.erro.hidden = true; U.erro.textContent = ERRO_PADRAO; U.vazio.hidden = true;
@@ -236,7 +238,7 @@
     };
     video.defaultPlaybackRate = pref.vel; video.playbackRate = pref.vel; palco.classList.remove('sem');
     var pr = video.play(); if (pr && pr.catch) pr.catch(function () { /* o usuário toca em play */ });
-    desenharLista(); mediaSession(p); mostrarControles();
+    desenharLista(true); mediaSession(p); mostrarControles();
   }
   function atualizarRestante() { if (U.rem) U.rem.textContent = '−' + tempo(video && video.duration ? video.duration - video.currentTime : 0); }
   function alternar() { if (video.paused) { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); } else video.pause(); }
@@ -248,7 +250,9 @@
   function salvarPos(forcar) {
     var p = lista[idx]; if (!p || !pronto || !video.duration) return;
     if (!forcar && Math.abs(video.currentTime - ultimoSalvo) < 4) return;
-    ultimoSalvo = video.currentTime; delete pref.pos[p.chave]; pref.pos[p.chave] = Math.floor(video.currentTime); gravarPref();
+    ultimoSalvo = video.currentTime; delete pref.pos[p.chave]; pref.pos[p.chave] = Math.floor(video.currentTime);
+    var agora = Date.now();
+    if (forcar || agora - ultimaGravacao > 20000) { ultimaGravacao = agora; gravarPref(); }   // gravar em disco é síncrono: não a cada 4 s
   }
   function tela(on) {
     try {
@@ -296,8 +300,13 @@
       })(i);
     }
   }
-  function desenharLista() {
+  function desenharLista(soDestaque) {
     if (!U.lista) return;
+    if (soDestaque && lista.length && U.lista.children.length === lista.length) {
+      var bs = U.lista.children, k;
+      for (k = 0; k < bs.length; k++) bs[k].classList.toggle('on', k === idx);
+      return;
+    }
     U.lista.textContent = '';
     if (!lista.length) { U.lista.appendChild(h('span', { text: 'Nenhum vídeo aberto', style: 'font-size:13px;opacity:.7' })); return; }
     lista.forEach(function (p, i) { U.lista.appendChild(h('button', { type: 'button', class: 'vd-it' + (i === idx ? ' on' : ''), text: p.nome, on: { click: function () { carregar(i); } } })); });
@@ -466,9 +475,18 @@
       U.erro.textContent = ERRO_PADRAO; U.erro.hidden = false;
     });
     video.addEventListener('timeupdate', function () {
-      if (!arrastando && video.duration) U.barra.value = video.currentTime / video.duration * 1000;
-      U.cur.textContent = tempo(video.currentTime); atualizarRestante(); if (!arrastando) pintar(U.barra); salvarPos(false);
-      try { if (video.duration && isFinite(video.duration) && navigator.mediaSession.setPositionState) navigator.mediaSession.setPositionState({ duration: video.duration, position: limitar(video.currentTime, 0, video.duration), playbackRate: video.playbackRate || 1 }); } catch (e) { /* ok */ }
+      var d = video.duration, t = video.currentTime;
+      if (aberto && !document.hidden) {   // painel fechado ou aba em segundo plano: nada para pintar
+        if (!arrastando && d) { U.barra.value = t / d * 1000; pintar(U.barra); }
+        var seg = Math.floor(t);
+        if (seg !== ultimoSeg) { ultimoSeg = seg; U.cur.textContent = tempo(t); atualizarRestante(); }
+      }
+      salvarPos(false);
+      var agora = Date.now();
+      if (agora - ultimaSessao > 1000) {   // a tela de bloqueio não precisa de mais de uma atualização por segundo
+        ultimaSessao = agora;
+        try { if (d && isFinite(d) && navigator.mediaSession.setPositionState) navigator.mediaSession.setPositionState({ duration: d, position: limitar(t, 0, d), playbackRate: video.playbackRate || 1 }); } catch (e) { /* ok */ }
+      }
     });
     video.addEventListener('durationchange', atualizarRestante);
     video.addEventListener('volumechange', function () { trocar(U.mudo, video.muted || video.volume === 0 ? 'mute' : 'vol'); U.vol.value = video.muted ? 0 : Math.round(video.volume * 100); pintar(U.vol); });
@@ -480,7 +498,12 @@
     });
     video.addEventListener('pause', function () { trocar(U.play, 'play'); botao.classList.remove('tocando'); mostrarControles(); tela(false); salvarPos(true); try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { /* ok */ } });
     video.addEventListener('ended', function () { var p = lista[idx]; if (p) { pref.pos[p.chave] = 0; gravarPref(); } if (idx < lista.length - 1) carregar(idx + 1); });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden && video && !video.paused) tela(true); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { try { salvarPos(true); } catch (e) { /* ok */ } return; }   // indo para segundo plano: guarda onde parou
+      if (video && !video.paused) tela(true);
+      if (aberto && video) { ultimoSeg = -1; U.cur.textContent = tempo(video.currentTime); atualizarRestante(); if (video.duration) { U.barra.value = video.currentTime / video.duration * 1000; pintar(U.barra); } }
+    });
+    window.addEventListener('pagehide', function () { try { salvarPos(true); } catch (e) { /* ok */ } });
     document.addEventListener('keydown', function (e) {
       if (!aberto) return;
       if (e.key === 'Escape') { if (emTelaCheia()) return; e.stopPropagation(); mostrar(false); try { botao.focus(); } catch (x) { /* ok */ } return; }
@@ -513,6 +536,7 @@
     if (aberto && !antes) empilhar(fecharPeloVoltar);
     if (!aberto) { desempilhar(fecharPeloVoltar); if (emTelaCheia()) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { /* ok */ } } salvarPos(true); if (!video.paused) video.pause(); soltarSessao(); return; }
     mostrarControles();
+    if (video && video.duration) { ultimoSeg = -1; U.cur.textContent = tempo(video.currentTime); atualizarRestante(); U.barra.value = video.currentTime / video.duration * 1000; pintar(U.barra); }
   }
   function fecharPeloVoltar() { if (!U.lado.hidden) { U.lado.hidden = true; empilhar(fecharPeloVoltar); return; } mostrar(false); }
   function iniciar() {
