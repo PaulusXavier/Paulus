@@ -105,7 +105,11 @@
   function z(n) { return (n < 10 ? '0' : '') + n; }
   function chaveMes(ano, mes) { return ano + '-' + z(mes); }
   function dataIso(d) { return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
-  function deIso(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+  function deIso(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); if (!m) return null;
+    var d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? d : null;   // recusa 31/02, 30/02 etc. (o Date "rola" para o mês seguinte)
+  }
   function br(s) { var d = typeof s === 'string' ? deIso(s) : s; return d ? z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() : ''; }
   function moeda(v) { return 'R$ ' + (Math.round((+v || 0) * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function dias(a, b) { return Math.round((b.getTime() - a.getTime()) / 86400000); }   // a → b (meia-noite local, tolerante a horário de verão)
@@ -433,7 +437,7 @@
   }
 
   // ---------------------------------------------------------------- estado + armazenamento
-  var estado = normalizar(null), aberto = false, painel = null, aba = 'resumo', editando = null, U = {}, voltarPara = null;
+  var histApto = false, estado = normalizar(null), aberto = false, painel = null, aba = 'resumo', editando = null, U = {}, voltarPara = null;
   // lembra a última aba e o último filtro neste aparelho (só conveniência; sem isso abre em Parcelas)
   var UI_CHAVE = 'paulus_apto_ui_v1', ABAS_OK = ['resumo', 'parcelas', 'orcamento', 'obra', 'contrato', 'condominio', 'diario', '3d', 'memorial', 'ajustes'], FILTROS_OK = ['abertas', 'atrasadas', 'pagas', 'todas'];
   function lerUi() { try { var u = JSON.parse(localStorage.getItem(UI_CHAVE) || '{}'); if (ABAS_OK.indexOf(u.aba) >= 0) aba = u.aba; if (FILTROS_OK.indexOf(u.filtro) >= 0) filtro = u.filtro; } catch (e) { /* sem memória: abre em Parcelas */ } }
@@ -507,7 +511,7 @@
   }
   function cartao(rotulo, valor, nota, cls) { return h('div', { class: 'ap-card' + (cls ? ' ' + cls : '') }, [h('small', { text: rotulo }), h('b', { text: valor }), nota ? h('span', { text: nota }) : null]); }
   function linha(r, v) { return h('div', { class: 'ap-kv' }, [h('span', { text: r }), h('b', { text: v })]); }
-  function hojeData() { return new Date(); }
+  function hojeData() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }   // meia-noite local: com horário, à tarde "amanhã" virava "hoje" em dias()
 
   var ROTULO = { paga: 'Paga', atrasada: 'Em atraso', hoje: 'Vence hoje', pendente: 'A vencer' };
 
@@ -642,7 +646,7 @@
     var data = h('input', { type: 'date', value: p.d || dataIso(hojeData()), 'aria-label': 'Data do pagamento' });
     var valor = h('input', { type: 'text', inputmode: 'decimal', value: String((p.v || x.previsto).toFixed(2)).replace('.', ','), 'aria-label': 'Valor pago em reais' });
     var obs = h('input', { type: 'text', maxlength: '300', value: p.o || '', placeholder: 'Observação (ex.: boleto com INCC, pago pelo app)', 'aria-label': 'Observação' });
-    function ler() { var v = parseFloat(String(valor.value).replace(/\./g, '').replace(',', '.')); return { d: data.value, v: v > 0 ? arred(v) : x.previsto, o: obs.value.trim() }; }
+    function ler() { var v = lerDec(valor.value); return { d: deIso(data.value) ? data.value : dataIso(hojeData()), v: v > 0 ? arred(Math.min(v, 1e9)) : x.previsto, o: obs.value.trim() }; }
     return h('div', { class: 'ap-edit' }, [
       h('label', {}, [h('span', { text: 'Pago em' }), data]), h('label', {}, [h('span', { text: 'Valor pago (R$)' }), valor]), h('label', { class: 'larga' }, [h('span', { text: 'Observação' }), obs]),
       h('div', { class: 'ap-edit-b' }, [
@@ -834,12 +838,17 @@
   var COR = { entrada: '#6ee7a8', pagas: '#38bdf8', abertas: '#ffb347', saldo: '#a78bfa', reaj: '#ff6b5e', juros: '#f472b6', extras: '#94a3b8' };
   function pc(v) { return (Math.round(v * 10) / 10).toString().replace('.', ',') + '%'; }
   function fmtNum(v, casas) { return v ? (casas ? (+v).toFixed(casas) : String(v)).replace('.', ',') : ''; }
-  function lerNum(t) {
-    t = String(t || '').trim().replace(/[^\d.,-]/g, ''); if (!t) return 0;
-    if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
-    else if (!/^\d+\.\d{1,2}$/.test(t)) t = t.replace(/\./g, '');
-    var v = parseFloat(t); return v > 0 ? v : 0;
+  // Lê número digitado em qualquer estilo: 1993,70 · 1.993,70 · 1993.70 · 1,993.70 · 1.993 (= mil novecentos e noventa e três) · 38.5 · 'R$ 2.500,00' · '12%'. Devolve NaN se não for número.
+  function lerDec(t) {
+    t = String(t == null ? '' : t).replace(/\s|R\$|%/g, '');
+    if (!/^\d[\d.,]*$/.test(t)) return NaN;
+    var c = t.lastIndexOf(','), p = t.lastIndexOf('.'), nc = (t.match(/,/g) || []).length, np = (t.match(/\./g) || []).length;
+    if (c >= 0 && p >= 0) t = c > p ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+    else if (c >= 0) t = nc > 1 ? t.replace(/,/g, '') : t.replace(',', '.');
+    else if (p >= 0 && (np > 1 || /^\d{1,3}\.\d{3}$/.test(t))) t = t.replace(/\./g, '');
+    var v = parseFloat(t); return isFinite(v) ? v : NaN;
   }
+  function lerNum(t) { var v = lerDec(t); return v > 0 ? v : 0; }
   var NS = 'http://www.w3.org/2000/svg';
   function sv(tag, at) { var el = document.createElementNS(NS, tag); Object.keys(at || {}).forEach(function (k) { el.setAttribute(k, at[k]); }); return el; }
   function legenda(itens, total) {
@@ -1247,8 +1256,9 @@
     f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Novo registro' }),
       h('div', { class: 'ap-form' }, [h('label', {}, [h('span', { text: 'Data' }), inD]), h('label', {}, [h('span', { text: '% concluído' }), inP]), h('label', { class: 'larga' }, [h('span', { text: 'Fonte ou nota' }), inO])]),
       h('div', { class: 'ap-edit-b' }, [h('button', { type: 'button', class: 'pri', text: 'Registrar', on: { click: function () {
-        var v = parseFloat(String(inP.value).replace(/\./g, '').replace(',', '.'));
-        if (!deIso(inD.value) || !(v >= 0 && v <= 100)) { msg.textContent = 'Informe a data e um percentual entre 0 e 100.'; return; }
+        var v = lerDec(inP.value);
+        if (!deIso(inD.value) || !(v >= 0 && v <= 100)) { msg.textContent = 'Informe uma data válida e um percentual entre 0 e 100.'; return; }
+        if (dias(hojeData(), deIso(inD.value)) > 0) { msg.textContent = 'A data do registro não pode ser no futuro.'; return; }
         estado.obra = estado.obra.filter(function (x) { return x.d !== inD.value; });
         estado.obra.push({ d: inD.value, p: Math.round(v * 10) / 10, o: inO.value.trim() });
         estado.obra = normalizarObra(estado.obra); salvar(); desenhar();
@@ -1338,7 +1348,7 @@
         ]),
         h('p', { class: 'ap-nota', text: 'O contrato diz 24 parcelas de ' + moeda(PADRAO.valor) + ', a primeira em 15/04/2026 (24 parcelas de abril/2026 caem até março/2028). Aqui o dia está em 14, como você pediu. Se o seu boleto vai até abril/2028, mude a quantidade para 25.' }),
         h('div', { class: 'ap-edit-b' }, [h('button', { type: 'button', class: 'pri', text: 'Salvar ajustes', on: { click: function () {
-          var v = parseFloat(String(inV.value).replace(/\./g, '').replace(',', '.'));
+          var v = lerDec(inV.value);
           var n = Math.floor(+inN.value), d = Math.floor(+inD.value);
           if (!(n >= 1 && n <= 120) || !(v > 0) || !(d >= 1 && d <= 28) || !inI.value) { msg.textContent = 'Confira os campos: parcelas de 1 a 120, valor maior que zero, dia de 1 a 28 e o mês da 1ª parcela.'; return; }
           estado.n = n; estado.valor = arred(v); estado.dia = d; estado.inicio = inI.value; salvar(); aba = 'parcelas'; desenhar();
@@ -1585,6 +1595,11 @@
     var antes = aberto;
     if (typeof v === 'string') { if (ABAS_OK.indexOf(v) >= 0) aba = v; aberto = true; } else aberto = typeof v === 'boolean' ? v : !aberto;
     painel.hidden = !aberto;
+    // botão Voltar do celular fecha o painel (em vez de sair da página): abrir empilha um estado, fechar o desempilha
+    try {
+      if (aberto && !antes) { history.pushState({ paulusApto: 1 }, ''); histApto = true; }
+      else if (!aberto && antes && histApto) { histApto = false; if (history.state && history.state.paulusApto) history.back(); }
+    } catch (e) { /* sem History API: só o botão ✕ fecha */ }
     if (!aberto && window.PaulusApto3D) window.PaulusApto3D.parar();
     var b = document.getElementById('ap2'); if (b) { b.setAttribute('aria-expanded', String(aberto)); b.classList.toggle('on', aberto); }
     if (aberto) {
@@ -1601,6 +1616,7 @@
     var local = lerLocal(); if (local) estado = local;
     lerUi();
     var b = document.getElementById('ap2'); if (b) b.addEventListener('click', function () { mostrar(); });
+    window.addEventListener('popstate', function () { if (aberto && histApto) { histApto = false; mostrar(false); } });
     // marca no botão se há parcela em atraso, sem abrir o painel
     try { if (calcular(estado, hojeData()).atrasadas && b) b.classList.add('has-alert'); } catch (e) { /* ok */ }
   }
