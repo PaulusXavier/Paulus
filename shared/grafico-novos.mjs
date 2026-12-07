@@ -71,7 +71,7 @@ const GNV_TIPOS = [
   ['scree', /\bscree ?-?plot\b|\bgrafico de sedimentacao\b/],
   ['paralelas', /\bcoordenadas paralelas\b|\bparallel coordinates\b/],
   ['mosaico', /\bmosaico\b|\bmosaic ?plot\b/],
-  ['multiplos', /\bpequenos multiplos\b|\bsmall multiples\b|\bpaineis (?:de|por)\b/],
+  ['multiplos', /\bpequenos multiplos\b|\bsmall multiples\b|(?<!histogramas? em )\bpaineis (?:de|por)\b(?! histogramas?)/],
   ['combo', /\b(?:barras?|colunas?) e linhas?\b|\bgrafico combinado\b|\bduplo eixo\b|\bdois eixos\b/],
   ['slope', /\bslope ?(?:chart|graph)?\b|\bgrafico de inclinacao\b/],
   ['ic', /\bbarras? de erro\b|\berror ?bars?\b/]

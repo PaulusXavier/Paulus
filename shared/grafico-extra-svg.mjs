@@ -612,9 +612,53 @@ function gexSvgSankey(g) {
   return gexMontar(g, top + alt + 40, fluxos + nos + s);
 }
 
+// Q-Q destendenciado: eixo X = valor observado, eixo Y = desvio do esperado na normal; linha em zero
+function gexSvgQQD(g) {
+  const lg = g.grupos.length > 1 ? gexLegenda(g.grupos.map((k) => k.rot), 78) : { s: '', h: 0 };
+  const xs = [].concat.apply([], g.grupos.map((k) => k.q.map((p) => p[0]))), dm = Math.max.apply(null, [].concat.apply([], g.grupos.map((k) => k.q.map((p) => Math.abs(p[1]))))), [x0, x1] = gexLimites(xs, 0.05);
+  const lim = (dm > 0 ? dm : 1) * 1.25, E = gexEixos({ xlo: x0, xhi: x1, ylo: -lim, yhi: lim, xNome: g.xNome, yNome: g.yNome, yfmt: (v) => gexFmt(v, 2), top: gexTopo(lg) + 6, H: 580 }); let s = lg.s + E.s;
+  s += '<line x1="' + E.left + '" y1="' + gexN(E.y(0)) + '" x2="' + E.right + '" y2="' + gexN(E.y(0)) + '" stroke="#78909c" stroke-dasharray="6 4" stroke-width="1.6"/>';
+  g.grupos.forEach((k, i) => { k.q.forEach((p) => { s += '<circle cx="' + gexN(E.x(p[0])) + '" cy="' + gexN(E.y(p[1])) + '" r="3.6" fill="' + gexCor(i) + '" fill-opacity=".6"/>'; }); });
+  return gexMontar(g, 580, s + gexTxt(E.right, E.top - 6, 'Pontos ao acaso em torno de zero = próxima da normal', 'small', 'end'));
+}
+// caixa de legenda do SPSS: Média, Desvio padrão, N
+function gexCaixaMDN(x, y, mu, sd, n, dec) {
+  dec = dec == null ? 2 : dec;
+  return '<rect x="' + gexN(x) + '" y="' + gexN(y) + '" width="150" height="56" rx="3" fill="#fff" fill-opacity=".9" stroke="#b0bec5"/>' +
+    gexTxt(x + 8, y + 16, 'Média = ' + gexFmt(mu, dec), 'small', 'start') + gexTxt(x + 8, y + 31, 'Desvio padrão = ' + gexFmt(sd, dec), 'small', 'start') + gexTxt(x + 8, y + 46, 'N = ' + gexFmt(n, 0), 'small', 'start');
+}
+const gexPdfN = (v, mu, sd) => Math.exp(-0.5 * ((v - mu) / sd) * ((v - mu) / sd)) / (sd * Math.sqrt(2 * Math.PI));
+function gexSvgResHist(g) {
+  const lo = g.bins[0].lo, hi = g.bins[g.bins.length - 1].hi, pico = g.dp > 0 ? g.n * g.step * gexPdfN(g.media, g.media, g.dp) : 0, ymax = Math.max(pico, Math.max.apply(null, g.bins.map((b) => b.n)), 1) * 1.15;
+  const E = gexEixos({ xlo: lo, xhi: hi, ylo: 0, yhi: ymax, xNome: g.xNome, yNome: g.yNome, yfmt: (v) => gexFmt(v, 0), top: 80, H: 580 }); let s = E.s;
+  g.bins.forEach((b) => { const x0 = E.x(b.lo), x1 = E.x(b.hi), y = E.y(b.n); s += '<rect x="' + gexN(x0) + '" y="' + gexN(y) + '" width="' + gexN(Math.max(0, x1 - x0 - 1)) + '" height="' + gexN(E.y(0) - y) + '" fill="' + gexCor(0) + '" fill-opacity=".75"><title>' + gexFmt(b.lo, 2) + ' a ' + gexFmt(b.hi, 2) + ': ' + b.n + ' caso(s)</title></rect>'; });
+  if (g.dp > 0) { const pts = []; for (let i = 0; i <= 80; i++) { const v = E.ex.lo + (E.ex.hi - E.ex.lo) * i / 80; pts.push([E.x(v), E.y(g.n * g.step * gexPdfN(v, g.media, g.dp))]); } s += '<path d="' + gexCaminho(pts) + '" fill="none" stroke="#263238" stroke-width="2"/>'; }
+  s += gexCaixaMDN(E.right - 160, E.top + 8, g.media, g.dp, g.n, 3);
+  return gexMontar(g, 580, s);
+}
+// painéis: um histograma por grupo, mesmas faixas e mesma escala vertical
+function gexSvgHistPain(g) {
+  const k = g.grupos.length, cols = k === 1 ? 1 : 2, rows = Math.ceil(k / cols), pw = cols === 1 ? 880 : 430, ph = cols === 1 ? 420 : 250, pitch = ph + 22, H = 76 + rows * pitch + 28;
+  const edges = g.edges, xlo = edges[0], xhi = edges[edges.length - 1], pico = Math.max.apply(null, g.grupos.map((p) => Math.max(Math.max.apply(null, p.cont), p.sd > 0 ? p.n * g.step * gexPdfN(p.mu, p.mu, p.sd) : 0))), ey = gexEscala(0, Math.max(pico, 1) * 1.12, 4);
+  const passo = Math.ceil(edges.length / 7); let s = '';
+  g.grupos.forEach((p, gi) => {
+    const px = cols === 1 ? 40 : 40 + (gi % 2) * 470, py = 70 + Math.floor(gi / cols) * pitch, L = px + 46, R = px + pw - 8, T = py + 24, B = py + ph - 36;
+    const X = (v) => L + (v - xlo) / (xhi - xlo) * (R - L), Y = (v) => B - v / ey.hi * (B - T);
+    s += (g.grupos.length > 1 || p.rot !== g.xNome ? gexTxt(px + 4, py + 14, gexCorta(p.rot, 40), 'label', 'start', ' style="font-weight:700"') : '');
+    ey.ticks.forEach((t) => { s += '<line class="grid" x1="' + L + '" y1="' + gexN(Y(t)) + '" x2="' + R + '" y2="' + gexN(Y(t)) + '"/>' + gexTxt(L - 6, Y(t) + 4, gexFmt(t, 0), 'small', 'end'); });
+    s += '<line class="axis" x1="' + L + '" y1="' + gexN(B) + '" x2="' + R + '" y2="' + gexN(B) + '"/><line class="axis" x1="' + L + '" y1="' + T + '" x2="' + L + '" y2="' + gexN(B) + '"/>';
+    p.cont.forEach((c, i) => { const x0 = X(edges[i]), x1 = X(edges[i + 1]); if (c > 0) s += '<rect x="' + gexN(x0) + '" y="' + gexN(Y(c)) + '" width="' + gexN(Math.max(0, x1 - x0 - 1)) + '" height="' + gexN(B - Y(c)) + '" fill="' + gexCor(gi) + '" fill-opacity=".75"><title>' + gexFmt(edges[i], 2) + ' a ' + gexFmt(edges[i + 1], 2) + ': ' + c + ' caso(s)</title></rect>'; });
+    edges.forEach((e, i) => { if (i % passo === 0) s += gexTxt(X(e), B + 15, gexFmt(e, 3), 'small', 'middle'); });
+    if (p.sd > 0) { const pts = []; for (let i = 0; i <= 60; i++) { const v = xlo + (xhi - xlo) * i / 60; pts.push([X(v), Y(p.n * g.step * gexPdfN(v, p.mu, p.sd))]); } s += '<path d="' + gexCaminho(pts) + '" fill="none" stroke="#263238" stroke-width="1.8"/>'; }
+    s += gexCaixaMDN(R - 156, T + 4, p.mu, p.sd, p.n);
+    s += gexTxt((L + R) / 2, py + ph - 8, g.xNome, 'small', 'middle') + gexTxt(px + 10, (T + B) / 2, 'Frequência', 'small', 'middle', ' transform="rotate(-90 ' + (px + 10) + ' ' + gexN((T + B) / 2) + ')"');
+  });
+  return gexMontar(g, H, s);
+}
+
 export function gexDesenhar(g) {
   if (!g) return '';
-  const f = { dispersao: gexSvgDispersao, matrizdisp: gexSvgMatrizDisp, bolhasmatriz: gexSvgBolhasMatriz, violino: gexSvgViolino, densidade: gexSvgDensidade, ecdf: gexSvgEcdf, qq: gexSvgQQ, pp: gexSvgPP, residuos: gexSvgResiduos, perfil: gexSvgPerfil, dendro: gexSvgDendro, cargas: gexSvgCargas, sobrevida: gexSvgSobrevida, caule: gexSvgCaule, cook: gexSvgCook, controle: gexSvgControle, linhas: gexSvgLinhas, pirulito: gexSvgPirulito, cascata: gexSvgCascata, funil: gexSvgFunil, piramide: gexSvgPiramide, radar: gexSvgRadar, medidor: gexSvgMedidor, waffle: gexSvgWaffle, blocos: gexSvgBlocos, mapabv: gexSvgMapaBV, maparr: gexSvgMapaRR, treemap: gexSvgTreemap, rosa: gexSvgRosa, nuvem: gexSvgNuvem, calendario: gexSvgCalendario, sankey: gexSvgSankey }[g.tipo];
+  const f = { dispersao: gexSvgDispersao, matrizdisp: gexSvgMatrizDisp, bolhasmatriz: gexSvgBolhasMatriz, violino: gexSvgViolino, densidade: gexSvgDensidade, ecdf: gexSvgEcdf, qq: gexSvgQQ, pp: gexSvgPP, residuos: gexSvgResiduos, perfil: gexSvgPerfil, dendro: gexSvgDendro, cargas: gexSvgCargas, sobrevida: gexSvgSobrevida, caule: gexSvgCaule, cook: gexSvgCook, qqd: gexSvgQQD, reshist: gexSvgResHist, histpaineis: gexSvgHistPain, controle: gexSvgControle, linhas: gexSvgLinhas, pirulito: gexSvgPirulito, cascata: gexSvgCascata, funil: gexSvgFunil, piramide: gexSvgPiramide, radar: gexSvgRadar, medidor: gexSvgMedidor, waffle: gexSvgWaffle, blocos: gexSvgBlocos, mapabv: gexSvgMapaBV, maparr: gexSvgMapaRR, treemap: gexSvgTreemap, rosa: gexSvgRosa, nuvem: gexSvgNuvem, calendario: gexSvgCalendario, sankey: gexSvgSankey }[g.tipo];
   if (!f) return '';
   try { return f(g); } catch (e) { return ''; }
 }

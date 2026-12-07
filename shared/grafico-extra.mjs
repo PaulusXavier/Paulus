@@ -34,6 +34,9 @@ const GEX_TIPOS = [
   ['densidade', /\b(?:grafico de |curva de )?densidade\b|\bkde\b/],
   ['ecdf', /\bdistribuicao acumulada\b|\becdf\b|\bfrequencias? acumulada\b|\bcurva acumulada\b/],
   ['cook', /\bdistancias? de cook\b|\bcook'?s? ?d\b|\bcook\b(?=.*\b(?:regressao|em|de)\b)|\bdiagnostico da regressao\b|\bcasos? influentes?\b|\balavancagem\b|\bleverage\b/],
+  ['qqd', /\b(?:qq ?-?plot|q-q|qq)(?: normal)?(?: plot)? destendenciad\w*|\bdetrended q-?q\b|\bdestendenciad\w* (?:de |do )?(?:qq|q-q)\b/],
+  ['reshist', /\bhistograma (?:dos? |de )?(?:residuos|zresid)\b|\bresiduos em histograma\b/],
+  ['histpaineis', /\bhistogramas? em paineis\b|\bpaineis de histogramas?\b|\bhistogramas (?:de|do|da|dos|das) .+ (?:por|segundo|para cada)\b|\bhistogramas? (?:lado a lado|empilhados)\b/],
   ['caule', /\bcaule e folhas?\b|\bdiagrama de caule\b|\bstem ?-? ?and ?-? ?leaf\b|\bramo e folhas?\b|\bstemplot\b/],
   ['sobrevida', /\bkaplan ?-? ?meier\b|\bcurvas? de sobrevivencia\b|\bcurvas? de sobrevida\b|\bsurvival (?:curve|plot)\b|\bsobrevida de\b/],
   ['cargas', /\bgrafico de cargas\b|\bcomponent plot\b|\bgrafico de componentes\b|\bcargas (?:fatoriais|dos componentes) (?:no|em) grafico\b|\bloading plot\b|\bcirculo de correlacoes\b/],
@@ -79,7 +82,7 @@ const GEX_TIPOS_AD = ['maparr', 'mapabv', 'blocos', 'linhas', 'pirulito', 'casca
 function gexFinal(ctx, g, usados, extra) {
   if (!g.titulo) g.titulo = 'Gráfico';
   if (ctx.min && !g.protegido && GEX_TIPOS_AD.indexOf(g.tipo) >= 0) { const pr = agruparProtecao(ctx.ad); if (pr) { g.protegido = pr.protegido; g.notas = (g.notas || []).concat(pr.notas); } }
-  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|pp|residuos|perfil|dendro|cargas|sobrevida|caule|cook|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
+  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|pp|residuos|perfil|dendro|cargas|sobrevida|caule|cook|hist|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
   const total = ctx.total;
   const texto = 'Gráfico de ' + g.titulo.charAt(0).toLowerCase() + g.titulo.slice(1) + ' criado localmente. ' + (g.descr || '') + '\n\n' + (ctx.filtroTxt ? 'Filtro: ' + ctx.filtroTxt + '. ' : '') +
     agruparUsadosTxt(usados, total, g.protegido) + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GEX_AVISO;
@@ -167,7 +170,7 @@ export function graficoExtraResponder(texto, conteudoTabela) {
   const idx = esp ? agruparIndices(esp, tabela.n) : null, ctx = { tabela: tabela, n: n, texto: texto, tipo: tipo, ad: ad, esp: esp, filtroTxt: filtroTxt, idx: idx, total: tabela.n, min: agruparMinimo(texto) };
   // pedido de dispersão simples (sem tendência, grupo ou bolhas) fica com o gráfico simples
   if (tipo === 'dispersao' && !/\b(tendencia|regressao|ajuste|reta|por|segundo|cor|bolha)\b/.test(n) && !filtroTxt && gexNums(ctx, 2).length === 2 && !gexGrupo(ctx)) return null;
-  const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, pp: gexPP, residuos: gexResiduos, perfil: gexPerfil, dendro: gexDendro, cargas: gexCargas, sobrevida: gexSobrevida, caule: gexCaule, cook: gexCook, controle: gexControle,
+  const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, pp: gexPP, residuos: gexResiduos, perfil: gexPerfil, dendro: gexDendro, cargas: gexCargas, sobrevida: gexSobrevida, caule: gexCaule, cook: gexCook, qqd: gexQQD, reshist: gexResHist, histpaineis: gexHistPaineis, controle: gexControle,
     degraus: gexLinhas, mediamovel: gexLinhas, pirulito: gexPirulito, cascata: gexCascata, funil: gexFunil, piramide: gexPiramide, radar: gexRadar, medidor: gexMedidor,
     waffle: gexWaffle, blocos: gexBlocos, mapabv: gexMapaBV, maparr: gexMapaRR, treemap: gexTreemap, rosa: gexRosa, nuvem: gexNuvem, calendario: gexCalendario, sankey: gexSankey }[tipo];
   try { return f(ctx); } catch (e) { return gexMsg('Não consegui montar esse gráfico com os dados da tabela.', tabela); }
@@ -305,6 +308,71 @@ function gexResiduos(ctx) {
   g.descr = 'Regressão linear simples de ' + cy.nome + ' (dependente) em ' + cx.nome + ': ' + cy.nome + ' = ' + gexFmt(r.a, 3) + (r.b < 0 ? ' − ' : ' + ') + gexFmt(Math.abs(r.b), 3) + ' × ' + cx.nome + ', R² = ' + gexFmt(r.r2, 3) + '. ' +
     (fora ? fora + ' caso(s) com |resíduo padronizado| > 3 (possíveis valores atípicos). ' : 'Nenhum caso com |resíduo padronizado| > 3. ') + 'Nuvem sem padrão em torno de zero e com faixa de largura parecida indica linearidade e variância constante (homocedasticidade); curva ou funil sugerem violação.';
   return gexFinal(ctx, g, n, { csv: gexCsv([['Previsto padronizado', 'Resíduo padronizado', cx.nome, cy.nome]].concat(all.map((o) => [o.zp, o.zr, o.x, o.y]))), csvNome: 'residuos-' + gexNorm(cy.nome + '-' + cx.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+
+// ------------------------------------------------------------------ estilo SPSS, lote 9: Q-Q destendenciado, histograma dos resíduos e histogramas em painéis
+// Ajuste linear simples compartilhado (1ª coluna citada = dependente, 2ª = preditora); devolve ZPRED e ZRESID de cada caso.
+function gexAjusteRes(ctx, rotulo) {
+  const nums = gexMenc(ctx).filter((x) => x.c.tipo === 'num' && x.c.nUnicos > 1 && !x.grupo).map((x) => x.c).slice(0, 2);
+  if (nums.length < 2) return { erro: gexMsg('Para ' + rotulo + ' preciso de duas colunas numéricas: a dependente e a preditora (exemplo: “' + rotulo + ' de nota em horas”).', ctx.tabela) };
+  const cy = nums[0], cx = nums[1], idx = ctx.idx || cx.valores.map((_, i) => i), pts = [];
+  idx.forEach((i) => { const x = cx.valores[i], y = cy.valores[i]; if (gexFin(x) && gexFin(y)) pts.push({ x: x, y: y }); });
+  const n = pts.length; if (n < 5) return { erro: ctx.filtroTxt ? gexResp('Nenhum registro atende ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : gexMsg('Há poucos registros com ' + cy.nome + ' e ' + cx.nome + ' preenchidos (preciso de 5 ou mais).', ctx.tabela) };
+  if (ctx.min && n < ctx.min) return { erro: gexMsg('Proteção de privacidade: menos de ' + ctx.min + ' registros para este gráfico.', ctx.tabela) };
+  const r = gexRegressao(pts); if (!r) return { erro: gexMsg('Não deu para ajustar a reta: ' + cx.nome + ' ou ' + cy.nome + ' quase não varia.', ctx.tabela) };
+  const res = pts.map((p) => { const f = r.a + r.b * p.x; return { f: f, e: p.y - f }; });
+  const se = Math.sqrt(gexSoma(res.map((o) => o.e * o.e)) / (n - 2)); if (!(se > 0)) return { erro: gexMsg('O ajuste é perfeito (ou sem variação): não há resíduos para desenhar.', ctx.tabela) };
+  return { cy: cy, cx: cx, n: n, r: r, zr: res.map((o) => o.e / se) };
+}
+// Q-Q normal destendenciado (Explorar > Gráficos > Gráficos de normalidade com testes): desvio = observado − esperado numa normal de mesma média e DP,
+// com as posições de Blom, (i − 3/8)/(n + 1/4), que o SPSS usa. Pontos ao acaso em torno de zero, sem curva nem funil, indicam distribuição próxima da normal.
+function gexQQD(ctx) {
+  const b = gexBaseDistrib(ctx, 'Q-Q destendenciado'); if (b.erro) return b.erro;
+  const grupos = b.grupos.map((k) => {
+    const s = k.xs.slice().sort((a, c) => a - c), m = s.length, mu = gexMedia(s), sd = gexDp(s);
+    const pts = s.map((v, i) => { const esp = mu + sd * psiNormInv((i + 1 - 0.375) / (m + 0.25)); return [v, v - esp, esp]; });
+    let dmax = 0; pts.forEach((p) => { dmax = Math.max(dmax, Math.abs(p[1])); });
+    return { rot: k.rot, q: gexAmostra(pts, 300), n: m, mu: mu, sd: sd, dmax: dmax };
+  }).filter((k) => k.n > 2 && k.sd > 0);
+  if (!grupos.length) return gexMsg('Os valores de ' + b.num.nome + ' não variam (ou são poucos): não há como compará-los com a normal.', ctx.tabela);
+  const g = { tipo: 'qqd', titulo: 'Normalidade (Q-Q destendenciado) de ' + b.num.nome + (b.cat ? ' por ' + b.cat.nome : ''), xNome: 'Valor observado de ' + b.num.nome, yNome: 'Desvio da normal', grupos: grupos, notas: b.notas, sub: b.usados + ' observações · desvio = observado − esperado na normal' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  if (b.prot) g.protegido = b.prot;
+  g.descr = 'Cada ponto mostra quanto o valor observado se afasta do esperado numa normal de mesma média e desvio-padrão; sem a diagonal do Q-Q comum, curvas e funis ficam mais fáceis de ver. Pontos ao acaso em torno de zero indicam distribuição próxima da normal. ' +
+    grupos.slice(0, 4).map((k) => (k.rot !== b.num.nome ? k.rot + ': ' : '') + 'maior desvio = ' + gexFmt(k.dmax, 3) + ' (n=' + k.n + ')').join('; ') + '. Para teste formal, peça “teste de normalidade de ' + b.num.nome + '”.';
+  return gexFinal(ctx, g, b.usados, { csv: gexCsv([['Grupo', 'Valor observado', 'Desvio da normal', 'Valor esperado']].concat([].concat.apply([], grupos.map((k) => k.q.map((p) => [k.rot, p[0], p[1], p[2]]))))), csvNome: 'qq-destendenciado-' + gexNorm(b.num.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+// Histograma dos resíduos padronizados (Regressão > Gráficos > Histograma): faixas de 0,5 (de 1 com poucos casos), curva normal e caixa com Média, DP e N.
+function gexResHist(ctx) {
+  const a = gexAjusteRes(ctx, 'o histograma dos resíduos da regressão'); if (a.erro) return a.erro;
+  const zr = a.zr, n = a.n, mu = gexMedia(zr), sd = gexDp(zr), step = n >= 30 ? 0.5 : 1, lo = Math.floor(Math.min.apply(null, zr) / step) * step, hi = Math.max(Math.ceil(Math.max.apply(null, zr) / step) * step, lo + step);
+  const nb = Math.round((hi - lo) / step), bins = []; for (let i = 0; i < nb; i++) bins.push({ lo: lo + i * step, hi: lo + (i + 1) * step, n: 0 });
+  zr.forEach((v) => { let i = Math.floor((v - lo) / step + 1e-12); if (i >= nb) i = nb - 1; if (i < 0) i = 0; bins[i].n++; });
+  const fora = zr.filter((v) => Math.abs(v) > 3).length;
+  const g = { tipo: 'reshist', titulo: 'Histograma dos resíduos padronizados da regressão de ' + a.cy.nome + ' em ' + a.cx.nome, xNome: 'Resíduo padronizado (ZRESID)', yNome: 'Frequência', bins: bins, step: step, media: mu, dp: sd, n: n, fora: fora, notas: [], sub: n + ' casos · curva = normal com a média e o DP dos resíduos' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = 'Regressão linear simples de ' + a.cy.nome + ' (dependente) em ' + a.cx.nome + ', R² = ' + gexFmt(a.r.r2, 3) + '. Resíduos padronizados: média ' + gexFmt(mu, 3) + ', desvio-padrão ' + gexFmt(sd, 3) + ' (N = ' + n + '). ' +
+    (fora ? fora + ' caso(s) com |resíduo padronizado| > 3. ' : 'Nenhum caso com |resíduo padronizado| > 3. ') + 'Barras que acompanham a curva indicam resíduos próximos da normal, pressuposto da regressão; assimetria ou caudas pesadas sugerem violação (com poucos casos o histograma é só um indício).';
+  return gexFinal(ctx, g, n, { csv: gexCsv([['Faixa inicial', 'Faixa final', 'Frequência', 'Esperada na normal']].concat(bins.map((b) => [b.lo, b.hi, b.n, sd > 0 ? n * (psiNormCdf((b.hi - mu) / sd) - psiNormCdf((b.lo - mu) / sd)) : 0]))), csvNome: 'histograma-residuos-' + gexNorm(a.cy.nome + '-' + a.cx.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+// Histogramas em painéis por grupo (Gráficos > Histograma com painéis de linhas): mesmas faixas e mesma escala de frequência em todos os painéis,
+// curva normal de cada grupo e caixa com Média, Desvio padrão e N, como na saída do SPSS.
+function gexHistPaineis(ctx) {
+  const b = gexBaseDistrib(ctx, 'histogramas em painéis'); if (b.erro) return b.erro;
+  const notas = b.notas.slice(); let gr = b.grupos.filter((k) => k.xs.length >= 2); if (!gr.length) return gexMsg('Os grupos de ' + b.num.nome + ' têm poucos valores para um histograma (preciso de 2 ou mais por grupo).', ctx.tabela);
+  if (gr.length > 6) { gr = gr.slice().sort((p, q) => q.xs.length - p.xs.length).slice(0, 6).sort((p, q) => p.rot.localeCompare(q.rot, 'pt-BR')); notas.push('Mostrei os 6 maiores grupos.'); }
+  const todos = [].concat.apply([], gr.map((k) => k.xs)), mn = Math.min.apply(null, todos), mx = Math.max.apply(null, todos); if (!(mx > mn)) return gexMsg('Os valores de ' + b.num.nome + ' não variam: não há o que distribuir em faixas.', ctx.tabela);
+  const alvo = Math.min(12, Math.max(6, Math.round(1.4 * Math.sqrt(Math.max.apply(null, gr.map((k) => k.xs.length)))))), bruto = (mx - mn) / alvo, e10 = Math.pow(10, Math.floor(Math.log10(bruto))), f = bruto / e10;
+  let step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e10; if (todos.every((v) => Number.isInteger(v))) step = Math.max(1, step);
+  const lo = Math.floor(mn / step + 1e-9) * step, nb = Math.max(1, Math.ceil((mx - lo) / step - 1e-9)), edges = []; for (let i = 0; i <= nb; i++) edges.push(Number((lo + i * step).toPrecision(12)));
+  const paineis = gr.map((k) => {
+    const cont = edges.slice(1).map(() => 0); k.xs.forEach((v) => { let i = Math.floor((v - lo) / step + 1e-12); if (i >= nb) i = nb - 1; if (i < 0) i = 0; cont[i]++; });
+    return { rot: k.rot, n: k.xs.length, mu: gexMedia(k.xs), sd: gexDp(k.xs), cont: cont };
+  });
+  const g = { tipo: 'histpaineis', titulo: 'Histogramas de ' + b.num.nome + (b.cat ? ' por ' + b.cat.nome : ''), xNome: b.num.nome, edges: edges, step: step, grupos: paineis, notas: notas, sub: b.usados + ' observações · faixas e escala iguais em todos os painéis' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  if (b.prot) g.protegido = b.prot;
+  g.descr = paineis.slice(0, 6).map((k) => (b.cat ? k.rot + ': ' : '') + 'média ' + gexFmt(k.mu, 2) + ', DP ' + gexFmt(k.sd, 2) + ', N = ' + k.n).join('; ') + '. Faixas de ' + gexFmt(step, 4) + ' e a mesma escala vertical em todos os painéis, para comparar os grupos; a curva é a normal com a média e o DP de cada grupo.';
+  const linhas = [['Grupo', 'Faixa inicial', 'Faixa final', 'Frequência', 'Esperada na normal']];
+  paineis.forEach((k) => { k.cont.forEach((c, i) => linhas.push([k.rot, edges[i], edges[i + 1], c, k.sd > 0 ? k.n * (psiNormCdf((edges[i + 1] - k.mu) / k.sd) - psiNormCdf((edges[i] - k.mu) / k.sd)) : 0])); });
+  return gexFinal(ctx, g, b.usados, { csv: gexCsv(linhas), csvNome: 'histogramas-paineis-' + gexNorm(b.num.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
 }
 
 // Gráfico de perfil (SPSS: ANOVA univariada > Gráficos > Gráficos de perfil): média da variável numérica por dois fatores.
