@@ -1,4 +1,4 @@
-// Central de gráficos no estilo SPSS — lotes 1 a 9 (lote 1: P-P plot e resíduos da regressão (ZRESID × ZPRED). Números conferidos por cálculo independente.
+// Central de gráficos no estilo SPSS — lotes 1 a 11 (lote 1: P-P plot e resíduos da regressão (ZRESID × ZPRED). Números conferidos por cálculo independente.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -257,4 +257,47 @@ test('histogramas em painéis: um painel por grupo, mesmas faixas, N, média e D
   });
   const faixas = (k) => L.filter((l) => l[0] === k).map((l) => l[1] + '|' + l[2]).join(); assert.equal(faixas('A'), faixas('B')); assert.equal(faixas('A'), faixas('C'));
   assert.equal(graficoDesenhar('histograma de nota por turma', csvTurma).analise, 'histograma');          // singular continua no histograma de sempre
+});
+
+// ------------------------------------------------------------------ lote 10: reta de regressão com IC 95% e intervalo de predição
+test('reta com IC 95%: previsto, IC da média e intervalo de predição conferem com o cálculo independente (t de 118 gl = 1,980272)', () => {
+  const r = graficoDesenhar('reta de regressão com IC de nota em idade', csv);
+  assert.equal(r.analise, 'retaic'); assert.ok(r.svg && !/NaN|undefined|Infinity/.test(r.svg));
+  const y = col('nota'), x = col('idade'), n = y.length, mx = media(x), my = media(y), sxx = x.reduce((s, v) => s + (v - mx) ** 2, 0);
+  const b = x.reduce((s, v, i) => s + (v - mx) * (y[i] - my), 0) / sxx, a = my - b * mx, s = Math.sqrt(y.reduce((q, v, i) => q + (v - a - b * x[i]) ** 2, 0) / (n - 2)), t = 1.980272;
+  const L = linhasCsv(r).map((l) => l.map(num)); assert.equal(L.length, 41);
+  L.forEach((l, i) => {
+    const xi = l[0], f = a + b * xi, hm = t * s * Math.sqrt(1 / n + (xi - mx) ** 2 / sxx), hp = t * s * Math.sqrt(1 + 1 / n + (xi - mx) ** 2 / sxx);
+    assert.ok(Math.abs(l[1] - f) < 2e-3 && Math.abs(l[2] - (f - hm)) < 2e-3 && Math.abs(l[3] - (f + hm)) < 2e-3 && Math.abs(l[4] - (f - hp)) < 2e-3 && Math.abs(l[5] - (f + hp)) < 2e-3, 'linha ' + i);
+  });
+  assert.ok(L[0][0] === Math.min(...x) && L[40][0] === Math.max(...x));
+  assert.match(r.texto, /erro-padrão da estimativa/); assert.match(r.texto, /casos .* ficam dentro/);
+  assert.match(graficoDesenhar('reta de regressão com IC de nota', csv).texto, /duas colunas numéricas/);
+  assert.equal(graficoDesenhar('dispersão de nota e idade com tendência', csv).analise, 'dispersao');
+  assert.ok(graficoDesenhar('intervalo de predição de nota em idade onde idade >= 30', csv).texto.includes('Filtro'));
+});
+
+// ------------------------------------------------------------------ lote 11: boxplot com testes de normalidade (Shapiro-Wilk e Kolmogorov-Smirnov com Lilliefors)
+test('boxplot com testes de normalidade: W, D e p conferem com scipy/statsmodels; atípico extremo traz o número da linha', () => {
+  const x = Array.from({ length: 30 }, (_, i) => (i + 1) ** 2).concat([2500]);
+  const tab = 'valor;idade\n' + x.map((v, i) => v + ';' + (20 + i)).join('\n');
+  const r = graficoDesenhar('boxplot com testes de normalidade de valor', tab);
+  assert.equal(r.analise, 'boxnorm'); assert.ok(r.svg && !/NaN|undefined|Infinity/.test(r.svg));
+  const l = linhasCsv(r)[0];
+  assert.equal(num(l[1]), 31); assert.equal(num(l[2]), 72.5); assert.equal(num(l[4]), 552.5);           // quartis (numpy, interpolação linear)
+  assert.ok(Math.abs(num(l[5]) - 0.211493) < 5e-4, 'D de Lilliefors'); assert.ok(Math.abs(num(l[6]) - 0.001107) < 3e-4, 'p de Lilliefors (statsmodels, aproximação)');
+  assert.ok(Math.abs(num(l[7]) - 0.696017) < 5e-4, 'W de Shapiro-Wilk'); assert.ok(num(l[8]) < 1e-4, 'p de Shapiro-Wilk');
+  assert.match(l[9], /^31: .*extremo/); assert.match(r.svg, /Caso 31/); assert.match(r.texto, /normalidade rejeitada/); assert.match(r.svg, /#d44a4a/);
+});
+
+test('boxplot com testes de normalidade: por grupo (valores de referência do scipy e do statsmodels), nomes ficam de fora e o boxplot simples continua o mesmo', () => {
+  const r = graficoDesenhar('boxplot com testes de normalidade de nota por turma', csvTurma);
+  assert.equal(r.analise, 'boxnorm');
+  const ref = { A: [0.979327, 0.664551, 0.090283, 0.556446], B: [0.981852, 0.757734, 0.085862, 0.636657], C: [0.967599, 0.301280, 0.096487, 0.453274] };
+  linhasCsv(r).forEach((l) => { const [W, pW, D, pD] = ref[l[0]]; assert.ok(Math.abs(num(l[7]) - W) < 5e-4 && Math.abs(num(l[8]) - pW) < 5e-4 && Math.abs(num(l[5]) - D) < 5e-4, l[0]); assert.ok(Math.abs(num(l[6]) - pD) < 0.015, 'p de Lilliefors (aproximado acima de 0,10) ' + l[0]); });
+  assert.equal(graficoDesenhar('gráficos de normalidade com testes de nota', csv).analise, 'boxnorm');
+  assert.equal(graficoDesenhar('boxplot de nota por turma', csvTurma).analise, 'boxplot');
+  assert.match(graficoDesenhar('boxplot com testes de normalidade de turma', 'turma;grupo\n' + Array.from({ length: 12 }, (_, i) => 'ABC'[i % 3] + ';' + 'XY'[i % 2]).join('\n')).texto, /coluna numérica/);
+  const tab = 'nome;nota\n' + Array.from({ length: 12 }, (_, i) => 'Pessoa' + i + ';' + (5 + (i % 5) + i / 10)).join('\n');
+  assert.ok(!/Pessoa|nome/i.test(graficoDesenhar('boxplot com testes de normalidade de nota', tab).svg), 'nomes não entram');
 });
