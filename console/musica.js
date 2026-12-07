@@ -2,8 +2,10 @@
  *
  * Biblioteca com busca e ordenação por coluna, Artistas e Álbuns com capa, playlists (arraste uma música para a playlist),
  * fila ("Tocando agora"), aleatório e repetir, visualizador opcional e controles na tela de bloqueio (Media Session).
- * Tudo no aparelho: os arquivos ficam no IndexedDB deste navegador, as tags (título, artista, álbum, capa) são lidas do ID3 do próprio MP3.
- * Nada passa pelo Worker, pela IA nem pela rede. Sem innerHTML: todo texto entra por textContent. ES5 de propósito. Veja docs/MUSICA.md. */
+ * Tudo no aparelho e SEM copiar as músicas: o navegador guarda só as tags (título, artista, álbum, capa pequena) e uma referência ao arquivo;
+ * o áudio é lido direto do celular na hora de tocar. Onde o navegador permite (Chrome/Edge: showOpenFilePicker e showDirectoryPicker) a referência
+ * sobrevive ao fechar o app (pede só uma permissão); nos demais, toque em "Reconectar" e escolha os arquivos de novo (casa por nome e tamanho).
+ * As tags são lidas do ID3 do próprio MP3. Nada passa pelo Worker, pela IA nem pela rede. Sem innerHTML: todo texto entra por textContent. ES5 de propósito. Veja docs/MUSICA.md. */
 (function () {
   'use strict';
 
@@ -258,6 +260,8 @@
 
   // ================================================================ estado
   var lib = [], porId = {}, capas = {}, capaUrls = {}, listas = [];
+  // Onde está o áudio de cada faixa (nunca copiado): {arq:File} só nesta sessão | {handle} arquivo do aparelho | {pasta,caminho} dentro de uma pasta liberada | {legado:true} cópia antiga no navegador
+  var fontes = {}, pastas = {}, permissao = {}, avaliando = 0;
   var vista = { tipo: 'musicas', alvo: '' };             // musicas | artistas | albuns | fila | lista(alvo=id) | artista(alvo) | album(alvo)
   var busca = '', ordem = { chave: 'artista', dir: 1 }, ordemLista = { chave: '', dir: 1 }, sel = '';
   var fila = [], origem = [], pos = -1, repetir = 'off', aleatorio = false, volume = 0.8, mudo = false, visualizador = false;
@@ -327,11 +331,13 @@
   }
   function novoId() { return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
-  function processar(arq) {
+  function processar(item) {
+    var arq = item.arq;
     return Promise.all([lerTags(arq), duracaoDe(arq)]).then(function (r) {
       var t = r[0] || {}, nome = nomeDoArquivo(arq.name), id = novoId();
       var f = indexar({ id: id, nome: arq.name, tam: arq.size, tipo: arq.type || '', titulo: t.titulo || nome.titulo, artista: t.artista || nome.artista, album: t.album || '', albArtista: t.albArtista || '', ano: t.ano || '', n: t.n || nome.n || 0, disco: t.disco || 0, dur: r[1], capa: '', add: Date.now() });
-      var gravacoes = [['arquivos', { id: id, blob: arq }]];
+      var gravacoes = [], reg = ligarFonte(id, item);   // só a referência é guardada; o áudio fica onde está
+      if (reg) gravacoes.push(['arquivos', reg]);
       var temCapa = t.capa ? (f.album ? f._k : 'f:' + id) : '';
       if (!temCapa) { var irma = f.album ? lib.filter(function (x) { return x._k === f._k && x.capa; })[0] : null; if (irma) f.capa = irma.capa; return gravarFaixa(f, gravacoes); }
       f.capa = temCapa;
@@ -343,33 +349,158 @@
     gravacoes.push(['faixas', limpo(f)]);
     return gravar(gravacoes).then(function () { lib.push(f); porId[f.id] = f; return f; });
   }
-  function importar(arquivos) {
-    var todosArq = Array.prototype.slice.call(arquivos || []), validos = todosArq.filter(ehAudio), ignorados = todosArq.length - validos.length;
+  // ---------------------------------------------------------------- fontes do áudio (referências, sem cópia)
+  function ligarFonte(id, item) {   // registra a fonte na memória e devolve o que deve ser persistido (ou null)
+    if (item.pasta && item.caminho) { fontes[id] = { pasta: item.pasta, caminho: item.caminho }; return { id: id, pasta: item.pasta, caminho: item.caminho }; }
+    if (item.handle) { fontes[id] = { handle: item.handle }; return { id: id, handle: item.handle }; }
+    fontes[id] = { arq: item.arq }; return null;
+  }
+  function persistente(id) { var s = fontes[id]; return !!s && !!(s.handle || s.pasta || s.legado); }
+  function permitir(h) {   // permissão de leitura do arquivo/pasta guardado (precisa de um toque do usuário na primeira vez de cada visita)
+    if (!h || typeof h.queryPermission !== 'function') return Promise.resolve(true);
+    return h.queryPermission({ mode: 'read' }).then(function (p) {
+      if (p === 'granted') return true;
+      if (typeof h.requestPermission !== 'function') return false;
+      return h.requestPermission({ mode: 'read' }).then(function (q) { return q === 'granted'; });
+    }).catch(function () { return false; });
+  }
+  function arquivoDaPasta(pid, caminho) {
+    var d = pastas[pid]; if (!d || !caminho || !caminho.length) return Promise.resolve(null);
+    return permitir(d).then(function (ok) {
+      if (!ok) return null;
+      var p = Promise.resolve(d);
+      caminho.slice(0, -1).forEach(function (n) { p = p.then(function (x) { return x.getDirectoryHandle(n); }); });
+      return p.then(function (x) { return x.getFileHandle(caminho[caminho.length - 1]); }).then(function (fh) { return fh.getFile(); });
+    }).catch(function () { return null; });
+  }
+  function obterArquivo(id) {   // File/Blob da faixa, lido do aparelho agora (ou null)
+    var s = fontes[id]; if (!s) return Promise.resolve(null);
+    if (s.arq) return Promise.resolve(s.arq);
+    if (s.legado) return pegar('arquivos', id).then(function (r) { return r && r.blob ? r.blob : null; }, function () { return null; });
+    if (s.handle) return permitir(s.handle).then(function (ok) { return ok ? s.handle.getFile() : null; }).catch(function () { return null; });
+    if (s.pasta) return arquivoDaPasta(s.pasta, s.caminho);
+    return Promise.resolve(null);
+  }
+  // 'ok' (pronta), 'perm' (falta permitir o acesso) ou 'off' (sem arquivo: reconectar)
+  function estadoDe(id) {
+    var s = fontes[id]; if (!s) return 'off';
+    if (s.arq || s.legado) return 'ok';
+    var h = s.handle || pastas[s.pasta]; if (!h) return 'off';
+    var q = permissao[s.handle ? id : s.pasta]; return q === undefined || q === 'granted' || !h.queryPermission ? 'ok' : 'perm';
+  }
+  function avaliar() {   // consulta (sem perguntar nada ao usuário) quais referências ainda têm permissão
+    var minha = ++avaliando, tarefas = [], vistos = {};
+    Object.keys(fontes).forEach(function (id) {
+      var s = fontes[id], h = s.handle ? s.handle : s.pasta ? pastas[s.pasta] : null, chave = s.handle ? id : s.pasta;
+      if (!h || !h.queryPermission || vistos[chave]) return;
+      vistos[chave] = 1;
+      tarefas.push(h.queryPermission({ mode: 'read' }).then(function (p) { permissao[chave] = p; }, function () { permissao[chave] = 'denied'; }));
+    });
+    return Promise.all(tarefas).then(function () { if (minha === avaliando) desenharTudo(); });
+  }
+  function contagens() {
+    var c = { ok: 0, perm: 0, off: 0, legado: 0 };
+    lib.forEach(function (f) { c[estadoDe(f.id)]++; if (fontes[f.id] && fontes[f.id].legado) c.legado++; });
+    return c;
+  }
+  // Pede as permissões pendentes (uma por pasta liberada; uma por arquivo avulso). Para na primeira recusa.
+  function permitirTudo() {
+    var pend = [], vistos = {};
+    lib.forEach(function (f) {
+      var s = fontes[f.id]; if (!s || estadoDe(f.id) !== 'perm') return;
+      var chave = s.handle ? f.id : s.pasta; if (vistos[chave]) return; vistos[chave] = 1; pend.push({ chave: chave, h: s.handle || pastas[s.pasta] });
+    });
+    var i = 0, negou = false;
+    function passo() {
+      if (i >= pend.length || negou) return Promise.resolve();
+      var x = pend[i++];
+      return permitir(x.h).then(function (ok) { permissao[x.chave] = ok ? 'granted' : 'denied'; if (!ok) negou = true; return passo(); });
+    }
+    return passo().then(function () { desenharTudo(); dizer(negou ? 'Acesso negado. Toque em Reconectar para tentar de novo.' : 'Pronto: músicas liberadas.'); });
+  }
+  var TIPOS_AUDIO = { description: 'Músicas', accept: { 'audio/*': ['.mp3', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.wav', '.flac'] } };
+  function abrirSeletor() {   // Chrome/Edge: guarda referência permanente; demais navegadores: seletor comum (vale nesta sessão)
+    if (typeof window !== 'undefined' && typeof window.showOpenFilePicker === 'function') {
+      window.showOpenFilePicker({ multiple: true, types: [TIPOS_AUDIO] }).then(function (hs) {
+        return Promise.all(hs.map(function (hd) { return hd.getFile().then(function (a) { return { arq: a, handle: hd }; }); })).then(importar);
+      }, function (e) { if (e && e.name === 'AbortError') return; try { U.arq.click(); } catch (x) { /* ok */ } });
+    } else U.arq.click();
+  }
+  function varrerPasta(dir, pid, caminho, saida, prof) {
+    var it = dir.values();
+    function passo() {
+      return it.next().then(function (r) {
+        if (r.done) return null;
+        var e = r.value, p = null;
+        if (e.kind === 'file') { if (/\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)$/i.test(e.name)) p = e.getFile().then(function (a) { saida.push({ arq: a, pasta: pid, caminho: caminho.concat(e.name) }); }, function () { /* ignora */ }); }
+        else if (e.kind === 'directory' && prof < 8) p = varrerPasta(e, pid, caminho.concat(e.name), saida, prof + 1);
+        return Promise.resolve(p).then(passo);
+      });
+    }
+    return passo();
+  }
+  function abrirPasta() {
+    if (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function') {
+      window.showDirectoryPicker({ mode: 'read' }).then(function (dir) {
+        var pid = 'd' + novoId(), itens = [];
+        pastas[pid] = dir; permissao[pid] = 'granted';
+        dizer('Lendo a pasta…', true);
+        return varrerPasta(dir, pid, [], itens, 0).then(function () {
+          if (!itens.length) { delete pastas[pid]; dizer('Nenhum arquivo de áudio nesta pasta.'); return 0; }
+          return gravar([['arquivos', { id: pid, dir: dir }]]).then(function () { return importar(itens); });
+        });
+      }, function (e) { if (e && e.name === 'AbortError') return; try { if (U.pasta) U.pasta.click(); } catch (x) { /* ok */ } });
+    } else if (U.pasta) U.pasta.click();
+  }
+  function reconectar() {   // um toque: libera o que só precisa de permissão; se faltar arquivo, abre o seletor para escolhê-los de novo
+    var c = contagens();
+    if (c.perm) return permitirTudo();
+    abrirSeletor();
+  }
+  function liberarEspaco() {   // apaga as cópias antigas guardadas no navegador; as músicas continuam na lista para reconectar
+    var ids = lib.filter(function (f) { return fontes[f.id] && fontes[f.id].legado; }).map(function (f) { return f.id; });
+    if (!ids.length) return Promise.resolve();
+    return gravar([], ids.map(function (id) { return ['arquivos', id]; })).then(function () {
+      ids.forEach(function (id) { delete fontes[id]; });
+      desenharTudo(); dizer('Espaço liberado: ' + plural(ids.length, 'cópia apagada', 'cópias apagadas') + ' do navegador.');
+    });
+  }
+
+  function importar(entrada) {
+    var todosArq = Array.prototype.slice.call(entrada || []).map(function (x) { return x && x.arq ? x : { arq: x }; });
+    var validos = todosArq.filter(function (x) { return ehAudio(x.arq); }), ignorados = todosArq.length - validos.length;
     if (!validos.length) { if (todosArq.length) dizer('Nenhum arquivo de áudio nesta seleção. Escolha MP3 (ou M4A, OGG, WAV, FLAC).'); return Promise.resolve(0); }
     if (importando) { dizer('Já estou importando. Espere terminar.'); return Promise.resolve(0); }
     importando = true;
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ok */ }
-    var feitos = 0, repetidos = 0, falhas = 0, i = 0, ultimoDesenho = 0, existe = {};
-    lib.forEach(function (f) { existe[f.nome + '|' + f.tam] = 1; });
+    var feitos = 0, religados = 0, repetidos = 0, falhas = 0, i = 0, ultimoDesenho = 0, existe = {}, lote = {};
+    lib.forEach(function (f) { existe[f.nome + '|' + f.tam] = f.id; });
     function proximo() {
       if (i >= validos.length) return Promise.resolve();
-      var arq = validos[i++];
-      dizer('Importando ' + i + ' de ' + validos.length + '…', true);
-      if (existe[arq.name + '|' + arq.size]) { repetidos++; return proximo(); }
-      existe[arq.name + '|' + arq.size] = 1;
-      return processar(arq).then(function () { feitos++; }, function () { falhas++; }).then(function () {
+      var it = validos[i++], k = it.arq.name + '|' + it.arq.size;
+      dizer('Lendo ' + i + ' de ' + validos.length + '…', true);
+      if (lote[k]) { repetidos++; return proximo(); }
+      lote[k] = 1;
+      if (existe[k]) {   // já está na biblioteca: se faltava o arquivo (ou só havia cópia temporária), religa ao arquivo escolhido agora
+        var fid = existe[k], precisa = !fontes[fid] || (!persistente(fid) && (it.handle || it.pasta));
+        if (!precisa) { repetidos++; return proximo(); }
+        var reg = ligarFonte(fid, it);
+        return (reg ? gravar([['arquivos', reg]]) : Promise.resolve()).then(function () { religados++; }, function () { falhas++; }).then(proximo);
+      }
+      return processar(it).then(function () { feitos++; }, function () { falhas++; }).then(function () {
         if (Date.now() - ultimoDesenho > 700) { ultimoDesenho = Date.now(); desenharTudo(); }
         return proximo();
       });
     }
     return proximo().then(function () {
-      importando = false; desenharTudo();
-      var p = [feitos ? plural(feitos, 'música adicionada', 'músicas adicionadas') : 'Nada novo adicionado'];
+      importando = false; desenharTudo(); avaliar();
+      var p = [feitos ? plural(feitos, 'música adicionada', 'músicas adicionadas') : religados ? '' : 'Nada novo adicionado'];
+      if (religados) p.push(plural(religados, 'música reconectada', 'músicas reconectadas'));
       if (repetidos) p.push(plural(repetidos, 'já estava na biblioteca', 'já estavam na biblioteca'));
-      if (falhas) p.push(plural(falhas, 'não pôde ser guardada', 'não puderam ser guardadas') + (semBD ? '' : ' (pouco espaço no aparelho?)'));
+      if (falhas) p.push(plural(falhas, 'não pôde ser lida', 'não puderam ser lidas'));
       if (ignorados) p.push(plural(ignorados, 'arquivo ignorado', 'arquivos ignorados') + ' (não é áudio)');
-      dizer(p.join(' · ') + '.');
-      return feitos;
+      dizer(p.filter(Boolean).join(' · ') + '.');
+      return feitos + religados;
     });
   }
 
@@ -381,11 +512,11 @@
   }
   function removerFaixa(id) {
     var f = porId[id]; if (!f) return Promise.resolve();
-    var eraAtual = fila[pos] === id, apagar = [['faixas', id], ['arquivos', id]], salvar = [];
+    var eraAtual = fila[pos] === id, apagar = [['faixas', id], ['arquivos', id]], salvar = [];   // o arquivo original no aparelho nunca é tocado
     if (f.capa && !lib.some(function (x) { return x.id !== id && x.capa === f.capa; })) { apagar.push(['capas', f.capa]); if (capaUrls[f.capa]) { try { URL.revokeObjectURL(capaUrls[f.capa]); } catch (e) { /* ok */ } delete capaUrls[f.capa]; } delete capas[f.capa]; }
     listas.forEach(function (l) { if (l.ids.indexOf(id) >= 0) { l.ids = l.ids.filter(function (x) { return x !== id; }); salvar.push(['listas', l]); } });
     return gravar(salvar, apagar).then(function () {
-      lib = lib.filter(function (x) { return x.id !== id; }); delete porId[id];
+      lib = lib.filter(function (x) { return x.id !== id; }); delete porId[id]; delete fontes[id]; delete permissao[id];
       var iFila = fila.indexOf(id);
       if (iFila >= 0) { fila.splice(iFila, 1); if (iFila < pos) pos--; }
       origem = origem.filter(function (x) { return x !== id; });
@@ -455,14 +586,20 @@
     var id = fila[p], f = porId[id], meu = ++fichaToque;
     if (!f) { fila.splice(p, 1); origem = origem.filter(function (x) { return x !== id; }); if (fila.length) tocarPos(Math.min(p, fila.length - 1), comecar); else parar(); return; }
     pos = p; sel = id; mostrarFaixa(); marcarTocando();
-    pegar('arquivos', id).then(function (r) {
+    var estado = estadoDe(id);
+    obterArquivo(id).then(function (blob) {
       if (meu !== fichaToque) return;
-      if (!r || !r.blob) { dizer('O arquivo de "' + f.titulo + '" sumiu do aparelho.'); return; }
+      if (!blob) {
+        dizer(estado === 'off' ? '"' + f.titulo + '" está sem arquivo. Toque em Reconectar e escolha as músicas do celular.' : estado === 'perm' ? 'Falta permitir o acesso a "' + f.titulo + '". Toque em Reconectar.' : 'Não consegui ler "' + f.titulo + '" no aparelho (apagada ou movida?).');
+        estadoToque();
+        if (comecar !== false && fila.length > 1 && errosSeguidos < Math.min(fila.length, 5) && proximaPos(fila.length, pos, repetir, false) >= 0) { errosSeguidos++; setTimeout(function () { if (meu === fichaToque) proximaFaixa(true); }, 400); }
+        return;
+      }
       var antiga = urlAtual;
-      urlAtual = URL.createObjectURL(r.blob); audio.src = urlAtual;
+      urlAtual = URL.createObjectURL(blob); audio.src = urlAtual;
       if (antiga) { try { URL.revokeObjectURL(antiga); } catch (e) { /* ok */ } }
       if (comecar !== false) tocar();
-    }, function () { dizer('Não consegui abrir o arquivo desta música.'); });
+    });
   }
   function tocar() {
     if (ctxAudio && ctxAudio.state === 'suspended') { try { ctxAudio.resume(); } catch (e) { /* ok */ } }
@@ -657,6 +794,8 @@
     '.mu-l.sel{outline:1px solid var(--bd2,#37e6ff88);background:var(--panel2,#0e2938)}.mu-l.tocando{color:var(--c,#37e6ff);font-weight:700}.mu-l>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}',
     '.mu-l .num{text-align:center;color:var(--mut,#7fb7c4);font-size:12px;padding:0}.mu-l .t b{font-weight:inherit}.mu-l .t small{display:none;font-size:12px;font-weight:400;color:var(--mut,#7fb7c4);overflow:hidden;text-overflow:ellipsis}.mu-l .d{text-align:right;font-variant-numeric:tabular-nums;color:var(--mut,#7fb7c4)}',
     '.mu-l .mx{width:34px;height:34px;padding:0;border:0;border-radius:6px;background:transparent;cursor:pointer;color:var(--mut,#7fb7c4)}.mu-l .mx:hover{background:var(--bd,#37e6ff33);color:var(--t,#d6f7ff)}.mu-l .mx .mu-ic{width:18px;height:18px}',
+    '.mu-l.off{opacity:.55}.mu-l.off .t small{display:block;color:var(--c,#37e6ff)}',
+    '.mu-aviso{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:0 14px 8px;padding:8px 12px;border:1px solid var(--bd2,#37e6ff55);border-radius:8px;background:var(--panel2,#0e2938);font-size:13px;line-height:1.45}.mu-aviso p{margin:0;flex:1 1 220px;min-width:0}.mu-aviso .mu-b{height:34px}',
     '.mu-eq{display:inline-flex;align-items:flex-end;gap:2px;height:14px}.mu-eq i{display:block;width:3px;background:var(--c,#37e6ff);height:30%;animation:mu-eq .8s ease-in-out infinite alternate}.mu-eq i:nth-child(2){animation-delay:.25s}.mu-eq i:nth-child(3){animation-delay:.5s}.mu-eq.pausa i{animation-play-state:paused}@keyframes mu-eq{to{height:100%}}',
     '.mu-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px;padding:6px 8px 10px}.mu-card{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid transparent;border-radius:10px;background:transparent;cursor:pointer;text-align:left}.mu-card:hover{background:var(--panel2,#0e2938);border-color:var(--bd,#37e6ff33)}.mu-card b{font-size:13px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.mu-card small{font-size:12px;color:var(--mut,#7fb7c4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.mu-art{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:4px 10px;border:0;border-bottom:1px solid var(--bd,#37e6ff22);background:transparent;cursor:pointer;text-align:left;font-size:15px}.mu-art:hover{background:var(--panel2,#0e2938)}.mu-art span.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mu-art small{color:var(--mut,#7fb7c4);font-size:12px}',
@@ -729,20 +868,39 @@
   function resumoRodape() {
     if (!U.status || status) return;
     var total = lib.reduce(function (s, f) { return s + (f.dur || 0); }, 0), bytes = lib.reduce(function (s, f) { return s + (f.tam || 0); }, 0);
-    U.status.textContent = lib.length ? plural(lib.length, 'música', 'músicas') + ' · ' + tempoLongo(total) + ' · ' + tamanho(bytes) + (semBD ? ' · não será guardada ao fechar' : ' · guardadas só neste aparelho') : 'Biblioteca vazia';
+    U.status.textContent = lib.length ? plural(lib.length, 'música', 'músicas') + ' · ' + tempoLongo(total) + ' · ' + tamanho(bytes) + (semBD ? ' · lista não será guardada ao fechar' : ' · lidas direto do aparelho, sem cópia') : 'Biblioteca vazia';
   }
 
   function cabecalho(titulo, sub, acoes) {
     return h('div', { class: 'mu-cab' }, [h('div', {}, [h('h2', { text: titulo }), sub ? h('small', { text: sub }) : null]), h('div', { class: 'mu-cab-ac' }, acoes || [])]);
   }
   function acoesImportar() {
-    var a = [bt('', 'Adicionar músicas', IC.mais2, function () { U.arq.click(); }, 'Adicionar músicas')];
-    if (U.pasta) a.push(bt('', 'Adicionar uma pasta inteira', IC.pasta, function () { U.pasta.click(); }, 'Pasta'));
+    var a = [bt('', 'Adicionar músicas do aparelho', IC.mais2, abrirSeletor, 'Adicionar músicas')];
+    if (U.pasta || (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function')) a.push(bt('', 'Adicionar uma pasta inteira', IC.pasta, abrirPasta, 'Pasta'));
     return a;
   }
+  function aviso() {   // faixas que precisam de permissão/arquivo, e cópias antigas que ainda ocupam o navegador
+    var c = contagens(); if (!c.perm && !c.off && !c.legado) return null;
+    var caixa = h('div', { class: 'mu-aviso', role: 'status' });
+    if (c.perm || c.off) {
+      var t = [];
+      if (c.perm) t.push(plural(c.perm, 'música precisa', 'músicas precisam') + ' de permissão para ser lida do celular.');
+      if (c.off) t.push(plural(c.off, 'música está sem arquivo', 'músicas estão sem arquivo') + ': escolha-as de novo no celular para tocar (o Paulus reconhece pelo nome e tamanho).');
+      caixa.appendChild(h('p', { text: t.join(' ') }));
+      caixa.appendChild(bt('', c.perm ? 'Permitir acesso' : 'Reconectar', IC.mais2, reconectar, c.perm ? 'Permitir acesso' : 'Reconectar'));
+    }
+    if (c.legado) {
+      var bytes = lib.reduce(function (n, f) { return n + (fontes[f.id] && fontes[f.id].legado ? f.tam || 0 : 0); }, 0);
+      caixa.appendChild(h('p', { text: plural(c.legado, 'música ainda está copiada', 'músicas ainda estão copiadas') + ' no navegador (' + tamanho(bytes) + '). Libere esse espaço: o áudio passa a ser lido direto do celular.' }));
+      caixa.appendChild(bt('', 'Liberar espaço', IC.x, function () {
+        modal({ titulo: 'Liberar espaço', texto: 'Apagar as ' + tamanho(bytes) + ' de cópias guardadas no navegador? As músicas continuam na lista (com capa e playlists). Para tocar, toque em Reconectar e escolha os arquivos do celular de novo. Os arquivos originais não são alterados.', sim: 'Apagar cópias' }).then(function (ok) { if (ok) liberarEspaco(); });
+      }, 'Liberar espaço'));
+    }
+    return caixa;
+  }
   function vazio() {
-    var m = h('div', { class: 'mu-vazio' }, [icone(IC.nota), h('p', { text: 'Sua biblioteca está vazia. Arraste arquivos MP3 para esta janela ou toque em Adicionar músicas. Título, artista, álbum e capa são lidos do próprio arquivo. As músicas ficam guardadas só neste aparelho; nada é enviado pela internet.' })]);
-    m.appendChild(bt('', 'Adicionar músicas', IC.mais2, function () { U.arq.click(); }, 'Adicionar músicas'));
+    var m = h('div', { class: 'mu-vazio' }, [icone(IC.nota), h('p', { text: 'Sua biblioteca está vazia. Toque em Adicionar músicas e escolha os arquivos do celular. As músicas continuam onde estão: o Paulus não copia nada e só guarda título, artista e capa pequena, lidos do próprio arquivo. Nada é enviado pela internet.' })]);
+    m.appendChild(bt('', 'Adicionar músicas do aparelho', IC.mais2, abrirSeletor, 'Adicionar músicas'));
     return m;
   }
 
@@ -785,6 +943,7 @@
     var titulo = tituloDaVista();
     if (t === 'artista' || t === 'album') { ac.unshift(bt('', 'Voltar', 'M15 6l-6 6 6 6', function () { irPara(t === 'artista' ? 'artistas' : 'albuns'); }, 'Voltar')); }
     c.appendChild(cabecalho(titulo, sub, ac));
+    var av = aviso(); if (av) c.appendChild(av);
     if (t === 'fila') {
       var f = porId[fila[pos]];
       if (f) {
@@ -819,12 +978,12 @@
     desenharCorpo();
   }
   function linha(f, i) {
-    var atual = fila[pos] === f.id;
+    var atual = fila[pos] === f.id, est = estadoDe(f.id);
     var num = h('span', { class: 'num', role: 'gridcell' });
     if (atual) num.appendChild(h('span', { class: 'mu-eq' + (audio && audio.paused ? ' pausa' : ''), 'aria-label': 'Tocando' }, [h('i'), h('i'), h('i')])); else num.textContent = String(i);
-    var el = h('div', { class: 'mu-l' + (atual ? ' tocando' : '') + (sel === f.id ? ' sel' : ''), role: 'row', 'data-id': f.id, tabindex: '-1', draggable: 'true', 'aria-selected': sel === f.id ? 'true' : 'false' }, [
+    var el = h('div', { class: 'mu-l' + (atual ? ' tocando' : '') + (est !== 'ok' ? ' off' : '') + (sel === f.id ? ' sel' : ''), role: 'row', 'data-id': f.id, tabindex: '-1', draggable: 'true', 'aria-selected': sel === f.id ? 'true' : 'false' }, [
       num,
-      h('span', { class: 't', role: 'gridcell' }, [h('b', { text: f.titulo }), h('small', { text: [f.artista, f.album].filter(Boolean).join(' — ') })]),
+      h('span', { class: 't', role: 'gridcell' }, [h('b', { text: f.titulo }), h('small', { text: est === 'off' ? 'sem arquivo — toque em Reconectar' : est === 'perm' ? 'falta permitir o acesso' : [f.artista, f.album].filter(Boolean).join(' — ') })]),
       h('span', { class: 'a', role: 'gridcell', text: f.artista }), h('span', { class: 'b', role: 'gridcell', text: f.album }),
       h('span', { class: 'd', role: 'gridcell', text: tempo(f.dur) }),
       h('button', { type: 'button', class: 'mx', 'aria-label': 'Mais opções de ' + f.titulo, 'data-mx': '1' }, [icone(IC.mais)])
@@ -917,7 +1076,7 @@
     itens.push({ rot: 'Nova playlist…', fn: function () { novaLista([f.id]); } });
     itens.push('-');
     if (vista.tipo === 'lista') { var l = listaPorId(vista.alvo); if (l) itens.push({ rot: 'Remover desta playlist', fn: function () { removerDaLista(l, f.id); } }); }
-    itens.push({ rot: 'Remover da biblioteca…', perigo: true, fn: function () { modal({ titulo: 'Remover da biblioteca', texto: 'Remover "' + f.titulo + '" da biblioteca? O arquivo guardado no Paulus será apagado (o original no seu aparelho continua onde está).', sim: 'Remover' }).then(function (ok) { if (ok) removerFaixa(f.id); }); } });
+    itens.push({ rot: 'Remover da biblioteca…', perigo: true, fn: function () { modal({ titulo: 'Remover da biblioteca', texto: 'Remover "' + f.titulo + '" da biblioteca? Só sai da lista do Paulus: o arquivo no seu aparelho continua onde está.', sim: 'Remover' }).then(function (ok) { if (ok) removerFaixa(f.id); }); } });
     abrirMenu(itens, x, y);
   }
   function menuLista(l, alvo) {
@@ -982,7 +1141,7 @@
     var tBusca = 0; busc.addEventListener('input', function () { clearTimeout(tBusca); tBusca = setTimeout(function () { busca = busc.value; desenharCorpo(); }, 140); });
     U.busca = busc;
     U.lado = h('nav', { class: 'mu-lado', 'aria-label': 'Biblioteca' }); U.main = h('main', { class: 'mu-main' }); U.status = h('span', { role: 'status', 'aria-live': 'polite' });
-    U.arq = h('input', { type: 'file', accept: '.mp3,audio/*', multiple: true, hidden: true, on: { change: function (e) { var l = e.target.files; importar(l).then(function () { e.target.value = ''; }); } } });
+    U.arq = h('input', { type: 'file', accept: '.mp3,audio/*', multiple: true, hidden: true, on: { change: function (e) { var l = e.target.files; importar(l).then(function () { e.target.value = ''; }); } } });   // plano B: vale nesta sessão
     var tdir = document.createElement('input'); U.pasta = ('webkitdirectory' in tdir) && !/Android|iPhone|iPad/i.test(navigator.userAgent) ? h('input', { type: 'file', webkitdirectory: '', multiple: true, hidden: true, on: { change: function (e) { var l = e.target.files; importar(l).then(function () { e.target.value = ''; }); } } }) : null;
     U.solta = h('div', { class: 'mu-solta', hidden: true, text: 'Solte aqui para adicionar à biblioteca' });
     painel = h('div', { class: 'mu-pn', role: 'dialog', 'aria-label': 'Música', hidden: true }, [
@@ -1055,12 +1214,18 @@
   // ================================================================ início
   function carregar() {
     return abrirBD().then(function (b) { bd = b; }, function () { bd = null; semBD = true; }).then(function () {
-      return Promise.all([todos('faixas'), todos('capas'), todos('listas')]);
+      return Promise.all([todos('faixas'), todos('capas'), todos('listas'), todos('arquivos')]);
     }).then(function (r) {
       lib = r[0].map(indexar); lib.forEach(function (f) { porId[f.id] = f; });
       r[1].forEach(function (c) { capas[c.id] = c.blob; });
       listas = r[2].map(function (l) { l.ids = Array.isArray(l.ids) ? l.ids : []; return l; });
-      carregado = true; desenharTudo();
+      r[3].forEach(function (a) {   // referências guardadas; cópias antigas (blob) só são marcadas, não ficam na memória
+        if (a.dir) pastas[a.id] = a.dir;
+        else if (a.handle) fontes[a.id] = { handle: a.handle };
+        else if (a.pasta) fontes[a.id] = { pasta: a.pasta, caminho: a.caminho || [] };
+        else if (a.blob) fontes[a.id] = { legado: true };
+      });
+      carregado = true; desenharTudo(); avaliar();
     }).catch(function () { carregado = true; semBD = true; desenharTudo(); });
   }
   function iniciar() {
