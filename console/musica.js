@@ -511,7 +511,7 @@
         return proximo();
       });
     }
-    return proximo().catch(function () { falhas++; }).then(function () {
+    return Promise.all([proximo(), proximo(), proximo()]).catch(function () { falhas++; }).then(function () {
       importando = false; desenharTudo(); avaliar();
       var p = [feitos ? plural(feitos, 'música adicionada', 'músicas adicionadas') : religados ? '' : 'Nada novo adicionado'];
       if (religados) p.push(plural(religados, 'música reconectada', 'músicas reconectadas'));
@@ -741,12 +741,19 @@
       return true;
     } catch (e) { analisador = null; return false; }
   }
+  var bufEspectro = null, ultimoQuadro = 0;
   function desenharEspectro() {
     rafId = 0;
     var cv = U.espectro; if (!cv || !aberto || mini || vista.tipo !== 'fila' || !visualizador || !analisador) return;
     var w = cv.clientWidth, hgt = cv.clientHeight; if (!w || !hgt) { rafId = requestAnimationFrame(desenharEspectro); return; }
     if (cv.width !== w) cv.width = w; if (cv.height !== hgt) cv.height = hgt;
-    var g = cv.getContext('2d'), dados = new Uint8Array(analisador.frequencyBinCount), n = 40, i, largura = w / n;
+    var g = cv.getContext('2d'), n = 40, i, largura = w / n;
+    var agoraF = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    if (document.hidden) return;   // segundo plano: volta sozinho pelo evento de visibilidade
+    if (agoraF - ultimoQuadro < 30) { rafId = requestAnimationFrame(desenharEspectro); return; }   // ~30 quadros/s bastam e poupam bateria
+    ultimoQuadro = agoraF;
+    if (!bufEspectro || bufEspectro.length !== analisador.frequencyBinCount) bufEspectro = new Uint8Array(analisador.frequencyBinCount);
+    var dados = bufEspectro;
     analisador.getByteFrequencyData(dados);
     g.clearRect(0, 0, w, hgt);
     if (!corEspectro) corEspectro = getComputedStyle(painel).getPropertyValue('--c').trim() || '#37e6ff';
@@ -759,6 +766,7 @@
     if (!audio.paused) rafId = requestAnimationFrame(desenharEspectro);
   }
   function iniciarEspectro() { if (!rafId && visualizador && analisador && !audio.paused) { corEspectro = ''; rafId = requestAnimationFrame(desenharEspectro); } }
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', function () { if (!document.hidden) { ultimoSeg = -1; if (audio) atualizarProgresso(); iniciarEspectro(); } });
   function alternarVisualizador() {
     if (!visualizador && !ligarAnalisador()) { dizer('Este navegador não deixou ligar o visualizador.'); return; }
     visualizador = !visualizador; gravarPref();
@@ -887,7 +895,7 @@
     return '';
   }
   function irPara(tipo, alvo) { vista = { tipo: tipo, alvo: alvo || '' }; ordemLista = { chave: '', dir: 1 }; if (tipo !== 'musicas' && tipo !== 'artistas' && tipo !== 'albuns') { /* mantém a busca */ } desenharTudo(); if (U.scroll) U.scroll.scrollTop = 0; }
-  function desenharTudo() { if (!painel) { atualizarBotao(); return; } desenharLado(); desenharCorpo(); resumoRodape(); atualizarBotao(); }
+  function desenharTudo() { if (!painel || !aberto) { atualizarBotao(); return; } desenharLado(); desenharCorpo(); resumoRodape(); atualizarBotao(); }
 
   function desenharLado() {
     if (!U.lado) return;
@@ -955,9 +963,10 @@
     return m;
   }
 
+  var pintura = 0;
   function desenharCorpo() {
     if (!U.main) return;
-    var c = U.main; c.textContent = ''; linhas = {}; U.espectro = null; U.scroll = null;
+    var c = U.main; c.textContent = ''; linhas = {}; U.espectro = null; U.scroll = null; pintura++;
     var t = vista.tipo, q = busca;
     if (!lib.length && !listas.length && t !== 'fila') { c.appendChild(cabecalho('Músicas', '', acoesImportar())); c.appendChild(vazio()); return; }
     if (t === 'artistas') {
@@ -1018,9 +1027,18 @@
       cab('titulo', 'Título', 't'), cab('artista', 'Artista', 'a'), cab('album', 'Álbum', 'b'), cab('dur', 'Tempo', 'd'), h('span')
     ]);
     sc3.appendChild(hd);
+    var PRIMEIRAS = 100, LOTE = 250, minha = pintura;
     var frag = document.createDocumentFragment();
-    itens.forEach(function (f, i) { frag.appendChild(linha(f, i + 1)); });
+    itens.slice(0, PRIMEIRAS).forEach(function (f, i) { frag.appendChild(linha(f, i + 1)); });
     sc3.appendChild(frag); c.appendChild(sc3);
+    var proxima = PRIMEIRAS;
+    (function resto() {
+      if (minha !== pintura || proxima >= itens.length || !sc3.parentNode) return;
+      var fr = document.createDocumentFragment(), ate = Math.min(itens.length, proxima + LOTE);
+      for (; proxima < ate; proxima++) fr.appendChild(linha(itens[proxima], proxima + 1));
+      sc3.appendChild(fr);
+      setTimeout(resto, 16);
+    })();
     iniciarEspectro();
   }
   function ordenarPor(chave) {
@@ -1047,12 +1065,15 @@
   }
   function marcarTocando() {
     if (!U.main) return;
-    Object.keys(linhas).forEach(function (id) {
-      var el = linhas[id], atual = fila[pos] === id, num = el.querySelector('.num');
-      el.classList.toggle('tocando', atual);
+    var novo = fila[pos] || '';
+    function marca(el, atual) {
+      var num = el.querySelector('.num'); el.classList.toggle('tocando', atual);
       if (atual && num && !num.querySelector('.mu-eq')) { num.textContent = ''; num.appendChild(h('span', { class: 'mu-eq' + (audio.paused ? ' pausa' : '') }, [h('i'), h('i'), h('i')])); }
       else if (!atual && num && num.querySelector('.mu-eq')) { var k = Array.prototype.indexOf.call(el.parentNode.children, el); num.textContent = String(k); }
-    });
+    }
+    var antes = U.main.querySelectorAll('.mu-l.tocando'), j;
+    for (j = 0; j < antes.length; j++) if (antes[j].getAttribute('data-id') !== novo) marca(antes[j], false);
+    if (novo && linhas[novo]) marca(linhas[novo], true);
     if (vista.tipo === 'fila') desenharCorpo();
   }
   function desenharFilaSeVisivel() { desenharLado(); if (vista.tipo === 'fila') desenharCorpo(); }
@@ -1065,16 +1086,23 @@
     U.titulo.textContent = f ? f.titulo : 'Nada tocando';
     U.sub.textContent = f ? [f.artista, f.album].filter(Boolean).join(' — ') || 'Artista desconhecido' : lib.length ? 'Escolha uma música ou toque em Tocar' : 'Adicione MP3 para começar';
     var nova = capaEl(f && f.capa, ''); U.capa.parentNode.replaceChild(nova, U.capa); U.capa = nova;
-    atualizarProgresso();
+    ultimoSeg = -1; ultimoMilesimo = -1; atualizarProgresso();
   }
+  var ultimoSeg = -1, ultimoMilesimo = -1;
   function atualizarProgresso() {
     if (!U.barra) return;
     var d = audio && isFinite(audio.duration) ? audio.duration : 0, t = audio ? audio.currentTime : 0;
     if (!d) { var f = porId[fila[pos]]; d = f ? f.dur || 0 : 0; }
-    U.t0.textContent = tempo(t); U.t1.textContent = d ? '-' + tempo(Math.max(0, d - t)) : '--:--';
-    if (!arrastando) U.barra.value = d ? String(Math.round(t / d * 1000)) : '0';
-    U.barra.setAttribute('aria-valuetext', tempo(t) + ' de ' + (d ? tempo(d) : 'tempo desconhecido'));
     var agora = Date.now();
+    if (aberto && !document.hidden) {   // fechado ou em segundo plano: nada para pintar
+      var seg = Math.floor(t), mil = d ? Math.round(t / d * 1000) : 0;
+      if (seg !== ultimoSeg) {
+        ultimoSeg = seg;
+        U.t0.textContent = tempo(t); U.t1.textContent = d ? '-' + tempo(Math.max(0, d - t)) : '--:--';
+        U.barra.setAttribute('aria-valuetext', tempo(t) + ' de ' + (d ? tempo(d) : 'tempo desconhecido'));
+      }
+      if (!arrastando && mil !== ultimoMilesimo) { ultimoMilesimo = mil; U.barra.value = String(mil); }
+    }
     if (agora - ultimaPos > 1000 && d && 'mediaSession' in navigator && navigator.mediaSession.setPositionState) {
       ultimaPos = agora; try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(t, d), playbackRate: audio.playbackRate || 1 }); } catch (e) { /* ok */ }
     }
@@ -1084,7 +1112,7 @@
     if (U.play) { U.play.replaceChild(icone(tocando ? IC.pausa : IC.play), U.play.firstChild); U.play.setAttribute('aria-label', tocando ? 'Pausar' : 'Tocar'); U.play.title = tocando ? 'Pausar (espaço)' : 'Tocar (espaço)'; }
     if (botao) { botao.classList.toggle('tocando', tocando); botao.setAttribute('aria-label', tocando && porId[fila[pos]] ? 'Música: tocando ' + porId[fila[pos]].titulo : 'Música'); }
     if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = tocando ? 'playing' : (pos >= 0 ? 'paused' : 'none'); } catch (e) { /* ok */ } }
-    Object.keys(linhas).forEach(function (id) { var eq = linhas[id].querySelector('.mu-eq'); if (eq) eq.classList.toggle('pausa', !tocando); });
+    if (U.main) { var eqs = U.main.querySelectorAll('.mu-eq'), q; for (q = 0; q < eqs.length; q++) eqs[q].classList.toggle('pausa', !tocando); }
     if (tocando) iniciarEspectro();
     if (tocando !== ultimoTocando) { ultimoTocando = tocando; try { window.dispatchEvent(new CustomEvent('paulus:musica', { detail: { tocando: tocando, faixa: tocando && porId[fila[pos]] ? porId[fila[pos]].titulo : '' } })); } catch (e2) { /* ok */ } }
   }
