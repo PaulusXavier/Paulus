@@ -9,11 +9,21 @@
 (function () {
   'use strict';
 
+  // Botão Voltar do Android fecha o painel em vez de sair do app (pilha compartilhada entre música e vídeo).
+  var pilha = window.__paulusPilha = window.__paulusPilha || [];
+  if (!window.__paulusPilhaOk && typeof window.addEventListener === 'function') {
+    window.__paulusPilhaOk = 1; window.__paulusIgn = 0;
+    window.addEventListener('popstate', function () { if (window.__paulusIgn > 0) { window.__paulusIgn--; return; } var f = pilha.pop(); if (f) f(); });
+  }
+  function empilhar(fecha) { if (pilha.indexOf(fecha) >= 0) return; try { history.pushState({ paulusPlayer: 1 }, ''); pilha.push(fecha); } catch (e) { /* sem histórico */ } }
+  function desempilhar(fecha) { var i = pilha.indexOf(fecha); if (i < 0) return; pilha.splice(i, 1); try { window.__paulusIgn++; history.back(); } catch (e) { window.__paulusIgn--; } }
+
   var CHAVE = 'paulus_musica_v1';
   var BD = 'paulus_musica';
   var MAX_TAG = 24 * 1024 * 1024;   // tag ID3 maior que isso é ignorada (capa gigante ou arquivo estranho)
 
   // ================================================================ texto e tempo (puros)
+  var COM_MOUSE = true; try { COM_MOUSE = typeof matchMedia === 'undefined' || matchMedia('(hover:hover) and (pointer:fine)').matches; } catch (e) { /* ok */ }
   function z(n) { return (n < 10 ? '0' : '') + n; }
   function simples(t) {
     t = String(t == null ? '' : t).toLowerCase();
@@ -66,7 +76,7 @@
       if (c < 0x80) s += String.fromCharCode(c);
       else if (c >= 0xC2 && c < 0xE0 && i < b.length) { c2 = b[i++]; s += String.fromCharCode(((c & 31) << 6) | (c2 & 63)); }
       else if (c >= 0xE0 && c < 0xF0 && i + 1 < b.length) { c2 = b[i++]; c3 = b[i++]; s += String.fromCharCode(((c & 15) << 12) | ((c2 & 63) << 6) | (c3 & 63)); }
-      else if (c >= 0xF0 && c < 0xF5 && i + 2 < b.length) { c2 = b[i++]; c3 = b[i++]; c4 = b[i++]; cp = ((c & 7) << 18) | ((c2 & 63) << 12) | ((c3 & 63) << 6) | (c4 & 63) - 0x10000; s += String.fromCharCode(0xD800 + (cp >> 10), 0xDC00 + (cp & 1023)); }
+      else if (c >= 0xF0 && c < 0xF5 && i + 2 < b.length) { c2 = b[i++]; c3 = b[i++]; c4 = b[i++]; cp = (((c & 7) << 18) | ((c2 & 63) << 12) | ((c3 & 63) << 6) | (c4 & 63)) - 0x10000; s += String.fromCharCode(0xD800 + (cp >> 10), 0xDC00 + (cp & 1023)); }
       else s += '�';
     }
     return s;
@@ -125,7 +135,7 @@
       p = fim;
       var corpo = dados.subarray(ini, fim), pular = false;
       if (ver === 3 && (fl2 & 0xC0)) pular = true;                        // comprimido ou criptografado
-      if (ver === 4) { if (fl2 & 0x0C) pular = true; if (!pular && (fl2 & 0x01) && corpo.length > 4) corpo = corpo.subarray(4); if (!pular && (fl2 & 0x02)) corpo = desproteger(corpo); }
+      if (ver === 4) { if (fl2 & 0x0C) pular = true; if (!pular && (fl2 & 0x01) && corpo.length > 4) corpo = corpo.subarray(4); if (!pular && ((fl2 & 0x02) || (flags & 0x80))) corpo = desproteger(corpo); }
       if (pular || !corpo.length) continue;
       if (id === 'TIT2' || id === 'TT2') r.titulo = textoDoQuadro(corpo) || r.titulo;
       else if (id === 'TPE1' || id === 'TP1') r.artista = textoDoQuadro(corpo) || r.artista;
@@ -261,13 +271,14 @@
   // ================================================================ estado
   var lib = [], porId = {}, capas = {}, capaUrls = {}, listas = [];
   // Onde está o áudio de cada faixa (nunca copiado): {arq:File} só nesta sessão | {handle} arquivo do aparelho | {pasta,caminho} dentro de uma pasta liberada | {legado:true} cópia antiga no navegador
-  var fontes = {}, pastas = {}, permissao = {}, avaliando = 0;
+  var fontes = {}, pastas = {}, permissao = {}, avaliando = 0, quebrada = {};   // quebrada[id]: o arquivo guardado não abre mais (apagado ou movido)
   var vista = { tipo: 'musicas', alvo: '' };             // musicas | artistas | albuns | fila | lista(alvo=id) | artista(alvo) | album(alvo)
   var busca = '', ordem = { chave: 'artista', dir: 1 }, ordemLista = { chave: '', dir: 1 }, sel = '';
   var fila = [], origem = [], pos = -1, repetir = 'off', aleatorio = false, volume = 0.8, mudo = false, visualizador = false;
   var audio = null, urlAtual = '', fichaToque = 0, errosSeguidos = 0, arrastando = false, carregado = false, status = '', importando = false;
   var painel = null, botao = null, aberto = false, mini = false, U = {}, linhas = {}, lidos = null;
-  var ultimoTocando = false, ctxAudio = null, analisador = null, rafId = 0, menuAberto = false, modalAberto = false, ultimaPos = 0;
+  var soneca = { fim: 0, id: 0, rotulo: '' };
+  var ultimoTocando = false, ctxAudio = null, analisador = null, srcNo = null, corEspectro = '', rafId = 0, menuAberto = false, modalAberto = false, ultimaPos = 0;
 
   function lerPref() {
     try {
@@ -351,6 +362,7 @@
   }
   // ---------------------------------------------------------------- fontes do áudio (referências, sem cópia)
   function ligarFonte(id, item) {   // registra a fonte na memória e devolve o que deve ser persistido (ou null)
+    delete quebrada[id];
     if (item.pasta && item.caminho) { fontes[id] = { pasta: item.pasta, caminho: item.caminho }; return { id: id, pasta: item.pasta, caminho: item.caminho }; }
     if (item.handle) { fontes[id] = { handle: item.handle }; return { id: id, handle: item.handle }; }
     fontes[id] = { arq: item.arq }; return null;
@@ -385,6 +397,7 @@
   function estadoDe(id) {
     var s = fontes[id]; if (!s) return 'off';
     if (s.arq || s.legado) return 'ok';
+    if (quebrada[id]) return 'off';
     var h = s.handle || pastas[s.pasta]; if (!h) return 'off';
     var q = permissao[s.handle ? id : s.pasta]; return q === undefined || q === 'granted' || !h.queryPermission ? 'ok' : 'perm';
   }
@@ -482,7 +495,7 @@
       if (lote[k]) { repetidos++; return proximo(); }
       lote[k] = 1;
       if (existe[k]) {   // já está na biblioteca: se faltava o arquivo (ou só havia cópia temporária), religa ao arquivo escolhido agora
-        var fid = existe[k], precisa = !fontes[fid] || (!persistente(fid) && (it.handle || it.pasta));
+        var fid = existe[k], precisa = !fontes[fid] || estadoDe(fid) !== 'ok' || (!persistente(fid) && (it.handle || it.pasta));
         if (!precisa) { repetidos++; return proximo(); }
         var reg = ligarFonte(fid, it);
         return (reg ? gravar([['arquivos', reg]]) : Promise.resolve()).then(function () { religados++; }, function () { falhas++; }).then(proximo);
@@ -492,7 +505,7 @@
         return proximo();
       });
     }
-    return proximo().then(function () {
+    return proximo().catch(function () { falhas++; }).then(function () {
       importando = false; desenharTudo(); avaliar();
       var p = [feitos ? plural(feitos, 'música adicionada', 'músicas adicionadas') : religados ? '' : 'Nada novo adicionado'];
       if (religados) p.push(plural(religados, 'música reconectada', 'músicas reconectadas'));
@@ -556,11 +569,11 @@
   // ================================================================ reprodução
   function criarAudio() {
     audio = document.createElement('audio'); audio.preload = 'auto'; audio.setAttribute('playsinline', ''); audio.style.display = 'none';
-    audio.volume = mudo ? 0 : volume;
+    audio.volume = mudo ? 0 : volume; audio.loop = repetir === 'one';
     document.body.appendChild(audio);
     audio.addEventListener('timeupdate', atualizarProgresso);
     audio.addEventListener('durationchange', function () { atualizarProgresso(); corrigirDuracao(); });
-    audio.addEventListener('play', function () { errosSeguidos = 0; estadoToque(); });
+    audio.addEventListener('play', function () { errosSeguidos = 0; sessaoMidia(true); estadoToque(); });
     audio.addEventListener('pause', estadoToque);
     audio.addEventListener('ended', terminou);
     audio.addEventListener('error', function () {
@@ -578,7 +591,7 @@
   function terminou() {
     var p = proximaPos(fila.length, pos, repetir, true);
     if (p < 0) { try { audio.currentTime = 0; } catch (e) { /* ok */ } estadoToque(); return; }
-    if (p === 0 && pos === fila.length - 1 && aleatorio && repetir === 'all' && fila.length > 2) { fila = embaralhar(fila); }
+    if (p === 0 && pos === fila.length - 1 && aleatorio && repetir === 'all' && fila.length > 2) { var ultima = fila[fila.length - 1]; fila = embaralhar(fila); if (fila[0] === ultima) { fila.push(fila.shift()); } }
     tocarPos(p, true);
   }
   function tocarPos(p, comecar) {
@@ -590,6 +603,7 @@
     obterArquivo(id).then(function (blob) {
       if (meu !== fichaToque) return;
       if (!blob) {
+        if (estado === 'ok' && fontes[id] && !fontes[id].arq && !fontes[id].legado) { quebrada[id] = true; desenharTudo(); estado = 'off'; }
         dizer(estado === 'off' ? '"' + f.titulo + '" está sem arquivo. Toque em Reconectar e escolha as músicas do celular.' : estado === 'perm' ? 'Falta permitir o acesso a "' + f.titulo + '". Toque em Reconectar.' : 'Não consegui ler "' + f.titulo + '" no aparelho (apagada ou movida?).');
         estadoToque();
         if (comecar !== false && fila.length > 1 && errosSeguidos < Math.min(fila.length, 5) && proximaPos(fila.length, pos, repetir, false) >= 0) { errosSeguidos++; setTimeout(function () { if (meu === fichaToque) proximaFaixa(true); }, 400); }
@@ -635,7 +649,7 @@
     fila = m.fila; origem = m.origem; tocarPos(m.pos, true); desenharFilaSeVisivel();
   }
   function tocarVista(aleat) {
-    var ids = (vista.tipo === 'artistas' || vista.tipo === 'albuns' ? ordenar(lib, ordem.chave, ordem.dir) : listaDaVista()).map(function (f) { return f.id; });
+    var ids = (vista.tipo === 'artistas' || vista.tipo === 'albuns' ? ordenar(filtrar(lib, busca), ordem.chave, ordem.dir) : listaDaVista()).map(function (f) { return f.id; });
     if (!ids.length) { dizer('A biblioteca está vazia. Adicione alguns MP3 primeiro.'); if (!aberto) mostrar(true); return; }
     if (aleat && !aleatorio) { aleatorio = true; gravarPref(); desenharControles(); }
     tocarIds(ids, aleatorio ? Math.floor(Math.random() * ids.length) : Math.max(0, ids.indexOf(sel)));
@@ -657,7 +671,32 @@
     if (pos >= 0 && fila.length) fila = reordenarFila(fila, origem, pos, aleatorio, Math.random);
     gravarPref(); desenharControles(); desenharFilaSeVisivel();
   }
-  function mudarRepetir() { repetir = repetir === 'off' ? 'all' : repetir === 'all' ? 'one' : 'off'; gravarPref(); desenharControles(); }
+  function mudarRepetir() { repetir = repetir === 'off' ? 'all' : repetir === 'all' ? 'one' : 'off'; if (audio) audio.loop = repetir === 'one'; gravarPref(); desenharControles(); }
+  // ---- temporizador de soneca (dormir ouvindo): pausa no fim, com o volume descendo nos últimos 15 s
+  function sonecaTick() {
+    if (!soneca.fim) return;
+    var falta = soneca.fim - Date.now();
+    if (falta <= 0) { desligarSoneca(true); return; }
+    if (audio && falta < 15000) audio.volume = (mudo ? 0 : volume) * (falta / 15000);
+    if (U.soneca) U.soneca.title = 'Soneca: faltam ' + Math.ceil(falta / 60000) + ' min';
+  }
+  function ligarSoneca(min) {
+    desligarSoneca(false); soneca.fim = Date.now() + min * 60000; soneca.id = setInterval(sonecaTick, 1000);
+    if (U.soneca) U.soneca.classList.add('on'); dizer('Soneca ligada: a música pausa em ' + min + ' min.');
+  }
+  function desligarSoneca(pausar) {
+    clearInterval(soneca.id); var tinha = !!soneca.fim; soneca.fim = 0; soneca.id = 0;
+    if (audio) audio.volume = mudo ? 0 : volume;
+    if (U.soneca) { U.soneca.classList.remove('on'); U.soneca.title = 'Soneca (dormir ouvindo)'; }
+    if (pausar && tinha) { pausar_(); dizer('Soneca: música pausada.'); }
+  }
+  function pausar_() { if (audio && !audio.paused) audio.pause(); }
+  function menuSoneca(alvo) {
+    var r = alvo.getBoundingClientRect(), it = [{ titulo: 'Pausar a música em' }];
+    [15, 30, 45, 60, 90].forEach(function (m) { it.push({ rot: m + ' minutos', fn: function () { ligarSoneca(m); } }); });
+    if (soneca.fim) { it.push('-'); it.push({ rot: 'Desligar a soneca', fn: function () { desligarSoneca(false); dizer('Soneca desligada.'); } }); }
+    abrirMenu(it, r.left, r.bottom);
+  }
   function mudarVolume(v, soDisplay) {
     volume = Math.max(0, Math.min(1, v)); if (volume > 0) mudo = false; else mudo = true;
     if (audio) audio.volume = mudo ? 0 : volume;
@@ -667,11 +706,11 @@
   function buscarTempo(s) { if (!audio || !isFinite(audio.duration)) return; audio.currentTime = Math.max(0, Math.min(audio.duration, s)); }
 
   // ---- Media Session: controles do sistema (tela de bloqueio, fones, teclas de mídia)
-  function sessaoMidia() {
+  function sessaoMidia(reassumir) {
     if (!('mediaSession' in navigator)) return;
     var ms = navigator.mediaSession, f = porId[fila[pos]];
     function acao(n, fn) { try { ms.setActionHandler(n, fn); } catch (e) { /* ação sem suporte */ } }
-    if (!ms._paulus) {
+    if (reassumir || !ms._paulus) {
       ms._paulus = true;
       acao('play', continuar); acao('pause', pausar); acao('previoustrack', faixaAnterior); acao('nexttrack', function () { proximaFaixa(false); });
       acao('seekbackward', function () { buscarTempo(audio.currentTime - 10); }); acao('seekforward', function () { buscarTempo(audio.currentTime + 10); });
@@ -691,7 +730,7 @@
       var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
       ctxAudio = new AC(); var src = ctxAudio.createMediaElementSource(audio);
       analisador = ctxAudio.createAnalyser(); analisador.fftSize = 128; analisador.smoothingTimeConstant = 0.78;
-      src.connect(analisador); analisador.connect(ctxAudio.destination);
+      srcNo = src; src.connect(analisador); analisador.connect(ctxAudio.destination);
       return true;
     } catch (e) { analisador = null; return false; }
   }
@@ -703,8 +742,8 @@
     var g = cv.getContext('2d'), dados = new Uint8Array(analisador.frequencyBinCount), n = 40, i, largura = w / n;
     analisador.getByteFrequencyData(dados);
     g.clearRect(0, 0, w, hgt);
-    var cor = getComputedStyle(painel).getPropertyValue('--c').trim() || '#37e6ff';
-    g.fillStyle = cor;
+    if (!corEspectro) corEspectro = getComputedStyle(painel).getPropertyValue('--c').trim() || '#37e6ff';
+    g.fillStyle = corEspectro;
     for (i = 0; i < n; i++) {
       var v = dados[Math.floor(i * dados.length * 0.75 / n)] / 255, bh = Math.max(2, v * hgt);
       g.globalAlpha = 0.35 + v * 0.65; g.fillRect(i * largura + 1, hgt - bh, Math.max(1, largura - 2), bh);
@@ -712,10 +751,12 @@
     g.globalAlpha = 1;
     if (!audio.paused) rafId = requestAnimationFrame(desenharEspectro);
   }
-  function iniciarEspectro() { if (!rafId && visualizador && analisador && !audio.paused) rafId = requestAnimationFrame(desenharEspectro); }
+  function iniciarEspectro() { if (!rafId && visualizador && analisador && !audio.paused) { corEspectro = ''; rafId = requestAnimationFrame(desenharEspectro); } }
   function alternarVisualizador() {
     if (!visualizador && !ligarAnalisador()) { dizer('Este navegador não deixou ligar o visualizador.'); return; }
-    visualizador = !visualizador; gravarPref(); desenharCorpo(); iniciarEspectro();
+    visualizador = !visualizador; gravarPref();
+    if (srcNo && ctxAudio) { try { srcNo.disconnect(); if (visualizador) { srcNo.connect(analisador); } else { srcNo.connect(ctxAudio.destination); } } catch (e) { /* ok */ } }
+    desenharCorpo(); iniciarEspectro();
   }
 
   // ================================================================ interface: construção
@@ -746,6 +787,7 @@
     nota: 'M9 18V5l11-2v13|M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z|M20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
     pessoa: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M4 21a8 8 0 0 1 16 0', disco: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
     fila: 'M4 6h16|M4 12h10|M4 18h7|M17 14l4 3-4 3z', lista: 'M4 6h12|M4 12h12|M4 18h8|M19 14v6|M16 17h6', busca: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z|M20 20l-4-4',
+    relogio: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z|M12 7v5l3 2',
     barras: 'M5 20V10|M10 20V4|M15 20v-7|M20 20V8', mais2: 'M12 5v14|M5 12h14', pasta: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'
   };
   function bt(cls, rotulo, d, fn, extra) {
@@ -808,6 +850,7 @@
     '.mu-top{gap:8px;padding:8px}.mu-disp{order:-1;flex-basis:100%}.mu-vol input{width:70px}.mu-busca{flex:1;width:auto;min-width:110px}.mu-dir{flex:1 1 auto}',
     '.mu-corpo{flex-direction:column}.mu-lado{flex-direction:row;width:auto;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid var(--bd,#37e6ff33);padding:6px;gap:4px;align-items:center}.mu-lado h3{display:none}.mu-lado .it{width:auto;white-space:nowrap;flex:none}.mu-lado .it small{display:none}.mu-pl{flex:none}.mu-pl .ed{opacity:1;width:28px}',
     '.mu-hd,.mu-l{grid-template-columns:30px minmax(0,1fr) 50px 36px}.mu-hd .a,.mu-hd .b,.mu-l .a,.mu-l .b{display:none}.mu-l .t small{display:block}.mu-l{min-height:52px}.mu-cab h2{font-size:17px}.mu-capa.g{width:110px;height:110px}.mu-grade{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}}',
+    '@media(pointer:coarse){.mu-pn{top:calc(var(--hh,56px) + var(--sat,0px) + 4px);bottom:6px;left:6px;right:6px;width:auto;height:auto;touch-action:manipulation;overscroll-behavior:contain}.mu-pn.mini{bottom:auto}.mu-b{min-width:46px;height:46px}.mu-b.grande{width:52px;height:52px}.mu-pn input[type=range]{height:34px}.mu-lado .it{min-height:46px}.mu-l{min-height:54px}.mu-l .mx{width:44px;height:44px}.mu-pl .ed{opacity:1;width:40px;height:40px}.mu-menu button{min-height:46px}.mu-cab-ac .mu-b{height:44px}}',
     '@media(prefers-reduced-motion:reduce){#mu.tocando svg,.mu-eq i{animation:none}}'
   ].join('');
 
@@ -981,7 +1024,7 @@
     var atual = fila[pos] === f.id, est = estadoDe(f.id);
     var num = h('span', { class: 'num', role: 'gridcell' });
     if (atual) num.appendChild(h('span', { class: 'mu-eq' + (audio && audio.paused ? ' pausa' : ''), 'aria-label': 'Tocando' }, [h('i'), h('i'), h('i')])); else num.textContent = String(i);
-    var el = h('div', { class: 'mu-l' + (atual ? ' tocando' : '') + (est !== 'ok' ? ' off' : '') + (sel === f.id ? ' sel' : ''), role: 'row', 'data-id': f.id, tabindex: '-1', draggable: 'true', 'aria-selected': sel === f.id ? 'true' : 'false' }, [
+    var el = h('div', { class: 'mu-l' + (atual ? ' tocando' : '') + (est !== 'ok' ? ' off' : '') + (sel === f.id ? ' sel' : ''), role: 'row', 'data-id': f.id, tabindex: '-1', draggable: COM_MOUSE ? 'true' : false, 'aria-selected': sel === f.id ? 'true' : 'false' }, [
       num,
       h('span', { class: 't', role: 'gridcell' }, [h('b', { text: f.titulo }), h('small', { text: est === 'off' ? 'sem arquivo — toque em Reconectar' : est === 'perm' ? 'falta permitir o acesso' : [f.artista, f.album].filter(Boolean).join(' — ') })]),
       h('span', { class: 'a', role: 'gridcell', text: f.artista }), h('span', { class: 'b', role: 'gridcell', text: f.album }),
@@ -1136,6 +1179,7 @@
     U.rep = bt('', 'Repetir', IC.rep, mudarRepetir, ' ');
     U.vol = h('input', { type: 'range', min: '0', max: '100', value: '80', step: '1', 'aria-label': 'Volume', on: { input: function (e) { mudarVolume(e.target.value / 100, true); }, change: function (e) { mudarVolume(e.target.value / 100); } } });
     U.mudo = bt('', 'Silenciar', IC.vol, alternarMudo);
+    U.soneca = bt('', 'Soneca (dormir ouvindo)', IC.relogio, function () { menuSoneca(U.soneca); });
     U.mini = bt('', 'Mini player', IC.mini, function () { mini = !mini; gravarPref(); desenharControles(); if (!mini) desenharTudo(); });
     var busc = h('input', { type: 'search', placeholder: 'Buscar', 'aria-label': 'Buscar na biblioteca', autocomplete: 'off', spellcheck: 'false' });
     var tBusca = 0; busc.addEventListener('input', function () { clearTimeout(tBusca); tBusca = setTimeout(function () { busca = busc.value; desenharCorpo(); }, 140); });
@@ -1149,7 +1193,7 @@
         h('div', { class: 'mu-ctl' }, [bt('', 'Música anterior', IC.ant, faixaAnterior), U.play, bt('', 'Próxima música', IC.prox, function () { proximaFaixa(false); })]),
         h('div', { class: 'mu-disp' }, [U.capa, h('div', { class: 'mu-info' }, [U.titulo, U.sub, h('div', { class: 'mu-prog' }, [U.t0, U.barra, U.t1])])]),
         h('div', { class: 'mu-vol' }, [U.mudo, U.vol]),
-        h('div', { class: 'mu-dir' }, [U.aleat, U.rep, h('label', { class: 'mu-busca' }, [icone(IC.busca), busc]), U.mini, bt('', 'Fechar (a música continua tocando)', IC.x, function () { mostrar(false); })])
+        h('div', { class: 'mu-dir' }, [U.aleat, U.rep, h('label', { class: 'mu-busca' }, [icone(IC.busca), busc]), U.soneca, U.mini, bt('', 'Fechar (a música continua tocando)', IC.x, function () { mostrar(false); })])
       ]),
       h('div', { class: 'mu-corpo' }, [U.lado, U.main]),
       h('div', { class: 'mu-rod' }, [U.status]),
@@ -1196,6 +1240,7 @@
     window.addEventListener('resize', fecharMenu);
     desenharControles(); mostrarFaixa(); estadoToque();
   }
+  function fecharPeloVoltar() { if (modalAberto) { /* o Voltar fecha só a janela de confirmação */ var m = painel && painel.querySelector('.mu-mod'); if (m) { m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); empilhar(fecharPeloVoltar); return; } } if (menuAberto) { fecharMenu(); empilhar(fecharPeloVoltar); return; } mostrar(false); }
   function selecionar(id) {
     if (sel === id) return;
     if (linhas[sel]) { linhas[sel].classList.remove('sel'); linhas[sel].setAttribute('aria-selected', 'false'); }
@@ -1203,12 +1248,14 @@
   }
   function mostrar(v) {
     if (!painel) criarPainel();
-    aberto = typeof v === 'boolean' ? v : !aberto; painel.hidden = !aberto;
+    var antes = aberto; aberto = typeof v === 'boolean' ? v : !aberto; painel.hidden = !aberto;
     if (botao) { botao.setAttribute('aria-expanded', String(aberto)); botao.classList.toggle('on', aberto); }
-    if (!aberto) { fecharMenu(); return; }
+    if (!aberto) { fecharMenu(); desempilhar(fecharPeloVoltar); return; }
+    if (!antes) empilhar(fecharPeloVoltar);
     desenharControles(); desenharTudo(); mostrarFaixa();
     if (!mini && lib.length === 0 && carregado === false) { /* biblioteca ainda carregando: desenha de novo quando terminar */ }
-    setTimeout(function () { try { if (!mini) U.busca.focus({ preventScroll: true }); } catch (e) { /* ok */ } }, 30);
+    var comMouse = true; try { comMouse = !window.matchMedia || window.matchMedia('(hover:hover)').matches; } catch (e0) { /* ok */ }
+    if (comMouse) setTimeout(function () { try { if (!mini) U.busca.focus({ preventScroll: true }); } catch (e) { /* ok */ } }, 30);
   }
 
   // ================================================================ início
@@ -1244,7 +1291,7 @@
     lerID3: lerID3, lerID3v1: lerID3v1, nomeDoArquivo: nomeDoArquivo, tempo: tempo, tempoLongo: tempoLongo, tamanho: tamanho, simples: simples,
     indexar: indexar, filtrar: filtrar, ordenar: ordenar, embaralhar: embaralhar, montarFila: montarFila, proximaPos: proximaPos, posAnterior: posAnterior, reordenarFila: reordenarFila, agrupar: agrupar, ehAudio: ehAudio,
     // controles
-    abrir: mostrar, tocar: com(continuar), pausar: pausar, proxima: function () { proximaFaixa(false); }, anterior: faixaAnterior, aleatorio: function (v) { mudarAleatorio(v); },
+    abrir: mostrar, sessao: function () { sessaoMidia(true); }, tocar: com(continuar), pausar: pausar, proxima: function () { proximaFaixa(false); }, anterior: faixaAnterior, aleatorio: function (v) { mudarAleatorio(v); },
     tocarTudo: com(function () { tocarVista(false); }), tocarAleatorio: com(function () { tocarVista(true); }), estado: function () { var f = porId[fila[pos]]; return { tocando: !!audio && !audio.paused, faixa: f ? f.titulo : '', artista: f ? f.artista : '', total: lib.length }; },
     importar: importar
   };
