@@ -1,4 +1,4 @@
-// Central de gráficos no estilo SPSS — lotes 1 a 8 (lote 1: P-P plot e resíduos da regressão (ZRESID × ZPRED). Números conferidos por cálculo independente.
+// Central de gráficos no estilo SPSS — lotes 1 a 9 (lote 1: P-P plot e resíduos da regressão (ZRESID × ZPRED). Números conferidos por cálculo independente.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -205,4 +205,56 @@ test('casos influentes: distância de Cook e alavancagem conferem com o statsmod
   assert.match(graficoDesenhar('distância de Cook de nota', csv).texto, /duas colunas numéricas/);
   const base = csv.trim().split(/\r?\n/); base.push('90;3,0;1;1;1;1;1;1;1;0;99,0');                // caso muito fora: aparece como influente
   assert.match(graficoDesenhar('casos influentes da regressão de nota em idade', base.join('\n')).texto, /Caso 121/);
+});
+
+// ------------------------------------------------------------------ lote 9: Q-Q destendenciado, histograma dos resíduos, histogramas em painéis
+const linhasCsv = (r) => r.csv.replace(/^\uFEFF/, '').trim().split(/\r?\n/).slice(1).map((l) => l.split(';'));
+const num = (t) => Number(String(t).replace(',', '.'));
+// normal padrão independente: CDF por erf (Abramowitz-Stegun 7.1.26) e inversa por bisseção
+const erf = (x) => { const t = 1 / (1 + 0.3275911 * Math.abs(x)), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; };
+const cdfN = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
+const invN = (p) => { let a = -8, b = 8; for (let i = 0; i < 80; i++) { const m = (a + b) / 2; if (cdfN(m) < p) a = m; else b = m; } return (a + b) / 2; };
+// tabela com uma coluna de categorias (turma A/B/C) por cima dos dados do SPSS
+const csvTurma = (() => { const L = csv.trim().split(/\r?\n/); return [L[0] + ';turma'].concat(L.slice(1).map((l, i) => l + ';' + 'ABC'[i % 3])).join('\n'); })();
+
+test('Q-Q destendenciado: desvio = observado − esperado na normal (posições de Blom) e a linha em zero é desenhada', () => {
+  const r = graficoDesenhar('qq destendenciado de nota', csv);
+  assert.equal(r.analise, 'qqd'); assert.ok(r.svg && !/NaN|undefined|Infinity/.test(r.svg));
+  const y = col('nota').sort((p, q) => p - q), m = media(y), s = dp(y), n = y.length, L = linhasCsv(r);
+  assert.equal(L.length, n);
+  L.forEach((l, i) => { const esp = m + s * invN((i + 1 - 0.375) / (n + 0.25)); assert.ok(Math.abs(num(l[1]) - y[i]) < 1e-9, 'observado ' + i); assert.ok(Math.abs(num(l[2]) - (y[i] - esp)) < 5e-3, 'desvio ' + i); assert.ok(Math.abs(num(l[3]) - esp) < 5e-3, 'esperado ' + i); });
+  assert.match(r.texto, /maior desvio/);
+  assert.match(graficoDesenhar('q-q normal destendenciado de nota por turma', csvTurma).texto, /A: maior desvio/);
+  assert.equal(graficoDesenhar('qq plot de nota', csv).analise, 'qq');            // o QQ comum continua o mesmo
+});
+
+test('histograma dos resíduos: contagens, média zero e DP conferem com os resíduos padronizados independentes', () => {
+  const r = graficoDesenhar('histograma dos resíduos da regressão de nota em idade', csv);
+  assert.equal(r.analise, 'reshist'); assert.ok(r.svg && !/NaN|undefined|Infinity/.test(r.svg));
+  const y = col('nota'), x = col('idade'), n = y.length, mx = media(x), my = media(y);
+  const b = x.reduce((s, v, i) => s + (v - mx) * (y[i] - my), 0) / x.reduce((s, v) => s + (v - mx) ** 2, 0), a = my - b * mx;
+  const e = y.map((v, i) => v - (a + b * x[i])), se = Math.sqrt(e.reduce((s, v) => s + v * v, 0) / (n - 2)), zr = e.map((v) => v / se);
+  const L = linhasCsv(r); assert.equal(L.reduce((s, l) => s + num(l[2]), 0), n);
+  L.forEach((l, i) => { const lo = num(l[0]), hi = num(l[1]), c = zr.filter((v) => v >= lo - 1e-9 && (i === L.length - 1 ? v <= hi + 1e-9 : v < hi - 1e-9)).length; assert.equal(num(l[2]), c, 'faixa ' + i); });
+  assert.ok(Math.abs(media(zr)) < 1e-9); assert.match(r.texto, new RegExp('DP|desvio-padrão ' + String(Math.round(dp(zr) * 1000) / 1000).replace('.', ',')));
+  assert.match(r.svg, /Média = /); assert.match(r.svg, /N = 120/);
+  assert.match(graficoDesenhar('histograma dos resíduos da regressão de nota', csv).texto, /duas colunas numéricas/);
+  assert.equal(graficoDesenhar('resíduos da regressão de nota em idade', csv).analise, 'residuos');   // o gráfico de dispersão dos resíduos continua o mesmo
+});
+
+test('histogramas em painéis: um painel por grupo, mesmas faixas, N, média e DP conferidos; "painéis" não vira pequenos múltiplos', () => {
+  const nota = col('nota'), g = nota.map((_, i) => 'ABC'[i % 3]);
+  ['histogramas de nota por turma', 'histogramas em painéis de nota por turma', 'histograma em painéis de nota por turma'].forEach((p) => assert.equal(graficoDesenhar(p, csvTurma).analise, 'histpaineis', p));
+  const r = graficoDesenhar('histogramas de nota por turma', csvTurma);
+  assert.ok(r.svg && !/NaN|undefined|Infinity/.test(r.svg)); assert.equal((r.svg.match(/Desvio padrão = /g) || []).length, 3);
+  const L = linhasCsv(r), grupos = ['A', 'B', 'C'];
+  grupos.forEach((k) => {
+    const xs = nota.filter((_, i) => g[i] === k), lk = L.filter((l) => l[0] === k);
+    assert.equal(lk.reduce((s, l) => s + num(l[3]), 0), xs.length, 'N de ' + k);
+    assert.ok(new RegExp(k + ': média ' + String(Math.round(media(xs) * 100) / 100).replace('.', ',')).test(r.texto), 'média de ' + k);
+    assert.ok(new RegExp('DP ' + String(Math.round(dp(xs) * 100) / 100).replace('.', ',')).test(r.texto), 'DP de ' + k);
+    lk.forEach((l) => { const lo = num(l[1]), hi = num(l[2]), c = xs.filter((v) => v >= lo - 1e-9 && v < hi - 1e-9).length + (hi === num(lk[lk.length - 1][2]) ? xs.filter((v) => Math.abs(v - hi) < 1e-9).length : 0); assert.equal(num(l[3]), c, k + ' ' + lo); });
+  });
+  const faixas = (k) => L.filter((l) => l[0] === k).map((l) => l[1] + '|' + l[2]).join(); assert.equal(faixas('A'), faixas('B')); assert.equal(faixas('A'), faixas('C'));
+  assert.equal(graficoDesenhar('histograma de nota por turma', csvTurma).analise, 'histograma');          // singular continua no histograma de sempre
 });
