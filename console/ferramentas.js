@@ -803,7 +803,9 @@
     'Bala (meta por grupo)': ['num', 'cat'], 'Boxplot': ['num', 'cat'], 'Violino': ['num', 'cat'], 'Tiras (strip plot)': ['num', 'cat'], 'Média com IC 95%': ['num', 'cat'],
     'Pirâmide': ['num', 'cat'], 'Curva ROC': ['num', 'cat'], 'Dispersão': ['num', 'num'], 'Bolhas': ['num', 'num'], 'Bland-Altman': ['num', 'num'],
     'Antes e depois (haltere)': ['num', 'num'], 'Antes e depois (slope)': ['num', 'num'], 'Barras + linha (2 eixos)': ['num', 'num'],
-    'Colunas agrupadas': ['cat', 'cat'], 'Colunas 100%': ['cat', 'cat'], 'Mosaico': ['cat', 'cat'], 'Sankey': ['cat', 'cat'], 'Mapa de calor': ['cat', 'cat'], 'Likert': ['num']
+    'Colunas agrupadas': ['cat', 'cat'], 'Colunas 100%': ['cat', 'cat'], 'Mosaico': ['cat', 'cat'], 'Sankey': ['cat', 'cat'], 'Mapa de calor': ['cat', 'cat'], 'Likert': ['num'],
+    // Estilo SPSS (lotes 7 a 12): os cards que faltavam, para o painel avisar coluna errada antes de desenhar. B de "Boxplot + normalidade", "Q-Q destendenciado" e "Histogramas em painéis" é opcional (grupos).
+    'Boxplot + normalidade': ['num', 'cat'], 'Reta com IC 95%': ['num', 'num'], 'Histograma dos resíduos': ['num', 'num'], 'Q-Q destendenciado': ['num', 'cat'], 'Histogramas em painéis': ['num', 'cat']
   };
   var PRECISA_DATA = ['Linhas no tempo', 'Área empilhada', 'Pequenos múltiplos', 'Ranking no tempo (bump)', 'Previsão', 'Média móvel', 'Gráfico de controle', 'Degraus', 'Calendário'];
   function aceita(k, t) { return ACEITA[k].indexOf(t.r) >= 0; }
