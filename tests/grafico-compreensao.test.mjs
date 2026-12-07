@@ -79,3 +79,16 @@ test('Partes 3 e 4: fichas de relação, tempo e estilo SPSS — cada exemplo de
   // pergunta estatística ou de outro assunto não vira ficha de gráfico
   for (const q of ['o que é correlação?', 'o que é previsão do tempo?', 'o que é calendário escolar?']) assert.equal(R(q), null, q);
 });
+
+test('Parte 5 (indicadores, tabelas e painéis): cada exemplo desenha o próprio tipo e as perguntas de explicação respondem', () => {
+  const ids = ['cartao', 'cartoes', 'tabelavis', 'matriz', 'fita', 'decomposicao', 'painel'];
+  assert.deepEqual(GFI_FICHAS.filter((f) => f.g === 6).map((f) => f.id), ids);
+  const deps = ['Tecnologia', 'Vendas', 'RH', 'Financeiro'];
+  const tab = tabelaLimpar(['ID\tDepartamento\tStatus\tData\tIdade\tSalário', ...Array.from({ length: 40 }, (_, i) => [i + 1, deps[i % 4], i % 3 ? 'Ativo' : 'Inativo', '0' + (1 + i % 9) + '/0' + (1 + i % 6) + '/2026', 25 + (i * 7) % 30, 3000 + i * 500].join('\t'))].join('\n')).texto;
+  for (const id of ids) {
+    const f = GFI_FICHAS.find((x) => x.id === id), r = graficoDesenhar(f.ex, tab);
+    assert.ok(r && r.svg, 'o exemplo de ' + id + ' não desenhou: ' + f.ex);
+    assert.equal(graficoFichaId(r.grafico), id, f.ex);
+  }
+  for (const [q, id] of [['o que é um kpi', 'cartao'], ['como ler uma matriz visual', 'matriz'], ['o que é uma árvore de decomposição', 'decomposicao'], ['como ler um gráfico de fita', 'fita'], ['o que é um dashboard', 'painel']]) assert.equal((R(q) || {}).ficha, id, q);
+});
