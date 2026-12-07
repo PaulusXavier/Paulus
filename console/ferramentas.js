@@ -666,7 +666,7 @@
   ];
   // "Linhas no tempo", "Área empilhada" e afins usam a coluna de data da tabela; a coluna A é só o grupo.
 
-  var gf = { m: null, ui: {}, colunas: [], token: 0, perfil: null, doc: null, aviso: '', ultimo: null, urlPrevia: '' };
+  var gf = { m: null, ui: {}, colunas: [], token: 0, perfil: null, doc: null, aviso: '', ultimo: null, urlPrevia: '', rel: [], nomeTabela: '' };
 
   function gfDelim(l) {
     var melhor = '\t', n = 0;
@@ -748,6 +748,7 @@
 
     u.previa = h('section', { class: 'ft-sec ft-previa', 'aria-label': 'Prévia do gráfico', hidden: true });
     c.appendChild(u.previa);
+    c.appendChild(gfRelMontar());
     u.livre = h('input', { type: 'text', autocomplete: 'off', placeholder: 'ex.: boxplot de idade por sexo onde idade >= 18', 'aria-label': 'Pedido de gráfico com suas palavras' });
     var livreForm = h('form', { class: 'ft-linha', novalidate: true }, [h('div', { style: 'flex:1;min-width:200px' }, [u.livre]), h('button', { type: 'submit', class: 'ft-btn', text: 'Desenhar' })]);
     livreForm.addEventListener('submit', function (e) { e.preventDefault(); var t = u.livre.value.trim(); if (t && !gfPrevia(t)) gfEnviar(t); });
@@ -930,6 +931,158 @@
     return svgParaPng(r.svg, 2).then(function (b) { baixarBlob(b, nomeGrafico(r, 'png')); return true; });
   }
 
+  /* ================================================================= RELATÓRIO EM PDF (gráficos escolhidos)
+   * Cada prévia pode ser adicionada ao relatório; o PDF é montado neste aparelho (jsPDF local, o mesmo dos relatórios individuais):
+   * cada gráfico vira imagem (SVG → PNG), com título, fonte (nome da tabela) e, se quiser, as notas de leitura. Nada vai para a rede. */
+  var jspdfPromessa = null;
+  function carregarJsPdf() {
+    if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+    if (jspdfPromessa) return jspdfPromessa;
+    jspdfPromessa = new Promise(function (ok, falha) {
+      var sc = document.createElement('script');
+      sc.src = BASE + 'jspdf.umd.min.js'; sc.async = true;
+      sc.onload = function () { window.jspdf && window.jspdf.jsPDF ? ok(window.jspdf.jsPDF) : falha(new Error('jspdf')); };
+      sc.onerror = function () { falha(new Error('jspdf')); };
+      document.head.appendChild(sc);
+    }).catch(function (e) { jspdfPromessa = null; throw e; });
+    return jspdfPromessa;
+  }
+  // texto para a fonte padrão do PDF (Latin-1): troca símbolos comuns e tira o que ela não desenha
+  function pdfTexto(v) {
+    return String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/≠/g, '!=').replace(/→/g, '->').replace(/←/g, '<-').replace(/−/g, '-')
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ').replace(/[^\u0000-ÿ‘’“”–—•…€]/g, '').replace(/[ \t]+/g, ' ').trim();
+  }
+  function tamanhoSvg(svg) {
+    var m = /viewBox\s*=\s*"\s*([-\d.]+)[\s,]+([-\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/.exec(String(svg || ''));
+    if (!m) return null; var w = Number(m[3]), hh = Number(m[4]); return w > 0 && hh > 0 ? { w: w, h: hh } : null;
+  }
+  function blobParaDataUrl(b) { return new Promise(function (ok, falha) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = function () { falha(r.error); }; r.readAsDataURL(b); }); }
+  // Medidas de um gráfico na página (pura): cabe na largura útil e na altura que sobra depois do título e das notas.
+  function rpMedidas(tam, util, alturaMax) {
+    var w = util, hh = util * tam.h / tam.w;
+    if (hh > alturaMax) { hh = alturaMax; w = hh * tam.w / tam.h; }
+    return { w: w, h: hh };
+  }
+  function rpNomeArquivo(titulo) {
+    var slug = norm(titulo).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
+    var d = new Date(), dd = ('0' + d.getDate()).slice(-2) + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + d.getFullYear();
+    return 'paulus-' + (slug || 'relatorio-de-graficos') + '-' + dd + '.pdf';
+  }
+  // itens: [{ titulo, fonte, svg, texto }]; op: { titulo, umPorPagina, notas }. Devolve uma Promise do Blob do PDF.
+  function rpGerar(itens, op) {
+    op = op || {};
+    return carregarJsPdf().then(function (JsPDF) {
+      var doc = new JsPDF({ unit: 'pt', format: 'a4', compress: true });
+      var W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 44, util = W - 2 * M, RODAPE = 40, FIM = H - RODAPE, GAP = 18;
+      var titulo = pdfTexto(op.titulo) || 'Relatório de gráficos', hoje = new Date(), fonte = ('0' + hoje.getDate()).slice(-2) + '/' + ('0' + (hoje.getMonth() + 1)).slice(-2) + '/' + hoje.getFullYear();
+      doc.setFillColor(7, 56, 72); doc.rect(0, 0, W, 72, 'F');
+      doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(18);
+      var tl = doc.splitTextToSize(titulo, util).slice(0, 2); doc.text(tl, M, 32);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+      doc.text(itens.length + (itens.length === 1 ? ' gráfico' : ' gráficos') + ' · ' + fonte, M, tl.length > 1 ? 62 : 52);
+      var y = 72 + 22, primeiroDaPagina = true;
+      function novaPagina() { doc.addPage(); y = M; primeiroDaPagina = true; }
+      function passo(i) {
+        if (i >= itens.length) return Promise.resolve();
+        var it = itens[i], tam = tamanhoSvg(it.svg);
+        if (!tam) return passo(i + 1);
+        return svgParaPng(it.svg, 2).then(blobParaDataUrl).then(function (url) {
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
+          var cab = doc.splitTextToSize(pdfTexto(it.titulo) || 'Gráfico ' + (i + 1), util).slice(0, 2);
+          var capH = cab.length * 15 + (it.fonte ? 13 : 0) + 6;
+          var notas = [];
+          if (op.notas && it.texto) {
+            doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+            notas = doc.splitTextToSize(pdfTexto(String(it.texto).replace(/[#*_`]/g, '')), util);
+            if (notas.length > 16) { notas = notas.slice(0, 16); notas[15] = notas[15].replace(/\s*\S{0,3}$/, '') + '…'; }
+          }
+          var notasH = notas.length ? notas.length * 11.5 + 8 : 0;
+          var maxImg = (FIM - M) - capH - notasH - 6, med = rpMedidas(tam, util, Math.max(120, maxImg));
+          var bloco = capH + med.h + 6 + notasH;
+          if (!primeiroDaPagina && (op.umPorPagina || y + bloco > FIM)) novaPagina();
+          else if (primeiroDaPagina && y > M && y + bloco > FIM) novaPagina();
+          doc.setTextColor(7, 56, 72); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(cab, M, y + 11);
+          var yy = y + cab.length * 15;
+          if (it.fonte) { doc.setTextColor(100, 116, 139); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text('Fonte: ' + pdfTexto(it.fonte).slice(0, 110), M, yy + 10); yy += 13; }
+          yy += 6;
+          doc.addImage(url, 'PNG', M + (util - med.w) / 2, yy, med.w, med.h, undefined, 'FAST'); yy += med.h + 6;
+          if (notas.length) { doc.setTextColor(51, 65, 85); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(notas, M, yy + 8); yy += notasH; }
+          y = yy + GAP; primeiroDaPagina = false;
+        }).then(function () { return passo(i + 1); });
+      }
+      return passo(0).then(function () {
+        var n = doc.getNumberOfPages();
+        for (var p = 1; p <= n; p++) {
+          doc.setPage(p); doc.setTextColor(100, 116, 139); doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+          doc.text('Gerado neste aparelho pelo Paulus · colunas que identificam pessoas ficam de fora dos gráficos', M, H - 24);
+          doc.text('Página ' + p + ' de ' + n, W - M, H - 24, { align: 'right' });
+        }
+        return doc.output('blob');
+      });
+    });
+  }
+
+  function gfRelDesenhar() {
+    var u = gf.ui, n = gf.rel.length; if (!u.relLista) return;
+    u.relLista.textContent = '';
+    gf.rel.forEach(function (it, i) {
+      var li = h('li', { class: 'ft-rel-it' }, [
+        h('span', { class: 'ft-rel-t', text: (i + 1) + '. ' + it.titulo }),
+        h('button', { type: 'button', class: 'ft-btn peq', text: '↑', 'aria-label': 'Subir ' + it.titulo, disabled: i === 0, on: { click: function () { gf.rel.splice(i - 1, 0, gf.rel.splice(i, 1)[0]); gfRelDesenhar(); } } }),
+        h('button', { type: 'button', class: 'ft-btn peq', text: '↓', 'aria-label': 'Descer ' + it.titulo, disabled: i === n - 1, on: { click: function () { gf.rel.splice(i + 1, 0, gf.rel.splice(i, 1)[0]); gfRelDesenhar(); } } }),
+        h('button', { type: 'button', class: 'ft-btn peq', text: '✕', 'aria-label': 'Tirar ' + it.titulo + ' do relatório', on: { click: function () { gf.rel.splice(i, 1); gfRelDesenhar(); gfRelBotaoPrevia(); } } })
+      ]);
+      u.relLista.appendChild(li);
+    });
+    u.relVazio.hidden = n > 0; u.relCorpo.hidden = n === 0;
+    u.relGerar.textContent = 'Gerar PDF (' + n + (n === 1 ? ' gráfico)' : ' gráficos)');
+    u.relSecao.querySelector('h3').textContent = 'Relatório em PDF' + (n ? ' (' + n + ')' : '');
+  }
+  function gfRelBotaoPrevia() {   // o botão da prévia diz se o gráfico já está no relatório
+    var u = gf.ui; if (!u.relAdd || !gf.ultimo || !gf.ultimo.r || !gf.ultimo.r.svg) return;
+    var ja = gf.rel.some(function (x) { return x.svg === gf.ultimo.r.svg; });
+    u.relAdd.textContent = ja ? '✓ No relatório' : '+ Adicionar ao relatório'; u.relAdd.disabled = ja;
+  }
+  function gfRelAdicionar() {
+    var u = gf.ui, l = gf.ultimo; if (!l || !l.r || !l.r.svg) return;
+    if (gf.rel.some(function (x) { return x.svg === l.r.svg; })) { gfRelBotaoPrevia(); return; }
+    if (gf.rel.length >= 40) { u.estado.textContent = 'O relatório já tem 40 gráficos. Gere o PDF ou tire algum.'; u.estado.className = 'ft-estado erro'; return; }
+    var titulo = (l.r.grafico && l.r.grafico.titulo) || l.pedido;
+    gf.rel.push({ titulo: String(titulo).slice(0, 120), fonte: gf.nomeTabela || '', svg: l.r.svg, texto: String(l.r.texto || ''), pedido: l.pedido });
+    u.estado.textContent = 'Adicionado ao relatório (' + gf.rel.length + '). Escolha outro gráfico ou gere o PDF mais abaixo.'; u.estado.className = 'ft-estado ok';
+    gfRelDesenhar(); gfRelBotaoPrevia();
+  }
+  function gfRelGerar() {
+    var u = gf.ui; if (!gf.rel.length) return;
+    u.relGerar.disabled = true; u.relGerar.textContent = 'Montando o PDF…'; u.estado.textContent = ''; u.estado.className = 'ft-estado';
+    var titulo = u.relTitulo.value.trim() || 'Relatório de gráficos';
+    rpGerar(gf.rel, { titulo: titulo, umPorPagina: u.relUma.checked, notas: u.relNotas.checked }).then(function (blob) {
+      baixarBlob(blob, rpNomeArquivo(titulo));
+      u.estado.textContent = 'PDF gerado neste aparelho e enviado para download.'; u.estado.className = 'ft-estado ok';
+    }, function (e) {
+      u.estado.textContent = 'Não consegui gerar o PDF' + (e && e.message === 'jspdf' ? ' (a biblioteca de PDF não carregou; abra o site publicado).' : ': ' + (e && e.message ? e.message : e)); u.estado.className = 'ft-estado erro';
+    }).then(function () { u.relGerar.disabled = false; gfRelDesenhar(); });
+  }
+  function gfRelMontar() {
+    var u = gf.ui;
+    u.relLista = h('ol', { class: 'ft-rel' });
+    u.relVazio = h('p', { class: 'ft-info', text: 'Nenhum gráfico escolhido ainda. Desenhe um gráfico e toque em "+ Adicionar ao relatório" na prévia; repita com quantos quiser (até 40).' });
+    u.relTitulo = h('input', { type: 'text', autocomplete: 'off', maxlength: '90', placeholder: 'Relatório de gráficos', 'aria-label': 'Título do relatório' });
+    u.relUma = h('input', { type: 'checkbox', 'aria-label': 'Um gráfico por página' });
+    u.relNotas = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Incluir as notas de cada gráfico' });
+    u.relGerar = h('button', { type: 'button', class: 'ft-btn pri', text: 'Gerar PDF', on: { click: gfRelGerar } });
+    u.relCorpo = h('div', {}, [
+      u.relLista,
+      h('label', { class: 'ft-campo' }, [h('span', { text: 'Título do relatório' }), u.relTitulo]),
+      h('label', { class: 'ft-linha' }, [u.relUma, h('span', { text: 'Um gráfico por página' })]),
+      h('label', { class: 'ft-linha' }, [u.relNotas, h('span', { text: 'Incluir as notas de leitura de cada gráfico' })]),
+      h('div', { class: 'ft-linha' }, [u.relGerar, h('button', { type: 'button', class: 'ft-btn', text: 'Limpar relatório', on: { click: function () { gf.rel = []; gfRelDesenhar(); gfRelBotaoPrevia(); } } })])
+    ]);
+    u.relSecao = h('section', { class: 'ft-sec', 'aria-label': 'Relatório em PDF' }, [h('h3', { text: 'Relatório em PDF' }), u.relVazio, u.relCorpo]);
+    gfRelDesenhar();
+    return u.relSecao;
+  }
+
   // ---- prévia no painel ----
   function gfPrevia(pedido) {
     var u = gf.ui, api = P() && P().grafico, r = null;
@@ -950,10 +1103,12 @@
           gfBaixar(r, f[0]).catch(function (e) { u.estado.textContent = 'Não consegui baixar: ' + (e && e.message ? e.message : e); u.estado.className = 'ft-estado erro'; });
         } } }));
       });
-      barra.appendChild(h('button', { type: 'button', class: 'ft-btn pri', text: 'Enviar para a conversa', on: { click: function () { gfEnviar(pedido); } } }));
+      u.relAdd = h('button', { type: 'button', class: 'ft-btn pri', text: '+ Adicionar ao relatório', on: { click: gfRelAdicionar } });
+      barra.appendChild(u.relAdd);
+      barra.appendChild(h('button', { type: 'button', class: 'ft-btn', text: 'Enviar para a conversa', on: { click: function () { gfEnviar(pedido); } } }));
       u.previa.appendChild(h('h3', { text: 'Prévia' }));
       u.previa.appendChild(h('img', { class: 'ft-img', src: gf.urlPrevia, alt: (r.grafico && r.grafico.titulo ? r.grafico.titulo + '. ' : 'Gráfico. ') + 'Desenhado neste aparelho.' }));
-      u.previa.appendChild(barra);
+      u.previa.appendChild(barra); gfRelBotaoPrevia();
       var nt = String(r.texto || '').replace(/[#*_`]/g, '').trim();
       if (nt) u.previa.appendChild(h('details', { class: 'ft-ajustes' }, [h('summary', { text: 'Notas do gráfico' }), h('p', { class: 'ft-info', text: nt })]));
     }
@@ -1004,6 +1159,7 @@
   function gfAtualizarTabela() {
     var c = C(), u = gf.ui; if (!c) { u.tabela.textContent = 'Entre no Paulus para usar os gráficos.'; gfBotoes(); return; }
     var d = c.docAtivo(), an = c.anexos().filter(ehTabela), tk = ++gf.token;
+    gf.nomeTabela = d ? d.nome : (an.length ? an[0].name : '');
     if (d) u.tabela.textContent = 'Em uso: ' + d.nome + (an.length ? ' (e anexada: ' + an.map(function (f) { return f.name; }).join(', ') + ')' : '');
     else if (an.length) u.tabela.textContent = 'Anexada: ' + an.map(function (f) { return f.name; }).join(', ');
     else u.tabela.textContent = 'Nenhuma tabela ainda. Escolha um arquivo .xlsx ou .csv.';
@@ -1077,6 +1233,6 @@
     abrirPdf: abrirPdf, abrirGraficos: abrirGraficos,
     // pedido de abrir a tela, escrito no chat: "central de pdf" / "painel de gráficos"
     ehPedidoGraficos: function (t) { return /^(?:(?:por favor|paulus|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|a\s+)?(?:painel|central|tela|menu|ferramentas?)\s+(?:de\s+)?gr[aá]ficos?(?:\s+(?:aqui|agora|por favor))?$/i.test(String(t || '').trim()); },
-    _teste: { nomeGrafico: nomeGrafico, gfBaixar: gfBaixar, svgParaPng: svgParaPng, gfPrevia: gfPrevia, gfPerfil: gfPerfil, gfPedido: gfPedido, gfEstado: gfEstado, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, norm: norm, nomesUnicos: nomesUnicos }
+    _teste: { rpGerar: rpGerar, rpMedidas: rpMedidas, rpNomeArquivo: rpNomeArquivo, pdfTexto: pdfTexto, nomeGrafico: nomeGrafico, gfBaixar: gfBaixar, svgParaPng: svgParaPng, gfPrevia: gfPrevia, gfPerfil: gfPerfil, gfPedido: gfPedido, gfEstado: gfEstado, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, norm: norm, nomesUnicos: nomesUnicos }
   };
 })();
