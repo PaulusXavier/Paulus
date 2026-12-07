@@ -52,6 +52,7 @@ import { rmaExpandir, rmaAbaPorTema, rmaResumoTexto } from '../shared/rma-cas.mj
 import { repercussaoExpandir, repercussaoAbaPorTema } from '../shared/repercussao-bf.mjs';
 import { graficoMenuResponder } from '../shared/grafico-menu.mjs';
 import { graficoDesenhar } from '../shared/grafico-cadeia.mjs';
+import { graficoCompreensaoResponder, graficoComoLer } from '../shared/grafico-compreensao.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
 import { spssRespostaDoPedido } from '../shared/est-spss.mjs';
@@ -1643,6 +1644,12 @@ async function perguntarFluxo(texto, opcoes) {
     if (lg) return { tipo: 'logica', texto: lg.texto, analise: lg.analise, sensivel: true, fontes: [], avisos: lg.avisos, pergunta: '', docs: [] };
   }
 
+  // Explicar um gráfico ("o que é um boxplot?", "como ler um mapa de calor?"): fichas no aparelho, sem IA e sem rede, antes de desenhar qualquer coisa.
+  if (!comImagem) {
+    let gc = null; try { gc = graficoCompreensaoResponder(t); } catch (e) { gc = null; }
+    if (gc) return gc;
+  }
+
   // Só o nome da aba ("gráficos", "abrir gráficos") SEM tabela anexada abre o painel de Gráficos (se o app o registrou), em vez de só explicar como anexar.
   // Com tabela anexada, \"gráficos\" continua mostrando o menu de gráficos possíveis para ela (abaixo).
   if (!comImagem && !(o.documento && typeof o.documento.texto === 'string') && /^(?:(?:por favor|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|os\s+)?graficos?$/.test(normalizar(t))) {
@@ -1667,6 +1674,7 @@ async function perguntarFluxo(texto, opcoes) {
     if (menuGraficos) return menuGraficos;
     // cadeia única (shared/grafico-cadeia.mjs): previsão, divergentes, gantt, ranking no tempo, novos, extras, mais e simples, com título e proteção de grupos pequenos
     const grafico = graficoDesenhar(tx, tabelaGrafico);
+    if (grafico && grafico.svg && typeof grafico.texto === 'string') { try { const cl = graficoComoLer(grafico.grafico); if (cl) grafico.texto += '\n\n' + cl; } catch (e) { /* segue sem o bloco */ } }
     if (grafico) { if (escolha.aba && grafico.svg) grafico.sugestoes = ['quais outros gráficos dá para fazer na aba ' + escolha.aba + '?']; return grafico; }
     // Tabela agrupada (contagem/soma/média por coluna, tabela cruzada, faixas, datas, filtros, top N, CSV): no aparelho, sem IA.
     const agrupada = agruparResponder(tx, tabelaGrafico);
@@ -1985,7 +1993,7 @@ const Paulus = { init, perguntar,
   // Psicometria/estatística no aparelho, sem IA: ler(csv) -> tabela ou null; responder(texto, tabela) -> { texto, analise, avisos } ou null
   psicometria: { ler: psiLerTabela, responder: function (t, tb) { return spss2RespostaDoPedido(t, tb) || spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
-  grafico: { responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba, cadastro: function (d) { return rmaExpandir(cadastroExpandir(d)); }, rma: rmaExpandir, rmaAba: rmaAbaPorTema, cadastroAba: cadastroAbaPorTema, cadastroResumo: function (d) { return d && d.rma ? rmaResumoTexto(d) : cadastroResumoTexto(d); } },
+  grafico: { compreensao: graficoCompreensaoResponder, comoLer: graficoComoLer, responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba, cadastro: function (d) { return rmaExpandir(cadastroExpandir(d)); }, rma: rmaExpandir, rmaAba: rmaAbaPorTema, cadastroAba: cadastroAbaPorTema, cadastroResumo: function (d) { return d && d.rma ? rmaResumoTexto(d) : cadastroResumoTexto(d); } },
   consulta: { responder: consultaResponder },
   // Tabela agrupada no aparelho: agrupar(texto, csv) -> { tipo:'tabela', texto, csv, csvNome, tabela } ou null
   tabela: { agrupar: agruparResponder },
