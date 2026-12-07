@@ -58,3 +58,24 @@ test('Parte 2 (distribuição de números): 11 fichas, cada exemplo desenha o pr
   for (const [q, id] of [['o que é um boxplot?', 'boxplot'], ['como ler um violino', 'violino'], ['como interpretar barras de erro', 'ic'], ['o que é caule e folhas', 'caule'], ['como ler uma distribuição acumulada', 'ecdf'], ['o que é uma pirâmide', 'piramide'], ['para que serve o histograma com curva normal', 'histnormal'], ['o que são histogramas em painéis', 'histpaineis']]) assert.equal(R(q).ficha, id, q);
   assert.equal(R('o que é o histograma').ficha, 'histograma');
 });
+
+test('Partes 3 e 4: fichas de relação, tempo e estilo SPSS — cada exemplo desenha o próprio tipo e as perguntas de explicação respondem', () => {
+  const ids3 = ['dispersao', 'bolhas', 'matrizdisp', 'correlacao', 'bland', 'roc', 'scree', 'paralelas', 'haltere', 'slope'];
+  const ids4 = ['linha', 'area', 'multiplos', 'bump', 'previsao', 'mediamovel', 'controle', 'degraus', 'calendario', 'gantt'];
+  const ids5 = ['qq', 'pp', 'qqd', 'boxnorm', 'residuos', 'reshist', 'retaic', 'cook', 'perfil', 'dendro', 'cargas', 'sobrevida'];
+  assert.deepEqual(GFI_FICHAS.filter((f) => f.g === 3).map((f) => f.id), ids3);
+  assert.deepEqual(GFI_FICHAS.filter((f) => f.g === 4).map((f) => f.id), ids4);
+  assert.deepEqual(GFI_FICHAS.filter((f) => f.g === 5).map((f) => f.id), ids5);
+  const deps = ['Tecnologia', 'Vendas', 'RH', 'Financeiro'];
+  const tab = tabelaLimpar(['ID\tDepartamento\tStatus\tData\tInício\tFim\tIdade\tSalário\tBônus\tNota\tEvento\tTempo', ...Array.from({ length: 40 }, (_, i) => [i + 1, deps[i % 4], i % 3 ? 'Ativo' : 'Inativo', '0' + (1 + i % 9) + '/0' + (1 + i % 6) + '/2026', '01/03/2026', '1' + (i % 9) + '/04/2026', 25 + (i * 7) % 30, 3000 + i * 500 + (i % 7) * 300, 2800 + i * 430, 1 + (i * 2) % 5, i % 3 === 0 ? 0 : 1, 5 + (i * 3) % 17].join('\t'))].join('\n')).texto;
+  for (const id of ids3.concat(ids4, ids5)) {
+    const f = GFI_FICHAS.find((x) => x.id === id), r = graficoDesenhar(f.ex, tab);
+    assert.ok(r && r.svg, 'o exemplo de ' + id + ' não desenhou: ' + f.ex);
+    assert.equal(graficoFichaId(r.grafico), id, f.ex);
+    assert.match(graficoComoLer(r.grafico), /Como ler este gráfico/);
+    assert.ok(!/undefined|NaN/.test(R('o que é ' + f.nome) ? R('o que é ' + f.nome).texto : ''), id);
+  }
+  for (const [q, id] of [['como ler um diagrama de dispersão', 'dispersao'], ['o que é uma matriz de dispersão', 'matrizdisp'], ['como interpretar a curva roc', 'roc'], ['o que é um scree plot', 'scree'], ['como ler um gráfico de controle', 'controle'], ['o que é um bump chart', 'bump'], ['o que é o qq plot', 'qq'], ['como ler um pp plot', 'pp'], ['o que é um dendrograma', 'dendro'], ['como ler a curva de kaplan meier', 'sobrevida'], ['o que é a distância de cook', 'cook'], ['o que é um histograma dos resíduos', 'reshist'], ['como ler um gráfico de perfil', 'perfil']]) assert.equal((R(q) || {}).ficha, id, q);
+  // pergunta estatística ou de outro assunto não vira ficha de gráfico
+  for (const q of ['o que é correlação?', 'o que é previsão do tempo?', 'o que é calendário escolar?']) assert.equal(R(q), null, q);
+});
