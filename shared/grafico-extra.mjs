@@ -8,7 +8,7 @@
 //
 // Reaproveita a leitura de pedidos do agrupamento (tabela-agrupar.mjs): colunas, filtros ("onde idade >= 60"), datas ("por mês"),
 // faixas ("faixas de 10") e top N valem aqui também.
-import { psiLerTabela, psiNorm, psiMencoes, psiNormInv, psiNormCdf, psiTInv, psiCorr, psiMatrizCorr, psiAutoSim, psiChiSf } from './psicometria.mjs';
+import { psiLerTabela, psiNorm, psiMencoes, psiNormInv, psiNormCdf, psiShapiro, psiTInv, psiCorr, psiMatrizCorr, psiAutoSim, psiChiSf } from './psicometria.mjs';
 import { agruparDados, agruparIndices, agruparMinimo, agruparProtecao, agruparUsadosTxt } from './tabela-agrupar.mjs';
 import { gexDesenhar, gexFin, gexFmt, gexCsv } from './grafico-extra-svg.mjs';
 import { MAPA_BAIRROS } from './mapa-bairros.mjs';
@@ -34,6 +34,8 @@ const GEX_TIPOS = [
   ['densidade', /\b(?:grafico de |curva de )?densidade\b|\bkde\b/],
   ['ecdf', /\bdistribuicao acumulada\b|\becdf\b|\bfrequencias? acumulada\b|\bcurva acumulada\b/],
   ['cook', /\bdistancias? de cook\b|\bcook'?s? ?d\b|\bcook\b(?=.*\b(?:regressao|em|de)\b)|\bdiagnostico da regressao\b|\bcasos? influentes?\b|\balavancagem\b|\bleverage\b/],
+  ['boxnorm', /\b(?:boxplot|box plot|diagrama de caixa|caixa e bigode)s? (?:com|e) (?:os )?testes? de normalidade\b|\b(?:boxplot|box plot|diagrama de caixa|caixa e bigode)s? e normalidade\b|\bgraficos? de normalidade com testes?\b|\btestes? de normalidade com (?:boxplot|diagrama de caixa)\b|\bnormalidade com (?:boxplot|diagrama de caixa)\b/],
+  ['retaic', /\breta (?:de regressao |de ajuste |ajustada )?com (?:ic|intervalos?|bandas?|faixas?)\b|\bregressao (?:linear )?com (?:ic|intervalos?|bandas?|faixas?)\b|\bintervalos? de predicao\b|\bbandas? de confianca\b|\bajuste linear com\b|\blinear fit\b/],
   ['qqd', /\b(?:qq ?-?plot|q-q|qq)(?: normal)?(?: plot)? destendenciad\w*|\bdetrended q-?q\b|\bdestendenciad\w* (?:de |do )?(?:qq|q-q)\b/],
   ['reshist', /\bhistograma (?:dos? |de )?(?:residuos|zresid)\b|\bresiduos em histograma\b/],
   ['histpaineis', /\bhistogramas? em paineis\b|\bpaineis de histogramas?\b|\bhistogramas (?:de|do|da|dos|das) .+ (?:por|segundo|para cada)\b|\bhistogramas? (?:lado a lado|empilhados)\b/],
@@ -82,7 +84,7 @@ const GEX_TIPOS_AD = ['maparr', 'mapabv', 'blocos', 'linhas', 'pirulito', 'casca
 function gexFinal(ctx, g, usados, extra) {
   if (!g.titulo) g.titulo = 'Gráfico';
   if (ctx.min && !g.protegido && GEX_TIPOS_AD.indexOf(g.tipo) >= 0) { const pr = agruparProtecao(ctx.ad); if (pr) { g.protegido = pr.protegido; g.notas = (g.notas || []).concat(pr.notas); } }
-  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|pp|residuos|perfil|dendro|cargas|sobrevida|caule|cook|hist|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
+  const aviso = [].concat(g.notas || [], ctx.esp && ctx.esp.avisos ? ctx.esp.avisos : []).filter((a) => a && !(/^Como você não disse a função/.test(a) && /dispers|bolha|matriz|correla|violino|densidade|acumul|qq|pp|residuos|perfil|dendro|cargas|sobrevida|caule|cook|boxnorm|reta|hist|boxplot|histograma/.test(String(g.tipo || '')))).filter(Boolean);
   const total = ctx.total;
   const texto = 'Gráfico de ' + g.titulo.charAt(0).toLowerCase() + g.titulo.slice(1) + ' criado localmente. ' + (g.descr || '') + '\n\n' + (ctx.filtroTxt ? 'Filtro: ' + ctx.filtroTxt + '. ' : '') +
     agruparUsadosTxt(usados, total, g.protegido) + '.' + (aviso.length ? ' ' + aviso.join(' ') : '') + '\n\n' + GEX_AVISO;
@@ -170,7 +172,7 @@ export function graficoExtraResponder(texto, conteudoTabela) {
   const idx = esp ? agruparIndices(esp, tabela.n) : null, ctx = { tabela: tabela, n: n, texto: texto, tipo: tipo, ad: ad, esp: esp, filtroTxt: filtroTxt, idx: idx, total: tabela.n, min: agruparMinimo(texto) };
   // pedido de dispersão simples (sem tendência, grupo ou bolhas) fica com o gráfico simples
   if (tipo === 'dispersao' && !/\b(tendencia|regressao|ajuste|reta|por|segundo|cor|bolha)\b/.test(n) && !filtroTxt && gexNums(ctx, 2).length === 2 && !gexGrupo(ctx)) return null;
-  const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, pp: gexPP, residuos: gexResiduos, perfil: gexPerfil, dendro: gexDendro, cargas: gexCargas, sobrevida: gexSobrevida, caule: gexCaule, cook: gexCook, qqd: gexQQD, reshist: gexResHist, histpaineis: gexHistPaineis, controle: gexControle,
+  const f = { dispersao: gexDispersao, bolhas: gexBolhas, matrizdisp: gexMatrizDisp, violino: gexViolino, densidade: gexDensidade, ecdf: gexEcdf, qq: gexQQ, pp: gexPP, residuos: gexResiduos, perfil: gexPerfil, dendro: gexDendro, cargas: gexCargas, sobrevida: gexSobrevida, caule: gexCaule, cook: gexCook, boxnorm: gexBoxNorm, retaic: gexRetaIC, qqd: gexQQD, reshist: gexResHist, histpaineis: gexHistPaineis, controle: gexControle,
     degraus: gexLinhas, mediamovel: gexLinhas, pirulito: gexPirulito, cascata: gexCascata, funil: gexFunil, piramide: gexPiramide, radar: gexRadar, medidor: gexMedidor,
     waffle: gexWaffle, blocos: gexBlocos, mapabv: gexMapaBV, maparr: gexMapaRR, treemap: gexTreemap, rosa: gexRosa, nuvem: gexNuvem, calendario: gexCalendario, sankey: gexSankey }[tipo];
   try { return f(ctx); } catch (e) { return gexMsg('Não consegui montar esse gráfico com os dados da tabela.', tabela); }
@@ -373,6 +375,69 @@ function gexHistPaineis(ctx) {
   const linhas = [['Grupo', 'Faixa inicial', 'Faixa final', 'Frequência', 'Esperada na normal']];
   paineis.forEach((k) => { k.cont.forEach((c, i) => linhas.push([k.rot, edges[i], edges[i + 1], c, k.sd > 0 ? k.n * (psiNormCdf((edges[i + 1] - k.mu) / k.sd) - psiNormCdf((edges[i] - k.mu) / k.sd)) : 0])); });
   return gexFinal(ctx, g, b.usados, { csv: gexCsv(linhas), csvNome: 'histogramas-paineis-' + gexNorm(b.num.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+
+// ------------------------------------------------------------------ estilo SPSS, lote 10: reta de regressão com IC 95% da média e intervalo de predição
+// Diagrama de dispersão com "Ajuste linear" (Chart Builder): reta de mínimos quadrados, faixa do IC 95% da média de Y e faixa do intervalo de predição 95% (individual).
+// 1ª coluna citada = dependente (eixo Y), 2ª = preditora (eixo X). Erro-padrão da estimativa s = √(SQE/(n−2)); t crítico com n−2 graus de liberdade.
+function gexRetaIC(ctx) {
+  const nums = gexMenc(ctx).filter((x) => x.c.tipo === 'num' && x.c.nUnicos > 1 && !x.grupo).map((x) => x.c).slice(0, 2);
+  if (nums.length < 2) return gexMsg('Para a reta com intervalo de confiança preciso de duas colunas numéricas: a dependente e a preditora (exemplo: “reta de regressão com IC de nota em idade”).', ctx.tabela);
+  const cy = nums[0], cx = nums[1], idx = ctx.idx || cx.valores.map((_, i) => i), pts = [];
+  idx.forEach((i) => { const x = cx.valores[i], y = cy.valores[i]; if (gexFin(x) && gexFin(y)) pts.push({ x: x, y: y }); });
+  const n = pts.length; if (n < 5) return ctx.filtroTxt ? gexResp('Nenhum registro atende ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : gexMsg('Há poucos registros com ' + cy.nome + ' e ' + cx.nome + ' preenchidos (preciso de 5 ou mais).', ctx.tabela);
+  if (ctx.min && n < ctx.min) return gexMsg('Proteção de privacidade: menos de ' + ctx.min + ' registros para este gráfico.', ctx.tabela);
+  const r = gexRegressao(pts); if (!r) return gexMsg('Não deu para ajustar a reta: ' + cx.nome + ' ou ' + cy.nome + ' quase não varia.', ctx.tabela);
+  const mx = gexMedia(pts.map((p) => p.x)), sxx = gexSoma(pts.map((p) => (p.x - mx) * (p.x - mx))), sqe = gexSoma(pts.map((p) => { const e = p.y - (r.a + r.b * p.x); return e * e; }));
+  const s = Math.sqrt(sqe / (n - 2)), t = psiTInv(0.05, n - 2), notas = [];
+  const xa = r.xmin, xb = r.xmax, faixa = []; for (let i = 0; i <= 40; i++) { const x = xa + (xb - xa) * i / 40, f = r.a + r.b * x, hm = t * s * Math.sqrt(1 / n + (x - mx) * (x - mx) / sxx), hp = t * s * Math.sqrt(1 + 1 / n + (x - mx) * (x - mx) / sxx); faixa.push({ x: x, f: f, hm: hm, hp: hp }); }
+  const dentro = pts.filter((p) => { const x = p.x, f = r.a + r.b * x, hp = t * s * Math.sqrt(1 + 1 / n + (x - mx) * (x - mx) / sxx); return Math.abs(p.y - f) <= hp; }).length;
+  const desenho = pts.length > GEX_MAX_PONTOS ? gexAmostra(pts, GEX_MAX_PONTOS) : pts; if (desenho !== pts) notas.push('Desenhei ' + GEX_MAX_PONTOS + ' pontos de ' + n + ' (amostra regular); a reta e as faixas usam todos.');
+  const g = { tipo: 'retaic', titulo: 'Reta de regressão com IC 95% de ' + cy.nome + ' em ' + cx.nome, xNome: cx.nome, yNome: cy.nome, pts: desenho, faixa: faixa, r2: r.r2, a: r.a, b: r.b, notas: notas, sub: n + ' casos · R² = ' + gexFmt(r.r2, 3) + ' · faixa escura = IC 95% da média, clara = intervalo de predição 95%' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  g.descr = cy.nome + ' = ' + gexFmt(r.a, 3) + (r.b < 0 ? ' − ' : ' + ') + gexFmt(Math.abs(r.b), 3) + ' × ' + cx.nome + ' (R² = ' + gexFmt(r.r2, 3) + ', r = ' + gexFmt(r.r, 3) + ', erro-padrão da estimativa = ' + gexFmt(s, 3) + ', n = ' + n + '). ' +
+    'A faixa escura é o intervalo de confiança de 95% da média de ' + cy.nome + ' para cada valor de ' + cx.nome + ' (onde a reta pode estar); a clara é o intervalo de predição de 95% (onde cai um caso novo): ' + dentro + ' de ' + n + ' casos (' + gexFmt(dentro / n * 100, 1) + '%) ficam dentro dela. As faixas alargam nas pontas, onde há menos dados. Valem para relação linear com resíduos próximos da normal e variância constante; confira com os resíduos da regressão.';
+  return gexFinal(ctx, g, n, { csv: gexCsv([[cx.nome, 'Previsto', 'IC 95% média inferior', 'IC 95% média superior', 'Predição 95% inferior', 'Predição 95% superior']].concat(faixa.map((o) => [o.x, o.f, o.f - o.hm, o.f + o.hm, o.f - o.hp, o.f + o.hp]))), csvNome: 'reta-ic-' + gexNorm(cy.nome + '-' + cx.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
+}
+
+// ------------------------------------------------------------------ estilo SPSS, lote 11: boxplot com testes de normalidade (Explorar > Gráficos > Gráficos de normalidade com testes)
+// Lilliefors: Kolmogorov-Smirnov com média e DP estimados; p pela aproximação de Dallal e Wilkinson (1986), a mesma do pacote nortest do R (boa para p < 0,10; acima disso é aproximada).
+function gexLilliefors(xs) {
+  const n = xs.length; if (n < 5) return null; const s = xs.slice().sort((a, b) => a - b), mu = gexMedia(s), sd = gexDp(s); if (!(sd > 0)) return null;
+  let d = 0; s.forEach((v, i) => { const f = psiNormCdf((v - mu) / sd); d = Math.max(d, (i + 1) / n - f, f - i / n); });
+  let kd = d, nn = n; if (n > 100) { kd = d * Math.pow(n / 100, 0.49); nn = 100; }
+  let p = Math.exp(-7.01256 * kd * kd * (nn + 2.78019) + 2.99587 * kd * Math.sqrt(nn + 2.78019) - 0.122119 + 0.974598 / Math.sqrt(nn) + 1.67997 / nn);
+  if (p > 0.1) {
+    const kk = (Math.sqrt(nn) - 0.01 + 0.85 / Math.sqrt(nn)) * d;
+    if (kk <= 0.302) p = 1; else if (kk <= 0.5) p = 2.76773 - 19.828315 * kk + 80.709644 * kk * kk - 138.55152 * Math.pow(kk, 3) + 81.218052 * Math.pow(kk, 4);
+    else if (kk <= 0.9) p = -4.901232 + 40.662806 * kk - 97.490286 * kk * kk + 94.029866 * Math.pow(kk, 3) - 32.355711 * Math.pow(kk, 4);
+    else if (kk <= 1.31) p = 6.198765 - 19.558097 * kk + 23.186922 * kk * kk - 12.234627 * Math.pow(kk, 3) + 2.423045 * Math.pow(kk, 4); else p = 0;
+  }
+  return { D: d, p: Math.min(1, Math.max(0, p)), n: n };
+}
+function gexBoxNorm(ctx) {
+  const num = gexNums(ctx, 1, 1)[0]; if (!num) return gexMsg('Para o boxplot com testes de normalidade indique uma coluna numérica (exemplo: “boxplot com testes de normalidade de nota por turma”).', ctx.tabela);
+  const cat = gexGrupo(ctx), idx = ctx.idx || num.valores.map((_, i) => i), mp = new Map(); let usados = 0;
+  idx.forEach((i) => { const v = num.valores[i], k = cat ? cat.valores[i] : num.nome; if (!gexFin(v) || k == null || k === '') return; usados++; if (!mp.has(k)) mp.set(k, []); mp.get(k).push({ v: v, caso: i + 1 }); });
+  let lista = Array.from(mp.entries()).map((e) => ({ rot: String(e[0]), it: e[1] })); const notas = [], kP = ctx.min || 0;
+  if (!lista.length) return ctx.filtroTxt ? gexResp('Nenhum registro atende ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : gexMsg('Não há valores suficientes de ' + num.nome + '.', ctx.tabela);
+  if (kP) { const antes = lista.length; lista = lista.filter((k) => k.it.length >= kP); if (lista.length < antes) { notas.push('Proteção de privacidade: ' + (antes - lista.length) + ' grupo(s) com menos de ' + kP + ' casos ficaram de fora.'); usados = lista.reduce((a, k) => a + k.it.length, 0); } if (!lista.length) return gexMsg('Proteção de privacidade: nenhum grupo com ' + kP + ' casos ou mais.', ctx.tabela); }
+  if (lista.length > GEX_MAX_GRUPOS) { lista.sort((a, b) => b.it.length - a.it.length); lista = lista.slice(0, GEX_MAX_GRUPOS); notas.push('Mostrei os ' + GEX_MAX_GRUPOS + ' maiores grupos.'); } else lista.sort((a, b) => a.rot.localeCompare(b.rot, 'pt-BR'));
+  const grupos = lista.map((k) => {
+    const s = k.it.map((o) => o.v).sort((a, b) => a - b), q1 = gexQuantil(s, 0.25), med = gexQuantil(s, 0.5), q3 = gexQuantil(s, 0.75), iqr = q3 - q1, fi = q1 - 1.5 * iqr, fs = q3 + 1.5 * iqr, ei = q1 - 3 * iqr, es = q3 + 3 * iqr;
+    const dentro = s.filter((v) => v >= fi && v <= fs), out = k.it.filter((o) => o.v < fi || o.v > fs).map((o) => ({ v: o.v, caso: o.caso, ext: o.v < ei || o.v > es }));
+    const sw = psiShapiro(s), ks = gexLilliefors(s);
+    return { rot: k.rot, n: s.length, q1: q1, med: med, q3: q3, lo: dentro.length ? dentro[0] : s[0], hi: dentro.length ? dentro[dentro.length - 1] : s[s.length - 1], out: out, mu: gexMedia(s), sd: gexDp(s), ks: ks, sw: sw ? { W: sw.W, p: sw.p, n: s.length } : null };
+  });
+  const g = { tipo: 'boxnorm', titulo: 'Boxplot com testes de normalidade de ' + num.nome + (cat ? ' por ' + cat.nome : ''), yNome: num.nome, xNome: cat ? cat.nome : '', grupos: grupos, notas: notas, sub: usados + ' observações · caixa = quartis e mediana · ○ atípico (1,5 a 3 AIQ) · * extremo (> 3 AIQ)' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  if (kP) g.protegido = { min: kP, ocultos: 0, exibidos: usados };
+  const rej = grupos.filter((k) => (k.sw && k.sw.p < 0.05) || (k.ks && k.ks.p < 0.05)).map((k) => (k.rot !== num.nome ? k.rot : num.nome));
+  const nOut = grupos.reduce((a, k) => a + k.out.length, 0), nExt = grupos.reduce((a, k) => a + k.out.filter((o) => o.ext).length, 0);
+  g.descr = grupos.slice(0, 6).map((k) => (cat ? k.rot + ': ' : '') + 'n = ' + k.n + (k.sw ? ', Shapiro-Wilk W = ' + gexFmt(k.sw.W, 3) + ' (p ' + (k.sw.p < 0.001 ? '< 0,001' : '= ' + gexFmt(k.sw.p, 3)) + ')' : '') + (k.ks ? ', Lilliefors D = ' + gexFmt(k.ks.D, 3) + ' (p ' + (k.ks.p < 0.001 ? '< 0,001' : '= ' + gexFmt(k.ks.p, 3)) + ')' : '')).join('; ') + '. ' +
+    (rej.length ? 'Sig. < 0,05 (normalidade rejeitada) em: ' + rej.join(', ') + '. ' : 'Nenhum teste rejeitou a normalidade (Sig. ≥ 0,05). ') + (nOut ? nOut + ' caso(s) atípico(s)' + (nExt ? ' (' + nExt + ' extremo(s))' : '') + ' fora de 1,5 amplitude interquartil, marcados com o número da linha dos dados. ' : 'Nenhum caso atípico pelo critério de 1,5 amplitude interquartil. ') +
+    'Os quartis usam interpolação linear (podem diferir um pouco dos dobradiças do SPSS). Com n grande o teste rejeita desvios pequenos e com n pequeno quase nunca rejeita: leia junto com o Q-Q plot.';
+  const linhas = [['Grupo', 'n', 'Q1', 'Mediana', 'Q3', 'Lilliefors D', 'Lilliefors Sig.', 'Shapiro-Wilk W', 'Shapiro-Wilk Sig.', 'Atípicos (linha: valor)']];
+  grupos.forEach((k) => linhas.push([k.rot, k.n, k.q1, k.med, k.q3, k.ks ? k.ks.D : '', k.ks ? k.ks.p : '', k.sw ? k.sw.W : '', k.sw ? k.sw.p : '', k.out.map((o) => o.caso + ': ' + gexFmt(o.v, 3) + (o.ext ? ' (extremo)' : '')).join(' | ')]));
+  return gexFinal(ctx, g, usados, { csv: gexCsv(linhas), csvNome: 'boxplot-normalidade-' + gexNorm(num.nome).replace(/[^a-z0-9]+/g, '-') + '.csv' });
 }
 
 // Gráfico de perfil (SPSS: ANOVA univariada > Gráficos > Gráficos de perfil): média da variável numérica por dois fatores.
