@@ -12,6 +12,8 @@
  *  - Memorial: paredes de 13 cm, guarda-corpo de 1,20 m (alumínio preto + vidro laminado fumê), porta da varanda de correr em vidro fumê,
  *    janelas de correr de duas folhas em vidro fumê, balancins nos banheiros, porta de entrada branca, forro de gesso, granito Verde Pérola/Preto.
  *  - Suposições que continuam: pé-direito de 2,60 m, tamanho e posição de portas e janelas, mobília (só escala) e a varanda voltada ao nascente.
+ * MOTOR WEBGL (opcional): se o aparelho tiver WebGL, a tela troca sozinha para console/apartamento3d-gl.js (three.js em vendor/, sem internet): sol com sombras,
+ *  hora do dia, noite com luzes de teto e passeio em primeira pessoa. Este arquivo continua sendo a reserva (canvas 2D) e a fonte da geometria.
  * ES5 de propósito (Safari/Android antigos). Sem innerHTML: todo texto entra por textContent. */
 (function () {
   'use strict';
@@ -391,7 +393,15 @@
   var estiloPronto = false, ativo = null;
   var CSS = '' +
     '.a3{display:flex;flex-direction:column;gap:12px}' +
-    '.a3-cv{display:block;width:100%;height:min(64vh,560px);min-height:320px;border-radius:14px;border:1px solid var(--bd,#37e6ff33);touch-action:none;cursor:grab;outline:none;background:#06121a}' +
+    '.a3-cv{position:relative;overflow:hidden;display:block;width:100%;height:min(64vh,560px);min-height:320px;border-radius:14px;border:1px solid var(--bd,#37e6ff33);touch-action:none;cursor:grab;outline:none;background:#06121a;user-select:none;-webkit-user-select:none}' +
+    '.a3-canvas{display:block;width:100%;height:100%}' +
+    '.a3-bus{position:absolute;top:10px;right:10px;width:54px;height:54px;border-radius:50%;background:rgba(2,12,18,.62);border:1px solid rgba(55,230,255,.5);pointer-events:none;color:#ffd699;font:600 9px system-ui,sans-serif;text-align:center}' +
+    '.a3-bus i{position:absolute;left:50%;top:50%;width:0;height:0;transform-origin:0 0}.a3-bus i::before{content:"";position:absolute;left:-2px;top:-22px;width:4px;height:22px;border-radius:2px;background:#ffb347}.a3-bus i::after{content:"";position:absolute;left:-5px;top:-27px;width:10px;height:10px;border-radius:50%;background:#ffb347}' +
+    '.a3-bus span{position:absolute;left:0;right:0;bottom:-15px;white-space:nowrap}' +
+    '.a3-pad{position:absolute;left:10px;bottom:10px;display:grid;grid-template-columns:repeat(3,48px);gap:6px}.a3-pad[hidden]{display:none}' +
+    '.a3-pad button{width:48px;height:48px;border-radius:12px;border:1px solid rgba(55,230,255,.55);background:rgba(2,12,18,.66);color:#d6f7ff;font-size:18px;touch-action:none;cursor:pointer}.a3-pad button:active{background:rgba(55,230,255,.35)}' +
+    '.a3-sala{position:absolute;left:10px;top:10px;max-width:60%;padding:5px 10px;border-radius:99px;background:rgba(2,12,18,.66);border:1px solid rgba(55,230,255,.4);color:#d6f7ff;font:600 12.5px system-ui,sans-serif;pointer-events:none}.a3-sala[hidden]{display:none}' +
+    '.a3-hora{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.a3-hora[hidden],.a3-bar[hidden]{display:none}.a3-hora input[type=range]{flex:1 1 180px;min-width:140px;min-height:42px;accent-color:var(--c,#37e6ff)}.a3-hora output{min-width:48px;font-variant-numeric:tabular-nums;color:var(--t,#d6f7ff);font-size:14px}' +
     '.a3-cv:focus-visible{border-color:var(--c,#37e6ff);box-shadow:0 0 0 2px var(--c,#37e6ff)}.a3-cv.g{cursor:grabbing}' +
     '.a3-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.a3-bar small{color:var(--mut,#7fb7c4);font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin-right:2px}' +
     '.a3-chip{display:inline-flex;align-items:center;min-height:42px;padding:0 13px;border-radius:99px;border:1px solid var(--bd2,#37e6ff55);background:transparent;color:var(--mut,#9cc3cd);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}' +
@@ -401,6 +411,7 @@
     '.a3-c{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--bd,#37e6ff33);background:var(--panel,#081c26);color:inherit;font:inherit;font-size:13.5px;cursor:pointer;text-align:left}' +
     '.a3-c[aria-pressed=true]{border-color:var(--c,#37e6ff);background:var(--panel2,#0e2938)}.a3-c b{white-space:nowrap}' +
     '.a3-nota{font-size:12.5px;line-height:1.5;color:var(--mut,#9cc3cd);margin:0}' +
+    '.a3-chip[href]{text-decoration:none}' +
     '@media (max-width:520px){.a3-cv{height:min(56vh,430px);min-height:300px}}';
 
   function h(tag, at, filhos) {
@@ -419,46 +430,107 @@
     try { if (ativo.raf) cancelAnimationFrame(ativo.raf); } catch (e) { /* ok */ }
     try { if (ativo.ro) ativo.ro.disconnect(); } catch (e) { /* ok */ }
     try { window.removeEventListener('resize', ativo.aoRedimensionar); } catch (e) { /* ok */ }
+    try { if (ativo.gl) ativo.gl.destruir(); } catch (e) { /* ok */ }
     ativo = null;
   }
 
+  // Motor WebGL (apartamento3d-gl.js, script type="module" ao lado deste): carregado uma vez, só quando a aba abre. Se falhar, fica a maquete 2D.
+  var BASE_JS = (function () { try { return (document.currentScript && document.currentScript.src) || document.baseURI; } catch (e) { return ''; } })();
+  var glEstado = 0, glAPI = null, glFila = [];   // 0 = ainda não pedido, 1 = carregando, 2 = indisponível
+  function carregarGL(cb) {
+    if (glAPI) { cb(glAPI); return; }
+    if (glEstado === 2) { cb(null); return; }
+    glFila.push(cb); if (glEstado === 1) return; glEstado = 1;
+    var fim = function (api) {
+      if (glEstado !== 1) return; glAPI = api; glEstado = api ? 0 : 2;
+      var q = glFila; glFila = []; q.forEach(function (f) { try { f(api); } catch (e) { /* ok */ } });
+    };
+    try {
+      var sc = document.createElement('script'); sc.type = 'module'; sc.src = new URL('apartamento3d-gl.js', BASE_JS || document.baseURI).href;
+      sc.onload = function () { fim(window.PaulusApto3DGL || null); }; sc.onerror = function () { fim(null); };
+      document.head.appendChild(sc);
+      setTimeout(function () { fim(window.PaulusApto3DGL || null); }, 20000);
+    } catch (e) { fim(null); }
+  }
+  function hora(v) { var m = Math.round(v * 60), hh = Math.floor(m / 60), mm = m % 60; return hh + ':' + (mm < 10 ? '0' : '') + mm; }
+  var HORAS = [['Manhã', 8], ['Meio-dia', 12], ['Tarde', 16.5], ['Noite', 20.5]];
+  var TECLAS = { ArrowUp: 'f', w: 'f', W: 'f', ArrowDown: 'b', s: 'b', S: 'b', a: 'l', A: 'l', d: 'r', D: 'r', ArrowLeft: 'gl', q: 'gl', Q: 'gl', ArrowRight: 'gr', e: 'gr', E: 'gr' };
+  var DICA_ORBITA = 'Arraste para girar, role ou pince para aproximar, toque num cômodo para ver as medidas. Setas giram, + e − aproximam.';
+  var DICA_CONDO = 'Condomínio: arraste para girar, role ou pince para aproximar. Esquema sem escala; a Torre A está em destaque e a ala do A301 (3º andar) em azul.';
+  var DICA_PASSEIO = 'Passeio: arraste para olhar em volta; as setas ou W A S D andam (os botões na tela também). Toque num cômodo do quadro para ir até lá.';
+
+  // Resumo do condomínio (memorial descritivo e site do empreendimento, consultados em 03/12/2026). Vale o contrato.
+  var CONDO_RESUMO = [
+    'Residencial Parque do Rio Branco (CNR Incorporadora), Boa Vista/RR: 5 torres de 4 pavimentos, 96 apartamentos tipo e 1 vaga de garagem coberta por apartamento (memorial). 1 elevador por torre, com 5 paradas.',
+    'Nas torres A a D há 4 apartamentos por andar, um para cada final (01 a 04), em cruz ao redor do núcleo do elevador; a Torre E é um bloco comprido. O A301 é a Torre A, 3º andar, final 01.',
+    'Áreas comuns do memorial: 5 halls sociais com elevador, área de lazer, pórtico de acesso, 2 vestiários, sala de administração, guarita, subestação e depósito de lixo. O site cita portaria 24 h, área verde, elevadores PNE, reconhecimento facial e fechaduras digitais.'
+  ];
+  var CONDO_NOTA = 'Esquema sem escala, desenhado a partir do croqui da aba Condomínio (foto do Mapa de Disponibilidade da CNR). A posição das torres no terreno é aproximada. Guarita, pórtico, lazer e vagas não têm posição conhecida e não foram desenhados. A orientação do sol aqui é só ilustração.';
+
   // Monta a aba: devolve o elemento (o chamador o coloca na página). Chame parar() antes de trocar de aba.
-  function montar() {
-    parar();
+  // opcoes.tour = endereço do tour virtual 360° da construtora (opcional).
+  function montar(opcoes) {
+    parar(); opcoes = opcoes || {};
     if (!estiloPronto) { var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); estiloPronto = true; }
-    var cv = h('canvas', { class: 'a3-cv', tabindex: '0', role: 'img', 'aria-label': 'Maquete 3D do apartamento A301, planta do Tipo 1. Arraste para girar, role ou pince para aproximar, toque num cômodo para ver as medidas. Setas giram, mais e menos aproximam.' });
-    var cena = criarCena(cv), E = cena.E, estado = { raf: 0, ro: null, aoRedimensionar: null, pend: false, ult: 0 };
+    var cv = h('canvas', { class: 'a3-canvas' });
+    var wrap = h('div', { class: 'a3-cv', tabindex: '0', role: 'img', 'aria-label': 'Maquete 3D do apartamento A301, planta do Tipo 1. ' + DICA_ORBITA }, [cv]);
+    var cena = criarCena(cv), E = cena.E, estado = { raf: 0, ro: null, aoRedimensionar: null, pend: false, ult: 0, gl: null, keys: {} };
+    E.cam = 'orbita'; E.hora = 10; E.hx = 0; E.hy = 0; E.h = 0; E.look = 0;
     ativo = estado;
     var info = h('div', { class: 'a3-info', 'aria-live': 'polite' });
-    var botoes = { vista: {}, modo: {}, tog: {}, comodo: {} };
+    var botoes = { vista: {}, modo: {}, tog: {}, comodo: {}, cam: {}, hora: {} };
+    var bus = h('div', { class: 'a3-bus', hidden: true, 'aria-hidden': 'true' }, [h('i'), h('span', { text: 'NASCENTE*' })]), busSeta = bus.firstChild;
+    var salaTag = h('div', { class: 'a3-sala', hidden: true, 'aria-hidden': 'true' });
+    var dica = h('p', { class: 'a3-nota', text: DICA_ORBITA });
+    wrap.appendChild(bus); wrap.appendChild(salaTag);
 
     function pedir() { if (estado.pend || ativo !== estado) return; estado.pend = true; estado.raf = requestAnimationFrame(quadro); }
+    function teclasAtivas() { var k = estado.keys; return !!(k.f || k.b || k.l || k.r || k.gl || k.gr); }
     function quadro(t) {
       estado.pend = false; if (ativo !== estado) return;
-      if (!cv.isConnected) { parar(); return; }
-      if (E.auto) { var dt = estado.ult ? Math.min(0.06, (t - estado.ult) / 1000) : 0.016; E.yaw += dt * 0.35; }
-      estado.ult = E.auto ? t : 0;
-      cena.desenhar();
-      if (E.auto) pedir();
+      if (!wrap.isConnected) { parar(); return; }
+      var dt = estado.ult ? Math.min(0.06, (t - estado.ult) / 1000) : 0.016, cont = false;
+      if (E.auto && E.cam !== 'passeio') { E.yaw += dt * 0.35; cont = true; }
+      if (estado.gl && E.cam === 'passeio' && teclasAtivas()) { if (estado.gl.anim(dt, estado.keys)) { cont = true; vigiarSala(); } }
+      estado.ult = cont ? t : 0;
+      cena.desenhar(); atualizarBussola();
+      if (cont) pedir();
     }
+    function atualizarBussola() {
+      if (!estado.gl) return;
+      var ang = E.cam === 'passeio' ? -E.h : Math.atan2(Math.sin(E.yaw), Math.cos(E.yaw) * Math.sin(E.pitch));
+      busSeta.style.transform = 'rotate(' + ang.toFixed(3) + 'rad)';
+    }
+    function vigiarSala() { var id = estado.gl.comodoAtual(); if (id !== E.sel) { E.sel = id; marcar(); mostrarInfo(); } }
     function ajustar() {
-      var r = cv.getBoundingClientRect(); if (!r.width || !r.height) return;
+      var r = wrap.getBoundingClientRect(); if (!r.width || !r.height) return;
       var dpr = Math.min(2, window.devicePixelRatio || 1);
       E.css = { w: r.width, h: r.height, dpr: dpr };
-      cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); pedir();
+      if (estado.gl) estado.gl.redimensionar(r.width, r.height, dpr); else { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+      pedir();
     }
     estado.aoRedimensionar = ajustar;
-    if (typeof ResizeObserver !== 'undefined') { estado.ro = new ResizeObserver(ajustar); estado.ro.observe(cv); } else window.addEventListener('resize', ajustar);
+    if (typeof ResizeObserver !== 'undefined') { estado.ro = new ResizeObserver(ajustar); estado.ro.observe(wrap); } else window.addEventListener('resize', ajustar);
 
     function marcar() {
       Object.keys(botoes.vista).forEach(function (k) { botoes.vista[k].setAttribute('aria-pressed', 'false'); });
-      VISTAS.forEach(function (v) { if (Math.abs(E.yaw - v[2]) < 0.02 && Math.abs(E.pitch - v[3]) < 0.02) botoes.vista[v[0]].setAttribute('aria-pressed', 'true'); });
+      if (E.cam !== 'passeio') VISTAS.forEach(function (v) { if (Math.abs(E.yaw - v[2]) < 0.02 && Math.abs(E.pitch - v[3]) < 0.02) botoes.vista[v[0]].setAttribute('aria-pressed', 'true'); });
       Object.keys(botoes.modo).forEach(function (k) { botoes.modo[k].setAttribute('aria-pressed', String(E.modo === k)); });
       botoes.tog.mob.setAttribute('aria-pressed', String(E.mob)); botoes.tog.rot.setAttribute('aria-pressed', String(E.rot)); botoes.tog.auto.setAttribute('aria-pressed', String(E.auto));
       Object.keys(botoes.comodo).forEach(function (k) { botoes.comodo[k].setAttribute('aria-pressed', String(E.sel === k)); });
+      Object.keys(botoes.cam).forEach(function (k) { botoes.cam[k].setAttribute('aria-pressed', String(E.cam === k)); });
+      HORAS.forEach(function (p) { if (botoes.hora[p[0]]) botoes.hora[p[0]].setAttribute('aria-pressed', String(Math.abs(E.hora - p[1]) < 0.26)); });
+      var walk = E.cam === 'passeio', c = null, i; for (i = 0; i < ROOMS.length; i++) if (ROOMS[i].id === E.sel) c = ROOMS[i];
+      salaTag.hidden = !(walk && c); if (walk && c) salaTag.textContent = (c.n ? c.n + ' · ' : '') + c.nome;
     }
     function mostrarInfo() {
       info.textContent = '';
+      if (E.cam === 'condo') {
+        info.appendChild(h('h3', { text: 'Condomínio · visão geral' }));
+        CONDO_RESUMO.forEach(function (t) { info.appendChild(h('p', { text: t })); });
+        info.appendChild(h('p', { text: CONDO_NOTA }));
+        return;
+      }
       var c = null, i; for (i = 0; i < ROOMS.length; i++) if (ROOMS[i].id === E.sel) c = ROOMS[i];
       if (!c) {
         info.appendChild(h('h3', { text: 'Apartamento A301 · Tipo 01' }));
@@ -470,64 +542,127 @@
       info.appendChild(h('p', {}, [h('b', { text: fmt(areaDe(c)) + ' m²' }), c.rects.length > 1 ? ' · cômodo em L (de eixo a eixo de parede, medida estimada)' : ' · ' + fmt(c.x1 - c.x0) + ' m × ' + fmt(c.y1 - c.y0) + ' m (de eixo a eixo de parede, medida estimada)']));
       info.appendChild(h('p', { text: c.info }));
     }
-    function selecionar(id) { E.sel = id; marcar(); mostrarInfo(); pedir(); }
-    function vista(v) { E.yaw = v[2]; E.pitch = v[3]; E.auto = false; marcar(); pedir(); }
+    function selecionar(id) {
+      if (E.cam === 'passeio' && estado.gl && id) estado.gl.irPasseio(id);
+      E.sel = id; marcar(); mostrarInfo(); pedir();
+    }
+    function vista(v) { if (E.cam !== 'orbita') modoCam('orbita'); E.yaw = v[2]; E.pitch = v[3]; E.auto = false; marcar(); pedir(); }
     function chip(txt, grupo, chave, fn) { var b = h('button', { type: 'button', class: 'a3-chip', 'aria-pressed': 'false', text: txt, on: { click: fn } }); botoes[grupo][chave] = b; return b; }
 
-    // arrastar para girar, pinça para aproximar, toque para escolher o cômodo
+    function modoCam(m) {
+      if (m === 'passeio' && !estado.gl) return;
+      E.cam = m; E.auto = false; estado.keys = {}; E.zoom = 1;
+      if (m === 'condo') { E.yaw = 3.5; E.pitch = 0.72; }
+      if (m === 'passeio') { estado.gl.irPasseio(E.sel || 'entrada'); E.sel = estado.gl.comodoAtual(); }
+      var txt = m === 'passeio' ? DICA_PASSEIO : m === 'condo' ? DICA_CONDO : DICA_ORBITA;
+      pad.hidden = m !== 'passeio'; bus.hidden = !estado.gl || m === 'condo'; dica.textContent = txt;
+      wrap.setAttribute('aria-label', (m === 'condo' ? 'Visão 3D do condomínio. ' : 'Maquete 3D do apartamento A301, planta do Tipo 1. ') + txt);
+      marcar(); mostrarInfo(); pedir();
+    }
+    function andar(chave, ligado) { estado.keys[chave] = ligado; if (ligado) { estado.ult = 0; pedir(); } }
+
+    // arrastar para girar (ou olhar, no passeio), pinça para aproximar, toque para escolher o cômodo
     var ptrs = {}, n = 0, dist0 = 0, zoom0 = 1, mov = 0, t0 = 0;
     function distancia() { var k = Object.keys(ptrs); if (k.length < 2) return 0; var a = ptrs[k[0]], b = ptrs[k[1]]; return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)); }
     function lim(v, a, b) { return v < a ? a : v > b ? b : v; }
-    cv.addEventListener('pointerdown', function (e) {
-      try { cv.setPointerCapture(e.pointerId); } catch (x) { /* ok */ }
-      ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; n = Object.keys(ptrs).length; cv.classList.add('g');
+    wrap.addEventListener('pointerdown', function (e) {
+      try { wrap.setPointerCapture(e.pointerId); } catch (x) { /* ok */ }
+      ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; n = Object.keys(ptrs).length; wrap.classList.add('g');
       if (n === 1) { mov = 0; t0 = Date.now(); } else { dist0 = distancia(); zoom0 = E.zoom; }
       E.auto = false; marcar();
     });
-    cv.addEventListener('pointermove', function (e) {
+    wrap.addEventListener('pointermove', function (e) {
       var p = ptrs[e.pointerId]; if (!p) return;
       var dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (E.cam === 'passeio') { if (n === 1) { E.h += dx * 0.005; E.look = lim(E.look - dy * 0.004, -1.1, 1.1); pedir(); } return; }
       if (n >= 2) { var d = distancia(); if (dist0 > 0 && d > 0) { E.zoom = lim(zoom0 * d / dist0, 0.5, 3.2); pedir(); } return; }
       mov += Math.abs(dx) + Math.abs(dy);
       E.yaw -= dx * 0.008; E.pitch = lim(E.pitch + dy * 0.006, 0.14, 1.53); marcar(); pedir();
     });
     function soltar(e) {
       if (!ptrs[e.pointerId]) return;
-      delete ptrs[e.pointerId]; var antes = n; n = Object.keys(ptrs).length; if (!n) cv.classList.remove('g');
-      if (antes === 1 && n === 0 && mov < 6 && Date.now() - t0 < 500) { var r = cv.getBoundingClientRect(); var id = cena.selecionarEm(e.clientX - r.left, e.clientY - r.top); selecionar(id === E.sel ? null : id); }
+      delete ptrs[e.pointerId]; var antes = n; n = Object.keys(ptrs).length; if (!n) wrap.classList.remove('g');
+      if (antes === 1 && n === 0 && E.cam === 'orbita' && mov < 6 && Date.now() - t0 < 500) { var r = wrap.getBoundingClientRect(); var id = cena.selecionarEm(e.clientX - r.left, e.clientY - r.top); selecionar(id === E.sel ? null : id); }
     }
-    cv.addEventListener('pointerup', soltar); cv.addEventListener('pointercancel', soltar);
-    cv.addEventListener('wheel', function (e) { e.preventDefault(); E.zoom = lim(E.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.5, 3.2); pedir(); }, { passive: false });
-    cv.addEventListener('keydown', function (e) {
+    wrap.addEventListener('pointerup', soltar); wrap.addEventListener('pointercancel', soltar);
+    wrap.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      if (E.cam === 'passeio') { estado.gl.anim(0.18, { f: e.deltaY < 0, b: e.deltaY >= 0 }); vigiarSala(); pedir(); return; }
+      E.zoom = lim(E.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.5, 3.2); pedir();
+    }, { passive: false });
+    wrap.addEventListener('keydown', function (e) {
       var k = e.key, ok = true;
+      if (E.cam === 'passeio') { if (TECLAS[k]) { andar(TECLAS[k], true); e.preventDefault(); } return; }
       if (k === 'ArrowLeft') E.yaw += 0.1; else if (k === 'ArrowRight') E.yaw -= 0.1; else if (k === 'ArrowUp') E.pitch = lim(E.pitch + 0.08, 0.14, 1.53); else if (k === 'ArrowDown') E.pitch = lim(E.pitch - 0.08, 0.14, 1.53);
       else if (k === '+' || k === '=') E.zoom = lim(E.zoom * 1.12, 0.5, 3.2); else if (k === '-') E.zoom = lim(E.zoom / 1.12, 0.5, 3.2); else ok = false;
       if (ok) { e.preventDefault(); marcar(); pedir(); }
     });
+    wrap.addEventListener('keyup', function (e) { if (TECLAS[e.key]) andar(TECLAS[e.key], false); });
+    wrap.addEventListener('blur', function () { estado.keys = {}; });
+
+    // botões na tela do passeio (segurar para andar)
+    function botaoPad(rot, txt, chave) {
+      var b = h('button', { type: 'button', 'aria-label': rot, text: txt });
+      b.addEventListener('pointerdown', function (e) { e.stopPropagation(); e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } andar(chave, true); });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) { b.addEventListener(ev, function () { andar(chave, false); }); });
+      return b;
+    }
+    var pad = h('div', { class: 'a3-pad', hidden: true, role: 'group', 'aria-label': 'Andar pelo apartamento' }, [
+      botaoPad('Girar para a esquerda', '⟲', 'gl'), botaoPad('Andar para a frente', '▲', 'f'), botaoPad('Girar para a direita', '⟳', 'gr'),
+      botaoPad('Andar para a esquerda', '◀', 'l'), botaoPad('Andar para trás', '▼', 'b'), botaoPad('Andar para a direita', '▶', 'r')
+    ]);
+    wrap.appendChild(pad);
 
     var barVistas = h('div', { class: 'a3-bar', role: 'group', 'aria-label': 'Ponto de vista' }, [h('small', { text: 'Vista' })].concat(VISTAS.map(function (v) { return chip(v[1], 'vista', v[0], function () { vista(v); }); })));
     var barModo = h('div', { class: 'a3-bar', role: 'group', 'aria-label': 'Paredes' }, [h('small', { text: 'Paredes' })].concat(MODOS.map(function (m) { return chip(m[1], 'modo', m[0], function () { E.modo = m[0]; marcar(); pedir(); }); })));
     var barTog = h('div', { class: 'a3-bar', role: 'group', 'aria-label': 'Opções' }, [
       chip('Mobília', 'tog', 'mob', function () { E.mob = !E.mob; marcar(); pedir(); }),
       chip('Nomes', 'tog', 'rot', function () { E.rot = !E.rot; marcar(); pedir(); }),
-      chip('Girar', 'tog', 'auto', function () { E.auto = !E.auto; estado.ult = 0; marcar(); pedir(); }),
-      h('button', { type: 'button', class: 'a3-chip', text: '↺ Redefinir', on: { click: function () { E.zoom = 1; E.sel = null; E.modo = 'corte'; E.mob = true; E.rot = true; vista(VISTAS[0]); mostrarInfo(); } } })
+      chip('Girar', 'tog', 'auto', function () { if (E.cam === 'passeio') modoCam('orbita'); E.auto = !E.auto; estado.ult = 0; marcar(); pedir(); }),
+      h('button', { type: 'button', class: 'a3-chip', text: '↺ Redefinir', on: { click: function () { E.zoom = 1; E.sel = null; E.modo = 'corte'; E.mob = true; E.rot = true; E.hora = 10; if (E.cam !== 'orbita') modoCam('orbita'); if (estado.gl) estado.gl.aplicarHora(); sliderHora.value = String(E.hora); saidaHora.textContent = hora(E.hora); vista(VISTAS[0]); mostrarInfo(); } } })
     ]);
+    // só aparecem quando o motor WebGL carrega (ver tentarGL): câmera, hora do dia
+    var barCam = h('div', { class: 'a3-bar', role: 'group', 'aria-label': 'Câmera', hidden: true }, [h('small', { text: 'Câmera' }),
+      chip('Órbita', 'cam', 'orbita', function () { modoCam('orbita'); }), chip('🚶 Passear', 'cam', 'passeio', function () { modoCam('passeio'); }), chip('🏢 Condomínio', 'cam', 'condo', function () { modoCam('condo'); })]);
+    var sliderHora = h('input', { type: 'range', min: '5', max: '22', step: '0.25', value: String(E.hora), 'aria-label': 'Hora do dia, para a luz do sol' });
+    var saidaHora = h('output', { text: hora(E.hora) });
+    function mudarHora(v) { E.hora = v; sliderHora.value = String(v); saidaHora.textContent = hora(v); if (estado.gl) estado.gl.aplicarHora(); marcar(); pedir(); }
+    sliderHora.addEventListener('input', function () { mudarHora(parseFloat(sliderHora.value)); });
+    var barHora = h('div', { class: 'a3-hora', role: 'group', 'aria-label': 'Hora do dia', hidden: true }, [h('small', { class: 'a3-bar-t', text: 'Luz' })]
+      .concat(HORAS.map(function (p) { return chip(p[0], 'hora', p[0], function () { mudarHora(p[1]); }); })).concat([sliderHora, saidaHora]));
+    var tour = opcoes.tour ? h('a', { class: 'a3-chip', href: opcoes.tour, target: '_blank', rel: 'noopener noreferrer', text: 'Tour virtual 360° da construtora ↗' }) : null;
+
     var ordem = ROOMS.slice().sort(function (p, q) { return (p.n || 99) - (q.n || 99); });
     var lista = h('div', { class: 'a3-lista', role: 'group', 'aria-label': 'Quadro de ambientes' }, ordem.map(function (c) {
-      var b = h('button', { type: 'button', class: 'a3-c', 'aria-pressed': 'false', on: { click: function () { selecionar(E.sel === c.id ? null : c.id); } } }, [h('span', { text: (c.n ? c.n + '  ' : '') + c.nome }), h('b', { text: fmt(areaDe(c)) + ' m²' })]);
+      var b = h('button', { type: 'button', class: 'a3-c', 'aria-pressed': 'false', on: { click: function () { if (E.cam === 'condo') modoCam('orbita'); selecionar(E.cam === 'passeio' ? c.id : (E.sel === c.id ? null : c.id)); } } }, [h('span', { text: (c.n ? c.n + '  ' : '') + c.nome }), h('b', { text: fmt(areaDe(c)) + ' m²' })]);
       botoes.comodo[c.id] = b; return b;
     }));
-    var A = areas();
+    var A2 = areas();
+    var notaLuz = h('p', { class: 'a3-nota', hidden: true, text: 'Luz: o sol segue a posição de dezembro em Boa Vista (latitude ≈ 2,8° N). A varanda foi suposta voltada ao nascente (o contrato diz só "posição nascente"), então o sol da manhã entra pelo lado da varanda; se a orientação real for outra, a sombra muda. À noite acendem as luzes de teto. É simulação de iluminação, sem os prédios do entorno.' });
     var raiz = h('div', { class: 'a3' }, [
-      cv, barVistas, barModo, barTog, info,
+      wrap, dica, barCam, barVistas, barModo, barTog, barHora, notaLuz, tour ? h('div', { class: 'a3-bar' }, [tour]) : null, info,
       h('div', { class: 'a3-lista-t' }, [lista]),
-      h('p', { class: 'a3-nota', text: 'Quadro de ambientes na numeração do folder (1 a 11); circulação e entrada não têm número lá. Soma dos cômodos, de eixo a eixo: ' + fmt(A.total) + ' m². Com as paredes de 13 cm, a pegada do apartamento na maquete dá ' + fmt(pegada()) + ' m², para fechar os 64,25 m² do contrato.' }),
-      h('p', { class: 'a3-nota', text: 'Como foi feita: a disposição dos cômodos (quem fica ao lado de quem, onde estão a varanda, o quarto, a suíte em L, o home office, a entrada e os dois WCs) foi lida da planta baixa do folder do Tipo 1. O folder não traz cotas, então as medidas em metros são estimadas pela proporção do desenho e pelos 64,25 m². São suposições: pé-direito de 2,60 m, tamanho e posição de portas e janelas, e a varanda voltada ao nascente (*). Já vêm do memorial: paredes de 13 cm, guarda-corpo de 1,20 m, vidro fumê, porta de entrada branca e piso porcelanato (antiderrapante nas áreas molhadas). Móveis são só ilustração de escala. Vale a planta do contrato e do memorial.' })
+      h('p', { class: 'a3-nota', text: 'Quadro de ambientes na numeração do folder (1 a 11); circulação e entrada não têm número lá. Soma dos cômodos, de eixo a eixo: ' + fmt(A2.total) + ' m². Com as paredes de 13 cm, a pegada do apartamento na maquete dá ' + fmt(pegada()) + ' m², para fechar os 64,25 m² do contrato.' }),
+      h('p', { class: 'a3-nota', text: 'Como foi feita: a disposição dos cômodos (quem fica ao lado de quem, onde estão a varanda, o quarto, a suíte em L, o home office, a entrada e os dois WCs) foi lida da planta baixa do folder do Tipo 1. O folder não traz cotas, então as medidas em metros são estimadas pela proporção do desenho e pelos 64,25 m². São suposições: pé-direito de 2,60 m, tamanho e posição de portas e janelas, e a varanda voltada ao nascente (*). Já vêm do memorial: paredes de 13 cm, guarda-corpo de 1,20 m, vidro fumê, porta de entrada branca e piso porcelanato (antiderrapante nas áreas molhadas). Móveis são só ilustração de escala. Portas internas aparecem como vãos abertos. Vale a planta do contrato e do memorial.' })
     ]);
     mostrarInfo(); marcar();
+
+    // troca para o motor WebGL quando ele estiver pronto e o aparelho aguentar; se algo falhar, continua a maquete 2D
+    function tentarGL() {
+      carregarGL(function (api) {
+        if (!api || ativo !== estado || estado.gl) return;
+        var cv3 = h('canvas', { class: 'a3-canvas' }), g = null;
+        try {
+          wrap.insertBefore(cv3, cv); g = api.criar(cv3, E);
+          var antigo = cv; cv = cv3; wrap.removeChild(antigo);
+          cena = { E: E, desenhar: g.desenhar, selecionarEm: g.selecionarEm };
+          estado.gl = g;
+        } catch (err) { try { if (cv3.parentNode) cv3.parentNode.removeChild(cv3); } catch (x) { /* ok */ } if (g) { try { g.destruir(); } catch (x) { /* ok */ } } estado.gl = null; return; }
+        bus.hidden = false; barCam.hidden = false; barHora.hidden = false; notaLuz.hidden = false; marcar(); ajustar(); pedir();
+      });
+    }
     // dimensionar depois de entrar na página
-    setTimeout(ajustar, 0); pedir();
+    setTimeout(function () { ajustar(); tentarGL(); }, 0); pedir();
     return raiz;
   }
 

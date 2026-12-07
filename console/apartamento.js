@@ -1309,7 +1309,7 @@
 
   function abaMaquete() {
     if (!window.PaulusApto3D || !window.PaulusApto3D.montar) return h('p', { class: 'ap-nota', text: 'A maquete 3D não carregou (apartamento3d.js). Atualize a página.' });
-    try { return window.PaulusApto3D.montar(); } catch (e) { return h('p', { class: 'ap-nota', text: 'Este aparelho não conseguiu desenhar a maquete 3D (canvas indisponível).' }); }
+    try { return window.PaulusApto3D.montar({ tour: SITE.tour }); } catch (e) { return h('p', { class: 'ap-nota', text: 'Este aparelho não conseguiu desenhar a maquete 3D (canvas indisponível).' }); }
   }
 
   function abaMemorial() {
