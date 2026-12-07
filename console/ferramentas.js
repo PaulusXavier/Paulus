@@ -662,7 +662,10 @@
     { g: 5, r: 'Curva de sobrevivência', d: 'A = tempo, B = evento (1 ou 0), C = grupos (opcional)', min: 2, f: function (a, b, o) { return 'curva de sobrevivência de ' + a + ' e ' + b + (o && o.c ? ' por ' + o.c : ''); } },
     { g: 5, r: 'Caule e folhas', d: '1 coluna numérica (B = grupos, opcional)', min: 1, f: function (a, b) { return 'caule e folhas de ' + a + (b ? ' por ' + b : ''); } },
     { g: 5, r: 'Casos influentes (Cook)', d: 'A = dependente, B = preditora (distância de Cook e alavancagem)', min: 2, f: function (a, b) { return 'distância de Cook da regressão de ' + a + ' em ' + b; } },
-    { g: 5, r: 'Resíduos da regressão', d: 'A = dependente, B = preditora (ZRESID × ZPRED)', min: 2, f: function (a, b) { return 'resíduos da regressão de ' + a + ' em ' + b; } }
+    { g: 5, r: 'Resíduos da regressão', d: 'A = dependente, B = preditora (ZRESID × ZPRED)', min: 2, f: function (a, b) { return 'resíduos da regressão de ' + a + ' em ' + b; } },
+    { g: 5, r: 'Histograma dos resíduos', d: 'A = dependente, B = preditora (ZRESID com curva normal)', min: 2, f: function (a, b) { return 'histograma dos resíduos da regressão de ' + a + ' em ' + b; } },
+    { g: 5, r: 'Q-Q destendenciado', d: '1 coluna numérica (B = grupos, opcional)', min: 1, f: function (a, b) { return 'qq destendenciado de ' + a + (b ? ' por ' + b : ''); } },
+    { g: 5, r: 'Histogramas em painéis', d: 'A = número, B = grupos (um painel por grupo, com média, DP e N)', min: 1, f: function (a, b) { return 'histogramas em painéis de ' + a + (b ? ' por ' + b : ''); } }
   ];
   // "Linhas no tempo", "Área empilhada" e afins usam a coluna de data da tabela; a coluna A é só o grupo.
 
