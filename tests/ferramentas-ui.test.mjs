@@ -209,3 +209,15 @@ test('o painel oferece todos os tipos que o motor sabe desenhar (paridade com a 
   const fun = /function gnvFun\(tipo\) \{\s*return \{([^}]*)\}/.exec(motor)[1];
   detectados.forEach((k) => assert.ok(new RegExp('\\b' + k + ':').test(fun), 'o motor detecta "' + k + '" mas não tem função que o desenhe'));
 });
+
+test('relatório em PDF dos gráficos: medidas, texto seguro, nome do arquivo e botão na prévia', () => {
+  const F = carregar(), T = F._teste;
+  const m = T.rpMedidas({ w: 900, h: 520 }, 500, 800);
+  assert.equal(Math.round(m.w), 500); assert.equal(Math.round(m.h), 289);
+  const alto = T.rpMedidas({ w: 600, h: 1400 }, 500, 600);   // alto demais: limita pela altura e mantém a proporção
+  assert.equal(Math.round(alto.h), 600); assert.equal(Math.round(alto.w * 1400 / 600), 600);
+  assert.equal(T.pdfTexto('Idade ≥ 18 → ok 😀'), 'Idade >= 18 -> ok');
+  assert.match(T.rpNomeArquivo('Atendimentos por bairro!'), /^paulus-atendimentos-por-bairro-\d{2}-\d{2}-\d{4}\.pdf$/);
+  assert.match(T.rpNomeArquivo(''), /^paulus-relatorio-de-graficos-/);
+  assert.match(js, /Adicionar ao relatório/); assert.match(js, /jspdf\.umd\.min\.js/);
+});
