@@ -7,3 +7,5 @@ Botão `#vd` no cabeçalho (grupo "Meu dia a dia"; no celular fica no menu). Dig
 - **Recursos:** lista de reprodução, velocidade 0,5× a 3×, ajuste da imagem, legendas .srt/.vtt/.ass, faixa de áudio, picture-in-picture, tela cheia com giro para paisagem, tela sempre ligada, controles na tela de bloqueio e continuar de onde parou.
 - **Privacidade:** os arquivos são lidos por `blob:` no próprio aparelho. Só a posição de cada vídeo (nome e tamanho) e o tamanho da legenda ficam no `localStorage` (`paulus_video_v1`). Nada passa pelo Worker, pela IA nem pela rede.
 - **CSP:** já cobre com `media-src 'self' blob:`.
+
+**Celular e tablet (Android):** o botão Voltar fecha o painel (ou o menu lateral) em vez de sair do app; pressionar e segurar na tela toca a 2× enquanto durar o toque; botões, barras e itens maiores em telas de toque; o painel ocupa a tela toda no tablet; picture-in-picture automático ao sair do app (Chrome recente).
