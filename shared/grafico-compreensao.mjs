@@ -12,8 +12,8 @@ const GCP_norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/
 
 const GCP_RE_EXPLICA = /\b(?:o que (?:e|sao|significa|quer dizer|mostra|representa)|como (?:ler|leio|le|se le|interpretar|interpreto|entender|entendo)|para que serve|pra que serve|quando (?:usar|uso|devo usar|e bom usar)|explique|explica|explicar|me explique|me explica|interpretacao d[eo]|leitura d[eo]|diferenca entre|compar(?:e|ar) (?:o|a|os|as)?)\b/;
 const GCP_RE_DIFERENCA = /\b(?:diferenca|diferencas|difere|comparar|compare|versus|vs|ou)\b/;
-// frases de gráfico que ainda não têm ficha: melhor não responder do que explicar o gráfico errado ("barras de erro" não é "barras")
-const GCP_OUTROS = ['barras de erro', 'grafico de erro'];
+// frases de gráfico que ainda não têm ficha: melhor não responder do que explicar o gráfico errado ("grafico de erro" não é "barras")
+const GCP_OUTROS = ['grafico de erro'];
 
 const GCP_INDICE = GFI_FICHAS.map((f) => ({ f: f, aps: f.ap.map(GCP_norm).concat([GCP_norm(f.nome)]) }));
 

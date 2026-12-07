@@ -7,7 +7,7 @@
 
 export const GFI_GRUPOS = ['Comparar valores', 'Partes de um todo', 'Distribuição de números', 'Relação entre números', 'Tempo e acompanhamento', 'Estilo SPSS (checar pressupostos)', 'Indicadores, tabelas e painéis'];
 
-const GFI_f = (id, nome, g, ap, o, l, u, c, ex, req, par, liv) => ({ id, nome, g, ap, o, l, u, c, ex, req, par: par || [], liv: liv || '' });
+export const GFI_f = (id, nome, g, ap, o, l, u, c, ex, req, par, liv) => ({ id, nome, g, ap, o, l, u, c, ex, req, par: par || [], liv: liv || '' });
 
 export const GFI_P1 = [
   // ---------------------------------------------------------------- 0 · comparar valores
