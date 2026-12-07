@@ -368,17 +368,23 @@
     fontes[id] = { arq: item.arq }; return null;
   }
   function persistente(id) { var s = fontes[id]; return !!s && !!(s.handle || s.pasta || s.legado); }
-  function permitir(h) {   // permissão de leitura do arquivo/pasta guardado (precisa de um toque do usuário na primeira vez de cada visita)
-    if (!h || typeof h.queryPermission !== 'function') return Promise.resolve(true);
-    return h.queryPermission({ mode: 'read' }).then(function (p) {
-      if (p === 'granted') return true;
-      if (typeof h.requestPermission !== 'function') return false;
-      return h.requestPermission({ mode: 'read' }).then(function (q) { return q === 'granted'; });
+  function permitir(h, chave) {   // permissão de leitura do arquivo/pasta guardado
+    // requestPermission é chamado direto, ainda dentro do toque do usuário (sem esperar queryPermission antes):
+    // no Chrome do celular, depois de uma espera o toque deixa de valer e o "Permitir" não tinha efeito.
+    if (!h) return Promise.resolve(true);
+    if (typeof h.requestPermission !== 'function' && typeof h.queryPermission !== 'function') return Promise.resolve(true);
+    var pedido;
+    try { pedido = typeof h.requestPermission === 'function' ? h.requestPermission({ mode: 'read' }) : h.queryPermission({ mode: 'read' }); }
+    catch (e) { return Promise.resolve(false); }
+    return Promise.resolve(pedido).then(function (q) {
+      var ok = q === 'granted';
+      if (chave) permissao[chave] = ok ? 'granted' : q;
+      return ok;
     }).catch(function () { return false; });
   }
   function arquivoDaPasta(pid, caminho) {
     var d = pastas[pid]; if (!d || !caminho || !caminho.length) return Promise.resolve(null);
-    return permitir(d).then(function (ok) {
+    return permitir(d, pid).then(function (ok) {
       if (!ok) return null;
       var p = Promise.resolve(d);
       caminho.slice(0, -1).forEach(function (n) { p = p.then(function (x) { return x.getDirectoryHandle(n); }); });
@@ -389,7 +395,7 @@
     var s = fontes[id]; if (!s) return Promise.resolve(null);
     if (s.arq) return Promise.resolve(s.arq);
     if (s.legado) return pegar('arquivos', id).then(function (r) { return r && r.blob ? r.blob : null; }, function () { return null; });
-    if (s.handle) return permitir(s.handle).then(function (ok) { return ok ? s.handle.getFile() : null; }).catch(function () { return null; });
+    if (s.handle) return permitir(s.handle, id).then(function (ok) { return ok ? s.handle.getFile() : null; }).catch(function () { return null; });
     if (s.pasta) return arquivoDaPasta(s.pasta, s.caminho);
     return Promise.resolve(null);
   }
@@ -427,7 +433,7 @@
     function passo() {
       if (i >= pend.length || negou) return Promise.resolve();
       var x = pend[i++];
-      return permitir(x.h).then(function (ok) { permissao[x.chave] = ok ? 'granted' : 'denied'; if (!ok) negou = true; return passo(); });
+      return permitir(x.h, x.chave).then(function (ok) { permissao[x.chave] = ok ? 'granted' : 'denied'; if (!ok) negou = true; return passo(); });
     }
     return passo().then(function () { desenharTudo(); dizer(negou ? 'Acesso negado. Toque em Reconectar para tentar de novo.' : 'Pronto: músicas liberadas.'); });
   }
@@ -609,6 +615,7 @@
         if (comecar !== false && fila.length > 1 && errosSeguidos < Math.min(fila.length, 5) && proximaPos(fila.length, pos, repetir, false) >= 0) { errosSeguidos++; setTimeout(function () { if (meu === fichaToque) proximaFaixa(true); }, 400); }
         return;
       }
+      if (estado === 'perm') { estado = 'ok'; desenharTudo(); }
       var antiga = urlAtual;
       urlAtual = URL.createObjectURL(blob); audio.src = urlAtual;
       if (antiga) { try { URL.revokeObjectURL(antiga); } catch (e) { /* ok */ } }
