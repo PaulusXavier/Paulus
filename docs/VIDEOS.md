@@ -1,0 +1,9 @@
+# Vídeos (v0.60.1)
+
+Botão `#vd` no cabeçalho (grupo "Meu dia a dia"; no celular fica no menu). Digite "vídeos" no console para abrir. Código: `console/videos.js`.
+
+- **Formatos:** o que o navegador do aparelho decodifica (MP4, WebM, MOV, 3GP e muitos MKV). Se o contêiner falha, o módulo tenta de novo com outros tipos MIME; se ainda falhar, avisa e sugere converter para MP4 (H.264/AAC) ou usar VLC/MX Player. AVI, WMV, FLV e áudio DTS/AC3 geralmente não tocam em navegador.
+- **Gestos (toque):** toque duplo nas laterais ±10 s, no centro play/pausa; deslizar na horizontal muda a posição, na vertical muda brilho (esquerda) ou volume (direita).
+- **Recursos:** lista de reprodução, velocidade 0,5× a 3×, ajuste da imagem, legendas .srt/.vtt/.ass, faixa de áudio, picture-in-picture, tela cheia com giro para paisagem, tela sempre ligada, controles na tela de bloqueio e continuar de onde parou.
+- **Privacidade:** os arquivos são lidos por `blob:` no próprio aparelho. Só a posição de cada vídeo (nome e tamanho) e o tamanho da legenda ficam no `localStorage` (`paulus_video_v1`). Nada passa pelo Worker, pela IA nem pela rede.
+- **CSP:** já cobre com `media-src 'self' blob:`.
