@@ -221,3 +221,14 @@ test('relatório em PDF dos gráficos: medidas, texto seguro, nome do arquivo e 
   assert.match(T.rpNomeArquivo(''), /^paulus-relatorio-de-graficos-/);
   assert.match(js, /Adicionar ao relatório/); assert.match(js, /jspdf\.umd\.min\.js/);
 });
+
+test('painel: todo card que pede coluna numérica ou grupo avisa a coluna errada (grupo Estilo SPSS completo)', () => {
+  const F = carregar(), T = F._teste, tipo = (r) => T.TIPOS.find((t) => t.r === r);
+  const tab = ['Departamento\tIdade\tSalário'].concat(Array.from({ length: 12 }, (_, i) => ['RH', 'TI', 'Vendas'][i % 3] + '\t' + (25 + i) + '\t' + (3000 + i * 100))).join('\n');
+  const perfil = T.gfPerfil(tab);
+  for (const r of ['Boxplot + normalidade', 'Reta com IC 95%', 'Histograma dos resíduos', 'Q-Q destendenciado', 'Histogramas em painéis', 'Caule e folhas', 'P-P plot']) {
+    assert.equal(T.gfEstado(tipo(r), 'Departamento', '', '', {}, perfil).ok, false, r + ' devia recusar texto na coluna A');
+  }
+  for (const r of ['Reta com IC 95%', 'Histograma dos resíduos']) assert.equal(T.gfEstado(tipo(r), 'Salário', 'Departamento', '', {}, perfil).ok, false, r + ': B precisa ser número');
+  assert.equal(T.gfEstado(tipo('Reta com IC 95%'), 'Salário', 'Idade', '', {}, perfil).ok, true);
+});
