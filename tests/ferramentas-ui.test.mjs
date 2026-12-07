@@ -232,3 +232,23 @@ test('painel: todo card que pede coluna numérica ou grupo avisa a coluna errada
   for (const r of ['Reta com IC 95%', 'Histograma dos resíduos']) assert.equal(T.gfEstado(tipo(r), 'Salário', 'Departamento', '', {}, perfil).ok, false, r + ': B precisa ser número');
   assert.equal(T.gfEstado(tipo('Reta com IC 95%'), 'Salário', 'Idade', '', {}, perfil).ok, true);
 });
+
+test('painel Gráficos: a busca de tipo ignora acento e caixa e entende sinônimos', () => {
+  const F = carregar(), T = F._teste, tipo = (r) => T.TIPOS.find((t) => t.r === r);
+  assert.ok(T.gfCasaBusca(tipo('Boxplot'), 'CAIXA'));
+  assert.ok(T.gfCasaBusca(tipo('Dispersão'), 'correlacao'));
+  assert.ok(T.gfCasaBusca(tipo('Histograma'), 'distribuição'));
+  assert.ok(T.gfCasaBusca(tipo('Boxplot'), ''), 'busca vazia mostra tudo');
+  assert.ok(!T.gfCasaBusca(tipo('Pizza'), 'caixa'));
+  assert.ok(!T.gfCasaBusca(tipo('Boxplot'), 'caixa zzz'), 'todas as palavras precisam casar');
+  assert.ok(T.TIPOS.some((t) => T.gfCasaBusca(t, 'normalidade')), 'há tipos para normalidade');
+});
+
+test('painel Gráficos: "usados por último" guarda no máximo 6, sem repetir, o mais novo primeiro', () => {
+  const T = carregar()._teste;
+  let l = [];
+  for (const r of ['A', 'B', 'C', 'D', 'E', 'F', 'G']) l = T.gfRecentesAtualizar(l, r);
+  assert.deepEqual([...l], ['G', 'F', 'E', 'D', 'C', 'B']);
+  assert.deepEqual([...T.gfRecentesAtualizar(l, 'D')], ['D', 'G', 'F', 'E', 'C', 'B']);
+  assert.deepEqual([...T.gfRecentesAtualizar(undefined, 'X')], ['X']);
+});
