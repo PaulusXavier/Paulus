@@ -132,3 +132,13 @@ body.claro .ft-tipos button .ft-mot{color:#9a3d00}
 .ft-rel-it{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--bd2);border-radius:9px;background:var(--bg)}
 .ft-rel-t{flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere}
 .ft-rel-it .ft-btn.peq{min-width:36px;min-height:36px;padding:0 8px}
+
+/* Gráficos: busca de tipo, colunas em botões */
+.ft-tipos button[hidden],.ft-gtit[hidden],.ft-tipos[hidden],.ft-grupos[hidden],.ft-chips[hidden]{display:none}
+.ft-busca{width:100%;min-height:42px;padding:0 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--bg);color:var(--t);font:14px var(--hud)}
+.ft-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px;max-height:132px;overflow:auto}
+.ft-chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border-radius:999px;border:1px solid var(--bd2);background:var(--panel2);color:var(--t);font:600 12.5px var(--hud);cursor:pointer}
+.ft-chip:hover,.ft-chip:focus-visible{border-color:var(--c)}
+.ft-chip.on{border-color:var(--c);background:var(--c);color:#02121a}
+.ft-chip[disabled]{opacity:.4;cursor:default;text-decoration:line-through}
+.ft-chip-t{font:700 10px var(--hud);letter-spacing:.04em;opacity:.7}
