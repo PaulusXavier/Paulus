@@ -179,3 +179,8 @@ test('integração: botão, script, CSP de mídia, cache offline e comandos est�
   const con = readFileSync(new URL('../console/console.js', import.meta.url), 'utf8');
   assert.match(con, /id: 'painel-musica'/); assert.match(con, /'musica-pausar'/); assert.match(con, /mu: 'Música'/);
 });
+
+test('ID3: emoji (UTF-8 de 4 bytes) no título não vira lixo', () => {
+  const b = tag(3, [quadro(3, 'TIT2', texto(3, utf8('Oi 😀 fim')))]);
+  assert.equal(M.lerID3(b).titulo, 'Oi 😀 fim');
+});

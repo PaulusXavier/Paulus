@@ -48,3 +48,13 @@ test('integração: botão, script, CSP de mídia, cache offline, build e comand
 test('sem innerHTML no módulo', () => {
   assert.ok(!/innerHTML/.test(readFileSync(new URL('../console/videos.js', import.meta.url), 'utf8')));
 });
+
+test('SRT: só as linhas de tempo trocam vírgula por ponto, tags de posição saem', () => {
+  const o = V.srt2vtt('1\n00:00:01,500 --> 00:00:03,000\n{\\an8}Passou às 10:20:30,5 em ponto\n');
+  assert.match(o, /00:00:01\.500 --> 00:00:03\.000/); assert.match(o, /10:20:30,5/); assert.ok(!o.includes('{'));
+});
+
+test('ASS: escapa < e & e ignora falas vazias', () => {
+  const o = V.ass2vtt('Dialogue: 0,0:00:01.00,0:00:02.00,D,,0,0,0,,a < b & c\nDialogue: 0,0:00:03.00,0:00:04.00,D,,0,0,0,,{\\i1}');
+  assert.match(o, /a &lt; b &amp; c/); assert.ok(!o.includes('00:00:03'));
+});
