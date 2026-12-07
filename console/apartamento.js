@@ -629,7 +629,7 @@
         'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Parcela do apartamento vence hoje', 'TRIGGER:PT8H', 'END:VALARM', 'END:VEVENT');
     });
     [['obra', 'Término da obra previsto (entrega das chaves)', r.obra], ['limite', 'Fim da tolerância de ' + CONTRATO.tolerancia + ' dias da obra', r.limiteTolerancia]].forEach(function (m) {
-      if (dias(new Date(), m[2]) < 0) return;
+      if (dias(hojeData(), m[2]) < 0) return;
       var fim2 = new Date(m[2].getTime()); fim2.setDate(fim2.getDate() + 1);
       L.push('BEGIN:VEVENT', 'UID:apto-' + m[0] + '@paulus', 'DTSTAMP:' + carimbo, 'DTSTART;VALUE=DATE:' + dataIso(m[2]).replace(/-/g, ''), 'DTEND;VALUE=DATE:' + dataIso(fim2).replace(/-/g, ''),
         'SUMMARY:' + icsTexto('Apartamento · ' + m[1]), 'DESCRIPTION:' + icsTexto('Data do contrato. Confira o saldo das chaves e a vistoria de recebimento.'), 'TRANSP:TRANSPARENT',
@@ -647,6 +647,8 @@
     var valor = h('input', { type: 'text', inputmode: 'decimal', value: String((p.v || x.previsto).toFixed(2)).replace('.', ','), 'aria-label': 'Valor pago em reais' });
     var obs = h('input', { type: 'text', maxlength: '300', value: p.o || '', placeholder: 'Observação (ex.: boleto com INCC, pago pelo app)', 'aria-label': 'Observação' });
     function ler() { var v = lerDec(valor.value); return { d: deIso(data.value) ? data.value : dataIso(hojeData()), v: v > 0 ? arred(Math.min(v, 1e9)) : x.previsto, o: obs.value.trim() }; }
+    function enterSalva(e) { if (e.key === 'Enter') { e.preventDefault(); var b = e.target.closest('.ap-edit').querySelector('button.pri'); if (b) b.click(); } }
+    [data, valor, obs].forEach(function (c) { c.addEventListener('keydown', enterSalva); });
     return h('div', { class: 'ap-edit' }, [
       h('label', {}, [h('span', { text: 'Pago em' }), data]), h('label', {}, [h('span', { text: 'Valor pago (R$)' }), valor]), h('label', { class: 'larga' }, [h('span', { text: 'Observação' }), obs]),
       h('div', { class: 'ap-edit-b' }, [
@@ -896,7 +898,7 @@
     svg.appendChild(sv('polygon', { points: X(real[0].d) + ',' + H + ' ' + pontos(real) + ' ' + X(real[real.length - 1].d) + ',' + H, fill: 'rgba(110,231,168,.18)', stroke: 'none' }));
     svg.appendChild(sv('polyline', { points: pontos(futuro), fill: 'none', stroke: '#ffb347', 'stroke-width': 2.5, 'stroke-dasharray': '7 5', 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
     svg.appendChild(sv('polyline', { points: pontos(real), fill: 'none', stroke: '#6ee7a8', 'stroke-width': 3, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round' }));
-    var hj = new Date(), xh = X(hj);
+    var hj = hojeData(), xh = X(hj);
     if (dias(t0, hj) > 0 && dias(hj, t1) > 0) svg.appendChild(sv('line', { x1: xh, x2: xh, y1: 0, y2: H, stroke: '#37e6ff', 'stroke-width': 1.5, 'stroke-dasharray': '3 4', 'vector-effect': 'non-scaling-stroke' }));
     var yl = h('div', { class: 'ap-yl', 'aria-hidden': 'true' }, [1, 0.75, 0.5, 0.25, 0].map(function (g) { return h('span', { text: g ? 'R$ ' + Math.round(ymax * g / 1000) + ' mil' : '0' }); }));
     var xl = h('div', { class: 'ap-xl', 'aria-hidden': 'true' }, [h('span', { text: br(C.assinatura) + ' · entrada' }), h('span', { text: br(C.obraPrevista) + ' · chaves' })]);
@@ -1201,6 +1203,13 @@
     }))]));
     f.appendChild(mapaParcelas(r));
     f.appendChild(linhaDoTempo(r));
+    var temDados = r.pagas > 0 || estado.obra.length > 0 || estado.reg.length > 0;
+    if (temDados && (!estado.bk || dias(new Date(estado.bk), hoje) > 30)) {
+      f.appendChild(h('div', { class: 'ap-aviso', role: 'status' }, [
+        h('span', { text: estado.bk ? 'Sua última cópia de segurança tem mais de 30 dias.' : 'Você ainda não guardou uma cópia de segurança dos seus dados.' }),
+        h('button', { type: 'button', class: 'ap-btn', text: '⬇ Baixar cópia', on: { click: function () { baixar(); desenhar(); } } })
+      ]));
+    }
     var bz = h('button', { type: 'button', text: 'Copiar resumo para enviar', on: { click: function () { copiar(resumoZap(estado, hoje), bz); } } });
     f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Levar com você' }), h('div', { class: 'ap-edit-b' }, [bz,
       h('button', { type: 'button', text: '⬇ Extrato (.csv)', on: { click: function () { baixarArquivo('parcelas-apartamento.csv', 'text/csv;charset=utf-8', csvParcelas(r)); } } }),
@@ -1267,7 +1276,11 @@
       var corpo = h('div', { class: 'ap-lista', role: 'list' });
       ob.reg.slice().reverse().forEach(function (x, k, a) {
         var ant = a[k + 1], dif = ant ? Math.round((x.p - ant.p) * 10) / 10 : null;
-        corpo.appendChild(h('div', { class: 'ap-l ap-r', role: 'listitem' }, [h('div', { class: 'ap-l-info' }, [h('b', { text: String(x.p).replace('.', ',') + '% · ' + br(x.d) }), h('small', { text: (dif === null ? 'primeiro registro' : (dif >= 0 ? '+' : '−') + String(Math.abs(dif)).replace('.', ',') + ' pontos desde o anterior') + (x.o ? ' · ' + x.o : '') })]),
+        corpo.appendChild(h('div', { class: 'ap-l ap-r', role: 'listitem', style: 'grid-template-columns:1fr auto auto' }, [h('div', { class: 'ap-l-info' }, [h('b', { text: String(x.p).replace('.', ',') + '% · ' + br(x.d) }), h('small', { text: (dif === null ? 'primeiro registro' : (dif >= 0 ? '+' : '−') + String(Math.abs(dif)).replace('.', ',') + ' pontos desde o anterior') + (x.o ? ' · ' + x.o : '') })]),
+          h('button', { type: 'button', class: 'ap-det', 'aria-label': 'Corrigir o registro de ' + br(x.d), title: 'Corrigir: leva os dados para o formulário acima', text: '✎', on: { click: function () {
+            inD.value = x.d; inP.value = String(x.p).replace('.', ','); inO.value = x.o || ''; msg.textContent = 'Corrija os dados e toque em Registrar: o registro desta data é substituído.';
+            try { inP.scrollIntoView({ block: 'center' }); inP.focus(); } catch (e) { /* ok */ }
+          } } }),
           h('button', { type: 'button', class: 'ap-det', 'aria-label': 'Excluir o registro de ' + br(x.d), text: '🗑', on: { click: function () { if (window.confirm('Excluir o registro de ' + br(x.d) + ' (' + x.p + '%)?')) { estado.obra = estado.obra.filter(function (y) { return y !== x && !(y.d === x.d && y.p === x.p); }); salvar(); desenhar(); } } } })]));
       });
       f.appendChild(h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Registros' }), corpo]));
