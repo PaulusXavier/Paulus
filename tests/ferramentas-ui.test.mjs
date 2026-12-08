@@ -271,3 +271,14 @@ test('painel Gráficos: a prévia, o histórico da sessão e a ampliação estã
   assert.match(css, /\.ft-zoom\{/);
   assert.match(css, /\.ft-tipos\.ft-recolhido\{display:none\}/);
 });
+
+test('camada J.A.R.V.I.S.: jarvis.css é a última folha do console, guardada offline e publicada no build', () => {
+  assert.match(html, /<\/style>\s*<link rel="stylesheet" href="jarvis\.css">\s*<\/head>/);
+  assert.match(sw, /'ferramentas\.css', 'jarvis\.css'/);
+  assert.equal((build.match(/'ferramentas\.css', 'jarvis\.css'/g) || []).length, 2, 'lista de versões e lista de cópia');
+  const css = ler('console/jarvis.css');
+  assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, 'chaves balanceadas');
+  assert.match(css, /prefers-reduced-motion:reduce/);       // respeita "reduzir movimento"
+  assert.match(css, /body\.foco/);                          // e o modo foco
+  assert.doesNotMatch(css, /!important[^;}]*;[^}]*body\.claro/); // sem forçar o tema claro
+});
