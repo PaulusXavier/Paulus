@@ -1997,11 +1997,12 @@
   // Celular: painéis viram folhas na parte de baixo. Toque no fundo escuro fecha; o botão "voltar" do Android fecha a folha em vez de sair do app.
   (function () {
     var scrim = $('scrim'); if (!scrim || !window.matchMedia) return;
-    var IDS = ['mnp', 'apn', 'sxp', 'cqp', 'vp', 'nt-p'], mm = matchMedia('(max-width:700px)'), marcado = false, agenda = 0;
-    function abertos() { return IDS.map($).filter(function (e) { return e && !e.hidden; }); }
+    var IDS = ['mnp', 'apn', 'sxp', 'cqp', 'vp', 'nt-p'], CLS = ['.dp-pn', '.cl-pn'], mm = matchMedia('(max-width:700px)'), toque = matchMedia('(pointer:coarse)'), marcado = false, agenda = 0;
+    // Despesas (.dp-pn) e Clima (.cl-pn) criam o painel depois, por isso são achados pela classe a cada checagem.
+    function abertos() { return IDS.map($).concat(CLS.map(function (c) { return document.querySelector(c); })).filter(function (e) { return e && !e.hidden; }); }
     function fechar() { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); abertos().forEach(function (e) { if (!e.hidden) e.hidden = true; }); }
     function atualizar() {
-      agenda = 0; var tem = mm.matches && abertos().length > 0; scrim.classList.toggle('on', tem);
+      agenda = 0; var n = abertos().length, tem = (mm.matches || toque.matches) && n > 0; scrim.classList.toggle('on', mm.matches && n > 0);
       try {
         if (tem && !marcado) { history.pushState({ paulusFolha: 1 }, ''); marcado = true; }
         else if (!tem && marcado) { marcado = false; if (history.state && history.state.paulusFolha) history.back(); }
