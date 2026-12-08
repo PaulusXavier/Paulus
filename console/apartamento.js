@@ -135,6 +135,23 @@
     };
   }
 
+  // Mobília da aba 3D: lista de peças {id, t, x, y, r, ...}. Aqui só confere o formato (a conferência de cada peça é do apartamento3d-mob.js, que carrega à parte).
+  // null = ainda não mexeu: a aba mostra o layout de exemplo.
+  function normalizarMob(m) {
+    if (!m || typeof m !== 'object' || !Array.isArray(m.p)) return null;
+    var p = [];
+    m.p.slice(0, 150).forEach(function (o) {
+      if (!o || typeof o !== 'object' || !/^[A-Za-z0-9]{1,24}$/.test(String(o.t)) || !isFinite(+o.x) || !isFinite(+o.y)) return;
+      var q = { id: /^[\w-]{1,24}$/.test(String(o.id)) ? String(o.id) : 'm' + p.length + Math.floor(Math.random() * 1e6).toString(36), t: String(o.t), x: Math.round(+o.x * 1000) / 1000, y: Math.round(+o.y * 1000) / 1000, r: Math.round(+o.r) & 3 };
+      ['w', 'd', 'h'].forEach(function (k) { if (+o[k] > 0 && +o[k] <= 6) q[k] = Math.round(+o[k] * 1000) / 1000; });
+      if (o.z != null && isFinite(+o.z) && +o.z >= 0 && +o.z <= 2.6) q.z = Math.round(+o.z * 1000) / 1000;
+      if (Array.isArray(o.c) && o.c.length === 3) q.c = o.c.map(function (v) { return Math.max(0, Math.min(255, Math.round(+v) || 0)); });
+      if (+o.p > 0) q.p = arred(Math.min(+o.p, 1e7));
+      p.push(q);
+    });
+    return { v: 1, p: p };
+  }
+
   function normalizar(e) {
     e = e && typeof e === 'object' ? e : {};
     var n = Math.floor(+e.n); if (!(n >= 1 && n <= 120)) n = PADRAO.n;
@@ -148,7 +165,7 @@
     });
     var chk = {};
     Object.keys(e.chk && typeof e.chk === 'object' ? e.chk : {}).forEach(function (k) { if (CHECK_IDS[k] && e.chk[k] === true) chk[k] = true; });
-    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, orc: normalizarOrc(e.orc), chk: chk, obra: normalizarObra(e.obra), reg: normalizarReg(e.reg), bk: +e.bk > 0 ? Math.floor(+e.bk) : 0, atualizado: +e.atualizado || 0 };
+    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, orc: normalizarOrc(e.orc), chk: chk, obra: normalizarObra(e.obra), reg: normalizarReg(e.reg), bk: +e.bk > 0 ? Math.floor(+e.bk) : 0, mob: normalizarMob(e.mob), atualizado: +e.atualizado || 0 };
   }
 
   // Andamento da obra: o que a construtora informa (relatório, foto, boletim) vira um ponto {d: data, p: % concluído, o: nota}.
@@ -1332,7 +1349,7 @@
 
   function abaMaquete() {
     if (!window.PaulusApto3D || !window.PaulusApto3D.montar) return h('p', { class: 'ap-nota', text: 'A maquete 3D não carregou (apartamento3d.js). Atualize a página.' });
-    try { return window.PaulusApto3D.montar({ tour: SITE.tour }); } catch (e) { return h('p', { class: 'ap-nota', text: 'Este aparelho não conseguiu desenhar a maquete 3D (canvas indisponível).' }); }
+    try { return window.PaulusApto3D.montar({ tour: SITE.tour, mob: estado.mob, salvarMob: function (m) { estado.mob = normalizarMob(m); salvar(); } }); } catch (e) { return h('p', { class: 'ap-nota', text: 'Este aparelho não conseguiu desenhar a maquete 3D (canvas indisponível).' }); }
   }
 
   function abaMemorial() {

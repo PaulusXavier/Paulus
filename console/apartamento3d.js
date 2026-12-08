@@ -247,6 +247,8 @@
     var dx = (sx * b.u[1] - b.r[1] * syz) / det, dy = (b.r[0] * syz - b.u[0] * sx) / det;
     return [dx + ALVO[0], dy + ALVO[1]];
   }
+  // direção da frente de uma peça com giro r (r = 0: para -y), no plano da maquete
+  function rotFrente(r) { return r === 0 ? [0, -1] : r === 1 ? [1, 0] : r === 2 ? [0, 1] : [-1, 0]; }
   function comodoEm(x, y) {
     for (var i = 0; i < ROOMS.length; i++) { var c = ROOMS[i]; for (var k = 0; k < c.rects.length; k++) { var q = c.rects[k]; if (x >= q[0] && x < q[2] && y >= q[1] && y < q[3]) return c; } }
     return null;
@@ -334,7 +336,7 @@
         var zm = alturaMax(b, E.modo, hc), z1 = Math.min(b.z1, zm); if (z1 <= b.z0 + 1e-3) return;
         facesDe(b, z1, cam, faces);
       });
-      if (E.mob) G.moveis.forEach(function (b) { var z1 = Math.min(b.z1, alturaMax(b, E.modo, hc)); if (z1 > b.z0 + 1e-3) facesDe(b, z1, cam, faces); });
+      if (E.mob) (E.mobBoxes || G.moveis).forEach(function (b) { var z1 = Math.min(b.z1, alturaMax(b, E.modo, hc)); if (z1 > b.z0 + 1e-3) facesDe(b, z1, cam, faces); });
       G.vidros.forEach(function (v) {
         var zm = v.tipo === 'guarda' ? 99 : (E.modo === 'planta' ? 0.12 : (v.ext ? ((v.ext[0] * hc[0] + v.ext[1] * hc[1] > 0.2) ? 0.12 : 99) : 1.35));
         var z1 = Math.min(v.z1, zm); if (z1 <= v.z0 + 1e-3) return;
@@ -346,6 +348,16 @@
       for (i = 0; i < faces.length; i++) {
         var f = faces[i];
         if (f.vidro) { poly(f.pts, f.cor, 'rgba(180,220,235,.55)', 0.42); } else poly(f.pts, f.cor, f.cor);
+      }
+      // peça em edição: pegada no piso, vermelha (não cabe), âmbar (atrapalha porta) ou azul (ok)
+      if (E.pecSel) {
+        var ps = E.pecSel, rr = ps.rect, cc = ps.est === 'fora' ? '255,92,84' : ps.est === 'porta' ? '255,176,56' : '55,160,255';
+        var qq = [projetar(cam, rr[0], rr[1], 0.03), projetar(cam, rr[2], rr[1], 0.03), projetar(cam, rr[2], rr[3], 0.03), projetar(cam, rr[0], rr[3], 0.03)];
+        ctx.beginPath(); ctx.moveTo(qq[0][0], qq[0][1]); for (i = 1; i < 4; i++) ctx.lineTo(qq[i][0], qq[i][1]); ctx.closePath();
+        ctx.globalAlpha = 0.32; ctx.fillStyle = 'rgb(' + cc + ')'; ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = 'rgb(' + cc + ')'; ctx.lineWidth = 2.2; ctx.stroke();
+        var fr = rotFrente(ps.r), cx0 = (rr[0] + rr[2]) / 2, cy0 = (rr[1] + rr[3]) / 2, a1 = projetar(cam, cx0, cy0, 0.03), a2 = projetar(cam, cx0 + fr[0] * Math.abs(rr[2] - rr[0]) * 0.5, cy0 + fr[1] * Math.abs(rr[3] - rr[1]) * 0.5, 0.03);
+        ctx.beginPath(); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(a2[0], a2[1]); ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.beginPath(); ctx.arc(a2[0], a2[1], 3.5, 0, 6.2832); ctx.fillStyle = 'rgb(' + cc + ')'; ctx.fill();
       }
       // contorno do cômodo selecionado
       if (E.sel) {
@@ -378,11 +390,12 @@
       ctx.beginPath(); ctx.arc(ex, ey, 4, 0, 6.2832); ctx.fillStyle = '#ffb347'; ctx.fill();
       ctx.font = '600 10px system-ui,sans-serif'; ctx.fillStyle = '#ffd699'; ctx.textAlign = 'center'; ctx.fillText('NASCENTE*', bx0, by0 + 38);
     }
+    function planoEm(px, py) { return ULT ? planoDe(ULT, px, py) : null; }
     function comodoPorId(id) { for (var i = 0; i < ROOMS.length; i++) if (ROOMS[i].id === id) return ROOMS[i]; return null; }
     function selecionarEm(px, py) {
       if (!ULT) return null; var p = planoDe(ULT, px, py); if (!p) return null; var c = comodoEm(p[0], p[1]); return c ? c.id : null;
     }
-    return { E: E, desenhar: desenhar, selecionarEm: selecionarEm, camera: camera };
+    return { E: E, desenhar: desenhar, selecionarEm: selecionarEm, camera: camera, planoEm: planoEm };
   }
 
   function fmt(n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ','); }
@@ -412,6 +425,13 @@
     '.a3-c[aria-pressed=true]{border-color:var(--c,#37e6ff);background:var(--panel2,#0e2938)}.a3-c b{white-space:nowrap}' +
     '.a3-nota{font-size:12.5px;line-height:1.5;color:var(--mut,#9cc3cd);margin:0}' +
     '.a3-chip[href]{text-decoration:none}' +
+    '.a3-ed{display:flex;flex-direction:column;gap:12px}.a3-ed[hidden]{display:none}.a3-ed h3{margin:0 0 6px;font-size:15px;color:var(--c,#37e6ff)}.a3-ed p{margin:4px 0;font-size:13.5px;line-height:1.5;color:var(--mut,#9cc3cd)}' +
+    '.a3-cat{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;margin-top:8px;max-height:260px;overflow:auto}' +
+    '.a3-busca{width:100%;box-sizing:border-box;min-height:42px;padding:0 12px;margin-bottom:8px;border-radius:10px;border:1px solid var(--bd2,#37e6ff55);background:transparent;color:var(--t,#d6f7ff);font:inherit;font-size:14px}' +
+    '.a3-cor{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.25);cursor:pointer;padding:0}.a3-cor[aria-pressed=true]{border-color:var(--c,#37e6ff);box-shadow:0 0 0 2px var(--c,#37e6ff)}' +
+    '.a3-num{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--mut,#9cc3cd)}.a3-num input{width:118px;min-height:40px;padding:0 8px;border-radius:8px;border:1px solid var(--bd2,#37e6ff55);background:transparent;color:var(--t,#d6f7ff);font:inherit;font-size:14px}' +
+    '.a3-perigo{border-color:#ff6b5e99;color:#ffb3ac}.a3-chip:disabled{opacity:.4;cursor:default}' +
+    '.a3-inv-l{margin:4px 0;padding-left:18px;font-size:13.5px;line-height:1.55;color:var(--mut,#9cc3cd)}' +
     '@media (max-width:520px){.a3-cv{height:min(56vh,430px);min-height:300px}}';
 
   function h(tag, at, filhos) {
@@ -516,7 +536,7 @@
       Object.keys(botoes.vista).forEach(function (k) { botoes.vista[k].setAttribute('aria-pressed', 'false'); });
       if (E.cam !== 'passeio') VISTAS.forEach(function (v) { if (Math.abs(E.yaw - v[2]) < 0.02 && Math.abs(E.pitch - v[3]) < 0.02) botoes.vista[v[0]].setAttribute('aria-pressed', 'true'); });
       Object.keys(botoes.modo).forEach(function (k) { botoes.modo[k].setAttribute('aria-pressed', String(E.modo === k)); });
-      botoes.tog.mob.setAttribute('aria-pressed', String(E.mob)); botoes.tog.rot.setAttribute('aria-pressed', String(E.rot)); botoes.tog.auto.setAttribute('aria-pressed', String(E.auto));
+      botoes.tog.mob.setAttribute('aria-pressed', String(E.mob)); if (botoes.tog.edit) botoes.tog.edit.setAttribute('aria-pressed', String(!!E.edit)); botoes.tog.rot.setAttribute('aria-pressed', String(E.rot)); botoes.tog.auto.setAttribute('aria-pressed', String(E.auto));
       Object.keys(botoes.comodo).forEach(function (k) { botoes.comodo[k].setAttribute('aria-pressed', String(E.sel === k)); });
       Object.keys(botoes.cam).forEach(function (k) { botoes.cam[k].setAttribute('aria-pressed', String(E.cam === k)); });
       HORAS.forEach(function (p) { if (botoes.hora[p[0]]) botoes.hora[p[0]].setAttribute('aria-pressed', String(Math.abs(E.hora - p[1]) < 0.26)); });
@@ -551,6 +571,7 @@
 
     function modoCam(m) {
       if (m === 'passeio' && !estado.gl) return;
+      if (m !== 'orbita' && E.edit) alternarEdicao(false);
       E.cam = m; E.auto = false; estado.keys = {}; E.zoom = 1;
       if (m === 'condo') { E.yaw = 3.5; E.pitch = 0.72; }
       if (m === 'passeio') { estado.gl.irPasseio(E.sel || 'entrada'); E.sel = estado.gl.comodoAtual(); }
@@ -568,12 +589,16 @@
     wrap.addEventListener('pointerdown', function (e) {
       try { wrap.setPointerCapture(e.pointerId); } catch (x) { /* ok */ }
       ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; n = Object.keys(ptrs).length; wrap.classList.add('g');
-      if (n === 1) { mov = 0; t0 = Date.now(); } else { dist0 = distancia(); zoom0 = E.zoom; }
+      if (n === 1) {
+        mov = 0; t0 = Date.now();
+        if (E.edit && E.cam === 'orbita') { var rc = wrap.getBoundingClientRect(), idp = pecaNoPonto(e.clientX - rc.left, e.clientY - rc.top); if (idp) iniciarArraste(idp, e.clientX - rc.left, e.clientY - rc.top); }
+      } else { if (arraste) terminarArraste(true); dist0 = distancia(); zoom0 = E.zoom; }
       E.auto = false; marcar();
     });
     wrap.addEventListener('pointermove', function (e) {
       var p = ptrs[e.pointerId]; if (!p) return;
       var dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (arraste) { if (n === 1) { var rc2 = wrap.getBoundingClientRect(); arrastar(e.clientX - rc2.left, e.clientY - rc2.top); } return; }
       if (E.cam === 'passeio') { if (n === 1) { E.h += dx * 0.005; E.look = lim(E.look - dy * 0.004, -1.1, 1.1); pedir(); } return; }
       if (n >= 2) { var d = distancia(); if (dist0 > 0 && d > 0) { E.zoom = lim(zoom0 * d / dist0, 0.5, 3.2); pedir(); } return; }
       mov += Math.abs(dx) + Math.abs(dy);
@@ -581,8 +606,9 @@
     });
     function soltar(e) {
       if (!ptrs[e.pointerId]) return;
+      if (arraste && e.type === 'pointercancel') terminarArraste(true); else if (arraste) { terminarArraste(false); delete ptrs[e.pointerId]; n = Object.keys(ptrs).length; if (!n) wrap.classList.remove('g'); return; }
       delete ptrs[e.pointerId]; var antes = n; n = Object.keys(ptrs).length; if (!n) wrap.classList.remove('g');
-      if (antes === 1 && n === 0 && E.cam === 'orbita' && mov < 6 && Date.now() - t0 < 500) { var r = wrap.getBoundingClientRect(); var id = cena.selecionarEm(e.clientX - r.left, e.clientY - r.top); selecionar(id === E.sel ? null : id); }
+      if (antes === 1 && n === 0 && E.cam === 'orbita' && mov < 6 && Date.now() - t0 < 500) { var r = wrap.getBoundingClientRect(); var id = cena.selecionarEm(e.clientX - r.left, e.clientY - r.top); if (E.edit && E.pec) { E.pec = null; sincronizar(); atualizarEd(); } selecionar(id === E.sel ? null : id); }
     }
     wrap.addEventListener('pointerup', soltar); wrap.addEventListener('pointercancel', soltar);
     wrap.addEventListener('wheel', function (e) {
@@ -593,6 +619,15 @@
     wrap.addEventListener('keydown', function (e) {
       var k = e.key, ok = true;
       if (E.cam === 'passeio') { if (TECLAS[k]) { andar(TECLAS[k], true); e.preventDefault(); } return; }
+      if (E.edit && MOB) {
+        var pas = e.shiftKey ? 0.01 : 0.05, usou = true;
+        if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'Z')) irHist(e.shiftKey ? 1 : -1); else if ((e.ctrlKey || e.metaKey) && (k === 'y' || k === 'Y')) irHist(1);
+        else if (E.pec && (k === 'Delete' || k === 'Backspace')) excluir(); else if (E.pec && (k === 'r' || k === 'R')) girar(e.shiftKey ? -1 : 1);
+        else if (E.pec && k === 'Escape') { E.pec = null; sincronizar(); atualizarEd(); }
+        else if (E.pec && k === 'ArrowLeft') mover(-pas, 0); else if (E.pec && k === 'ArrowRight') mover(pas, 0); else if (E.pec && k === 'ArrowUp') mover(0, pas); else if (E.pec && k === 'ArrowDown') mover(0, -pas);
+        else usou = false;
+        if (usou) { e.preventDefault(); return; }
+      }
       if (k === 'ArrowLeft') E.yaw += 0.1; else if (k === 'ArrowRight') E.yaw -= 0.1; else if (k === 'ArrowUp') E.pitch = lim(E.pitch + 0.08, 0.14, 1.53); else if (k === 'ArrowDown') E.pitch = lim(E.pitch - 0.08, 0.14, 1.53);
       else if (k === '+' || k === '=') E.zoom = lim(E.zoom * 1.12, 0.5, 3.2); else if (k === '-') E.zoom = lim(E.zoom / 1.12, 0.5, 3.2); else ok = false;
       if (ok) { e.preventDefault(); marcar(); pedir(); }
@@ -617,6 +652,7 @@
     var barModo = h('div', { class: 'a3-bar', role: 'group', 'aria-label': 'Paredes' }, [h('small', { text: 'Paredes' })].concat(MODOS.map(function (m) { return chip(m[1], 'modo', m[0], function () { E.modo = m[0]; marcar(); pedir(); }); })));
     var barTog = h('div', { class: 'a3-bar', role: 'group', 'aria-label': 'Opções' }, [
       chip('Mobília', 'tog', 'mob', function () { E.mob = !E.mob; marcar(); pedir(); }),
+      window.PaulusAptoMob ? chip('🛋 Mobiliar', 'tog', 'edit', function () { alternarEdicao(); }) : null,
       chip('Nomes', 'tog', 'rot', function () { E.rot = !E.rot; marcar(); pedir(); }),
       chip('Girar', 'tog', 'auto', function () { if (E.cam === 'passeio') modoCam('orbita'); E.auto = !E.auto; estado.ult = 0; marcar(); pedir(); }),
       h('button', { type: 'button', class: 'a3-chip', text: '↺ Redefinir', on: { click: function () { E.zoom = 1; E.sel = null; E.modo = 'corte'; E.mob = true; E.rot = true; E.hora = 10; if (E.cam !== 'orbita') modoCam('orbita'); if (estado.gl) estado.gl.aplicarHora(); sliderHora.value = String(E.hora); saidaHora.textContent = hora(E.hora); vista(VISTAS[0]); mostrarInfo(); } } })
@@ -632,6 +668,206 @@
       .concat(HORAS.map(function (p) { return chip(p[0], 'hora', p[0], function () { mudarHora(p[1]); }); })).concat([sliderHora, saidaHora]));
     var tour = opcoes.tour ? h('a', { class: 'a3-chip', href: opcoes.tour, target: '_blank', rel: 'noopener noreferrer', text: 'Tour virtual 360° da construtora ↗' }) : null;
 
+    // ---------------------------------------------------------------- mobiliar: editor de móveis (apartamento3d-mob.js)
+    // Peças com centro (x, y), giro de 90° em 90° e medidas próprias. Arrastar encaixa na parede e em outros móveis (12 cm) e confere se cabe:
+    // vermelho = não cabe (volta ao lugar), âmbar = cabe mas atrapalha uma porta, azul = ok. Tudo salvo no aparelho (e sincroniza com o resto do painel).
+    var MOB = window.PaulusAptoMob || null, lay = [], hist = [], hi = -1, arraste = null, catAba = 'sala', busca = '';
+    var CHAVE_MOB = 'paulus_apto3d_mob_v1';
+    function lerMobLocal() { try { var s = localStorage.getItem(CHAVE_MOB); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+    if (MOB) {
+      try { MOB.ligar(window.PaulusApto3D); } catch (e) { MOB = null; }
+    }
+    if (MOB) {
+      var salvo = opcoes.mob && Array.isArray(opcoes.mob.p) ? opcoes.mob : (opcoes.salvarMob ? null : lerMobLocal());
+      lay = salvo && Array.isArray(salvo.p) ? MOB.normalizar(salvo.p) : MOB.exemplo();
+      hist = [JSON.stringify(MOB.serializar(lay).p)]; hi = 0;
+    }
+    var edMsg = h('p', { class: 'a3-nota a3-msg', role: 'status', 'aria-live': 'polite' });
+    var selBox = h('div', { class: 'a3-sel' }), catGrid = h('div', { class: 'a3-cat' }), catAbas = h('div', { class: 'a3-bar', role: 'group', 'aria-label': 'Tipo de móvel' });
+    var invBox = h('div', { class: 'a3-inv' });
+    var campoBusca = h('input', { type: 'search', class: 'a3-busca', placeholder: 'Buscar móvel (sofá, cama, geladeira…)', 'aria-label': 'Buscar móvel no catálogo' });
+    var edPanel = h('div', { class: 'a3-ed', hidden: true });
+    var btnDes = null, btnRef = null;
+
+    function cm(v) { return Math.round(v * 100); }
+    function semAcento(t) { t = String(t).toLowerCase(); try { return t.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) { return t; } }
+    function achaPeca(id) { for (var i = 0; i < lay.length; i++) if (lay[i].id === id) return lay[i]; return null; }
+    function nomeDaSala(id) { for (var i = 0; i < ROOMS.length; i++) if (ROOMS[i].id === id) return ROOMS[i].nome.toLowerCase(); return 'o apartamento'; }
+    function dizerEd(t) { edMsg.textContent = t; }
+    function sincronizar() {
+      if (!MOB) return;
+      var b = [], i, c; for (i = 0; i < lay.length; i++) { c = MOB.caixas(lay[i]); for (var k = 0; k < c.length; k++) b.push(c[k]); }
+      E.mobBoxes = b; E.mobVer = (E.mobVer || 0) + 1;
+      var p = E.pec ? achaPeca(E.pec) : null;
+      if (p) { var v = MOB.validar(p, lay); E.pecSel = { rect: MOB.pegada(p), est: v.est, r: p.r }; } else { E.pecSel = null; if (E.pec) E.pec = null; }
+      pedir();
+    }
+    function guardar() {
+      if (!MOB) return; var m = MOB.serializar(lay);
+      if (opcoes.salvarMob) { try { opcoes.salvarMob(m); } catch (e) { /* ok */ } } else { try { localStorage.setItem(CHAVE_MOB, JSON.stringify(m)); } catch (e) { /* ok */ } }
+    }
+    function marcarHist() {
+      var s = JSON.stringify(MOB.serializar(lay).p); if (s === hist[hi]) return;
+      hist = hist.slice(0, hi + 1); hist.push(s); if (hist.length > 80) hist.shift(); hi = hist.length - 1; guardar(); atualizarEd();
+    }
+    function irHist(d) {
+      var n = hi + d; if (n < 0 || n >= hist.length) return;
+      hi = n; lay = MOB.normalizar(JSON.parse(hist[hi])); if (E.pec && !achaPeca(E.pec)) E.pec = null;
+      guardar(); sincronizar(); atualizarEd(); dizerEd(d < 0 ? 'Desfeito.' : 'Refeito.');
+    }
+    function estadoTxt(est) { return est === 'fora' ? 'não cabe' : est === 'porta' ? 'atrapalha porta' : 'cabe'; }
+
+    function escolher(id) { E.pec = id; sincronizar(); atualizarEd(); if (id) { var p = achaPeca(id), v = MOB.validar(p, lay); dizerEd(MOB.def(p.t).nome + ': ' + v.msg); } }
+    function adicionar(t) {
+      var c = MOB.def(t), salaId = E.sel || MOB.salaPadrao[c.cat] || 'sala', r = MOB.posicionarNoComodo(t, salaId, lay);
+      if (!r || !r.cabe) { dizerEd('Não achei lugar livre em ' + nomeDaSala(salaId) + ' para ' + c.nome.toLowerCase() + '. Escolha outro cômodo na maquete ou libere espaço.'); return; }
+      var p = MOB.nova(t, r.lugar.x, r.lugar.y, r.lugar.r); lay.push(p); E.pec = p.id; marcarHist(); sincronizar(); atualizarEd();
+      var v = MOB.validar(p, lay); dizerEd('Coloquei em ' + nomeDaSala(r.sala) + ': ' + c.nome + '. Arraste para ajustar. ' + (v.est === 'porta' ? v.msg : ''));
+    }
+    function girar(d) {
+      var p = E.pec && achaPeca(E.pec); if (!p) return; var ant = { r: p.r, x: p.x, y: p.y };
+      p.r = (p.r + d + 4) & 3; var l = MOB.acharLugar(p, lay, 0.4);
+      if (!l) { p.r = ant.r; dizerEd('Não dá para girar aqui: bate em algo.'); return; }
+      p.x = l.x; p.y = l.y; marcarHist(); sincronizar(); atualizarEd(); dizerEd('Girado. ' + MOB.validar(p, lay).msg);
+    }
+    function mover(dx, dy) {
+      var p = E.pec && achaPeca(E.pec); if (!p) return; var ant = { x: p.x, y: p.y };
+      p.x = Math.round((p.x + dx) * 1000) / 1000; p.y = Math.round((p.y + dy) * 1000) / 1000; var v = MOB.validar(p, lay);
+      if (v.est === 'fora') { p.x = ant.x; p.y = ant.y; dizerEd('Não dá para mover: ' + v.msg.toLowerCase()); return; }
+      marcarHist(); sincronizar(); atualizarEd(); dizerEd(v.msg);
+    }
+    function excluir() {
+      var p = E.pec && achaPeca(E.pec); if (!p) return; var nome = MOB.def(p.t).nome;
+      lay = lay.filter(function (q) { return q.id !== p.id; }); E.pec = null; marcarHist(); sincronizar(); atualizarEd(); dizerEd('Excluído: ' + nome + '. Dá para desfazer.');
+    }
+    function duplicar() {
+      var p = E.pec && achaPeca(E.pec); if (!p) return;
+      var c = MOB.nova(p.t, p.x + 0.2, p.y - 0.2, p.r, { w: p.w, d: p.d, h: p.h, c: p.c, z: p.z }); Object.keys(c).forEach(function (k) { if (c[k] == null) delete c[k]; });
+      var l = MOB.acharLugar(c, lay, 1.2, 0.1);
+      if (!l) { dizerEd('Não achei lugar livre perto para a cópia.'); return; }
+      c.x = l.x; c.y = l.y; lay.push(c); E.pec = c.id; marcarHist(); sincronizar(); atualizarEd(); dizerEd('Cópia criada ao lado.');
+    }
+    function trocarCor(rgb) {
+      var p = E.pec && achaPeca(E.pec); if (!p) return; if (rgb) p.c = rgb; else delete p.c; marcarHist(); sincronizar(); atualizarEd();
+    }
+    function mudarMedida(campo, valor) {
+      var p = E.pec && achaPeca(E.pec); if (!p) return; var ant = { w: p.w, d: p.d, h: p.h, p: p.p, x: p.x, y: p.y };
+      if (campo === 'p') { if (valor > 0) p.p = Math.round(valor * 100) / 100; else delete p.p; marcarHist(); atualizarEd(); return; }
+      if (!(valor >= 5 && valor <= 600)) { dizerEd('Use uma medida entre 5 e 600 cm.'); atualizarEd(); return; }
+      p[campo] = valor / 100; var l = MOB.acharLugar(p, lay, 0.4);
+      if (!l) { p.w = ant.w; p.d = ant.d; p.h = ant.h; if (p.w == null) delete p.w; if (p.d == null) delete p.d; if (p.h == null) delete p.h; dizerEd('Com essa medida a peça não cabe aí.'); atualizarEd(); return; }
+      p.x = l.x; p.y = l.y; marcarHist(); sincronizar(); atualizarEd(); dizerEd('Medida mudada. ' + MOB.validar(p, lay).msg);
+    }
+    function usarExemplo() { lay = MOB.exemplo(); E.pec = null; marcarHist(); sincronizar(); atualizarEd(); dizerEd('Layout de exemplo restaurado. Dá para desfazer.'); }
+    function esvaziar() { lay = []; E.pec = null; marcarHist(); sincronizar(); atualizarEd(); dizerEd('Apartamento esvaziado. Dá para desfazer.'); }
+
+    // ---- arrastar peças (só na órbita, com a edição ligada)
+    function pontoPiso(px, py) { return cena.planoEm ? cena.planoEm(px, py) : null; }
+    function pecaNoPonto(px, py) {
+      if (!MOB) return null;
+      if (cena.pecaEm) { var id = cena.pecaEm(px, py); if (id) return id; }
+      var p = pontoPiso(px, py); if (!p) return null; var melhor = null, am = 1e9, i, q, a;
+      for (i = 0; i < lay.length; i++) {
+        if (MOB.def(lay[i].t).chao && E.pec !== lay[i].id) { /* tapete: só pega se nada mais estiver ali (abaixo) */ }
+        q = MOB.pegada(lay[i]); if (p[0] >= q[0] - 0.04 && p[0] <= q[2] + 0.04 && p[1] >= q[1] - 0.04 && p[1] <= q[3] + 0.04) {
+          a = (q[2] - q[0]) * (q[3] - q[1]) + (MOB.def(lay[i].t).chao ? 100 : 0); if (a < am) { am = a; melhor = lay[i].id; }
+        }
+      }
+      return melhor;
+    }
+    function iniciarArraste(id, px, py) {
+      var p = achaPeca(id), f = pontoPiso(px, py); if (!p || !f) return false;
+      arraste = { id: id, dx: f[0] - p.x, dy: f[1] - p.y, x0: p.x, y0: p.y, moveu: false }; E.pec = id; sincronizar(); atualizarEd(); return true;
+    }
+    function arrastar(px, py) {
+      var p = achaPeca(arraste.id), f = pontoPiso(px, py); if (!p || !f) return;
+      var c = { id: p.id, t: p.t, x: f[0] - arraste.dx, y: f[1] - arraste.dy, r: p.r, w: p.w, d: p.d, h: p.h, z: p.z }, s = MOB.encaixar(c, lay);
+      if (Math.abs(c.x - arraste.x0) + Math.abs(c.y - arraste.y0) > 0.03) arraste.moveu = true;
+      p.x = s.x; p.y = s.y; var v = MOB.validar(p, lay); arraste.est = v.est; arraste.msg = v.msg;
+      dizerEd(v.msg + (s.colou ? ' (encaixou)' : '')); sincronizar();
+    }
+    function terminarArraste(cancelar) {
+      if (!arraste) return; var a = arraste, p = achaPeca(a.id); arraste = null; if (!p) return;
+      if (!a.moveu) { sincronizar(); return; }
+      var v = MOB.validar(p, lay);
+      if (cancelar || v.est === 'fora') { p.x = a.x0; p.y = a.y0; sincronizar(); dizerEd((cancelar ? 'Movimento cancelado.' : 'Não cabe aí: ' + v.msg.replace(/\.$/, '').toLowerCase() + '. Voltou ao lugar.')); return; }
+      marcarHist(); sincronizar(); atualizarEd(); dizerEd(MOB.def(p.t).nome + ': ' + v.msg);
+    }
+
+    // ---- painel
+    function botaoEd(txt, rot, fn, extra) { return h('button', { type: 'button', class: 'a3-chip' + (extra ? ' ' + extra : ''), 'aria-label': rot, title: rot, text: txt, on: { click: fn } }); }
+    function atualizarCatalogo() {
+      catAbas.textContent = ''; catGrid.textContent = '';
+      var q = semAcento(busca.trim());
+      if (!q) MOB.cats.forEach(function (c) { var b = h('button', { type: 'button', class: 'a3-chip', 'aria-pressed': String(catAba === c[0]), text: c[1], on: { click: function () { catAba = c[0]; atualizarCatalogo(); } } }); catAbas.appendChild(b); });
+      var lista = MOB.catalogo.filter(function (it) { return q ? semAcento(it.nome).indexOf(q) >= 0 : it.cat === catAba; });
+      if (!lista.length) catGrid.appendChild(h('p', { class: 'a3-nota', text: 'Nenhum móvel com esse nome.' }));
+      lista.forEach(function (it) {
+        catGrid.appendChild(h('button', { type: 'button', class: 'a3-c', title: 'Colocar ' + it.nome, on: { click: function () { adicionar(it.t); } } },
+          [h('span', { text: it.nome }), h('b', { text: cm(it.w) + '×' + cm(it.d) + ' cm' })]));
+      });
+    }
+    function campoNum(rot, valor, fn, passo) {
+      var inp = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: passo || '1', value: String(valor), 'aria-label': rot });
+      inp.addEventListener('change', function () { fn(parseFloat(String(inp.value).replace(',', '.'))); });
+      return h('label', { class: 'a3-num' }, [h('span', { text: rot }), inp]);
+    }
+    function atualizarSel() {
+      selBox.textContent = ''; var p = E.pec && achaPeca(E.pec);
+      if (!p) { selBox.appendChild(h('p', { class: 'a3-nota', text: 'Toque numa peça na maquete para mexer nela: arraste para mover, ou use os botões. Para colocar um móvel, escolha no catálogo (ele vai para o cômodo marcado na maquete).' })); return; }
+      var d = MOB.def(p.t), m = MOB.dims(p), v = MOB.validar(p, lay);
+      selBox.appendChild(h('h3', { text: d.nome + ' · ' + cm(m.w) + '×' + cm(m.d) + '×' + cm(m.h) + ' cm · ' + estadoTxt(v.est) }));
+      selBox.appendChild(h('div', { class: 'a3-bar' }, [
+        botaoEd('⟲ Girar', 'Girar 90° para a esquerda', function () { girar(1); }), botaoEd('⟳ Girar', 'Girar 90° para a direita', function () { girar(-1); }),
+        botaoEd('◀', 'Mover 5 cm para a esquerda', function () { mover(-0.05, 0); }), botaoEd('▶', 'Mover 5 cm para a direita', function () { mover(0.05, 0); }),
+        botaoEd('▲', 'Mover 5 cm para o fundo da planta', function () { mover(0, 0.05); }), botaoEd('▼', 'Mover 5 cm para a frente da planta', function () { mover(0, -0.05); }),
+        botaoEd('⧉ Copiar', 'Duplicar a peça', duplicar), botaoEd('🗑 Excluir', 'Excluir a peça', excluir, 'a3-perigo')
+      ]));
+      var cores = h('div', { class: 'a3-bar', role: 'group', 'aria-label': 'Cor da peça' }, [h('small', { text: 'Cor' })]);
+      MOB.paleta.forEach(function (c) {
+        var atual = p.c && p.c[0] === c[1][0] && p.c[1] === c[1][1] && p.c[2] === c[1][2];
+        var b = h('button', { type: 'button', class: 'a3-cor', 'aria-label': c[0], title: c[0], 'aria-pressed': String(!!atual), on: { click: function () { trocarCor(c[1]); } } });
+        b.style.background = 'rgb(' + c[1].join(',') + ')'; cores.appendChild(b);
+      });
+      cores.appendChild(botaoEd('Cor original', 'Voltar à cor original da peça', function () { trocarCor(null); }));
+      selBox.appendChild(cores);
+      selBox.appendChild(h('div', { class: 'a3-bar' }, [campoNum('Largura (cm)', cm(m.w), function (v) { mudarMedida('w', v); }), campoNum('Profundidade (cm)', cm(m.d), function (v) { mudarMedida('d', v); }),
+        campoNum('Altura (cm)', cm(m.h), function (v) { mudarMedida('h', v); }), campoNum('Preço (R$, opcional)', p.p || '', function (v) { mudarMedida('p', v); }, '0.01')]));
+    }
+    function moeda(v) { return 'R$ ' + (Math.round(v * 100) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+    function atualizarInv() {
+      invBox.textContent = ''; var inv = MOB.inventario(lay);
+      invBox.appendChild(h('h3', { text: 'Inventário · ' + inv.pecas + (inv.pecas === 1 ? ' peça' : ' peças') }));
+      if (!inv.linhas.length) { invBox.appendChild(h('p', { class: 'a3-nota', text: 'Nada no apartamento. Escolha móveis no catálogo.' })); return; }
+      var ul = h('ul', { class: 'a3-inv-l' });
+      inv.linhas.forEach(function (l) { ul.appendChild(h('li', { text: l.n + '× ' + l.nome + ' · ' + cm(l.w) + '×' + cm(l.d) + '×' + cm(l.h) + ' cm' + (l.preco ? ' · ' + moeda(l.preco) : '') })); });
+      invBox.appendChild(ul);
+      if (inv.total) invBox.appendChild(h('p', { class: 'a3-nota', text: 'Soma dos preços que você informou (' + inv.comPreco + (inv.comPreco === 1 ? ' peça' : ' peças') + '): ' + moeda(inv.total) + '.' }));
+    }
+    function atualizarEd() {
+      if (!MOB) return; atualizarSel(); atualizarInv();
+      if (btnDes) btnDes.disabled = hi <= 0; if (btnRef) btnRef.disabled = hi >= hist.length - 1;
+    }
+    campoBusca.addEventListener('input', function () { busca = campoBusca.value; atualizarCatalogo(); });
+    if (MOB) {
+      btnDes = botaoEd('↶ Desfazer', 'Desfazer (Ctrl+Z)', function () { irHist(-1); }); btnRef = botaoEd('↷ Refazer', 'Refazer (Ctrl+Y)', function () { irHist(1); });
+      edPanel.appendChild(h('div', { class: 'a3-info' }, [
+        h('h3', { text: 'Mobiliar o apartamento' }),
+        h('p', { text: 'Arraste as peças na maquete (a vista de topo ajuda). Elas encaixam na parede e nos outros móveis. Azul: cabe. Âmbar: cabe, mas atrapalha uma porta. Vermelho: não cabe, e a peça volta ao lugar.' }),
+        h('div', { class: 'a3-bar' }, [btnDes, btnRef, botaoEd('Layout de exemplo', 'Voltar ao layout de exemplo', usarExemplo), botaoEd('Esvaziar', 'Tirar todos os móveis', esvaziar)]),
+        edMsg
+      ]));
+      edPanel.appendChild(h('div', { class: 'a3-info' }, [h('h3', { text: 'Catálogo' }), campoBusca, catAbas, catGrid, h('p', { class: 'a3-nota', text: 'Medidas típicas de mercado, sem marca. Servem para ver se cabe; confira sempre no local e no projeto.' })]));
+      edPanel.appendChild(h('div', { class: 'a3-info' }, [selBox])); edPanel.appendChild(h('div', { class: 'a3-info' }, [invBox]));
+      atualizarCatalogo(); atualizarEd(); sincronizar();
+    }
+    function alternarEdicao(ligado) {
+      if (!MOB) return; E.edit = ligado == null ? !E.edit : !!ligado;
+      if (E.edit) { if (E.cam !== 'orbita') modoCam('orbita'); E.mob = true; }
+      else { terminarArraste(true); E.pec = null; E.pecSel = null; }
+      edPanel.hidden = !E.edit; sincronizar(); marcar(); pedir();
+    }
+
     var ordem = ROOMS.slice().sort(function (p, q) { return (p.n || 99) - (q.n || 99); });
     var lista = h('div', { class: 'a3-lista', role: 'group', 'aria-label': 'Quadro de ambientes' }, ordem.map(function (c) {
       var b = h('button', { type: 'button', class: 'a3-c', 'aria-pressed': 'false', on: { click: function () { if (E.cam === 'condo') modoCam('orbita'); selecionar(E.cam === 'passeio' ? c.id : (E.sel === c.id ? null : c.id)); } } }, [h('span', { text: (c.n ? c.n + '  ' : '') + c.nome }), h('b', { text: fmt(areaDe(c)) + ' m²' })]);
@@ -640,7 +876,7 @@
     var A2 = areas();
     var notaLuz = h('p', { class: 'a3-nota', hidden: true, text: 'Luz: o sol segue a posição de dezembro em Boa Vista (latitude ≈ 2,8° N). A varanda foi suposta voltada ao nascente (o contrato diz só "posição nascente"), então o sol da manhã entra pelo lado da varanda; se a orientação real for outra, a sombra muda. À noite acendem as luzes de teto. É simulação de iluminação, sem os prédios do entorno.' });
     var raiz = h('div', { class: 'a3' }, [
-      wrap, dica, barCam, barVistas, barModo, barTog, barHora, notaLuz, tour ? h('div', { class: 'a3-bar' }, [tour]) : null, info,
+      wrap, dica, barCam, barVistas, barModo, barTog, edPanel, barHora, notaLuz, tour ? h('div', { class: 'a3-bar' }, [tour]) : null, info,
       h('div', { class: 'a3-lista-t' }, [lista]),
       h('p', { class: 'a3-nota', text: 'Quadro de ambientes na numeração do folder (1 a 11); circulação e entrada não têm número lá. Soma dos cômodos, de eixo a eixo: ' + fmt(A2.total) + ' m². Com as paredes de 13 cm, a pegada do apartamento na maquete dá ' + fmt(pegada()) + ' m², para fechar os 64,25 m² do contrato.' }),
       h('p', { class: 'a3-nota', text: 'Como foi feita: a disposição dos cômodos (quem fica ao lado de quem, onde estão a varanda, o quarto, a suíte em L, o home office, a entrada e os dois WCs) foi lida da planta baixa do folder do Tipo 1. O folder não traz cotas, então as medidas em metros são estimadas pela proporção do desenho e pelos 64,25 m². São suposições: pé-direito de 2,60 m, tamanho e posição de portas e janelas, e a varanda voltada ao nascente (*). Já vêm do memorial: paredes de 13 cm, guarda-corpo de 1,20 m, vidro fumê, porta de entrada branca e piso porcelanato (antiderrapante nas áreas molhadas). Móveis são só ilustração de escala. Portas internas aparecem como vãos abertos. Vale a planta do contrato e do memorial.' })
@@ -655,7 +891,7 @@
         try {
           wrap.insertBefore(cv3, cv); g = api.criar(cv3, E);
           var antigo = cv; cv = cv3; wrap.removeChild(antigo);
-          cena = { E: E, desenhar: g.desenhar, selecionarEm: g.selecionarEm };
+          cena = { E: E, desenhar: g.desenhar, selecionarEm: g.selecionarEm, planoEm: g.planoEm, pecaEm: g.pecaEm };
           estado.gl = g;
         } catch (err) { try { if (cv3.parentNode) cv3.parentNode.removeChild(cv3); } catch (x) { /* ok */ } if (g) { try { g.destruir(); } catch (x) { /* ok */ } } estado.gl = null; return; }
         bus.hidden = false; barCam.hidden = false; barHora.hidden = false; notaLuz.hidden = false; marcar(); ajustar(); pedir();

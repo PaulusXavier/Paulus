@@ -122,10 +122,30 @@ function criar(canvas, E) {
     var rough = b.tipo === 'guarda' ? 0.4 : b.tipo === 'porta' ? 0.55 : 0.93, metal = b.tipo === 'guarda' ? 0.7 : 0;
     partes.push({ b: b, m: caixaMesh(b, rough, metal) });
   });
-  G.moveis.forEach(function (b) {
-    var madeira = b.rgb[0] > 150 && b.rgb[1] > 110 && b.rgb[2] < 100;
-    moveis.push({ b: b, m: caixaMesh(b, madeira ? 0.55 : 0.75, 0) });
-  });
+  // Mobília: vem do editor (E.mobBoxes, apartamento3d-mob.js); sem o editor, a mobília fixa de geometria(). Refeita sempre que E.mobVer muda.
+  var grMov = new THREE.Group(), verMob = -1, COLIS_MOV = []; scene.add(grMov);
+  function montarMoveis() {
+    verMob = E.mobVer || 0; var lista = E.mobBoxes || G.moveis;
+    while (grMov.children.length) grMov.remove(grMov.children[0]);
+    moveis = [];
+    lista.forEach(function (b) {
+      var madeira = b.rgb[0] > 150 && b.rgb[1] > 110 && b.rgb[2] < 100, m = caixaMesh(b, madeira ? 0.55 : 0.75, 0, grMov);
+      m.userData.peca = b.peca || null; moveis.push({ b: b, m: m });
+    });
+    COLIS_MOV = lista.filter(function (b) { return !b.chao && b.z1 > 0.5 && b.z0 < 1.5; }).map(function (b) { return { x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 }; });
+  }
+  // pegada da peça em edição: azul (ok), âmbar (atrapalha porta), vermelha (não cabe)
+  var matPec = new THREE.MeshBasicMaterial({ color: 0x37a0ff, transparent: true, opacity: 0.5, depthWrite: false }), marcaPec = new THREE.Mesh(UNIT, matPec), setaPec = new THREE.Mesh(UNIT, matPec);
+  marcaPec.visible = setaPec.visible = false; marcaPec.renderOrder = setaPec.renderOrder = 6; scene.add(marcaPec, setaPec);
+  var CORES_PEC = { ok: 0x37a0ff, porta: 0xffb038, fora: 0xff5c54 };
+  function atualizarPec(ligado) {
+    var ps = E.pecSel; marcaPec.visible = setaPec.visible = !!(ligado && ps); if (!marcaPec.visible) return;
+    var r = ps.rect, fr = ps.r === 0 ? [0, -1] : ps.r === 1 ? [1, 0] : ps.r === 2 ? [0, 1] : [-1, 0], cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2, w = r[2] - r[0], d = r[3] - r[1];
+    matPec.color.setHex(CORES_PEC[ps.est] || CORES_PEC.ok);
+    marcaPec.scale.set(w, 0.014, d); marcaPec.position.set(cx, 0.012, -cy);
+    var lx = Math.abs(fr[0]) * w * 0.5 + 0.04, ly = Math.abs(fr[1]) * d * 0.5 + 0.04;
+    setaPec.scale.set(fr[0] ? lx : 0.06, 0.02, fr[1] ? ly : 0.06); setaPec.position.set(cx + fr[0] * lx / 2, 0.02, -(cy + fr[1] * ly / 2));
+  }
   var matVidro = new THREE.MeshStandardMaterial({ color: cor([104, 138, 156]), roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
   var matVidroG = new THREE.MeshStandardMaterial({ color: cor([128, 160, 176]), roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false });
   var matAlu = mat([34, 36, 38], 0.45, 0.6);
@@ -154,7 +174,7 @@ function criar(canvas, E) {
     if (v.tipo !== 'guarda') return;
     COLIS.push(v.horiz ? { x0: v.de, x1: v.ate, y0: v.eixo - 0.05, y1: v.eixo + 0.05 } : { x0: v.eixo - 0.05, x1: v.eixo + 0.05, y0: v.de, y1: v.ate });
   });
-  var COLIS_MOV = G.moveis.filter(function (b) { return b.z1 > 0.5 && b.z0 < 1.5; }).map(function (b) { return { x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 }; });
+  montarMoveis();
   var RAIO = 0.2;
   function livreParede(x, y) { for (var i = 0; i < COLIS.length; i++) { var c = COLIS[i]; if (x > c.x0 && x < c.x1 && y > c.y0 && y < c.y1) return false; } return true; }
   function livre(x, y) {
@@ -266,6 +286,7 @@ function criar(canvas, E) {
     if (emCondo) { emCondo = false; aptoVis(true); } condo.visible = false;
     var walk = E.cam === 'passeio', modo = walk ? 'cheio' : E.modo, hc = [0, 1], hl;
     if (!walk) { hc = [cam.position.x - alvo.x, -(cam.position.z - alvo.z)]; hl = Math.sqrt(hc[0] * hc[0] + hc[1] * hc[1]) || 1; hc = [hc[0] / hl, hc[1] / hl]; }
+    if ((E.mobVer || 0) !== verMob) montarMoveis();
     partes.forEach(function (p) { altura(p.m, p.b, Math.min(p.b.z1, alturaMax(p.b, modo, hc, false))); });
     moveis.forEach(function (p) { if (!E.mob) { p.m.visible = false; return; } altura(p.m, p.b, Math.min(p.b.z1, alturaMax(p.b, modo, hc, true))); });
     vidros.forEach(function (r) {
@@ -278,6 +299,7 @@ function criar(canvas, E) {
       if (v.horiz) r.m.position.set(centro, v.z0 + h / 2, -v.eixo); else r.m.position.set(v.eixo, v.z0 + h / 2, -centro);
       if (ab) r.grupo.visible = false;
     });
+    atualizarPec(!walk && !!E.edit);
     forros.visible = walk;
     rotulos.visible = !walk && E.rot;
     marcas.children.forEach(function (mk) { mk.visible = !walk && E.sel === mk.userData.id; });
@@ -296,6 +318,20 @@ function criar(canvas, E) {
     ray.setFromCamera(new THREE.Vector2(px / tam.w * 2 - 1, -(py / tam.h * 2 - 1)), camO);
     if (!ray.ray.intersectPlane(plano, ponto)) return null;
     var c = A.comodoEm(ponto.x, -ponto.z); return c ? c.id : null;
+  }
+
+  // ponto do piso sob um ponto da tela (para arrastar peças) e peça sob um ponto da tela
+  function planoEm(px, py) {
+    if (E.cam === 'passeio' || E.cam === 'condo') return null;
+    ray.setFromCamera(new THREE.Vector2(px / tam.w * 2 - 1, -(py / tam.h * 2 - 1)), camO);
+    return ray.ray.intersectPlane(plano, ponto) ? [ponto.x, -ponto.z] : null;
+  }
+  function pecaEm(px, py) {
+    if (E.cam === 'passeio' || E.cam === 'condo' || !E.mob) return null;
+    ray.setFromCamera(new THREE.Vector2(px / tam.w * 2 - 1, -(py / tam.h * 2 - 1)), camO);
+    var alvos = grMov.children.filter(function (m) { return m.visible && m.userData.peca; }), hits = ray.intersectObjects(alvos, false), i, id = null;
+    for (i = 0; i < hits.length; i++) { id = hits[i].object.userData.peca; var b = null; if (id) break; }
+    return id;
   }
 
   // ------------------------------------------------------------ passeio em primeira pessoa
@@ -347,7 +383,7 @@ function criar(canvas, E) {
   }
 
   enquadrar(); aplicarHora();
-  return { renderer: renderer, desenhar: desenhar, redimensionar: redimensionar, selecionarEm: selecionarEm, anim: anim, irPasseio: irPasseio, comodoAtual: comodoAtual, aplicarHora: aplicarHora, destruir: destruir, aviso: ANISO };
+  return { renderer: renderer, desenhar: desenhar, redimensionar: redimensionar, selecionarEm: selecionarEm, planoEm: planoEm, pecaEm: pecaEm, anim: anim, irPasseio: irPasseio, comodoAtual: comodoAtual, aplicarHora: aplicarHora, destruir: destruir, aviso: ANISO };
 }
 
 window.PaulusApto3DGL = { criar: criar, solPlano: solPlano, three: THREE.REVISION };
