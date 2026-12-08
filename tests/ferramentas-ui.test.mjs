@@ -252,3 +252,22 @@ test('painel Gráficos: "usados por último" guarda no máximo 6, sem repetir, o
   assert.deepEqual([...T.gfRecentesAtualizar(l, 'D')], ['D', 'G', 'F', 'E', 'C', 'B']);
   assert.deepEqual([...T.gfRecentesAtualizar(undefined, 'X')], ['X']);
 });
+
+test('painel Gráficos: resumo da tabela conta linhas, tipos de coluna e colunas de pessoas', () => {
+  const F = carregar(), T = F._teste;
+  const perfil = T.gfPerfil('Nome\tDepto\tIdade\tData\tSexo\nAna\tRH\t30\t01/02/2026\tF\nBia\tTI\t41\t05/03/2026\tM\nCar\tRH\t52\t09/04/2026\tF');
+  assert.equal(T.gfResumoTexto(perfil), '3 linhas · 5 colunas (1 número, 1 data, 2 categorias) · 1 coluna fora (identifica pessoas)');
+  assert.equal(T.gfResumoTexto(null), '');
+  assert.equal(T.gfResumoTexto({ cols: [], n: 0 }), '');
+});
+
+test('painel Gráficos: a prévia, o histórico da sessão e a ampliação estão ligados no código', () => {
+  assert.match(js, /function gfMostrar\(/);
+  assert.match(js, /HIST_MAX = 8/);
+  assert.match(js, /ft-hist-it/);
+  assert.match(js, /function gfAmpliar\(/);
+  assert.match(js, /ft-gtog/);
+  const css = ler('console/ferramentas.css');
+  assert.match(css, /\.ft-zoom\{/);
+  assert.match(css, /\.ft-tipos\.ft-recolhido\{display:none\}/);
+});
