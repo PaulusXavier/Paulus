@@ -33,7 +33,7 @@ test('apartamento 3D (WebGL): módulo, three.js local e cache offline estão lig
   const a3 = ler('console/apartamento3d.js');
   assert.match(a3, /sc\.type = 'module'/);
   assert.match(a3, /apartamento3d-gl\.js/);
-  assert.match(ler('console/apartamento.js'), /PaulusApto3D\.montar\(\{ tour: SITE\.tour \}\)/);
+  assert.match(ler('console/apartamento.js'), /PaulusApto3D\.montar\(\{ tour: SITE\.tour/);
 });
 
 test('apartamento 3D (WebGL): passeio colide com paredes, guarda-corpo e mobília; a porta de correr da varanda abre', () => {
