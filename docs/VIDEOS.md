@@ -9,3 +9,5 @@ Botão `#vd` no cabeçalho (grupo "Meu dia a dia"; no celular fica no menu). Dig
 - **CSP:** já cobre com `media-src 'self' blob:`.
 
 **Celular e tablet (Android):** o botão Voltar fecha o painel (ou o menu lateral) em vez de sair do app; pressionar e segurar na tela toca a 2× enquanto durar o toque; botões, barras e itens maiores em telas de toque; o painel ocupa a tela toda no tablet; picture-in-picture automático ao sair do app (Chrome recente).
+
+**Celular e tablet (v2):** **bloqueio de toque** (cadeado à esquerda; toque na tela mostra o cadeado para liberar); **girar a tela** (botão à direita; vídeo em pé trava em retrato, deitado em paisagem); **pinça** para preencher/ajustar; **toques duplos em série** (+10, +20, +30 s) com retorno visual; ignora deslizes na borda da tela (gesto de voltar do Android); barras de volume e brilho; rodinha de carregando; **tela cheia também no iPhone**; paisagem imersiva no celular; **sincronia da legenda** (±0,5 s); **soneca** (15/30/60 min ou fim do vídeo); título sem extensão; quadro do vídeo como capa na tela de bloqueio; fechar o painel não interrompe o picture-in-picture; atalhos J/L, < >, 0–9, C, P.
