@@ -57,6 +57,7 @@ import { consultaResponder } from '../shared/consulta-tabela.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
 import { spssRespostaDoPedido } from '../shared/est-spss.mjs';
 import { spss2RespostaDoPedido } from '../shared/est-spss2.mjs';
+import { relRespostaDoPedido } from '../shared/est-relatorio.mjs';
 import { respostaDeRota, lerPedidoDeRota } from '../shared/rota.mjs';
 import { respostaDeModelo, lerPedidoDeModelo, urlDoModelo, MODELOS_3D } from '../shared/modelos.mjs';
 import { lerPedidoDeQr, respostaDeQr, qrExtrairLinks, qrGerar, qrArquivo, qrCapacidadeBytes } from '../shared/qrcode.mjs';
@@ -1628,7 +1629,7 @@ function respostaDePsicometria(t, o) {
   if (estado.psi.chave !== chave) { let tb = null; try { tb = psiLerTabela(doc.texto); } catch (e) { tb = null; } estado.psi = { chave: chave, tabela: tb }; }
   if (!estado.psi.tabela) return null;
   let r = null;
-  try { r = spss2RespostaDoPedido(t, estado.psi.tabela) || spssRespostaDoPedido(t, estado.psi.tabela) || estRespostaDoPedido(t, estado.psi.tabela) || psiRespostaDoPedido(t, estado.psi.tabela); } catch (e) { r = null; }
+  try { r = relRespostaDoPedido(t, estado.psi.tabela, { nomeArquivo: doc.nome }) || spss2RespostaDoPedido(t, estado.psi.tabela) || spssRespostaDoPedido(t, estado.psi.tabela) || estRespostaDoPedido(t, estado.psi.tabela) || psiRespostaDoPedido(t, estado.psi.tabela); } catch (e) { r = null; }
   if (!r) return null;
   const avisos = r.avisos.slice();
   if (doc.texto.length >= 599000) avisos.push('O arquivo é muito grande e foi lido só até o limite do aplicativo: as últimas linhas podem ter ficado de fora.');
@@ -2067,7 +2068,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   // Matemática no aparelho, sem IA (v0.28.0): resolver(texto) -> { texto, itens, resolvida, parcial, topicos, avisos } ou null
   matematica: { responder: respostaDeMatematicaLocal },
   // Psicometria/estatística no aparelho, sem IA: ler(csv) -> tabela ou null; responder(texto, tabela) -> { texto, analise, avisos } ou null
-  psicometria: { ler: psiLerTabela, responder: function (t, tb) { return spss2RespostaDoPedido(t, tb) || spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
+  psicometria: { ler: psiLerTabela, responder: function (t, tb) { return relRespostaDoPedido(t, tb) || spss2RespostaDoPedido(t, tb) || spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
   grafico: { compreensao: graficoCompreensaoResponder, comoLer: graficoComoLer, responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba, cadastro: function (d) { return rmaExpandir(cadastroExpandir(d)); }, rma: rmaExpandir, rmaAba: rmaAbaPorTema, cadastroAba: cadastroAbaPorTema, cadastroResumo: function (d) { return d && d.rma ? rmaResumoTexto(d) : cadastroResumoTexto(d); } },
   consulta: { responder: consultaResponder },
