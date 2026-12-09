@@ -472,6 +472,8 @@
     { c: '/voz', d: 'Escolher a voz, a velocidade e o tom', f: function () { painelVoz(true); } },
     { c: '/som', d: 'Ligar ou desligar os sons da interface', f: function () { alternarSom(); } },
     { c: '/memoria', d: 'Ver o que o Paulus aprendeu', f: function () { memoria(); } },
+    { c: '/lacunas', d: 'O que escrever a seguir (perguntas sem resposta ou com 👎)', f: function () { lacunas(); } },
+    { c: '/faltou', d: 'Anotar um assunto que faltou na base', t: '/faltou ' },
     { c: '/esquecer', d: 'Apagar a memória do aparelho', f: function () { var C = window.PaulusConfirmar; (C ? C.pedir('Apagar tudo que o Paulus aprendeu neste aparelho?', { sim: 'Apagar memória' }) : Promise.resolve(false)).then(function (sim) { if (sim) { try { P.memoria.esquecer(); aviso('Memória apagada.'); } catch (e) { aviso('Não consegui apagar a memória.'); } } }); } }
   ];
   var selSl = 0, listaSl = [];
@@ -507,8 +509,22 @@
   }
   function memoria() {
     var r = ''; try { r = P.memoria.resumo(); } catch (e) { /* segue */ }
-    var corpo = typeof r === 'string' ? r : JSON.stringify(r, null, 2);
+    var corpo = typeof r === 'string' ? r : (r && r.linhas && r.linhas.length ? r.linhas.map(function (l) { return '- ' + l; }).join('\n') : '');
     var x = msgPaulus(); pintar(x.corpo, corpo ? '**O que o Paulus aprendeu neste aparelho**\n\n' + corpo : 'Ainda não aprendi nada neste aparelho.');
+  }
+  // Fila "o que escrever a seguir": assuntos de perguntas sem resposta ou com 👎. Só palavras do assunto, guardadas neste aparelho.
+  function lacunas() {
+    var t = ''; try { t = P.memoria.lacunasTexto(10); } catch (e) { /* segue */ }
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'acao');
+    pintar(x.corpo, '**O que escrever a seguir**\n\nAssuntos que ficaram sem resposta ou levaram 👎 neste aparelho, do que mais faltou para o que menos faltou. O texto das perguntas não é guardado: só até 6 palavras do assunto.\n\n' + (t || 'Não consegui ler a fila agora.') + '\n\nPara preencher: peça ao Claude um roteiro (habilidades/) ou a norma (knowledge/documentos/) sobre o assunto e rode o build.');
+  }
+  // "/faltou tarifa social de energia": anota à mão um assunto que faltou.
+  function faltouEnviar(texto) {
+    var m = /^\/faltou(?:\s+([\s\S]*))?$/i.exec(texto.trim()); if (!m) return false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'acao');
+    var ok = false; try { ok = !!(m[1] && P.memoria.anotarLacuna(m[1])); } catch (e) { /* segue */ }
+    pintar(x.corpo, ok ? 'Anotei. Entra na fila com peso dobrado; veja em /lacunas. Só guardei as palavras do assunto.' : 'Não anotei. Escreva só o assunto, sem nome nem documento de pessoa e sem tema de crise: por exemplo, `/faltou tarifa social de energia`.');
+    return true;
   }
   function alternarSom() {
     somLigado = !somLigado; gravarLS('paulus.som', somLigado ? '1' : '0');
@@ -526,13 +542,21 @@
   });
 
   // ------------------------------------------------------------ respostas
+  // Data de vigência da citação: "em vigor desde 01/10/2026". Norma sem data na base diz isso (não inventa); apoio e orientação técnica não têm vigência.
+  function vigenciaDe(f) {
+    var hoje = new Date(), iso = hoje.getFullYear() + '-' + ('0' + (hoje.getMonth() + 1)).slice(-2) + '-' + ('0' + hoje.getDate()).slice(-2);
+    var t = ''; try { t = P.vigenciaTexto(f, iso); } catch (e) { /* segue */ }
+    if (t) return { texto: 'Vigência: ' + t, enc: /encerrada/.test(t) };
+    if (f.tipo === 'referencia' || f.tipo === 'apoio') return null;
+    return { texto: 'Vigência: data não registrada na base; confira no texto oficial.', sem: true };
+  }
   function rodape(r) {
     var ROTULO = { referencia: 'orientação técnica', apoio: 'material de apoio' }, fontes = [], avisos = (r.avisos || []).filter(Boolean);
     (r.fontes || []).forEach(function (f) {
       var titulo = f.documento || f.norma || '';
       if (!titulo) return;
       var sub = [f.documento ? f.norma : '', f.ano, f.referencia].filter(Boolean).join(' · ');
-      fontes.push({ titulo: titulo, sub: sub, tipo: ROTULO[f.tipo] || '', aprox: f.aderencia === 'baixa', usada: f.usada !== false, revisao: f.revisao === 'conferido' || f.revisao === 'pendente' ? f.revisao : '' });
+      fontes.push({ titulo: titulo, sub: sub, tipo: ROTULO[f.tipo] || '', aprox: f.aderencia === 'baixa', usada: f.usada !== false, revisao: f.revisao === 'conferido' || f.revisao === 'pendente' ? f.revisao : '', vig: vigenciaDe(f) });
     });
     if (!fontes.length && !avisos.length) return null;
     var caixa = h('div', { class: 'rd' });
@@ -553,6 +577,7 @@
         if (!f.usada) tags.appendChild(h('span', { class: 'tg', text: 'só consultada' }));
         if (tags.childNodes.length) li.appendChild(tags);
         if (f.sub) li.appendChild(h('span', { class: 'sr', text: f.sub }));
+        if (f.vig) li.appendChild(h('span', { class: 'sv' + (f.vig.enc ? ' enc' : '') + (f.vig.sem ? ' sem' : ''), text: f.vig.texto }));
         ol.appendChild(li);
       });
       det.appendChild(ol); caixa.appendChild(det);
@@ -977,6 +1002,7 @@
     if (!arqs.length && notasEnviar(texto)) return;
     if (!arqs.length && L) { var lc = L.interpretar(texto); if (lc) { var lx=msgPaulus(); lx.m.setAttribute('data-k','notas'); L.executar(lc).then(function(t){ lx.corpo.textContent=t; transcricao.push({papel:'Paulus',texto:t}); },function(e){lx.corpo.textContent=e.message||'Falha nos lembretes.';}); return; } }
     if (!arqs.length && pesquisaEnviar(texto)) return;
+    if (!arqs.length && faltouEnviar(texto)) return;
     if (!arqs.length && cota.ehPergunta(texto)) { vozPendente = false; cota.responder(); return; }
     var x = msgPaulus(); pensando(x); x.t0 = performance.now(); if (nucleo) nucleo.impulso(); bip(520, 880, 0.12, 0.045);
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { /* sem vibração */ }
