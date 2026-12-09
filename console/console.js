@@ -532,7 +532,7 @@
       var titulo = f.documento || f.norma || '';
       if (!titulo) return;
       var sub = [f.documento ? f.norma : '', f.ano, f.referencia].filter(Boolean).join(' · ');
-      fontes.push({ titulo: titulo, sub: sub, tipo: ROTULO[f.tipo] || '', aprox: f.aderencia === 'baixa', usada: f.usada !== false });
+      fontes.push({ titulo: titulo, sub: sub, tipo: ROTULO[f.tipo] || '', aprox: f.aderencia === 'baixa', usada: f.usada !== false, revisao: f.revisao === 'conferido' || f.revisao === 'pendente' ? f.revisao : '' });
     });
     if (!fontes.length && !avisos.length) return null;
     var caixa = h('div', { class: 'rd' });
@@ -548,6 +548,8 @@
         var tags = h('span', { class: 'sg' });
         if (f.tipo) tags.appendChild(h('span', { class: 'tg', text: f.tipo }));
         if (f.aprox) tags.appendChild(h('span', { class: 'tg av', text: 'aproximada' }));
+        if (f.revisao === 'conferido') tags.appendChild(h('span', { class: 'tg ok', text: 'conferida com o original' }));
+        if (f.revisao === 'pendente') tags.appendChild(h('span', { class: 'tg av', title: 'Este documento ainda não foi conferido com o original: confirme artigo e número na fonte oficial.', text: 'não conferida' }));
         if (!f.usada) tags.appendChild(h('span', { class: 'tg', text: 'só consultada' }));
         if (tags.childNodes.length) li.appendChild(tags);
         if (f.sub) li.appendChild(h('span', { class: 'sr', text: f.sub }));

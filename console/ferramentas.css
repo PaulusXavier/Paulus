@@ -53,6 +53,8 @@
 .ft-estado.erro{color:#ff7b7b}
 body.claro .ft-estado.erro{color:#b3261e}
 .ft-estado.ok{color:var(--c2)}
+.ft-progresso{display:block;width:100%;height:8px;margin:8px 0 0;accent-color:var(--c2)}
+.ft-progresso[hidden]{display:none}
 .ft-res{margin-top:10px;padding:10px;border:1px dashed var(--c);border-radius:10px}
 .ft-res p{margin:0 0 8px;font-size:13px;white-space:pre-wrap}
 .ft-tipos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
@@ -98,6 +100,7 @@ body.claro .ft-estado.erro{color:#b3261e}
 .ft-tj{position:relative;width:100%;max-width:560px;margin:8px auto;background:#fff;border:1px solid var(--bd2);line-height:0}
 .ft-tj img{display:block;width:100%;height:100%;user-select:none;-webkit-user-select:none;pointer-events:none}
 .ft-tj-camada{position:absolute;inset:0;cursor:crosshair;touch-action:none}
+.ft-tj-camada:focus-visible{outline:2px solid var(--c);outline-offset:2px}
 .ft-tj-a{position:absolute;background:rgba(0,0,0,.72);outline:1px solid #c00}
 .ft-tj-a.novo{background:rgba(204,0,0,.35)}
 @media(prefers-reduced-motion:reduce){.ft-org-img img{transition:none}}

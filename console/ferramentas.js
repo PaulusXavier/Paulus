@@ -362,22 +362,24 @@
     var seletor = h('select', { 'aria-label': 'Ir para a página', disabled: true });
     var ant = h('button', { type: 'button', class: 'ft-btn peq', text: '◀ Anterior', disabled: true }), prox = h('button', { type: 'button', class: 'ft-btn peq', text: 'Próxima ▶', disabled: true });
     var desfazer = h('button', { type: 'button', class: 'ft-btn peq', text: 'Desfazer a última' }), limpar = h('button', { type: 'button', class: 'ft-btn peq', text: 'Limpar esta página' });
-    var img = h('img', { alt: 'Página para tarjar', draggable: 'false' }), camada = h('div', { class: 'ft-tj-camada' });
+    var img = h('img', { alt: 'Página para tarjar', draggable: 'false' }), camada = h('div', { class: 'ft-tj-camada', tabindex: '0', role: 'group', 'aria-label': 'Área de tarja da página. Use as setas para mover o retângulo, Shift com as setas para mudar o tamanho, Enter para tarjar, Esc para cancelar, Delete para desfazer a última.' }), cursor = null, cursorEl = null;
     var palco = h('div', { class: 'ft-tj', hidden: true }, [img, camada]);
     var caixa = h('div', { class: 'ft-formcampos' }, [
       h('p', { class: 'ft-desc', text: 'Para tarjar CPF, telefone ou palavras sem desenhar, use "Tarjar dados".' }),
+      h('p', { class: 'ft-desc', text: 'Sem mouse nem dedo: toque na página (ou use Tab até ela) e use as setas para mover o retângulo, Shift com as setas para mudar o tamanho, Enter para tarjar, Esc para cancelar. Ctrl aumenta o passo.' }),
       h('div', { class: 'ft-linha' }, [ant, seletor, prox]), palco, h('div', { class: 'ft-linha' }, [desfazer, limpar]), estado
     ]);
     function lista() { return areas[atual] || (areas[atual] = []); }
     function contar() { var n = 0, p = 0; Object.keys(areas).forEach(function (k) { if (areas[k].length) { n += areas[k].length; p++; } }); return [n, p]; }
     function pintar() {
-      camada.textContent = '';
+      camada.textContent = ''; cursorEl = null;
       lista().forEach(function (a) { var d = h('div', { class: 'ft-tj-a' }); d.style.cssText = 'left:' + a.x * 100 + '%;top:' + a.y * 100 + '%;width:' + a.w * 100 + '%;height:' + a.h * 100 + '%'; camada.appendChild(d); });
+      if (cursor) { cursorEl = h('div', { class: 'ft-tj-a novo' }); cursorEl.style.cssText = 'left:' + cursor.x * 100 + '%;top:' + cursor.y * 100 + '%;width:' + cursor.w * 100 + '%;height:' + cursor.h * 100 + '%'; camada.appendChild(cursorEl); }
       var c = contar(); estado.textContent = 'Página ' + (atual + 1) + ' de ' + total + ' · ' + (c[0] ? c[0] + ' área(s) em ' + c[1] + ' página(s)' : 'nenhuma área ainda');
     }
     function ir(i) {
       if (!leitor || i < 0 || i >= total) return;
-      atual = i; seletor.value = String(i); palco.hidden = false; estado.textContent = 'Abrindo a página ' + (i + 1) + '…';
+      atual = i; cursor = null; seletor.value = String(i); palco.hidden = false; estado.textContent = 'Abrindo a página ' + (i + 1) + '…';
       leitor.pagina(i, 560).then(function (m) {
         if (gtk !== (pdf.miniTk || 0) || atual !== i) return;
         img.src = m.url; palco.style.aspectRatio = m.largura + ' / ' + m.altura; pintar();
@@ -392,6 +394,7 @@
     camada.addEventListener('pointerdown', function (e) {
       if (!leitor || (e.button != null && e.button > 0)) return;
       e.preventDefault(); try { camada.setPointerCapture(e.pointerId); } catch (x) { /* segue */ }
+      try { camada.focus({ preventScroll: true }); } catch (x2) { /* segue */ }
       var p = ponto(e); rascunho = { x0: p.x, y0: p.y, el: h('div', { class: 'ft-tj-a novo' }) }; camada.appendChild(rascunho.el);
     });
     camada.addEventListener('pointermove', function (e) {
@@ -400,6 +403,15 @@
     });
     function soltar() { if (!rascunho) return; var a = rascunho.a; rascunho = null; if (a && a.w >= 0.01 && a.h >= 0.005) lista().push({ pagina: atual + 1, x: a.x, y: a.y, w: a.w, h: a.h }); pintar(); }
     camada.addEventListener('pointerup', soltar); camada.addEventListener('pointercancel', soltar);
+    camada.addEventListener('keydown', function (e) {
+      var f = api && api.tarjaTecla; if (!f || !leitor || e.altKey) return;
+      var r = f(cursor, e.key, { shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey }); if (!r) return;
+      e.preventDefault();
+      if (r.acao === 'desfazer') { if (lista().length) { lista().pop(); pintar(); estado.textContent = 'Última área desfeita. ' + estado.textContent; } return; }
+      if (r.acao === 'confirmar') { lista().push({ pagina: atual + 1, x: r.cx.x, y: r.cx.y, w: r.cx.w, h: r.cx.h }); cursor = null; pintar(); estado.textContent = 'Área marcada. ' + estado.textContent; return; }
+      cursor = r.cx; pintar();
+      if (cursor) estado.textContent = 'Retângulo a ' + Math.round(cursor.x * 100) + '% da esquerda e ' + Math.round(cursor.y * 100) + '% do topo, ' + Math.round(cursor.w * 100) + '% de largura e ' + Math.round(cursor.h * 100) + '% de altura. Enter tarja.';
+    });
     if (pdf.arquivos.length) {
       pdfMiniAbrir(api).then(function (l) {
         leitor = l; total = l.total;
@@ -501,21 +513,27 @@
     if (t.dinamico === 'formulario') { var fm = pdfFormulario(api); leitores.formulario = fm.ler; campos.appendChild(fm.el); }
     (t.campos || []).forEach(function (c) { var k = pdfCampo(c); leitores[c.nome] = k.ler; campos.appendChild(k.el); });
     var estado = h('p', { class: 'ft-estado', role: 'status', 'aria-live': 'polite' });
+    var barra = h('progress', { class: 'ft-progresso', max: '100', value: '0', hidden: true, 'aria-label': 'Andamento' });
     var res = h('div');
     var ir = h('button', { type: 'submit', class: 'ft-btn pri', text: (t.via === 'senha' || t.via === 'senha-abrir') ? 'Continuar' : 'Executar' });
     var form = h('form', { novalidate: true }, [
       h('h3', { text: t.rotulo }), h('p', { class: 'ft-desc', text: t.descricao }), campos,
       h('div', { class: 'ft-linha' }, [ir, h('button', { type: 'button', class: 'ft-btn', text: 'Escolher outra', on: { click: function () { pdfFechaForm(); u.busca.focus(); } } })]),
-      estado, res
+      estado, barra, res
     ]);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (!pdf.arquivos.length && t.precisa !== 'nenhum') { estado.textContent = t.id === 'fotos' ? 'Escolha as fotos primeiro.' : 'Escolha o PDF primeiro.'; estado.className = 'ft-estado erro'; return; }
       var valores = {}; Object.keys(leitores).forEach(function (k) { valores[k] = leitores[k](); });
-      ir.disabled = true; estado.textContent = 'Trabalhando neste aparelho…'; estado.className = 'ft-estado'; res.textContent = '';
+      ir.disabled = true; estado.textContent = 'Trabalhando neste aparelho…'; estado.className = 'ft-estado'; res.textContent = ''; barra.hidden = true; barra.value = 0;
       var arq = pdf.arquivos.slice();
-      api.executar(id, valores, arq, pdf.info).then(function (r) { pdfResultado(t, r, arq, estado, res); }, function () {
-        estado.textContent = 'Não consegui fazer isso neste aparelho. O arquivo original não foi alterado.'; estado.className = 'ft-estado erro';
+      // Andamento: o motor avisa (texto, feito, total); com total, a barra mostra quantas tentativas já foram.
+      var andamento = function (texto, feito, total) {
+        if (texto) estado.textContent = String(texto);
+        if (Number(total) > 0) { barra.hidden = false; barra.max = Number(total); barra.value = Math.min(Number(feito) || 0, Number(total)); }
+      };
+      api.executar(id, valores, arq, pdf.info, andamento).then(function (r) { barra.hidden = true; pdfResultado(t, r, arq, estado, res); }, function () {
+        barra.hidden = true; estado.textContent = 'Não consegui fazer isso neste aparelho. O arquivo original não foi alterado.'; estado.className = 'ft-estado erro';
       }).then(function () { ir.disabled = false; });
     });
     u.formSec.appendChild(form);
