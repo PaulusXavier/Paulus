@@ -8,6 +8,9 @@
 //   aprovadas   respostas que a pessoa aprovou com 👍; servem quando a IA ou a internet falham
 //   recentes    últimas respostas da IA (mesmo sem 👍), para repetir a pergunta sem internet; valem menos que as aprovadas e vencem em 30 dias
 //   acoes       telas que a pessoa mais abre
+//   lacunas     assuntos de perguntas que terminaram sem resposta (tipo sem_resposta) ou com 👎: a fila do "o que escrever a seguir".
+//               NÃO guarda a pergunta nem texto de caso: só até 6 palavras soltas, em ordem alfabética (a frase não dá para refazer),
+//               já conferidas por Paulus.perguntar contra o vocabulário público da base. Aqui elas passam de novo pelo filtro.
 //
 // Regras: nada aqui contém dado de pessoa (cada texto passa de novo por temDadoPessoal ao gravar, ao ler e ao importar);
 // tudo envelhece (a meia-vida faz o Paulus "esquecer" o que a pessoa deixou de usar); é pequeno (limites fixos);
@@ -16,7 +19,7 @@
 // Este arquivo é concatenado por scripts/build.mjs: imports em UMA linha, nomes de função únicos (prefixo "mem").
 
 import { temDadoPessoal } from '../shared/pii.mjs';
-import { normalizar, criarIndice, buscar } from '../shared/busca.mjs';
+import { normalizar, criarIndice, buscar, tokenizar } from '../shared/busca.mjs';
 
 const MEM_VERSAO = 1;
 const MEM_CHAVE = 'paulus:memoria:v' + MEM_VERSAO;
@@ -26,16 +29,20 @@ const MEM_MEIA_VIDA_TEMAS = 45 * MEM_DIA;
 const MEM_MEIA_VIDA_PERGUNTAS = 90 * MEM_DIA;
 const MEM_VALIDADE_APROVADA = 180 * MEM_DIA; // resposta aprovada antiga pode ter perdido a validade (norma muda)
 const MEM_VALIDADE_RECENTE = 30 * MEM_DIA;   // sem 👍, a resposta guardada vence antes
-const MEM_LIM = { perguntas: 150, temas: 40, acoes: 40, apelidos: 40, aprovadas: 30, recentes: 40, textoPergunta: 140, textoResposta: 1800, apelido: 40 };
+const MEM_MEIA_VIDA_LACUNAS = 60 * MEM_DIA;  // o que faltou há meses pesa menos que o que faltou esta semana
+const MEM_LIM = { perguntas: 150, temas: 40, acoes: 40, apelidos: 40, aprovadas: 30, recentes: 40, textoPergunta: 140, textoResposta: 1800, apelido: 40, lacunas: 60, lacunaTermos: 6, lacunaDocs: 4 };
+const MEM_LACUNA_FORA = '~fora';             // grupo "o assunto tem palavras que a base não conhece" (as palavras não ficam guardadas)
+const MEM_LACUNA_ESFRIOU = 0.1;              // abaixo deste peso a lacuna some da fila
+const MEM_RE_TERMO = /^[a-z]{3,24}$/;
 const MEM_LIMIAR_ESTILO = 1.5;               // pontos (com decaimento) para o estilo mudar
 const MEM_SINAIS = ['bom', 'ruim', 'mais_curto', 'mais_detalhe', 'outro_jeito', 'copiou'];
-const MEM_RE_SENSIVEL = /suicid|ideacao|autolesao|automutil|me matar|tirar a propria vida/;
+const MEM_RE_SENSIVEL = /suicid|ideacao|autolesao|automutil|(?:me|se|te) matar|matar se|tirar a propria vida|acabar com a (?:minha |propria )?vida|quer(?:o|em)? morrer|se enforcar|se cortar/;
 const MEM_RE_ID = /^[a-z0-9_-]{1,40}$/i;
 const MEM_RE_DOC = /^[a-z0-9_.-]{1,100}$/i;
 const MEM_RE_CHAVE_ACAO = /^[a-z0-9_-]{1,20}\/[a-z0-9_-]{1,40}$/i;
 
 function memVazia() {
-  return { v: MEM_VERSAO, criadoEm: 0, estilo: { curto: [0, 0], detalhe: [0, 0], exemplos: [0, 0] }, temas: {}, perguntas: {}, acoes: {}, apelidos: {}, aprovadas: [], recentes: [] };
+  return { v: MEM_VERSAO, criadoEm: 0, estilo: { curto: [0, 0], detalhe: [0, 0], exemplos: [0, 0] }, temas: {}, perguntas: {}, acoes: {}, apelidos: {}, aprovadas: [], recentes: [], lacunas: {} };
 }
 
 // ------------------------------------------------------------------ peso com decaimento
@@ -81,9 +88,47 @@ function memLimparRespostas(lista, max) {
     if (!q || !r || MEM_RE_SENSIVEL.test(normalizar(q))) return;
     const fontes = memLista(a.f).slice(0, 4).map(function (f) {
       const o = memObj(f);
-      return { documento: memTextoLimpo(o.documento, 160), norma: memTextoLimpo(o.norma, 240), ano: memNum(o.ano, 0, 3000, 0) || undefined, referencia: memTextoLimpo(o.referencia, 200) };
+      return { documento: memTextoLimpo(o.documento, 160), norma: memTextoLimpo(o.norma, 240), ano: memNum(o.ano, 0, 3000, 0) || undefined, referencia: memTextoLimpo(o.referencia, 200), vigencia: /^\d{4}-\d{2}-\d{2}$/.test(String(o.vigencia || '')) ? String(o.vigencia) : undefined, vigenciaAte: /^\d{4}-\d{2}-\d{2}$/.test(String(o.vigenciaAte || '')) ? String(o.vigenciaAte) : undefined, vigenciaNota: memTextoLimpo(o.vigenciaNota, 160) || undefined };
     });
     saida.push({ q: q, r: r, f: fontes, d: memLista(a.d).filter(function (d) { return MEM_RE_DOC.test(String(d)); }).slice(0, 6).map(String), app: MEM_RE_ID.test(String(a.app || '')) ? String(a.app) : '', ts: memNum(a.ts, 0, 4102444800000, 0) });
+  });
+  return saida;
+}
+
+// ------------------------------------------------------------------ lacunas: limpeza
+
+// Palavras de assunto: só letras minúsculas sem acento, 3 a 24 letras, sem tema sensível nem dado pessoal; ordem alfabética, até 6.
+function memTermosLimpos(lista) {
+  const vistos = {};
+  memLista(lista).forEach(function (x) {
+    const w = normalizar(x);
+    if (MEM_RE_TERMO.test(w) && !MEM_RE_SENSIVEL.test(w) && !temDadoPessoal(w)) vistos[w] = true;
+  });
+  return Object.keys(vistos).sort().slice(0, MEM_LIM.lacunaTermos);
+}
+
+function memChaveLacuna(termos, fora) { return termos.length ? termos.join(' ') : (fora ? MEM_LACUNA_FORA : ''); }
+
+// Duas lacunas são "a mesma" quando dividem pelo menos 2 palavras e 60% da maior.
+function memParecidos(a, b) {
+  const x = a.split(' '), y = b.split(' ');
+  const comuns = x.filter(function (w) { return y.indexOf(w) >= 0; }).length;
+  return comuns >= 2 && comuns / Math.max(x.length, y.length) >= 0.6;
+}
+
+function memLimparLacunas(mapa) {
+  const saida = {};
+  Object.keys(memObj(mapa)).slice(0, MEM_LIM.lacunas * 2).forEach(function (k) {
+    const l = memObj(mapa[k]);
+    const t = memTermosLimpos(l.t);
+    const f = l.f ? 1 : 0;
+    const chave = memChaveLacuna(t, f);
+    if (!chave) return;
+    const s = memNum(l.s, 0, 9999, 0), r = memNum(l.r, 0, 9999, 0), m = memNum(l.m, 0, 9999, 0);
+    if (s + r + m < 1) return;
+    const d = {};
+    Object.keys(memObj(l.d)).filter(function (x) { return MEM_RE_DOC.test(x); }).slice(0, MEM_LIM.lacunaDocs).forEach(function (x) { d[x] = memNum(l.d[x], 1, 9999, 1); });
+    saida[chave] = { t: t, f: f, s: s, r: r, m: m, d: d, p: memPar(l.p), u: memNum(l.u, 0, 4102444800000, 0) };
   });
   return saida;
 }
@@ -115,6 +160,7 @@ function memSanear(bruto) {
   });
   m.aprovadas = memLimparRespostas(b.aprovadas, MEM_LIM.aprovadas);
   m.recentes = memLimparRespostas(b.recentes, MEM_LIM.recentes);
+  m.lacunas = memLimparLacunas(b.lacunas);
   return m;
 }
 
@@ -170,6 +216,8 @@ export function criarMemoria(cfgMem) {
     cortar(dados.perguntas, MEM_LIM.perguntas, function (p) { return p.n * Math.max(0.01, memPeso([1, p.p[1]], t, MEM_MEIA_VIDA_PERGUNTAS)); });
     cortar(dados.acoes, MEM_LIM.acoes, function (p) { return memPeso(p, t, MEM_MEIA_VIDA_TEMAS); });
     Object.keys(dados.temas).forEach(function (k) { if (memPeso(dados.temas[k], t, MEM_MEIA_VIDA_TEMAS) < 0.05) delete dados.temas[k]; });
+    cortar(dados.lacunas, MEM_LIM.lacunas, function (l) { return memPeso(l.p, t, MEM_MEIA_VIDA_LACUNAS); });
+    Object.keys(dados.lacunas).forEach(function (k) { if (memPeso(dados.lacunas[k].p, t, MEM_MEIA_VIDA_LACUNAS) < MEM_LACUNA_ESFRIOU) delete dados.lacunas[k]; });
     dados.aprovadas = dados.aprovadas.filter(function (a) { return t - a.ts < MEM_VALIDADE_APROVADA; }).slice(-MEM_LIM.aprovadas);
     dados.recentes = dados.recentes.filter(function (a) { return t - a.ts < MEM_VALIDADE_RECENTE; }).slice(-MEM_LIM.recentes);
   }
@@ -371,6 +419,87 @@ export function criarMemoria(cfgMem) {
     return validas[Number(achou[0].trecho.id.slice(2))];
   }
 
+  // ---------------------------------------------------------------- lacunas: o que faltou na base
+
+  function somarLacuna(m, termos, fora, campo, peso, docs, agoraMs) {
+    let k = memChaveLacuna(termos, fora);
+    if (!k) return false;
+    if (!m.lacunas[k] && k !== MEM_LACUNA_FORA) {
+      const igual = Object.keys(m.lacunas).filter(function (x) { return x !== MEM_LACUNA_FORA && memParecidos(x, k); })[0];
+      if (igual) k = igual;
+    }
+    const l = m.lacunas[k] || { t: termos, f: 0, s: 0, r: 0, m: 0, d: {}, p: [0, agoraMs], u: 0 };
+    if (fora) l.f = 1;
+    l[campo] = Math.min(9999, l[campo] + 1);
+    l.p = memSomar(l.p, peso, agoraMs, MEM_MEIA_VIDA_LACUNAS);
+    l.u = agoraMs;
+    memLista(docs).filter(function (d) { return MEM_RE_DOC.test(String(d)); }).slice(0, 3).forEach(function (d) {
+      if (l.d[d] || Object.keys(l.d).length < MEM_LIM.lacunaDocs) l.d[d] = Math.min(9999, (l.d[d] || 0) + 1);
+    });
+    m.lacunas[k] = l;
+    return true;
+  }
+
+  // Pergunta que terminou sem resposta ('sem_resposta') ou levou 👎 ('ruim'). Recebe SÓ o assunto, nunca a pergunta:
+  // termos = palavras soltas já escolhidas por Paulus.perguntar; fora = true se havia palavra que a base não conhece (não é guardada);
+  // docs = ids públicos dos documentos que a resposta usou. Devolve true se anotou.
+  function registrarLacuna(x) {
+    const e = memObj(x);
+    if (e.tipo !== 'sem_resposta' && e.tipo !== 'ruim') return false;
+    carregar();
+    if (!ativa) return false;
+    const termos = memTermosLimpos(e.termos);
+    const fora = !!e.fora;
+    if (!termos.length && !fora) return false;
+    let ok = false;
+    mexer(function (m, agoraMs) { ok = somarLacuna(m, termos, fora, e.tipo === 'ruim' ? 'r' : 's', 1, e.docs, agoraMs); });
+    return ok;
+  }
+
+  // Anotar à mão ("/faltou tarifa social de energia"): vale 2 pontos, porque a pessoa decidiu que isso faz falta.
+  // Recusa dado pessoal e tema sensível. Só as palavras de assunto ficam; o resto da frase é descartado.
+  function anotarLacuna(texto) {
+    const t = String(texto == null ? '' : texto).trim().slice(0, MEM_LIM.textoPergunta);
+    if (!t || temDadoPessoal(t) || MEM_RE_SENSIVEL.test(normalizar(t))) return false;
+    const termos = memTermosLimpos(normalizar(t).split(' ').filter(function (w) { return tokenizar(w).length > 0; }));
+    if (!termos.length) return false;
+    carregar();
+    if (!ativa) return false;
+    let ok = false;
+    mexer(function (m, agoraMs) { ok = somarLacuna(m, termos, false, 'm', 2, [], agoraMs); });
+    return ok;
+  }
+
+  // A fila: do que mais faltou (e faltou há pouco) para o que menos faltou.
+  function lacunas(n) {
+    const m = carregar();
+    if (!ativa) return [];
+    const t = agora();
+    return Object.keys(m.lacunas)
+      .map(function (k) {
+        const l = m.lacunas[k];
+        return { termos: l.t.slice(), foraDaBase: !!l.f, n: l.s + l.r + l.m, semResposta: l.s, ruim: l.r, manual: l.m, docs: Object.keys(l.d), ultimo: l.u, peso: memPeso(l.p, t, MEM_MEIA_VIDA_LACUNAS) };
+      })
+      .filter(function (x) { return x.peso >= MEM_LACUNA_ESFRIOU; })
+      .sort(function (x, y) { return y.peso - x.peso || y.ultimo - x.ultimo; })
+      .slice(0, n || 10);
+  }
+
+  // Fila em texto (console: /lacunas). base é opcional e serve para mostrar o título dos documentos que a resposta usou.
+  function lacunasTexto(n, base) {
+    const lista = lacunas(n || 10);
+    if (!lista.length) return 'A fila está vazia. Ela se forma sozinha: cada pergunta que termina sem resposta ou com 👎 entra aqui (só as palavras do assunto). Para anotar à mão: /faltou seguido do assunto.';
+    return lista.map(function (x, i) {
+      const assunto = x.termos.length ? x.termos.join(', ') : 'assunto com palavras que a base não conhece';
+      const partes = [];
+      if (x.semResposta) partes.push(x.semResposta + ' sem resposta');
+      if (x.ruim) partes.push(x.ruim + ' com 👎');
+      if (x.manual) partes.push(x.manual + ' anotada(s) à mão');
+      const onde = x.docs.length ? ' Resposta ruim veio de: ' + x.docs.map(function (d) { return nomeDoc(d, base); }).join('; ') + ' (revisar ou completar).' : (x.foraDaBase && x.termos.length ? ' Havia palavras que a base não tem.' : '');
+      return (i + 1) + '. ' + assunto + ' (' + partes.join(', ') + ').' + onde;
+    }).join('\n');
+  }
+
   // ---------------------------------------------------------------- ver, levar, apagar
 
   function nomeDoc(doc, base) {
@@ -396,6 +525,8 @@ export function criarMemoria(cfgMem) {
     if (aprovadas) linhas.push('Guardo ' + aprovadas + ' resposta(s) que você aprovou, para uso sem internet.');
     const recentes = m.recentes.filter(function (a) { return a.app === app; }).length;
     if (recentes) linhas.push('Guardo as ' + recentes + ' últimas respostas da IA, para repetir a pergunta sem internet.');
+    const fila = lacunas(60).length;
+    if (fila) linhas.push('Anotei ' + fila + ' assunto(s) que ficaram sem resposta ou levaram 👎 (só as palavras do assunto, nunca a pergunta). Veja em /lacunas.');
     return { ativa: ativa, linhas: linhas, vazia: !linhas.length, estilo: e, desde: m.criadoEm };
   }
 
@@ -413,7 +544,7 @@ export function criarMemoria(cfgMem) {
     return true;
   }
 
-  // esquecer() apaga tudo; esquecer('estilo'|'temas'|'perguntas'|'apelidos'|'aprovadas'|'recentes'|'acoes') apaga só aquela parte.
+  // esquecer() apaga tudo; esquecer('estilo'|'temas'|'perguntas'|'apelidos'|'aprovadas'|'recentes'|'acoes'|'lacunas') apaga só aquela parte.
   function esquecer(parte) {
     const m = carregar();
     const vazia = memVazia();
@@ -435,7 +566,7 @@ export function criarMemoria(cfgMem) {
   return {
     aprenderPergunta: aprenderPergunta, aprenderAcao: aprenderAcao, vincular: vincular, apelidoDe: apelidoDe, avaliar: avaliar,
     estilo: estilo, temasTop: temasTop, preferencias: preferencias, paraEnvio: paraEnvio, frequentes: frequentes, acoesFrequentes: acoesFrequentes,
-    aprovadaPara: aprovadaPara, recentePara: recentePara, guardarResposta: guardarResposta, resumo: resumo, exportar: exportar, importar: importar, esquecer: esquecer, ligar: ligar,
+    aprovadaPara: aprovadaPara, recentePara: recentePara, guardarResposta: guardarResposta, registrarLacuna: registrarLacuna, anotarLacuna: anotarLacuna, lacunas: lacunas, lacunasTexto: lacunasTexto, resumo: resumo, exportar: exportar, importar: importar, esquecer: esquecer, ligar: ligar,
     ativa: function () { carregar(); return ativa; }
   };
 }

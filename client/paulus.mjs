@@ -24,7 +24,7 @@ import { criarRegistro } from '../shared/pseudonimo.mjs';
 import { docPreparar } from '../shared/documento.mjs';
 import { detectarCrise } from '../shared/crise.mjs';
 import { respostaLocalDeIdioma, paraBusca, idiomaDoPedido, avisoPessoalNoIdioma } from '../shared/idioma.mjs';
-import { normalizar, criarIndice, criarIndiceEmFatias, buscarFontes, fonteDe, K_PADRAO } from '../shared/busca.mjs';
+import { normalizar, tokenizar, criarIndice, criarIndiceEmFatias, buscarFontes, fonteDe, vigenciaTexto, K_PADRAO } from '../shared/busca.mjs';
 import { classificarPedido, ehRefinamento, pedidoSobreResposta, consultaDoPedido, trechosParaOPedido, pedidoDeMatematica } from '../shared/pedido.mjs';
 import { marcarFontesUsadas, citacoesSemFonte } from '../shared/verificacao.mjs';
 import { respostaDoPedido } from '../shared/calculo-mais.mjs';
@@ -990,7 +990,52 @@ function respostaAprovada(a, pergunta) {
 
 // O app chama quando a pessoa reage a uma resposta: 'bom' (👍), 'ruim' (👎), 'mais_curto', 'mais_detalhe', 'outro_jeito', 'copiou'.
 // r é o resultado de perguntar() (ele já traz pergunta e docs). Para apps com o próprio cérebro: avaliar({ pergunta, texto, fontes }, sinal).
-function avaliar(r, sinal) { return estado.mem.avaliar(r, sinal); }
+function avaliar(r, sinal) {
+  const ok = estado.mem.avaliar(r, sinal);
+  // 👎 numa resposta com assunto vira lacuna ("o que escrever a seguir"). sem_resposta já foi anotada ao responder, então não conta de novo.
+  if (ok && sinal === 'ruim' && r && r.pergunta && r.tipo !== 'sem_resposta') lacunaRegistrar(r.pergunta, 'ruim', r.docs);
+  return ok;
+}
+
+// ------------------------------------------------------------------ lacunas: o que faltou na base (sem texto de caso)
+
+// Assunto de uma pergunta SEM guardar a pergunta: até 5 palavras minúsculas, sem ordem e sem frase, e só as que já existem no
+// vocabulário público da base (a raiz aparece em pelo menos 2 trechos). Nome próprio provável (maiúscula no meio da frase) é descartado.
+// Palavra que a base não conhece não é guardada: só marca "fora" (assunto novo). Pergunta com dado pessoal ou tema sensível não deixa nada.
+// Devolve { termos, fora } ou null. É um filtro por padrões, não uma garantia.
+function lacunaAssunto(pergunta) {
+  const t = String(pergunta == null ? '' : pergunta);
+  if (!t.trim() || temDadoPessoal(t) || memEhSensivel(t)) return null;
+  const df = estado.indice && estado.indice.df ? estado.indice.df : null;
+  if (!df) return null;
+  const re = /[A-Za-zÀ-ÿ]+/g;
+  const termos = [];
+  let fora = false, m;
+  while ((m = re.exec(t))) {
+    const palavra = m[0];
+    const antes = t.slice(0, m.index);
+    const inicioDeFrase = /^\s*$/.test(antes) || /[.!?]\s*$/.test(antes);
+    const maiuscula = palavra.charAt(0) !== palavra.charAt(0).toLowerCase();
+    const sigla = palavra.length <= 6 && palavra === palavra.toUpperCase();
+    if (maiuscula && !sigla && !inicioDeFrase) continue;      // provável nome de pessoa ou lugar
+    const w = normalizar(palavra);
+    const raizes = tokenizar(w);
+    if (!raizes.length || w.length < 3) continue;             // palavra de ligação
+    if ((df[raizes[0]] || 0) >= 2) { if (termos.indexOf(w) < 0) termos.push(w); }
+    else fora = true;
+  }
+  termos.sort(function (a, b) { return (df[tokenizar(a)[0]] || 0) - (df[tokenizar(b)[0]] || 0) || (a < b ? -1 : 1); });
+  const escolhidos = termos.slice(0, 5);
+  if (!escolhidos.length && !fora) return null;
+  return { termos: escolhidos, fora: fora || termos.length > escolhidos.length };
+}
+
+function lacunaRegistrar(pergunta, tipo, docs) {
+  try {
+    const a = lacunaAssunto(pergunta);
+    if (a) estado.mem.registrarLacuna({ tipo: tipo, termos: a.termos, fora: a.fora, docs: docs });
+  } catch (e) { /* a fila é um extra: nunca atrapalha a resposta */ }
+}
 
 // Sugestões para o mascote: o que a pessoa mais pergunta e abre, completado com as sugestões padrão do app.
 function sugestoesPessoais(n) {
@@ -1006,6 +1051,9 @@ function sugestoesPessoais(n) {
 }
 
 const memoria = {
+  lacunas: function (n) { return estado.mem.lacunas(n); },
+  lacunasTexto: function (n) { return estado.mem.lacunasTexto(n, estado.base); },
+  anotarLacuna: function (texto) { return estado.mem.anotarLacuna(texto); },
   resumo: function () { return estado.mem.resumo(estado.base); },
   ativa: function () { return estado.mem.ativa(); },
   ligar: function (sim) { estado.mem.ligar(sim); },
@@ -1959,6 +2007,7 @@ async function perguntarFluxo(texto, opcoes) {
     estado.mem.aprenderPergunta(t, docs);
     return rn;
   }
+  if (aprende) lacunaRegistrar(t, 'sem_resposta', []);
   if (pausada) {
     return Object.assign({
       tipo: 'sem_resposta', motivo: motivo,
@@ -2011,7 +2060,7 @@ async function consultarNormas(texto, opcoes) {
   return achados.length ? respostaDasNormas(achados, t) : null;
 }
 
-const Paulus = { init, perguntar,
+const Paulus = { init, perguntar, vigenciaTexto,
   // Cota da IA (v0.25.0): estado() -> { pausada, renova, renovaEm } para o app mostrar "IA em pausa até 20:00"; retomar() força testar a IA de novo (ex.: botão "tentar agora").
   ia: { estado: estadoDaIA, retomar: retomarIA, aoMudar: aoMudarIA, pendentes: pendentesIA, refazerPendentes: refazerPendentes },
   rota: { ler: lerPedidoDeRota, responder: respostaDeRota },
@@ -2046,7 +2095,7 @@ const Paulus = { init, perguntar,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.64.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.65.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
