@@ -574,6 +574,7 @@
         if (f.aprox) tags.appendChild(h('span', { class: 'tg av', text: 'aproximada' }));
         if (f.revisao === 'conferido') tags.appendChild(h('span', { class: 'tg ok', text: 'conferida com o original' }));
         if (f.revisao === 'pendente') tags.appendChild(h('span', { class: 'tg av', title: 'Este documento ainda não foi conferido com o original: confirme artigo e número na fonte oficial.', text: 'não conferida' }));
+        if (f.revisao === 'pendente' && window.PaulusConferencia) tags.appendChild(h('button', { type: 'button', class: 'tg', style: 'cursor:pointer;font:inherit', title: 'Abrir a fila de conferência desta norma', text: 'conferir', on: { click: function (ev) { ev.preventDefault(); ev.stopPropagation(); window.PaulusConferencia.abrir(f.documento); } } }));
         if (!f.usada) tags.appendChild(h('span', { class: 'tg', text: 'só consultada' }));
         if (tags.childNodes.length) li.appendChild(tags);
         if (f.sub) li.appendChild(h('span', { class: 'sr', text: f.sub }));
@@ -1646,6 +1647,7 @@
       ctl('musica-proxima', 'Próxima música', ['proxima musica', 'proxima faixa', 'pular musica', 'pular a musica', 'trocar de musica', 'trocar musica'], function (m) { m.proxima(); });
       ctl('musica-anterior', 'Música anterior', ['musica anterior', 'faixa anterior', 'voltar musica', 'voltar a musica'], function (m) { m.anterior(); });
     })();
+    P.registrarAcao({ id: 'painel-conferencia', titulo: 'Conferir normas', rotulos: ['conferir normas', 'conferir as normas', 'conferir documentos', 'conferencia de normas', 'fila de conferencia', 'conferir a base', 'normas pendentes', 'normas nao conferidas'], nome: true, executar: function () { if (window.PaulusConferencia) window.PaulusConferencia.abrir(); else aviso('A tela de conferência ainda não carregou. Tente de novo em instantes.'); } });
     P.registrarAcao({ id: 'painel-clima', titulo: 'Previsão do tempo', rotulos: ['previsao do tempo', 'previsao', 'previsao do tempo agora', 'tempo agora', 'clima', 'clima agora', 'como esta o tempo', 'como esta o clima', 'vai chover', 'vai chover hoje', 'temperatura', 'temperatura agora', 'tempo de hoje'], nome: true, executar: function () { if (window.PaulusClima) window.PaulusClima.abrir(true); else aviso('A previsão do tempo ainda não carregou. Tente de novo em instantes.'); } });
     // Abas que abrem só digitando o nome (sem verbo): "apartamento", "gráficos", "despesas", "mapa"... Só vale se a frase inteira for o nome (nome: true);
     // "como funciona o mapa de Roraima?" continua indo para a IA. O botão é clicado, então o painel abre igual ao toque.
