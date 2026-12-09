@@ -58,6 +58,7 @@ export function lerDocumentoCompleto(md, arquivo) {
     if (t) {
       const c = { id: meta.doc + '#' + (trechos.length + 1), doc: meta.doc, titulo: meta.titulo, norma: meta.norma, ano: meta.ano, referencia: atual.ref, texto: t };
       if (campos.tipo && campos.tipo !== 'norma') c.tipo = campos.tipo;
+      if (campos.revisao) c.revisao = campos.revisao;   // vira o selo "conferida / não conferida" na fonte da resposta
       if (meta.pacote) c.pacote = meta.pacote;
       trechos.push(c);
     }
