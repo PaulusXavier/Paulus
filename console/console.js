@@ -2079,6 +2079,16 @@
         var conferir = function () { try { reg.update().catch(function () {}); } catch (e) { /* sem rede */ } recarregarSePuder(); };
         document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') conferir(); });
         setInterval(conferir, 10 * 60 * 1000);
+        // Arquivos pesados para uso sem internet (base de normas, corretor, OCR, mapa): guardados um a um, só depois que o app já está em uso
+        // e fora da economia de dados; assim a abertura e o celular não competem com ~25 MB de download.
+        setTimeout(function () {
+          try {
+            var cx = navigator.connection;
+            if (document.hidden || (cx && cx.saveData)) return;
+            var sw = reg.active || navigator.serviceWorker.controller;
+            if (sw) sw.postMessage('PREAQUECER');
+          } catch (e) { /* segue */ }
+        }, 20000);
       }).catch(function () {});
     } catch (e) { /* segue */ }
   }
@@ -2186,7 +2196,7 @@
     pr('ki', !ENDPOINT ? 'SÓ LOCAL' : on ? 'ONLINE' : 'OFFLINE', !ENDPOINT ? 'av' : on ? 'ok' : 'er');
   }
   sistemas(); window.addEventListener('online', sistemas); window.addEventListener('offline', sistemas);
-  telemetria(); sparkline(); setInterval(telemetria, 1000);
+  telemetria(); sparkline(); setInterval(function () { if (!document.hidden) telemetria(); }, 1000);
   if (location.protocol !== 'file:' && window.fetch) {
     try { fetch('versao.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.versao) pr('kb', 'v' + j.versao + (j.build ? ' · ' + String(j.build).slice(0, 6) : '')); }).catch(function () { pr('kb', 'LOCAL'); }); } catch (e) { pr('kb', 'LOCAL'); }
   } else pr('kb', 'LOCAL');
@@ -2558,7 +2568,7 @@
     var ctx = cv.getContext('2d'), W = 0, H = 0, parts = [], ult = 0, i, j;
     function tam() {
       var d = Math.min(window.devicePixelRatio || 1, 1.5); W = window.innerWidth; H = window.innerHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0);
-      var n = Math.max(22, Math.min(64, Math.round(W * H / 26000))); parts = [];
+      var n = Math.max(22, Math.min(64, Math.round(W * H / 26000))); if (leve) n = Math.min(n, 24); parts = [];
       for (i = 0; i < n; i++) parts.push({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - 0.5) * 0.18, vy: (Math.random() - 0.5) * 0.18, s: 0.6 + Math.random() * 1.1 });
     }
     function quadro(now) {
@@ -2573,7 +2583,7 @@
       ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(' + c + ',0.06)';
       ctx.beginPath(); ctx.arc(bx, by, S * 0.34, 0, 6.2832); ctx.stroke();
       ctx.setLineDash([3, 9]); ctx.beginPath(); ctx.arc(bx, by, S * 0.46, rot * 6, rot * 6 + 6.2832); ctx.stroke(); ctx.setLineDash([]);
-      for (k = 0; k < 120; k++) {
+      for (k = 0; k < (leve ? 0 : 120); k++) {
         ang = k / 120 * 6.2832 - rot * 2; tl = k % 10 === 0 ? 11 : 4;
         ctx.beginPath(); ctx.strokeStyle = 'rgba(' + c + ',' + (k % 10 === 0 ? 0.16 : 0.07) + ')';
         ctx.moveTo(bx + Math.cos(ang) * S * 0.58, by + Math.sin(ang) * S * 0.58); ctx.lineTo(bx + Math.cos(ang) * (S * 0.58 + tl), by + Math.sin(ang) * (S * 0.58 + tl)); ctx.stroke();
@@ -2581,7 +2591,7 @@
       for (i = 0; i < parts.length; i++) {
         var p = parts[i];
         if (!reduzido) { p.x += p.vx * vel; p.y += p.vy * vel; if (p.x < -10) p.x = W + 10; else if (p.x > W + 10) p.x = -10; if (p.y < -10) p.y = H + 10; else if (p.y > H + 10) p.y = -10; }
-        for (j = i + 1; j < parts.length; j++) {
+        for (j = i + 1; j < (leve ? 0 : parts.length); j++) {
           var o = parts[j], dx = p.x - o.x, dy = p.y - o.y, d2 = dx * dx + dy * dy;
           if (d2 < 14000) { ctx.beginPath(); ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(' + c + ',' + (0.16 * (1 - d2 / 14000)) + ')'; ctx.moveTo(p.x, p.y); ctx.lineTo(o.x, o.y); ctx.stroke(); }
         }
@@ -2591,7 +2601,17 @@
       gs.addColorStop(0, 'rgba(' + c + ',0)'); gs.addColorStop(1, 'rgba(' + c + ',0.07)'); ctx.fillStyle = gs; ctx.fillRect(0, sy - 90, W, 91);
       ctx.fillStyle = 'rgba(' + c + ',0.2)'; ctx.fillRect(0, sy, W, 1);
     }
-    function laco(now) { if (now - ult > 33) { ult = now; quadro(now); } requestAnimationFrame(laco); }
+    // Celular / aparelho modesto: menos partículas, sem a régua de 120 marcas e sem ligações entre partículas, ~20 quadros/s.
+    // Aba escondida ou painel de tela cheia por cima (#np): não desenha nada.
+    var leve = (window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches) || (navigator.deviceMemory && navigator.deviceMemory <= 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+    var capaFundo = null;
+    function laco(now) {
+      requestAnimationFrame(laco);
+      if (document.hidden) return;
+      if (!capaFundo) capaFundo = document.getElementById('np');
+      if (capaFundo && !capaFundo.hidden) return;
+      if (now - ult > (leve ? 50 : 33)) { ult = now; quadro(now); }
+    }
     tam(); window.addEventListener('resize', tam);
     if (reduzido) quadro(performance.now()); else requestAnimationFrame(laco);
   }

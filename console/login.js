@@ -316,7 +316,8 @@
         ctx.beginPath(); ctx.arc(cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr * 0.92, p.s, 0, 6.2832); ctx.fillStyle = 'rgba(' + c + ',' + al + ')'; ctx.fill();
       }
     }
-    function laco(now) { if (!rodando) return; quadro(now); raf = requestAnimationFrame(laco); }
+    var ultQ = 0;   // 30 quadros/s bastam na tela de entrada e poupam o celular
+    function laco(now) { if (!rodando) return; if (now - ultQ < 30) { raf = requestAnimationFrame(laco); return; } ultQ = now; quadro(now); raf = requestAnimationFrame(laco); }
     tamanho();
     window.addEventListener('resize', function () { tamanho(); if (reduzido) quadro(performance.now()); });
     if (reduzido) quadro(performance.now()); else raf = requestAnimationFrame(laco);
@@ -412,8 +413,8 @@
       // flash ao liberar o acesso
       if (k > 0 && k < 1) { ctx.fillStyle = 'rgba(' + c + ',' + (0.18 * (1 - k)) + ')'; ctx.fillRect(0, 0, W, H); }
     }
-    var antes = performance.now();
-    function laco(now) { if (!rodando) return; var dt = Math.min(0.05, (now - antes) / 1000); antes = now; quadro(now, dt); raf = requestAnimationFrame(laco); }
+    var antes = performance.now(), ultQ = 0;
+    function laco(now) { if (!rodando) return; if (now - ultQ < 30) { raf = requestAnimationFrame(laco); return; } ultQ = now; var dt = Math.min(0.05, (now - antes) / 1000); antes = now; quadro(now, dt); raf = requestAnimationFrame(laco); }
     tamanho();
     window.addEventListener('resize', function () { tamanho(); if (reduzido) quadro(performance.now(), 0); });
     if (reduzido) quadro(performance.now(), 0); else raf = requestAnimationFrame(laco);

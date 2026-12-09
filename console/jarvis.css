@@ -377,6 +377,10 @@ body:not(.claro) #mnp,body:not(.claro) #apn,body:not(.claro) #sxp,body:not(.clar
   body:not(.claro) .p,body:not(.claro) .pn{-webkit-backdrop-filter:none;backdrop-filter:none}
   html:not(:has(body.claro)):not(:has(body.foco))::before{opacity:.35}
 }
+/* Celular e telas de toque: sem desfoque de fundo (backdrop-filter). É o efeito que mais pesa na rolagem da conversa e na abertura de painéis. */
+@media (hover:none) and (pointer:coarse),(max-width:820px){
+  *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+}
 @media(prefers-reduced-motion:reduce){
   body #fx::after{display:none}
   body:not(.claro) .hi .ey::before,body:not(.claro) #mic.on{animation:none}
