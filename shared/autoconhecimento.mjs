@@ -4,12 +4,14 @@
 //   ehPerguntaSobreSi(pergunta)            a pergunta é sobre o próprio Paulus? ("o que você sabe fazer?" sim; "o que você sabe sobre o BPC?" não)
 //   temasDaPergunta(pergunta)              quais partes da ficha a pergunta pede: fontes, habilidades, funcionamento, aprendizado, limites, confianca
 //   montarAutoconhecimento({ versao, catalogo, habilidades, apps })   ficha montada do repositório (números, grupos, famílias de roteiros)
-//   fichaComoTexto(ficha, pergunta, { app, pagina, modelos })         texto da ficha para o prompt (bloco <voce>), com teto de tamanho
+//   fichaComoTexto(ficha, pergunta, { app, pagina, modelos, mapa })   texto da ficha para o prompt (bloco <voce>), com teto de tamanho;
+//                                                                     { mapa } é o mapa do código (shared/mapa-codigo.mjs) e entra no tema "codigo"
 //
 // O que não dá para derivar do código é texto escrito à mão aqui: COMO_FUNCIONA, LIMITES, APRENDIZADO, CONFIANCA e LACUNAS.
 // Quando o Paulus mudar de jeito de funcionar, revise essas constantes (veja docs/ARQUITETURA.md, seção Autoconhecimento).
 
 import { limparMarcacao } from './pii.mjs';
+import { mapaComoTexto } from './mapa-codigo.mjs';
 
 export const TETO_FICHA = 6500;
 
@@ -84,6 +86,7 @@ const SOBRE_SI = [
   /^(quais|quantas|quantos|que|quais sao) (habilidades|normas|documentos|fontes|leis|roteiros|apps|aplicativos|temas|assuntos|decretos|resolucoes|tarefas)( \w+){0,2} voce (tem|conhece|sabe|usa|consulta|carrega)\b/,
   /^voce (tem|conhece|possui) (a |o |as |os |uma |um )?(loas|tipificacao|pnas|nob|constituicao|cf|cid 11|cid|lei|decreto|portaria|resolucao|norma|normas|documento|documentos)( \w+){0,3}$/,
   /^voce (guarda|grava|salva|armazena|le|acessa|abre|ve|ouve|lembra|esquece|aprende|pesquisa|navega|consulta|usa|entende|erra|mente|inventa|alucina|memoriza|compartilha|envia|sabe fazer|consegue|tem acesso|tem memoria|se conhece|e|eh)\b/,
+  /\b(seu|teu|sua) (codigo|codigo fonte|repositorio|arquitetura|programacao)\b|\b(no|do|em) (seu|teu) (codigo|repositorio)\b|^(como|onde) voce (se )?(auto ?examina|auto ?avalia|se melhora|pode melhorar|pode ser melhorado)\b/,
   /^(posso confiar em voce|(em que|no que|com o que) voce (pode|consegue) (me )?ajudar|qual e a sua versao|qual a sua versao|que modelo voce usa|qual modelo voce usa|qual modelo de ia voce e|voce tem versao)\b/
 ];
 
@@ -103,6 +106,7 @@ const TEMAS = [
   ['funcionamento', /\b(funciona|funcionamento|decide|decisao|feito|feita|criado|criada|construido|responde|respostas?|calcula|calculos?|conta|contas|modelo|versao|por dentro|raciocina|pensa|de onde|tira|informacoes)\b/],
   ['aprendizado', /\b(guarda|guardar|grava|gravar|salva|salvar|armazena|lembra|lembrar|esquece|memoria|memoriza|aprende|aprender|aprendizado|conversas?|historico)\b/],
   ['limites', /\b(nao faz|nao sabe|ainda nao|limites?|limitacoes|acessa|acesso|dados|planilhas?|internet|pesquisa|navega)\b/],
+  ['codigo', /\b(codigo|codigos|repositorio|modulos?|programacao|arquitetura|refator\w*|ciclos?|orfaos?|autoexame|autoavaliacao|melhorar|melhorias|falta melhorar|sem teste|testes)\b/],
   ['confianca', /\b(confiar|confiavel|erra|errar|certeza|seguro|verdade)\b/]
 ];
 
@@ -282,6 +286,7 @@ export function fichaComoTexto(ficha, pergunta, opcoes) {
   if (geral && ficha.apps.length) identidade += ' Estou em ' + ficha.apps.length + ' apps: ' + ficha.apps.map(function (a) { return a.nome; }).join(', ') + '.';
 
   const partes = [identidade];
+  if (tem('codigo') && o.mapa) partes.push(mapaComoTexto(o.mapa, pergunta, { max: 2800 }));
 
   if (geral) {
     partes.push('Minha base tem ' + n.documentos + ' documentos e ' + n.trechos + ' trechos (' + n.normas + ' normas, ' + n.referencias + ' referências técnicas e ' + n.apoio + ' materiais de apoio)' + (n.pendentes ? '; ' + n.pendentes + ' deles aguardam conferência com o original' : '') + '.');
@@ -293,7 +298,7 @@ export function fichaComoTexto(ficha, pergunta, opcoes) {
     partes.push(blocoLista('O QUE EU NÃO FAÇO', LIMITES));
     partes.push('Se quiser detalhes, pergunte, por exemplo, "quais normas você tem?", "quais habilidades você tem?" ou "como você funciona?".');
   } else {
-    if (tem('fontes')) partes.push(blocoFontes(ficha, pergunta));
+    if (tem('fontes') && !tem('codigo')) partes.push(blocoFontes(ficha, pergunta));
     if (tem('capacidades')) partes.push(blocoLista('PARA QUE EU SIRVO', CAPACIDADES));
     if (tem('habilidades')) partes.push(blocoHabilidades(ficha));
     if (tem('funcionamento')) {
