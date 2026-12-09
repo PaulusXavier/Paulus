@@ -2,6 +2,8 @@ name: Publicar Paulus (testes, site e Worker)
 # A cada push na main: roda os testes, gera dist/ (com versao.json), publica o site no GitHub Pages e,
 # se os segredos da Cloudflare estiverem configurados, publica também o Worker. Também roda toda segunda de manhã
 # (e sob demanda) para republicar sem mudança de código.
+# O job "vigiar" (só na segunda e sob demanda, nunca no push) confere os valores e as portarias do Bolsa Família e do CadÚnico nas fontes
+# oficiais e abre (ou atualiza) uma issue com o rótulo vigilancia-normas quando algo mudou. Ele não altera a base e não impede a publicação.
 on:
   push:
     branches: [main]
@@ -66,3 +68,39 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
+
+  vigiar:
+    # Alerta de atualização de normas (scripts/vigilancia-normas.mjs, lista em knowledge/vigilancia.json). Independente da publicação:
+    # se o gov.br estiver fora do ar ou bloquear o runner, o relatório diz "não verificado" e a publicação segue normalmente.
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - id: vigiar
+        run: node scripts/vigilancia-normas.mjs --saida vigilancia-relatorio.md
+      - name: Abrir ou atualizar a issue
+        if: steps.vigiar.outputs.alerta == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITULO: ${{ steps.vigiar.outputs.titulo }}
+        run: |
+          gh label create vigilancia-normas --color FBCA04 --description "Alerta semanal de normas do Bolsa Família e do CadÚnico" 2>/dev/null || true
+          numero=$(gh issue list --label vigilancia-normas --state open --json number --jq '.[0].number // empty')
+          if [ -n "$numero" ]; then
+            gh issue edit "$numero" --title "$TITULO" --body-file vigilancia-relatorio.md
+          else
+            gh issue create --title "$TITULO" --label vigilancia-normas --body-file vigilancia-relatorio.md
+          fi
+      - name: Avisar que não há mais pendência
+        if: steps.vigiar.outputs.alerta == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          numero=$(gh issue list --label vigilancia-normas --state open --json number --jq '.[0].number // empty')
+          if [ -n "$numero" ]; then gh issue comment "$numero" --body "Na checagem de hoje não há mais nada pendente (valores conferem, nenhum ato novo fora da base). Pode fechar esta issue."; fi
