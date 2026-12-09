@@ -768,6 +768,25 @@ export function consultaComContexto(pergunta, historico) {
   return pergunta;
 }
 
+// "AAAA-MM-DD" -> "dd/mm/aaaa" ('' se não for uma data nesse formato)
+function dataBR(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v == null ? '' : v));
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+}
+
+// Texto da vigência de uma fonte ou trecho ({ vigencia, vigenciaAte, vigenciaNota }): "em vigor desde 01/10/2026 (nota)".
+// hoje (AAAA-MM-DD, opcional) decide entre "em vigor" e "vigência encerrada". '' quando não há data.
+export function vigenciaTexto(x, hoje) {
+  const o = x || {};
+  const de = dataBR(o.vigencia);
+  if (!de) return '';
+  const ate = dataBR(o.vigenciaAte);
+  const nota = o.vigenciaNota ? ' (' + String(o.vigenciaNota).replace(/[<>]/g, ' ').slice(0, 160) + ')' : '';
+  if (!ate) return 'em vigor desde ' + de + nota;
+  const encerrada = /^\d{4}-\d{2}-\d{2}$/.test(String(hoje || '')) && String(hoje) > o.vigenciaAte;
+  return (encerrada ? 'vigência encerrada: de ' : 'vigência de ') + de + ' a ' + ate + nota;
+}
+
 // Como a fonte aparece para a pessoa (e como o Worker a devolve). "tipo" só vai quando NÃO é norma
 // (orientação técnica e material de apoio não obrigam, e o app precisa poder dizer isso).
 export function fonteDe(trecho, achado) {
@@ -775,6 +794,12 @@ export function fonteDe(trecho, achado) {
   if (trecho.tipo && trecho.tipo !== 'norma') f.tipo = trecho.tipo;
   // revisao: 'conferido' (conferida com o original) ou 'pendente' (ainda não); a tela mostra o selo
   if (trecho.revisao === 'conferido' || trecho.revisao === 'pendente') f.revisao = trecho.revisao;
+  // vigência (só quando o documento ou a seção traz a data): desde quando a regra vale, até quando (se já acabou) e uma nota curta
+  if (trecho.vigencia) {
+    f.vigencia = trecho.vigencia;
+    if (trecho.vigenciaAte) f.vigenciaAte = trecho.vigenciaAte;
+    if (trecho.vigenciaNota) f.vigenciaNota = trecho.vigenciaNota;
+  }
   // aderencia (só quando a seleção a calculou): o quanto o trecho responde ESTA pergunta (alta, media, baixa)
   if (achado && achado.aderencia) f.aderencia = achado.aderencia;
   return f;
