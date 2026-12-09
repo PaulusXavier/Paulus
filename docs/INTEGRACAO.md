@@ -140,6 +140,17 @@ de conversa, e o `app.js` só tem dois ganchos (`paulusAbrir` no clique do masco
 - O texto de `worker/apps.mjs` para o Grafia foi escrito a partir do código e do README do app. **Publique o Worker de novo** (`npm run deploy:worker`); sem isso o Worker rejeita `app: 'grafia'` (app desconhecido).
 - Quando o Paulus mudar: `npm run build` aqui e copie `dist/paulus.v1.js` e `dist/conhecimento-geral.json` (como `conhecimento.json`) para o Grafia.
 
+## 1f. Verbus (editor de texto)
+
+**Situação.** O Verbus (PWA de editor de texto no estilo dos processadores de escritório, com padrão ABNT, mala direta e exportação em .docx) já está no Worker como app `verbus` (`worker/apps.mjs`) e no mascote/escopo (`shared/escopo.mjs`). A ligação do painel no próprio app (`paulus-verbus.js`) segue o mesmo molde do Toth e da Grafia; confira no repositório do Verbus se o arquivo já foi copiado antes de contar com o painel.
+
+- **Sem dados de documento.** O Paulus **não lê** o texto, as tabelas nem os arquivos abertos no Verbus, não passa `fichas` e **não registra buscas**. Pergunta com nome, documento, telefone ou endereço é bloqueada antes de qualquer rede.
+- **O que o Paulus sabe do app** vem só do texto de `worker/apps.mjs` (abas Arquivo, Página Inicial, Inserir, Layout, Referências ABNT, Correspondências, Revisão e Desenvolvedor). Se o Verbus ganhar ou perder recurso, ajuste esse texto e **publique o Worker de novo** (`npm run deploy:worker`).
+- **Corretor:** o dicionário de português do Verbus também está no Paulus (`shared/ortografia.mjs`; `dist/ortografia.js`).
+- **Endereço do Worker:** constante `ENDPOINT` no topo do arquivo de ligação (o mesmo dos outros apps). O `ALLOWED_ORIGINS` já serve se o Verbus estiver em `https://paulusxavier.github.io`.
+- **Service worker:** guarda `paulus.v1.js`, o arquivo de ligação e `conhecimento.json` para uso offline.
+- Quando o Paulus mudar: `npm run build` aqui e copie `dist/paulus.v1.js` e `dist/conhecimento-geral.json` (como `conhecimento.json`) para o Verbus.
+
 ## 2. Outros apps
 
 ```html
