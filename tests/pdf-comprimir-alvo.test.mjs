@@ -136,3 +136,18 @@ test('executarPdfMais repassa a meta até a compressão', async () => {
   assert.equal(r.coube, true);
   assert.ok(r.arquivos[0].bytes.length <= 0.15 * MB);
 });
+
+test('progresso: o motor avisa (texto, feito, total) a cada degrau, para a barra da tela', async () => {
+  const orig = await escaneado(), d = criarDesenhista(), passos = [];
+  await comprimirPdf({ PDFLib, renderizar: d.renderizar, progresso: (t, feito, total) => passos.push([feito, total]) }, orig, { imagem: true, alvoMB: 0.15 }, 'scan.pdf');
+  assert.deepEqual(passos, [[0, 6], [1, 6], [2, 6]], 'feito = degraus já terminados, total = tamanho da escada');
+});
+
+test('progresso: a tela liga a barra (o 5º argumento de executar chega ao motor)', () => {
+  const tela = readFileSync(new URL('../console/ferramentas.js', import.meta.url), 'utf8');
+  const cli = readFileSync(new URL('../client/paulus.mjs', import.meta.url), 'utf8');
+  assert.match(tela, /api\.executar\(id, valores, arq, pdf\.info, andamento\)/);
+  assert.match(tela, /h\('progress', \{ class: 'ft-progresso'/);
+  assert.match(cli, /async function pdfCentralExecutar\(id, valores, arquivos, info, progresso\)/);
+  assert.match(cli, /if \(typeof progresso === 'function'\) deps\.progresso = progresso;/);
+});
