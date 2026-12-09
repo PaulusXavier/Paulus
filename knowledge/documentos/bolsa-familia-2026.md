@@ -14,10 +14,12 @@ Atualizado em 14/10/2026 com: Informe Bolsa Família nº 94 (MDS), noticiário d
 -->
 
 ## Valores do benefício em 2026
+<!-- vigencia: 2026-10-01 -->
 
 ATENÇÃO: os valores mudaram em outubro de 2026 (Decreto nº 13.120/2026, em vigor desde 17/09/2026, com efeitos financeiros a partir de 1º/10/2026). Valores atuais (a partir de outubro de 2026): Benefício de Renda de Cidadania (BRC): R$ 164 por pessoa da família, base do cálculo. Benefício Complementar (BCO): piso mínimo de R$ 691 por família, pago quando a soma dos BRCs não alcança esse valor. Benefício Primeira Infância (BPI): R$ 173 por criança de 0 a 7 anos incompletos. Benefício Variável Familiar (BVF): R$ 58 por gestante, nutriz, criança de 7 a 12 anos incompletos ou adolescente de 12 a 18 anos incompletos. Valores anteriores, pagos de janeiro a setembro de 2026: BRC R$ 142, piso R$ 600, BPI R$ 150 e BVF R$ 50.
 
 ## Exemplo de cálculo do benefício
+<!-- vigencia: 2026-10-01 -->
 
 Com os valores a partir de outubro de 2026: família com 3 pessoas soma R$ 492 de BRC (3 × R$ 164). Como não alcança R$ 691, recebe mais R$ 199 de Benefício Complementar, chegando ao piso de R$ 691. Sobre esse valor entram o BPI (R$ 173 por criança de 0 a 7 anos incompletos) e o BVF (R$ 58 por gestante, nutriz, criança de 7 a 12 anos incompletos ou adolescente de 12 a 18 anos incompletos), conforme a composição.
 

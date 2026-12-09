@@ -13,10 +13,12 @@ NÃO VERIFICADO (confirmar antes de publicar): códigos de serviço da GRU (0251
 -->
 
 ## Valores dos benefícios (a partir de outubro de 2026)
+<!-- vigencia: 2026-10-01 -->
 
 R$ 164 por pessoa da família (Benefício de Renda de Cidadania, BRC), base do cálculo. R$ 691 é o piso mínimo por família (Benefício Complementar, BCO), pago quando a soma dos BRCs não alcança esse valor. Mais R$ 173 por criança de 0 a 7 anos incompletos (Benefício Primeira Infância, BPI). Mais R$ 58 por gestante, nutriz, criança de 7 a 12 anos incompletos ou adolescente de 12 a 18 anos incompletos (Benefício Variável Familiar, BVF). Fonte: Decreto nº 13.120/2026.
 
 ## Exemplo de cálculo com os valores de outubro de 2026
+<!-- vigencia: 2026-10-01 -->
 
 Família de 3 pessoas, sem outros adicionais: 3 × R$ 164 = R$ 492 de BRC. Como não alcança R$ 691, recebe mais R$ 199 de Benefício Complementar, totalizando R$ 691. Os adicionais (BPI e BVF) somam-se conforme a composição familiar registrada no CadÚnico. Até setembro de 2026 valiam R$ 142, R$ 600, R$ 150 e R$ 50 (exemplo antigo: 3 × R$ 142 = R$ 426, mais R$ 174 de complemento).
 

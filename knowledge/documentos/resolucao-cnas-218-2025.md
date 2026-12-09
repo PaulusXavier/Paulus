@@ -5,6 +5,7 @@ norma: Resolução CNAS/MDS nº 218, de 25 de novembro de 2025 (DOU de 26/11/202
 ano: 2025
 revisao: pendente
 url: https://www.in.gov.br/en/web/dou/-/resolucao-cnas/mds-n-218-de-25-de-novembro-de-2025-671036324
+vigencia: 2025-11-26
 ---
 
 <!--
