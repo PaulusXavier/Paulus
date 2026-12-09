@@ -38,6 +38,67 @@
     return out;
   }
 
+  // ---------------------------------------------------------------- resumo da manhã (aviso das 7h, também com o app fechado)
+  // A agenda monta o texto do dia e chama extrasManha(k) para juntar contas, parcela do apartamento e tempo. Tudo puro, exceto extrasManha (lê os painéis).
+  function moeda(v) { v = Math.round((+v || 0) * 100) / 100; var p = v.toFixed(2).split('.'); return 'R$ ' + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + p[1]; }
+  function quandoFalta(n) { return n <= 0 ? 'hoje' : n === 1 ? 'amanhã' : 'em ' + n + ' dias'; }
+  /* clima-linha:inicio */
+  function climaLinha(d) {
+    if (!d || d.max == null || d.min == null) return '';
+    var cod = d.cod, prob = d.prob == null ? null : d.prob, p0 = prob == null ? 0 : prob;
+    var chuva = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].indexOf(cod) >= 0;
+    var desc = cod === 0 ? 'céu limpo' : cod === 1 ? 'quase limpo' : cod === 2 ? 'parcialmente nublado' : cod === 3 ? 'nublado' : (cod === 45 || cod === 48) ? 'neblina' : cod >= 95 ? 'trovoada' : chuva ? 'chuva' : 'tempo variável';
+    var s = (chuva ? '🌧️ ' : cod <= 1 ? '☀️ ' : cod <= 3 ? '⛅ ' : '🌡️ ') + desc.charAt(0).toUpperCase() + desc.slice(1) + ', ' + d.max + '°/' + d.min + '°';
+    if (prob != null && (prob >= 30 || chuva)) s += ', chuva ' + prob + '%';
+    if (p0 >= 60 || (chuva && p0 >= 40)) s += '. Leve o guarda-chuva';
+    else if (d.max >= 36) s += '. Calor forte, beba água';
+    return s;
+  }
+  /* clima-linha:fim */
+  // c = { contas:[{nome,falta,valor,apto}], atrasadas:[nomes] } -> linhas de texto (parcela do apartamento até 10 dias antes; as outras contas até 7)
+  function linhasManha(c) {
+    c = c || {}; var out = [], apto = null, outras = [];
+    (c.contas || []).forEach(function (x) {
+      if (!x || !(x.falta >= 0)) return;
+      if (x.apto) { if (x.falta <= 10) apto = x; } else if (x.falta <= 7) outras.push(x);
+    });
+    if (apto) out.push('🏠 Parcela do apartamento vence ' + quandoFalta(apto.falta) + (apto.valor > 0 ? ' (' + moeda(apto.valor) + ')' : ''));
+    if (outras.length) {
+      var m = outras.slice(0, 4).map(function (x) { return x.nome + ' ' + quandoFalta(x.falta) + (x.valor > 0 ? ' (' + moeda(x.valor) + ')' : ''); });
+      if (outras.length > 4) m.push('+' + (outras.length - 4));
+      out.push('💸 Contas: ' + m.join(' · '));
+    }
+    var at = (c.atrasadas || []).filter(function (n, i, l) { return n && l.indexOf(n) === i; });
+    if (at.length) out.push('⚠ Em atraso: ' + at.slice(0, 3).join(', ') + (at.length > 3 ? ' +' + (at.length - 3) : ''));
+    return out;
+  }
+  // Para o dia k ('AAAA-MM-DD'): { linhas (contas, parcela, atraso), clima (frase salva, só hoje e amanhã), cl ({lat,lng,k,f} para o service worker buscar o tempo na hora do aviso) }
+  function extrasManha(k) {
+    var r = { linhas: [], clima: '', cl: null }, p = /^(\d{4})-(\d\d)-(\d\d)$/.exec(k || '');
+    if (!p) return r;
+    var D = root.PaulusDespesas, C = root.PaulusClima, dia = new Date(+p[1], +p[2] - 1, +p[3], 12), contas = [], atras = [];
+    try {
+      var est = D && D.estado && D.estado();
+      if (est && D.proximosDias) {
+        contas = D.proximosDias(est, dia, 10).itens.map(function (x) { return { nome: x.conta.nome, falta: x.falta, valor: x.previsto > 0 ? x.previsto : x.estimado, apto: x.conta.id === 'apto-parcela' }; });
+        if (D.atrasadasGeral) atras = D.atrasadasGeral(est, dia).map(function (x) { return x.conta.nome; });
+      }
+    } catch (e) { /* sem despesas */ }
+    r.linhas = linhasManha({ contas: contas, atrasadas: atras });
+    try {
+      var a = C && C.atual && C.atual();
+      if (a && isFinite(a.lat) && isFinite(a.lng)) {
+        r.cl = { lat: Math.round(a.lat * 100) / 100, lng: Math.round(a.lng * 100) / 100, k: k };
+        var dif = Math.round((Date.UTC(+p[1], +p[2] - 1, +p[3]) - Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate())) / 86400000);
+        var dd = a.dados && a.dados.dias, alvo = null;
+        if (dd && dif >= 0 && dif <= 1 && a.quando && Date.now() - a.quando <= 36 * 3600000) dd.forEach(function (x) { if (x.data === k) alvo = x; });
+        r.clima = alvo ? climaLinha(alvo) : '';
+        if (r.clima) r.cl.f = r.clima;
+      }
+    } catch (e) { /* sem clima */ }
+    return r;
+  }
+
   // ---------------------------------------------------------------- ao vivo
   function coletar() {
     var A = root.PaulusAgenda, L = root.PaulusLembretes, D = root.PaulusDespesas, C = root.PaulusClima, K = root.PaulusConsole, hoje = chaveDe(new Date()), ctx = { hoje: hoje, agora: Date.now(), dias: null, lembretes: [], contas: [], clima: '', doc: null };
@@ -48,8 +109,8 @@
       if (est && D.proximosDias) ctx.contas = D.proximosDias(est, new Date(), 7).itens.slice(0, 5).map(function (x) { return { nome: x.conta.nome, falta: x.falta, venc: chaveDe(x.venc) }; });
     } catch (e) { /* sem despesas */ }
     try {
-      var cl = C && C.ler && C.ler(), dados = cl && cl.dados ? cl.dados : cl;
-      if (dados && dados.agora) ctx.clima = (C.aviso ? C.aviso(dados) + ' ' : '') + C.resumo(dados, cl && cl.nome || '');
+      var cl = C && C.atual && C.atual(), dados = cl && cl.dados;   // C.ler é o leitor da resposta da API (sem argumento devolve nulo): o estado vem de C.atual
+      if (dados && dados.agora) ctx.clima = ((C.aviso ? C.aviso(dados) + ' ' : '') + C.resumo(dados, cl && cl.nome || '')).replace(/^\s+/, '');
     } catch (e) { /* sem clima */ }
     try { if (K && K.docAtivo) ctx.doc = K.docAtivo(); } catch (e) { /* sem documento */ }
     return ctx;
@@ -114,5 +175,5 @@
     if (aberto) { U.res.textContent = ''; desenhar(); }
   }
 
-  root.PaulusHoje = { abrir: mostrar, resumir: resumir, coletar: coletar };
+  root.PaulusHoje = { abrir: mostrar, resumir: resumir, coletar: coletar, extrasManha: extrasManha, linhasManha: linhasManha, climaLinha: climaLinha };
 })(typeof window !== 'undefined' ? window : globalThis);

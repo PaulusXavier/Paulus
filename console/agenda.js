@@ -1273,9 +1273,9 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
   }
   /* ---------- avisos (notificações do sistema) ---------- */
   var AVISOS = 'paulus.agenda.avisos', ENVIADOS = 'paulus.agenda.enviados', MUDO = 'paulus.agenda.saudacao-mudo', VISTO = 'paulus.agenda.saudacao-visto';
-  var prefs = { lead: 0, daily: '', mute: '', hide: false, vib: true, atTime: true, push: false, eve: '', quiet: false, qFrom: '22:00', qTo: '07:00' }, sent = { d: '', ids: {} }, ADIADOS = 'paulus.agenda.adiados', LEMBRAR = 'paulus.agenda.lembrar';
+  var prefs = { lead: 0, daily: '', mute: '', hide: false, vib: true, atTime: true, push: false, eve: '', quiet: false, qFrom: '22:00', qTo: '07:00', extras: true, manha: false }, sent = { d: '', ids: {} }, ADIADOS = 'paulus.agenda.adiados', LEMBRAR = 'paulus.agenda.lembrar';
   function loadPrefs() {
-    try { var p = JSON.parse(lsGet(AVISOS) || '{}'); prefs.lead = [0, 5, 15, 30, 60, 120].indexOf(+p.lead) >= 0 ? +p.lead : 0; prefs.daily = /^\d\d:\d\d$/.test(p.daily || '') ? p.daily : ''; prefs.mute = typeof p.mute === 'string' ? p.mute : ''; prefs.hide = !!p.hide; prefs.vib = p.vib !== false; prefs.atTime = p.atTime !== false; prefs.push = p.push === true; prefs.eve = /^\d\d:\d\d$/.test(p.eve || '') ? p.eve : ''; prefs.quiet = !!p.quiet; prefs.qFrom = /^\d\d:\d\d$/.test(p.qFrom || '') ? p.qFrom : '22:00'; prefs.qTo = /^\d\d:\d\d$/.test(p.qTo || '') ? p.qTo : '07:00'; } catch (_) { /* padrão */ }
+    try { var p = JSON.parse(lsGet(AVISOS) || '{}'); prefs.lead = [0, 5, 15, 30, 60, 120].indexOf(+p.lead) >= 0 ? +p.lead : 0; prefs.daily = /^\d\d:\d\d$/.test(p.daily || '') ? p.daily : ''; prefs.mute = typeof p.mute === 'string' ? p.mute : ''; prefs.hide = !!p.hide; prefs.vib = p.vib !== false; prefs.atTime = p.atTime !== false; prefs.push = p.push === true; prefs.eve = /^\d\d:\d\d$/.test(p.eve || '') ? p.eve : ''; prefs.quiet = !!p.quiet; prefs.qFrom = /^\d\d:\d\d$/.test(p.qFrom || '') ? p.qFrom : '22:00'; prefs.qTo = /^\d\d:\d\d$/.test(p.qTo || '') ? p.qTo : '07:00'; prefs.extras = p.extras !== false; prefs.manha = p.manha === true; } catch (_) { /* padrão */ }
     try { var e = JSON.parse(lsGet(ENVIADOS) || '{}'); sent = e && e.d === key(new Date()) ? { d: e.d, ids: e.ids || {} } : { d: key(new Date()), ids: {} }; } catch (_) { sent = { d: key(new Date()), ids: {} }; }
   }
   function savePrefs() { lsSet(AVISOS, JSON.stringify(prefs)); }
@@ -1392,18 +1392,32 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
 
   /* ---------- verificação periódica: anotações com hora e resumo diário ---------- */
   function minutes(hm) { var p = hm.split(':'); return +p[0] * 60 + +p[1]; }
-  function dailyText() {
-    var s = weekSummary(), td = s.days.filter(function (d) { return d.isToday; })[0], lines = [], parts = [];
-    var ord = order(td.open.map(function (e) { return e; }));
-    ord.slice(0, 5).forEach(function (i) { var e = td.open[i]; parts.push((cleanTime(e.time) ? e.time + ' ' : '') + e.text); });
-    if (td.open.length > 5) parts.push('+' + (td.open.length - 5));
-    var off = officialName(td.k);
+  // Texto curto de uma anotação para o aviso: o servidor de push só aceita blocos pequenos (2000 caracteres cifrados).
+  function curto(t, n) { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; }
+  // Resumo do dia k (padrão: hoje): agenda, atrasos, próximos dias e, com "extras", contas, parcela do apartamento e tempo (PaulusHoje.extrasManha).
+  // cl = { lat, lng, k, f }: o service worker busca o tempo na hora de entregar o aviso (f é a frase salva, de reserva).
+  function dailyText(k0) {
+    var tk = key(new Date()), k = /^\d{4}-\d\d-\d\d$/.test(k0 || '') ? k0 : tk, pp = k.split('-'), dia = new Date(+pp[0], +pp[1] - 1, +pp[2], 12);
+    var open = rows(k).filter(function (e) { return !e.done; }), lines = [], parts = [];
+    var ord = order(open);
+    ord.slice(0, 5).forEach(function (i) { var e = open[i]; parts.push((cleanTime(e.time) ? e.time + ' ' : '') + curto(e.text, 90)); });
+    if (open.length > 5) parts.push('+' + (open.length - 5));
+    var off = officialName(k), md = mds()[k] || [], late = lateCount();
     if (off) lines.push(off);
-    if (parts.length) lines.push('HOJE: ' + parts.join(' · '));
-    if (s.late) lines.push('⚠ ' + s.late + (s.late === 1 ? ' anotação atrasada' : ' anotações atrasadas'));
-    var next = s.days.filter(function (d) { return !d.isToday && d.k > td.k && (d.open.length || d.o || d.md.length); }).slice(0, 3).map(function (d) { return WEEK[d.d.getDay()] + ' ' + dlabel(d.d) + ' — ' + (d.open[0] ? d.open[0].text : d.o ? officialName(d.k) : mdsText(d.md[0])); });
+    if (md.length) lines.push('MDS: ' + curto(mdsText(md[0]), 90));
+    if (parts.length) lines.push((k === tk ? 'HOJE' : WEEK[dia.getDay()].toUpperCase()) + ': ' + parts.join(' · '));
+    if (late) lines.push('⚠ ' + late + (late === 1 ? ' anotação atrasada' : ' anotações atrasadas'));
+    var next = [];
+    for (var i = 1; i <= 7 && next.length < 3; i++) {
+      var d2 = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate() + i, 12), k2 = key(d2), o2 = rows(k2).filter(function (e) { return !e.done; }), m2 = mds()[k2] || [];
+      if (o2.length || official(k2) || m2.length) next.push(WEEK[d2.getDay()] + ' ' + dlabel(d2) + ' — ' + curto(o2[0] ? o2[0].text : official(k2) ? officialName(k2) : mdsText(m2[0]), 60));
+    }
     if (next.length) lines.push('Próximos: ' + next.join(' · '));
-    return { title: 'Agenda Paulus — Hoje: ' + (td.open.length ? td.open.length + (td.open.length === 1 ? ' anotação' : ' anotações') : off || 'nada marcado'), body: lines.join('\n'), empty: !td.open.length && !off && !s.late && !next.length };
+    var X = { linhas: [], clima: '', cl: null };
+    try { if (prefs.extras !== false && window.PaulusHoje && window.PaulusHoje.extrasManha) X = window.PaulusHoje.extrasManha(k); } catch (_) { /* sem contas nem tempo */ }
+    X.linhas.forEach(function (l) { lines.push(l); });
+    var titulo = 'Agenda Paulus — ' + (k === tk ? 'Hoje' : WEEK[dia.getDay()] + ' ' + dlabel(dia)) + ': ' + (open.length ? open.length + (open.length === 1 ? ' anotação' : ' anotações') : off || 'nada marcado');
+    return { title: titulo, body: lines.join('\n').slice(0, 800), empty: !open.length && !off && !md.length && !late && !next.length && !X.linhas.length && !X.clima && !X.cl, clima: X.clima, cl: X.cl };
   }
   /* Adiar: guarda quando o aviso deve voltar (neste aparelho; só o código do aviso, sem o texto). */
   function snoozed() { try { var j = JSON.parse(lsGet(ADIADOS) || '{}'); return j && typeof j === 'object' ? j : {}; } catch (_) { return {}; } }
@@ -1469,6 +1483,12 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
   }
   function pushHash(t) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)).then(function (h) { return pushB64(h).slice(0, 20); }); }
   // O que deve avisar nos próximos dias (mesmas regras de dueAlerts: antecedência, "de novo na hora", silêncio, dia silenciado).
+  // O Worker descarta (em silêncio) bloco acima de 2000 caracteres cifrados; com emoji e acento isso é ~1400 bytes de JSON. Encurta o corpo até caber.
+  function pushAjusta(c) {
+    var n = function () { return new TextEncoder().encode(JSON.stringify(c)).length; }, g = 0;
+    while (n() > 1400 && c.b && g++ < 30) c.b = c.b.slice(0, Math.floor(c.b.length * 0.85)).replace(/\s+\S*$/, '') + '…';
+    return c;
+  }
   function pushItens() {
     var now = Date.now(), out = [], hoje = key(new Date()), lead = prefs.lead;
     var okTempo = function (ms) { var dt = new Date(ms); if (ms <= now + 5000 || inQuiet(dt)) return false; if (prefs.mute && prefs.mute === hoje && key(dt) === hoje) return false; return true; };
@@ -1485,8 +1505,19 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     }
     // Resumos de hoje e de amanhã noite (só o que ainda vem hoje; o texto reflete o que está marcado agora)
     var hm2 = function (hhmm, dia0) { var p = hhmm.split(':'); return new Date(dia0.getFullYear(), dia0.getMonth(), dia0.getDate(), +p[0], +p[1], 0, 0).getTime(); };
-    if (prefs.daily && !wasSent('resumo|' + hoje) && okTempo(hm2(prefs.daily, new Date()))) { var dt = dailyText(); if (!dt.empty) out.push(Object.assign({ id: 'resumo' + hoje, at: hm2(prefs.daily, new Date()), i: 'resumo|' + hoje }, texto(dt.title, dt.body, 'Seu resumo do dia está pronto'))); }
-    if (prefs.eve && !wasSent('noite|' + hoje) && okTempo(hm2(prefs.eve, new Date()))) { var et = eveText(); if (!et.empty) out.push(Object.assign({ id: 'noite' + hoje, at: hm2(prefs.eve, new Date()), i: 'noite|' + hoje }, texto(et.title, et.body, 'Seu resumo de amanhã está pronto'))); }
+    // Resumo do dia (ex.: 07:00) e resumo de amanhã (ex.: 20:00) para CADA um dos próximos 14 dias: com o app fechado por vários dias o aviso continua chegando.
+    // O texto reflete o que estava marcado na última vez que o app sincronizou; o tempo é buscado pelo service worker na hora de entregar.
+    for (var dd = 0; dd < 14; dd++) {
+      var dia2 = new Date(); dia2.setHours(12, 0, 0, 0); dia2.setDate(dia2.getDate() + dd); var k2 = key(dia2);
+      if (prefs.daily && !(dd === 0 && wasSent('resumo|' + k2)) && okTempo(hm2(prefs.daily, dia2))) {
+        var dt = dailyText(k2);
+        if (!dt.empty) { var r1 = Object.assign({ id: 'resumo' + k2, at: hm2(prefs.daily, dia2), i: 'resumo|' + k2 }, texto(dt.title, dt.body, 'Seu resumo do dia está pronto')); if (dt.cl && !prefs.hide) r1.cl = dt.cl; out.push(r1); }
+      }
+      if (prefs.eve && !(dd === 0 && wasSent('noite|' + k2)) && okTempo(hm2(prefs.eve, dia2))) {
+        var et = eveText(dia2);
+        if (!et.empty) out.push(Object.assign({ id: 'noite' + k2, at: hm2(prefs.eve, dia2), i: 'noite|' + k2 }, texto(et.title, et.body, 'Seu resumo de amanhã está pronto')));
+      }
+    }
     // Lembretes do chat ("me lembre às 15h de ...")
     try { var L = window.PaulusLembretes; if (L && L.pendentes) L.pendentes().forEach(function (l) { if (l.quando > now + 5000 && l.quando < now + 14 * 86400000) out.push({ id: 'l' + l.id, at: l.quando, i: l.id, l: l.id, w: l.quando, t: prefs.hide ? 'Paulus · lembrete' : 'Paulus · lembrete', b: prefs.hide ? 'Você tem um lembrete.' : l.texto }); }); } catch (_) { /* sem lembretes */ }
     out.sort(function (a, b) { return a.at - b.at; });
@@ -1522,11 +1553,11 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     pushTimer = 0;
     var id = lsGet(PUSH_ID) || '';
     if (!prefs.push || !id || !state.key || !pushSuporte() || Notification.permission !== 'granted' || pushOcupado) return Promise.resolve(false);
-    var itens = pushItens(), sig = JSON.stringify([id, prefs.hide, prefs.lead, itens.map(function (x) { return x.id + '@' + x.at + '#' + (x.b || '').length; })]);
+    var itens = pushItens(), sig = JSON.stringify([id, prefs.hide, prefs.lead, itens.map(function (x) { return x.id + '@' + x.at + '#' + (x.b || '') + (x.cl ? '~' + x.cl.lat + ',' + x.cl.lng + (x.cl.f || '') : ''); })]);
     if (sig === pushSig) return Promise.resolve(false);
     pushOcupado = true;
     return pushChaveAes().then(function (chave) {
-      return Promise.all(itens.map(function (x) { var c = { t: x.t, b: x.b, i: x.i, a: x.a, l: x.l, w: x.w, s: x.s, v: prefs.vib ? 1 : 0 }; return Promise.all([pushHash(x.id), pushCifrar(chave, c)]).then(function (r) { return { id: r[0], at: x.at, blob: r[1] }; }); }));
+      return Promise.all(itens.map(function (x) { var c = { t: x.t, b: x.b, i: x.i, a: x.a, l: x.l, w: x.w, s: x.s, cl: x.cl, v: prefs.vib ? 1 : 0 }; return Promise.all([pushHash(x.id), pushCifrar(chave, pushAjusta(c))]).then(function (r) { return { id: r[0], at: x.at, blob: r[1] }; }); }));
     }).then(function (lista) { return pushApi('/push/agendar', { id: id, itens: lista }); }).then(function () { pushSig = sig; pushOcupado = false; return true; }, function (e) {
       pushOcupado = false;
       if (e && e.status === 404 && e.codigo === 'sem-assinatura') { return pushLigar().then(function () { return true; }, function () { return false; }); }   // o Worker perdeu a assinatura: assina de novo
@@ -1558,8 +1589,8 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     return a === b ? false : a < b ? (n >= a && n < b) : (n >= a || n < b);
   }
   // Resumo da noite: o que está marcado para amanhã.
-  function eveText() {
-    var t = new Date(), n = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1, 12), k = key(n), open = rows(k).filter(function (e) { return !e.done; }), lines = [], parts = [];
+  function eveText(d0) {
+    var t = d0 || new Date(), n = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1, 12), k = key(n), open = rows(k).filter(function (e) { return !e.done; }), lines = [], parts = [];
     var ord = order(open); ord.slice(0, 5).forEach(function (i) { var e = open[i]; parts.push((cleanTime(e.time) ? e.time + ' ' : '') + e.text); });
     if (open.length > 5) parts.push('+' + (open.length - 5));
     var off = officialName(k), md = mds()[k] || [];
@@ -1584,7 +1615,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     }
     if (prefs.daily && !wasSent('resumo|' + k) && nowMin >= minutes(prefs.daily) && nowMin <= minutes(prefs.daily) + 360) {
       markSent('resumo|' + k);
-      var dt = dailyText(); if (!dt.empty) notify(dt.title, dt.body, 'paulus-resumo', { hidden: 'Seu resumo do dia está pronto' });
+      var dt = dailyText(); if (!dt.empty) notify(dt.title, dt.body + (dt.clima ? '\n' + dt.clima : ''), 'paulus-resumo', { hidden: 'Seu resumo do dia está pronto' });
     }
     if (prefs.eve && !wasSent('noite|' + k) && nowMin >= minutes(prefs.eve) && nowMin <= minutes(prefs.eve) + 180) {
       markSent('noite|' + k);
@@ -1630,7 +1661,8 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
       '<div class="pa-row"><input type="checkbox" id="pa-av-t" data-av-attime' + (prefs.atTime ? ' checked' : '') + '><label for="pa-av-t">Avisar de novo na hora <span class="pa-muted">(quando há antecedência)</span></label></div>' +
       '<div class="pa-row"><input type="checkbox" id="pa-av-e" data-av-eve-on' + (prefs.eve ? ' checked' : '') + '><label for="pa-av-e">Resumo de amanhã, às</label><input type="time" data-av-eve value="' + esc(prefs.eve || '20:00') + '" style="width:auto"></div>' +
       '<div class="pa-row"><input type="checkbox" id="pa-av-q" data-av-quiet-on' + (prefs.quiet ? ' checked' : '') + '><label for="pa-av-q">Silêncio das</label><input type="time" data-av-qfrom value="' + esc(prefs.qFrom) + '" style="width:auto"><span>às</span><input type="time" data-av-qto value="' + esc(prefs.qTo) + '" style="width:auto"></div>' +
-      '<div class="pa-row"><input type="checkbox" id="pa-av-d" data-av-daily-on' + (prefs.daily ? ' checked' : '') + '><label for="pa-av-d">Resumo do dia, às</label><input type="time" data-av-daily value="' + esc(prefs.daily || '08:00') + '" style="width:auto"></div>' +
+      '<div class="pa-row"><input type="checkbox" id="pa-av-d" data-av-daily-on' + (prefs.daily ? ' checked' : '') + '><label for="pa-av-d">Resumo do dia, às</label><input type="time" data-av-daily value="' + esc(prefs.daily || '07:00') + '" style="width:auto"></div>' +
+      '<div class="pa-row"><input type="checkbox" id="pa-av-x" data-av-extras' + (prefs.extras !== false ? ' checked' : '') + '><label for="pa-av-x">No resumo do dia, incluir contas, parcela do apartamento e tempo</label></div>' +
       '<div class="pa-row"><input type="checkbox" id="pa-av-m" data-av-mute' + (mutedAlerts() ? ' checked' : '') + '><label for="pa-av-m">Silenciar os avisos hoje</label></div>' +
       '<div class="pa-row"><input type="checkbox" id="pa-av-p" data-av-push' + (prefs.push ? ' checked' : '') + (pushSuporte() ? '' : ' disabled') + '><label for="pa-av-p">Avisar mesmo com o app fechado <span class="pa-muted">(o texto vai cifrado; o servidor só vê a hora)</span></label></div>' +
       '<p class="pa-note" data-av-push-st>' + esc(pushSuporte() ? (prefs.push ? 'Avisos com o app fechado: ligados neste aparelho.' : 'Desligado. Ative para receber avisos até com o app fechado.') : 'Indisponível aqui (precisa do Worker configurado e de um navegador com push).') + '</p>' +
@@ -1643,7 +1675,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     var fechar = function () { o.classList.remove('on'); };
     var salvar = function () {
       prefs.lead = +g('[data-av-lead]').value; prefs.daily = g('[data-av-daily-on]').checked && /^\d\d:\d\d$/.test(g('[data-av-daily]').value) ? g('[data-av-daily]').value : '';
-      prefs.mute = g('[data-av-mute]').checked ? key(new Date()) : ''; prefs.hide = g('[data-av-hide]').checked; prefs.vib = g('[data-av-vib]').checked; prefs.atTime = g('[data-av-attime]').checked;
+      prefs.mute = g('[data-av-mute]').checked ? key(new Date()) : ''; prefs.hide = g('[data-av-hide]').checked; prefs.vib = g('[data-av-vib]').checked; prefs.atTime = g('[data-av-attime]').checked; prefs.extras = g('[data-av-extras]').checked;
       prefs.eve = g('[data-av-eve-on]').checked && /^\d\d:\d\d$/.test(g('[data-av-eve]').value) ? g('[data-av-eve]').value : '';
       prefs.quiet = g('[data-av-quiet-on]').checked && /^\d\d:\d\d$/.test(g('[data-av-qfrom]').value) && /^\d\d:\d\d$/.test(g('[data-av-qto]').value); if (/^\d\d:\d\d$/.test(g('[data-av-qfrom]').value)) prefs.qFrom = g('[data-av-qfrom]').value; if (/^\d\d:\d\d$/.test(g('[data-av-qto]').value)) prefs.qTo = g('[data-av-qto]').value;
       savePrefs(); pushSync();
@@ -1651,14 +1683,14 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     g('[data-av-x]').onclick = g('[data-av-close]').onclick = function () { salvar(); fechar(); };
     o.onclick = function (e) { if (e.target === o) { salvar(); fechar(); } };
     o.onkeydown = function (e) { if (e.key === 'Escape') { salvar(); fechar(); } };
-    ['[data-av-lead]', '[data-av-daily-on]', '[data-av-daily]', '[data-av-mute]', '[data-av-hide]', '[data-av-vib]', '[data-av-attime]', '[data-av-eve-on]', '[data-av-eve]', '[data-av-quiet-on]', '[data-av-qfrom]', '[data-av-qto]'].forEach(function (s) { g(s).onchange = salvar; });
+    ['[data-av-lead]', '[data-av-daily-on]', '[data-av-daily]', '[data-av-extras]', '[data-av-mute]', '[data-av-hide]', '[data-av-vib]', '[data-av-attime]', '[data-av-eve-on]', '[data-av-eve]', '[data-av-quiet-on]', '[data-av-qfrom]', '[data-av-qto]'].forEach(function (s) { g(s).onchange = salvar; });
     swipeDown(o.querySelector('.pa-box'), o.querySelector('[data-grab]'), function () { salvar(); fechar(); });
     var pst = g('[data-av-push-st]'), ptb = g('[data-av-push-teste]'), pck = g('[data-av-push]');
     pck.onchange = function () {
       pck.disabled = true;
       if (pck.checked) {
         pst.textContent = 'Ativando…';
-        pushLigar().then(function () { prefs.push = true; savePrefs(); pst.textContent = 'Avisos com o app fechado: ligados neste aparelho.'; ptb.hidden = false; pushSync(); }, function (e) { pck.checked = false; prefs.push = false; savePrefs(); pst.textContent = (e && e.message) || 'Não consegui ativar.'; }).then(function () { pck.disabled = false; });
+        pushLigar().then(function () { prefs.push = true; var novoResumo = !prefs.daily && !prefs.manha; if (novoResumo) { prefs.daily = '07:00'; g('[data-av-daily-on]').checked = true; g('[data-av-daily]').value = '07:00'; } prefs.manha = true; savePrefs(); pst.textContent = 'Avisos com o app fechado: ligados neste aparelho.' + (novoResumo ? ' O resumo da manhã (agenda, contas, parcela e tempo) chega às 07:00; mude o horário em "Resumo do dia".' : ''); ptb.hidden = false; pushSync(); }, function (e) { pck.checked = false; prefs.push = false; savePrefs(); pst.textContent = (e && e.message) || 'Não consegui ativar.'; }).then(function () { pck.disabled = false; });
       } else {
         prefs.push = false; savePrefs(); ptb.hidden = true;
         pushDesligar().then(function () { pst.textContent = 'Desligado.'; pck.disabled = false; });
@@ -1880,7 +1912,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
   window.PaulusAgenda = {
     abrir: open, init: init, saudacao: greeting, avisos: openAvisos, dias: allDays, irPara: goTo,
     // Ganchos para teste e para o resto do Paulus (somente leitura).
-    _teste: { MAX_TEXTO: MAX_TEXTO, checkAlerts: checkAlerts, dueAlerts: dueAlerts, applyAction: applyAction, quickSet: quickSet, snoozed: snoozed, snoozeSet: snoozeSet, alertId: alertId, weekSummary: weekSummary, dailyText: dailyText, eveText: eveText, inQuiet: inQuiet, pushItens: pushItens, notify: notify, prefs: function () { return prefs; }, derive: derive, enc: enc, dec: dec, parseQuick: parseQuick, relDay: relDay, addDays: addDays, dotsHtml: dotsHtml, progressHtml: progressHtml, groupedHtml: groupedHtml, planMove: planMove, cellHtml: cellHtml, setView: function (v) { Object.assign(view, v); }, setDays: function (d) { state.days = d; }, days: function () { return state.days; }, computeYear: computeYear, easter: easter, setKey: function (k) { state.key = k; } },
+    _teste: { MAX_TEXTO: MAX_TEXTO, checkAlerts: checkAlerts, dueAlerts: dueAlerts, applyAction: applyAction, quickSet: quickSet, snoozed: snoozed, snoozeSet: snoozeSet, alertId: alertId, weekSummary: weekSummary, dailyText: dailyText, eveText: eveText, inQuiet: inQuiet, pushItens: pushItens, pushAjusta: pushAjusta, notify: notify, prefs: function () { return prefs; }, derive: derive, enc: enc, dec: dec, parseQuick: parseQuick, relDay: relDay, addDays: addDays, dotsHtml: dotsHtml, progressHtml: progressHtml, groupedHtml: groupedHtml, planMove: planMove, cellHtml: cellHtml, setView: function (v) { Object.assign(view, v); }, setDays: function (d) { state.days = d; }, days: function () { return state.days; }, computeYear: computeYear, easter: easter, setKey: function (k) { state.key = k; } },
     pendencias: function (k) { return rows(k || key(new Date())).filter(function (e) { return !e.done; }).map(function (e) { return { texto: e.text, hora: e.time || '', tipo: e.cat || '' }; }); }
   };
 })();

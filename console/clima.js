@@ -272,7 +272,9 @@
     window.addEventListener('online', function () { atualizar(true); });
   }
 
-  window.PaulusClima = { ler: ler, descricao: descricao, aviso: aviso, resumo: resumo, nomeDia: nomeDia, urlPrevisao: urlPrevisao, ehChuva: ehChuva, dataLonga: dataLonga, coord: coord, abrir: mostrar, atualizar: atualizar, padrao: BOA_VISTA };
+  // Estado de agora (para o painel Hoje e o resumo da manhã): onde, quando foi buscado e a previsão já lida (ou null).
+  function atual() { return { lat: estado.lat, lng: estado.lng, nome: estado.nome, origem: estado.origem, quando: estado.quando, dados: dadosAtuais() }; }
+  window.PaulusClima = { atual: atual, ler: ler, descricao: descricao, aviso: aviso, resumo: resumo, nomeDia: nomeDia, urlPrevisao: urlPrevisao, ehChuva: ehChuva, dataLonga: dataLonga, coord: coord, abrir: mostrar, atualizar: atualizar, padrao: BOA_VISTA };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   }
