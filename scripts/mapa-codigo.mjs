@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { lerTodas } from './build-habilidades.mjs';
 import { montarMapa, lerModulosDoBuild, achadosDeSaude, compactarMapa } from '../shared/mapa-codigo.mjs';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,6 +25,31 @@ function percorrer(pasta, rel, saida) {
   return saida;
 }
 
+// Fatos de fora do código que podem ficar desatualizados: versões (package.json x client x README) e habilidades (README x pasta, gatilhos repetidos).
+function lerFatos(base) {
+  const ler = function (f) { const c = join(base, f); return existsSync(c) ? readFileSync(c, 'utf8') : ''; };
+  const pega = function (re, t) { const m = re.exec(t); return m ? m[1] : ''; };
+  const readme = ler('README.md');
+  const fatos = { versoes: {
+    pacote: pega(/"version":\s*"([^"]+)"/, ler('package.json')),
+    cliente: pega(/versao:\s*'([^']+)'/, ler('client/paulus.mjs')),
+    readme: pega(/Versão atual:\*\*\s*([0-9.]+)/, readme)
+  } };
+  try {
+    const lista = lerTodas();
+    const porGatilho = new Map();
+    for (const h of lista) for (const g of h.gatilhos) {
+      if (g.length < 2) continue;
+      const k = g.slice().sort().join(' ');
+      if (!porGatilho.has(k)) porGatilho.set(k, new Set());
+      porGatilho.get(k).add(h.id);
+    }
+    const conflitos = Array.from(porGatilho).filter(function (x) { return x[1].size > 1; }).map(function (x) { return { gatilho: x[0], ids: Array.from(x[1]).slice(0, 3) }; });
+    fatos.habilidades = { readme: Number(pega(/Habilidades:\*\*\s*(\d+)/, readme)) || 0, reais: lista.length, conflitos: conflitos.slice(0, 10), totalConflitos: conflitos.length };
+  } catch (e) { fatos.habilidades = null; }
+  return fatos;
+}
+
 export function gerarMapa(raiz) {
   const base = raiz || RAIZ;
   const arquivos = [];
@@ -34,7 +60,7 @@ export function gerarMapa(raiz) {
   // arquivos de código em scripts/ e tests/ também referenciam (npm scripts, console/*.html)
   const build = join(base, 'scripts', 'build.mjs');
   const modulosBundle = existsSync(build) ? lerModulosDoBuild(readFileSync(build, 'utf8')) : [];
-  return montarMapa(arquivos, { modulosBundle: modulosBundle, referencias: referencias });
+  return montarMapa(arquivos, { modulosBundle: modulosBundle, referencias: referencias, fatos: lerFatos(base) });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
