@@ -27,7 +27,11 @@ const AMOSTRAS = {
   genograma: { tipo: 'genograma', pessoas: [{ id: 'a', nome: 'Mãe', sexo: 'f', idade: 34 }, { id: 'b', nome: 'Pai', sexo: 'm' }, { id: 'c', nome: 'Filho', sexo: 'm', idade: 5 }], unioes: [{ par: ['a', 'b'], filhos: ['c'] }] },
   sequencia: { tipo: 'sequencia', atores: ['A', 'B'], mensagens: [['A', 'B', 'pede'], ['B', 'A', 'responde', 'retorno']] },
   cronograma: { tipo: 'cronograma', tarefas: [{ titulo: 'A', inicio: '2026-01', fim: '2026-02' }, { titulo: 'B', inicio: '2026-03', fim: '2026-05' }] },
-  raias: { tipo: 'raias', raias: ['X', 'Y'], etapas: [{ id: 'a', texto: 'um', raia: 'X' }, { id: 'b', texto: 'dois', raia: 'Y' }] }
+  raias: { tipo: 'raias', raias: ['X', 'Y'], etapas: [{ id: 'a', texto: 'um', raia: 'X' }, { id: 'b', texto: 'dois', raia: 'Y' }] },
+  'arvore-problemas': { tipo: 'arvore-problemas', problema: 'P', causas: ['a', 'b'], efeitos: ['c'] },
+  'linha-vida': { tipo: 'linha-vida', eventos: [{ texto: 'a', valor: 2 }, { texto: 'b', valor: -1 }] },
+  roda: { tipo: 'roda', areas: [{ nome: 'A', valor: 1 }, { nome: 'B', valor: 2 }, { nome: 'C', valor: 3 }] },
+  gut: { tipo: 'gut', itens: [{ texto: 'a', g: 1, u: 2, t: 3 }, { texto: 'b', g: 3, u: 3, t: 3 }] }
 };
 
 test('desenho local: todos os tipos geram SVG válido, acessível e sem script', () => {
