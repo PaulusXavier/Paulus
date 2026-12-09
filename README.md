@@ -4,7 +4,7 @@ Copiloto de IA compartilhado pelos apps de **Paulo Xavier** (Argo SUAS, Anona, T
 
 > **USO INDIVIDUAL, SEM FINS COMERCIAIS.** O Paulus é um projeto pessoal e **só Paulo Xavier o usa**: não é serviço oferecido ao público, não é vendido, não tem clientes nem outros usuários. O repositório é público apenas por conveniência de publicação (GitHub Pages e Worker). Sem licença de uso por terceiros (`UNLICENSED`). Detalhes em [USO-INDIVIDUAL.md](USO-INDIVIDUAL.md).
 
-**Versão atual:** 0.64.0 · **Testes:** 1788 (todos passam) · **Base de normas:** 128 documentos · **Habilidades:** 802 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
+**Versão atual:** 0.65.0 · **Testes:** 1788 (todos passam) · **Base de normas:** 128 documentos · **Habilidades:** 802 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
 
 ## Sumário
 
@@ -142,6 +142,8 @@ O Workers AI gratuito tem franquia diária (10.000 neurons, renova às 00:00 UTC
 - Os textos de `worker/apps.mjs` para Toth, Umbrella, Anona e Grafia foram escritos a partir do código e do README dos apps. **Revise quando os apps mudarem.**
 - Limites conhecidos (por recurso) estão no fim de cada bloco de [docs/FUNCIONALIDADES.md](docs/FUNCIONALIDADES.md), por exemplo: PDF → Word leva só imagens JPEG (no fim do texto da página) e reordenar arrastando ainda não existe, DSM-5-TR completo só offline.
 - Segurança: a revisão de dez/2026 está em [docs/SEGURANCA.md](docs/SEGURANCA.md).**Abas por nome (v0.59.1):** dá para abrir as abas só digitando o nome, sem verbo: "apartamento", "despesas", "gráficos", "pdf", "mapa", "relatórios", "agenda", "notas"/"compras", "cota", "clima", "tema". Também funciona com "abrir", "por favor" e "a/o". Só vale se a frase inteira for o nome: "como funciona o mapa de Roraima?" continua indo para a IA. "Gráficos" sem tabela anexada abre o painel de Gráficos; com tabela anexada continua mostrando o menu de gráficos possíveis. Código: ações `painel-*` com `nome: true` em `console/console.js` e `console/ferramentas.js`; teste: `tests/abrir-abas-por-nome.test.mjs`.
+
+**Uso vira melhoria (v0.65.0):** (1) o console tem `/lacunas` ("o que escrever a seguir"), a fila de assuntos de perguntas que terminaram sem resposta ou com 👎, e `/faltou <assunto>` para anotar à mão; só ficam palavras soltas do assunto (nunca a pergunta) e só neste aparelho. (2) Cada citação mostra a data de vigência da regra (`vigencia:` no documento ou por seção; [CONHECIMENTO.md](docs/CONHECIMENTO.md)). (3) O job semanal `vigiar` confere os valores do Bolsa Família e as portarias do MDS e abre uma issue quando algo muda ([VIGILANCIA.md](docs/VIGILANCIA.md)).
 
 **Desenhos do trabalho no CRAS (v0.64.0):** quatro tipos novos desenhados no aparelho, sem IA, rede nem cota: árvore de problemas, linha da vida, roda da vida (radar, com comparação de dois momentos) e matriz GUT (G × U × T ordenada); `shared/desenho-trabalho.mjs`. Além do JSON, entendem pedido em frase ("faça uma roda da vida: Saúde 7; Lazer 3; Família 8"), e o **ecomapa** também passou a sair em frase ("faça um ecomapa da família Silva: Escola - forte; UBS - fraco; Vizinhos - conflito"). Só desenha o que foi informado. Roteiro `desenho-instrumentos-cras`; testes em `tests/desenho-trabalho.test.mjs`.
 
