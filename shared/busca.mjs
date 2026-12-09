@@ -193,6 +193,38 @@ export function criarIndice(trechos, pre) {
   return { docs, df, post: listasDeOcorrencia(docs), N: docs.length, avg: docs.length ? soma / docs.length : 0 };
 }
 
+// Mesmo índice de criarIndice, montado em fatias de ~10 ms que devolvem o controle ao navegador entre uma e outra.
+// Montar tudo de uma vez trava a tela (centenas de ms no computador, vários segundos num celular); em fatias, a tela segue respondendo.
+// ceder: função que devolve uma Promise resolvida no próximo ciclo do navegador (padrão: setTimeout 0). Resultado idêntico ao de criarIndice.
+function cederPadrao() { return new Promise(function (r) { setTimeout(r, 0); }); }
+export async function criarIndiceEmFatias(trechos, ceder, fatiaMs) {
+  const validos = trechosValidos(trechos);
+  const parar = typeof ceder === 'function' ? ceder : cederPadrao;
+  const limite = fatiaMs > 0 ? fatiaMs : 10;
+  const agora = function () { return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now(); };
+  const docs = [];
+  const df = Object.create(null);
+  let soma = 0;
+  const caputs = mapaDeCaput(validos);
+  let ini = agora();
+  for (let i = 0; i < validos.length; i++) {
+    const c = validos[i];
+    const toks = tokenizar((c.referencia || '') + ' ' + (c.referencia || '') + ' ' + (c.titulo || '') + ' ' + c.texto + textoHerdado(c, caputs));
+    const tf = Object.create(null);
+    for (const t of toks) tf[t] = (tf[t] || 0) + 1;
+    for (const t in tf) df[t] = (df[t] || 0) + 1;
+    docs.push({ c, tf, len: toks.length });
+    soma += toks.length;
+    if (agora() - ini > limite) { await parar(); ini = agora(); }
+  }
+  const post = Object.create(null);
+  for (let i = 0; i < docs.length; i++) {
+    for (const t in docs[i].tf) (post[t] || (post[t] = [])).push(i);
+    if (agora() - ini > limite) { await parar(); ini = agora(); }
+  }
+  return { docs, df, post, N: docs.length, avg: docs.length ? soma / docs.length : 0 };
+}
+
 // Termo -> posições (em ordem crescente) dos trechos que o contêm. A busca só pontua trechos que têm ao menos um termo da pergunta:
 // os demais teriam nota 0 e nunca passariam do corte, então pular esses trechos não muda o resultado, só o tempo.
 function listasDeOcorrencia(docs) {
