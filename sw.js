@@ -1,6 +1,6 @@
 // Service worker do Console do Paulus: guarda a tela para abrir sem internet. Rede primeiro (atualiza sozinho), cache como reserva.
 // Só arquivos do próprio site; as perguntas à IA (Worker, outro domínio) nunca passam pelo cache.
-var V = 'paulus-console-v53';
+var V = 'paulus-console-v54';
 var BASE = ['./', 'index.html', 'paulus.v1.js', 'login.js', 'console.js', 'advanced.js', 'ortografia.js', 'confirmar.js', 'lembretes.js', 'notas.js', 'apartamento.js', 'apartamento3d-mob.js', 'apartamento3d.js', 'apartamento3d-gl.js', 'despesas.js', 'clima.js', 'musica.js', 'videos.js', 'agenda.js', 'agenda-datas.js', 'agenda-busca.js', 'dias-uteis.js', 'busca-global.js', 'hoje.js', 'agenda-mds.js', 'docs.js', 'ferramentas.js', 'ferramentas.css', 'jarvis.css', 'relatorios-ui.mjs', 'relatorios-bf.mjs', 'relatorios-abrigos.mjs', 'abrigos-ui.mjs', 'rota-folhas.mjs', 'rota-visita-ui.mjs', 'planilhas-mds.mjs', 'planilhas-mds-ui.mjs', 'agenda-pdf.mjs', 'relatorio-individual-pdf.mjs', 'visitas.mjs', 'mapa-rotas.css', 'tema-v5.css', 'mapa-util.js', 'mapa-foco.js', 'mapa-offline.js', 'mapa-folhas.js', 'mapa-nuvem.js', 'mapa-rotas.js', 'mapa-ui.js', 'relatorios-nav.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-1024.png', 'icon-maskable-512.png'];
 // Para funcionar sem internet logo na primeira vez: a base de normas, o editor de PDF e o mapa também ficam guardados na instalação.
 // Um a um e sem derrubar a instalação se algum falhar (arquivo pesado, rede lenta, ainda não publicado): o que faltar entra no cache quando for usado.
@@ -136,6 +136,34 @@ function pushDecifrar(chave, blob) {
   var u = pushDeB64u(blob);
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, chave, u.slice(12)).then(function (claro) { return JSON.parse(new TextDecoder().decode(claro)); });
 }
+// Resumo da manhã: o tempo é buscado AQUI, na hora de entregar o aviso (o texto cifrado só traz onde e qual dia). A frase é a mesma do painel Hoje
+// (o trecho entre os marcadores clima-linha é igual ao de console/hoje.js; tests/resumo-manha.test.mjs confere). Sem rede em 4 s: usa a frase salva, se houver.
+/* clima-linha:inicio */
+function climaLinha(d) {
+  if (!d || d.max == null || d.min == null) return '';
+  var cod = d.cod, prob = d.prob == null ? null : d.prob, p0 = prob == null ? 0 : prob;
+  var chuva = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].indexOf(cod) >= 0;
+  var desc = cod === 0 ? 'céu limpo' : cod === 1 ? 'quase limpo' : cod === 2 ? 'parcialmente nublado' : cod === 3 ? 'nublado' : (cod === 45 || cod === 48) ? 'neblina' : cod >= 95 ? 'trovoada' : chuva ? 'chuva' : 'tempo variável';
+  var s = (chuva ? '🌧️ ' : cod <= 1 ? '☀️ ' : cod <= 3 ? '⛅ ' : '🌡️ ') + desc.charAt(0).toUpperCase() + desc.slice(1) + ', ' + d.max + '°/' + d.min + '°';
+  if (prob != null && (prob >= 30 || chuva)) s += ', chuva ' + prob + '%';
+  if (p0 >= 60 || (chuva && p0 >= 40)) s += '. Leve o guarda-chuva';
+  else if (d.max >= 36) s += '. Calor forte, beba água';
+  return s;
+}
+/* clima-linha:fim */
+function climaAoVivo(cl) {
+  var reserva = typeof cl.f === 'string' ? cl.f : '';
+  if (typeof fetch !== 'function' || typeof cl.lat !== 'number' || typeof cl.lng !== 'number' || Math.abs(cl.lat) > 90 || Math.abs(cl.lng) > 180) return Promise.resolve(reserva);
+  var ctl = typeof AbortController === 'function' ? new AbortController() : null, t = ctl ? setTimeout(function () { ctl.abort(); }, 4000) : 0;
+  var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + cl.lat + '&longitude=' + cl.lng + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=4';
+  return fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) { if (!r.ok) throw new Error('http'); return r.json(); }).then(function (j) {
+    if (t) clearTimeout(t);
+    var dl = j && j.daily, i = dl && Array.isArray(dl.time) ? dl.time.indexOf(cl.k) : -1;
+    if (i < 0) return reserva;
+    var n = function (v) { return typeof v === 'number' && isFinite(v) ? Math.round(v) : null; };
+    return climaLinha({ cod: dl.weather_code && dl.weather_code[i], max: n(dl.temperature_2m_max && dl.temperature_2m_max[i]), min: n(dl.temperature_2m_min && dl.temperature_2m_min[i]), prob: n(dl.precipitation_probability_max && dl.precipitation_probability_max[i]) }) || reserva;
+  }).catch(function () { if (t) clearTimeout(t); return reserva; });
+}
 self.addEventListener('push', function (e) {
   e.waitUntil((async function () {
     var blob = ''; try { blob = e.data ? e.data.text() : ''; } catch (_) { /* sem corpo */ }
@@ -145,6 +173,7 @@ self.addEventListener('push', function (e) {
     // Com o Paulus visível, ele mesmo avisa dentro da tela (e o navegador dispensa o aviso do sistema nesse caso).
     if (d && janelas.some(function (c) { return c.visibilityState === 'visible'; })) return;
     if (!d) d = { t: 'Agenda Paulus', b: 'Você tem um aviso na agenda.' };
+    if (d && d.cl && typeof d.cl === 'object') { try { var linhaTempo = await climaAoVivo(d.cl); if (linhaTempo) d.b = (d.b ? d.b + '\n' : '') + linhaTempo; } catch (_) { /* segue sem o tempo */ } }
     var o = { body: d.b || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.i || 'paulus-push', renotify: true, lang: 'pt-BR', timestamp: d.w || Date.now(), data: { abrir: 'agenda' } };
     if (d.v !== 0) o.vibrate = d.s ? [250, 100, 250, 100, 400] : [180, 90, 180];
     if (d.s) o.requireInteraction = true;
