@@ -32,6 +32,7 @@ O Paulus aprende com o uso **no aparelho**; nada é gravado no Worker. Onde a me
 - **Passo da IA:** vai junto o objeto `preferencias` (códigos fechados + ids de documentos). O Worker valida, escreve um bloco "PREFERÊNCIAS DESTA PESSOA" no prompt (só estilo) e ignora em tema de suicídio.
 - **Depois da resposta:** `aprenderPergunta` (contagem + temas, com peso pequeno); o app chama `Paulus.avaliar(r, sinal)` quando a pessoa reage (👍/👎/mais curto/...).
 - **Se a IA falhar:** resposta aprovada que combina (`deMemoria: true`) → trecho de norma → "não encontrei".
+- **Lacunas ("o que escrever a seguir"):** pergunta que termina em `sem_resposta` ou 👎 anota só o **assunto** (até 5 palavras soltas, em ordem alfabética, já existentes no vocabulário da base: `lacunaAssunto` em `client/paulus.mjs`). O console mostra a fila em `/lacunas` e aceita `/faltou <assunto>`.
 Tudo envelhece (meia-vida), tem limite de tamanho e é reconstruído pelo `memSanear` ao ler/importar. Detalhes de privacidade em [SEGURANCA](SEGURANCA.md).
 
 ## Pedido dinâmico (v0.6.0, `shared/pedido.mjs`)

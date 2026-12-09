@@ -21,6 +21,7 @@ O Paulus guarda, **no aparelho** (`localStorage`), o que aprendeu sobre o estilo
 | Documentos mais consultados | 40 ids públicos | meia-vida de 45 dias |
 | Perguntas repetidas (texto) | 150, até 140 caracteres | só as que passaram no filtro; aparecem como sugestão a partir da 2ª vez |
 | Apelidos de tela | 40, até 40 caracteres | |
+| Lacunas (assuntos sem resposta ou com 👎) | 60, até 6 palavras cada | **não guarda a pergunta**: só palavras soltas, minúsculas, em ordem alfabética, que já existem no vocabulário público da base. Nome próprio provável (maiúscula no meio da frase), palavra que a base não conhece, dado pessoal e tema de crise não deixam nada; palavra desconhecida só marca "assunto novo". Meia-vida de 60 dias. É um filtro por padrões, não uma garantia: `/esquecer` apaga tudo e `Paulus.memoria.esquecer('lacunas')` só a fila |
 | Respostas que a pessoa aprovou com 👍 | 30, até 1800 caracteres | vencem em 6 meses; marcadas como "da memória" |
 | Telas mais abertas | 40 | |
 

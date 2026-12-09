@@ -23,6 +23,9 @@ pacote: psicologia                 (opcional: gera conhecimento-<pacote>.json no
 url: https://...                   (opcional: documento oficial)
 worker: nao                        (opcional: fica só nos pacotes offline, fora do Worker, para poupar o limite de tamanho)
 revisao: pendente                  (opcional: pendente | conferido)
+vigencia: 2026-10-01               (opcional: desde quando a regra vale, AAAA-MM-DD)
+vigencia_ate: 2027-03-31           (opcional: até quando valeu, se já acabou; exige vigencia)
+vigencia_nota: efeitos financeiros a partir de 01/10/2026   (opcional, até 160 caracteres; exige vigencia)
 ---
 ## art. 17, XV
 Texto do trecho, copiado da norma.
@@ -37,6 +40,18 @@ Cada `## referência` vira um trecho citável. Comentários `<!-- ... -->` são 
 3. **Em lote (vários PDFs):** ponha os PDFs em `knowledge/entrada/`, descreva cada um em `knowledge/entrada/manifesto.json` (modelo em `manifesto.exemplo.json`; passo a passo em `knowledge/entrada/LEIA-ME.md`) e rode `npm run ingerir`. Para ver o que há em cada PDF antes: `npm run inspecionar -- knowledge/entrada --rascunho`.
 
 Também dá para mandar os PDFs numa conversa com o Claude: [ALIMENTAR-PELO-CLAUDE.md](ALIMENTAR-PELO-CLAUDE.md).
+
+## Data de vigência (aparece em cada citação)
+
+`vigencia:` no começo do documento vale para todos os trechos dele. Quando só uma seção mudou depois do resto (por exemplo, os valores do Bolsa Família), ponha a data própria logo abaixo do título da seção:
+
+```markdown
+## Valores do benefício em 2026
+<!-- vigencia: 2026-10-01 -->
+Texto do trecho...
+```
+
+A data aparece na fonte da resposta no console ("Vigência: em vigor desde 01/10/2026"), vai ao Worker no prompt (`[em vigor desde ...]`) e fica guardada junto das respostas que a pessoa aprovou. Norma sem data na base mostra "data não registrada: confira no texto oficial" (a base não inventa data); material de apoio e orientação técnica não têm vigência. O build diz quantas normas ainda estão sem data. **Só preencha com data que você conferiu no texto oficial.** Quando o alerta semanal avisar que um valor mudou, atualize o documento e a `vigencia:` ([VIGILANCIA.md](VIGILANCIA.md)).
 
 ## Conferência (obrigatória antes de confiar)
 
