@@ -63,6 +63,18 @@ npm run conferir -- cfp-ref-cras --quantos 12
 npm run conferir -- cfp-ref-cras --conferido  # estando certo, troca para "revisao: conferido"
 ```
 
+**Fila de conferência no console (v0.67.0).** Em vez de abrir o PDF e o `.md` lado a lado, use a tela "Conferir normas" (diga "conferir normas" ao Paulus, ou toque em **conferir** ao lado do selo "não conferida" numa fonte). Escolha a norma e anexe o PDF original: ele é lido só no aparelho (nada vai à rede nem à IA). O Paulus procura cada trecho da base no texto do PDF e mostra o que você precisa olhar: **todos** os trechos que não bateram por inteiro (com as palavras diferentes destacadas) mais uma amostra espalhada dos que bateram, cada um com "Ver no PDF" na página certa (a numeração impressa da norma costuma diferir da do PDF; o Paulus detecta e corrige isso). O botão "Marcar a norma como conferida" só libera depois de você marcar todos esses trechos e se o PDF parecer o certo (menos de 50% dos trechos encontrados bloqueia).
+
+Limites: PDF escaneado (sem texto) não dá para conferir automaticamente; tabelas e figuras transcritas à mão costumam aparecer como "não bateu" e pedem olho humano; cabeçalho e rodapé do PDF no meio de um trecho aparecem como "olhar com atenção".
+
+A marca fica guardada só no aparelho (localStorage). Para valer no app, toque em **Exportar** (baixa `conferencias-paulus.json`), coloque o arquivo na raiz do projeto e rode:
+
+```
+npm run conferir:aplicar -- conferencias-paulus.json --simular   # só mostra o que mudaria
+npm run conferir:aplicar -- conferencias-paulus.json             # troca para "revisao: conferido"
+npm run build:conhecimento
+```
+
 O build lista como `ATENÇÃO` tudo o que ainda está pendente. O Paulus só cita artigo que esteja nas fontes lidas e avisa quando a IA cita algo de fora.
 
 ## Depois de mudar a base
