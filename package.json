@@ -1,6 +1,6 @@
 {
   "name": "paulus",
-  "version": "0.66.0",
+  "version": "0.67.0",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -19,6 +19,7 @@
     "montar:mapa-roraima": "node scripts/montar-mapa-roraima.mjs",
     "inspecionar": "node scripts/inspecionar.mjs",
     "conferir": "node scripts/conferir.mjs",
+    "conferir:aplicar": "node scripts/aplicar-conferencias.mjs",
     "deploy:worker": "wrangler deploy"
   },
   "engines": {
