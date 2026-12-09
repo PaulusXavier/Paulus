@@ -137,6 +137,9 @@ Mesma ideia do cálculo: modelo de linguagem inventa km e minuto, então **um pr
 5. *Limites de propósito*: estimativa sem trânsito nem horário; sem coordenada não há km (só link por nome, dito claramente); endereço de residência de família é recusado.
 O Worker não calcula rota: o prompt só manda a IA não inventar km e ensinar a pedir (`BLOCO_UNIDADES`), e a habilidade `rota-e-deslocamento` cuida do lado de campo (agrupar por território, confirmar horário, dupla, prioridade).
 
+## Código de si (v0.62.0)
+O Paulus também tem um mapa do próprio repositório (`shared/mapa-codigo.mjs`, gerado por `npm run mapa`) usado na ficha de si quando a pergunta é sobre o código. Veja [CODIGO.md](CODIGO.md).
+
 ## Autoconhecimento (v0.10.0, `shared/autoconhecimento.mjs`)
 
 Antes, o Paulus sabia de si uma linha ("sou uma IA do app"), então improvisava ao falar de si, e improvisar sobre si é a forma mais fácil de prometer o que não faz ("vou pesquisar", "da próxima vez eu lembro"). Agora ele tem duas camadas:
