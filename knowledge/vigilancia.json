@@ -1,0 +1,78 @@
+{
+  "versao": 1,
+  "comentario": "Lista do que o alerta semanal confere (scripts/vigilancia-normas.mjs, job 'vigiar' em .github/workflows/pages.yml). Só leitura: o alerta abre uma issue, não muda a base. Os valores são conferidos só no texto COMPILADO do Decreto 12.064/2024: um decreto alterador (como o 13.120) guarda para sempre o valor que ele fixou, então não serve para saber o que vale hoje.",
+  "ignorarAntesDe": "2026-01-01",
+  "vistos": [],
+  "fontes": [
+    {
+      "id": "portarias-mds",
+      "rotulo": "Portarias do MDS (gov.br)",
+      "url": "https://www.gov.br/mds/pt-br/acesso-a-informacao/legislacao/portaria",
+      "tipo": "atos"
+    },
+    {
+      "id": "cadunico-legislacao",
+      "rotulo": "Legislação do Cadastro Único (gov.br)",
+      "url": "https://www.gov.br/mds/pt-br/acoes-e-programas/cadastro-unico/legislacao",
+      "tipo": "atos"
+    },
+    {
+      "id": "planalto-d12064",
+      "rotulo": "Decreto nº 12.064/2024, texto compilado (Planalto)",
+      "url": "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2024/decreto/d12064.htm",
+      "tipo": "texto"
+    }
+  ],
+  "valores": [
+    {
+      "id": "brc",
+      "rotulo": "Benefício de Renda de Cidadania (por pessoa)",
+      "esperado": "R$ 164",
+      "padrao": "R\\$\\s*164(?:,00)?(?!\\d|[.,]\\d)",
+      "fontes": [
+        "planalto-d12064"
+      ]
+    },
+    {
+      "id": "bco",
+      "rotulo": "Piso do Benefício Complementar (por família)",
+      "esperado": "R$ 691",
+      "padrao": "R\\$\\s*691(?:,00)?(?!\\d|[.,]\\d)",
+      "fontes": [
+        "planalto-d12064"
+      ]
+    },
+    {
+      "id": "bpi",
+      "rotulo": "Benefício Primeira Infância (por criança de 0 a 7 anos incompletos)",
+      "esperado": "R$ 173",
+      "padrao": "R\\$\\s*173(?:,00)?(?!\\d|[.,]\\d)",
+      "fontes": [
+        "planalto-d12064"
+      ]
+    },
+    {
+      "id": "bvf",
+      "rotulo": "Benefício Variável Familiar (gestante, nutriz, 7 a 18 anos incompletos)",
+      "esperado": "R$ 58",
+      "padrao": "R\\$\\s*58(?:,00)?(?!\\d|[.,]\\d)",
+      "fontes": [
+        "planalto-d12064"
+      ]
+    },
+    {
+      "id": "linha",
+      "rotulo": "Linha de pobreza do Bolsa Família (renda per capita)",
+      "esperado": "R$ 218",
+      "padrao": "R\\$\\s*218(?:,00)?(?!\\d|[.,]\\d)",
+      "fontes": [
+        "planalto-d12064"
+      ]
+    }
+  ],
+  "documentos": [
+    "decreto-13120-2026",
+    "bolsa-familia-2026",
+    "guia-bolsa-familia-cadunico-2026"
+  ]
+}

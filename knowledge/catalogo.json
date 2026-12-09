@@ -494,6 +494,7 @@
     "ano": 2026,
     "tipo": "norma",
     "revisao": "conferido",
+    "vigencia": "2026-09-17",
     "trechos": 3,
     "caracteres": 916
   },
@@ -1199,6 +1200,7 @@
     "tipo": "norma",
     "url": "https://www.in.gov.br/en/web/dou/-/resolucao-cnas/mds-n-218-de-25-de-novembro-de-2025-671036324",
     "revisao": "pendente",
+    "vigencia": "2025-11-26",
     "trechos": 42,
     "caracteres": 19321
   },
