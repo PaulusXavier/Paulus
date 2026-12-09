@@ -24,7 +24,7 @@ import { criarRegistro } from '../shared/pseudonimo.mjs';
 import { docPreparar } from '../shared/documento.mjs';
 import { detectarCrise } from '../shared/crise.mjs';
 import { respostaLocalDeIdioma, paraBusca, idiomaDoPedido, avisoPessoalNoIdioma } from '../shared/idioma.mjs';
-import { normalizar, criarIndice, buscarFontes, fonteDe, K_PADRAO } from '../shared/busca.mjs';
+import { normalizar, criarIndice, criarIndiceEmFatias, buscarFontes, fonteDe, K_PADRAO } from '../shared/busca.mjs';
 import { classificarPedido, ehRefinamento, pedidoSobreResposta, consultaDoPedido, trechosParaOPedido, pedidoDeMatematica } from '../shared/pedido.mjs';
 import { marcarFontesUsadas, citacoesSemFonte } from '../shared/verificacao.mjs';
 import { respostaDoPedido } from '../shared/calculo-mais.mjs';
@@ -143,6 +143,14 @@ const estado = {
 
 // ------------------------------------------------------------------ configuração
 
+// Devolve o controle ao navegador por um instante (toques, rolagem e animações seguem andando durante trabalhos longos).
+function cederAoNavegador() {
+  return new Promise(function (resolve) {
+    if (typeof MessageChannel === 'function') { const c = new MessageChannel(); c.port1.onmessage = function () { c.port1.close(); resolve(); }; c.port2.postMessage(0); }
+    else setTimeout(resolve, 0);
+  });
+}
+
 function definirBase(lista) {
   estado.base = Array.isArray(lista) ? lista : [];
   estado.indice = criarIndice(estado.base);
@@ -247,10 +255,26 @@ function init(opcoes) {
   if (Array.isArray(o.conhecimento)) {
     definirBase(o.conhecimento);
   } else if (o.conhecimentoUrl && typeof fetch === 'function') {
-    estado.pronto = fetch(o.conhecimentoUrl, { credentials: 'omit', cache: 'no-cache' }) // revalida a cada abertura: base nova chega sozinha, e sem mudança o servidor responde 304 (não baixa de novo)
-      .then(function (r) { return r.ok ? r.json() : []; })
-      .then(definirBase)
-      .catch(function () { definirBase([]); });
+    // Base grande (13 MB): não é baixada nem indexada no instante em que o app abre, para a tela aparecer e responder primeiro.
+    // Começa assim que o navegador fica livre (ou já, se alguém perguntar antes) e o índice é montado em fatias, sem travar a tela.
+    let iniciada = null;
+    const carregar = function () {
+      if (iniciada) return iniciada;
+      iniciada = fetch(o.conhecimentoUrl, { credentials: 'omit', cache: 'no-cache' }) // revalida a cada abertura: base nova chega sozinha, e sem mudança o servidor responde 304 (não baixa de novo)
+        .then(function (r) { return r.ok ? r.json() : []; })
+        .then(function (lista) {
+          estado.base = Array.isArray(lista) ? lista : [];
+          return criarIndiceEmFatias(estado.base, cederAoNavegador).then(function (ix) { estado.indice = ix; });
+        })
+        .catch(function () { definirBase([]); });
+      return iniciada;
+    };
+    estado.pronto = new Promise(function (resolve) {
+      const comecar = function () { resolve(carregar()); };
+      estado.iniciarBase = comecar;
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(comecar, { timeout: 1500 });
+      else setTimeout(comecar, 400);
+    });
   }
   return Paulus;
 }
@@ -1822,6 +1846,7 @@ async function perguntarFluxo(texto, opcoes) {
     }
   }
 
+  if (estado.iniciarBase) estado.iniciarBase();
   await estado.pronto;
   // O tipo do pedido (shared/pedido.mjs) decide a busca offline: cumprimento não busca norma; ajuste ("mais curto") e seguimento herdam o assunto anterior.
   const hist = Array.isArray(o.historico) ? o.historico : estado.historico;
@@ -1975,6 +2000,7 @@ async function consultarNormas(texto, opcoes) {
   const o = opcoes || {};
   const t = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim().slice(0, cfg.maxPergunta);
   if (!t || temDadoPessoal(t)) return null;
+  if (estado.iniciarBase) estado.iniciarBase();
   await estado.pronto;
   if (!estado.indice) return null;
   const hist = Array.isArray(o.historico) ? o.historico : estado.historico;
@@ -2019,7 +2045,7 @@ const Paulus = { init, perguntar,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.62.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.63.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
