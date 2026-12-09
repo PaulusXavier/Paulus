@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { analisarModulo, montarMapa, lerModulosDoBuild, achadosDeSaude, buscarNoMapa, mapaComoTexto, compactarMapa } from '../shared/mapa-codigo.mjs';
+import { analisarModulo, montarMapa, lerModulosDoBuild, achadosDeSaude, proximosPassos, buscarNoMapa, mapaComoTexto, compactarMapa } from '../shared/mapa-codigo.mjs';
 import { gerarMapa } from '../scripts/mapa-codigo.mjs';
 import { ehPerguntaSobreSi, temasDaPergunta, montarAutoconhecimento, fichaComoTexto } from '../shared/autoconhecimento.mjs';
 import { lerTodas } from '../scripts/build-habilidades.mjs';
@@ -101,4 +101,39 @@ test('habilidades de programação carregam e disparam só nos pedidos certos', 
   assert.ok(ids('preciso escrever teste para função').includes('programacao-escrever-testes-node'));
   assert.ok(ids('o que falta melhorar no código do paulus?').includes('programacao-autoexame-paulus'));
   assert.ok(!ids('quanto é a renda per capita da família?').some(function (i) { return i.startsWith('programacao-'); }));
+});
+
+test('métricas de qualidade: função longa, catch vazio, eval, console.log e export sem uso', () => {
+  const corpo = Array.from({ length: 130 }, function (_, i) { return '  const v' + i + ' = ' + i + ';'; }).join('\n');
+  const texto = '// Módulo de teste\nexport function enorme() {\n' + corpo + '\n}\nexport function usada() { try { x(); } catch (e) {} return eval("1"); }\nconsole.log(1);\nexport const morta = 1;\n';
+  const q = analisarModulo('shared/q.mjs', texto);
+  assert.equal(q.funcoes.longas[0].nome, 'enorme');
+  assert.ok(q.funcoes.longas[0].linhas >= 130);
+  assert.equal(q.catchVazios, 1);
+  assert.equal(q.usaEval, 1);
+  assert.equal(q.consoleLog, 1);
+  const mapa = montarMapa([{ caminho: 'shared/q.mjs', texto: texto }, { caminho: 'tests/q.test.mjs', texto: "import { usada, enorme } from '../shared/q.mjs';" }], { fatos: { versoes: { pacote: '1.0.0', cliente: '0.9.0', readme: '1.0.0' } } });
+  assert.deepEqual(mapa.exportsMortos[0].nomes, ['morta']);
+  assert.equal(mapa.funcoesLongas[0].nome, 'enorme');
+  assert.deepEqual(mapa.riscos.eval, ['shared/q.mjs']);
+  const tipos = achadosDeSaude(mapa).map(function (x) { return x.tipo; });
+  for (const t of ['seguranca', 'funcao', 'versao', 'erro-silencioso', 'log', 'export-sem-uso']) assert.ok(tipos.includes(t), t);
+});
+
+test('achados vêm ordenados por peso e com pedido pronto; proximosPassos numera', () => {
+  const mapa = gerarMapa();
+  const ach = achadosDeSaude(mapa);
+  for (let i = 1; i < ach.length; i++) assert.ok(ach[i - 1].pontos >= ach[i].pontos);
+  assert.ok(ach.every(function (x) { return x.acao && x.pontos > 0; }));
+  const p = proximosPassos(mapa, 3);
+  assert.equal(p.length, 3);
+  assert.equal(p[0].ordem, 1);
+  assert.match(mapaComoTexto(compactarMapa(mapa), 'o que devo melhorar primeiro?'), /Pedido pronto:/);
+});
+
+test('versões e contagem de habilidades do repositório batem (README, cliente e pacote)', () => {
+  const f = gerarMapa().fatos;
+  assert.equal(f.versoes.cliente, f.versoes.pacote);
+  assert.equal(f.versoes.readme, f.versoes.pacote);
+  assert.equal(f.habilidades.readme, f.habilidades.reais);
 });
