@@ -2,7 +2,7 @@
 // O contexto de cada app (worker/apps.mjs) é acrescentado ao texto comum abaixo.
 
 import { temDadoPessoal, limparMarcacao } from '../shared/pii.mjs';
-import { MAX_TEXTO_TRECHO } from '../shared/busca.mjs';
+import { MAX_TEXTO_TRECHO, vigenciaTexto } from '../shared/busca.mjs';
 import { formaDaResposta } from './raciocinar.mjs';
 import { compactarHistorico, estadoComoTexto, MENSAGENS_RECENTES } from '../shared/conversa.mjs';
 import { trazDadoLocal } from '../shared/escopo.mjs';
@@ -432,7 +432,7 @@ export function normasComoTexto(achados) {
   const lim = function (v, max) { return limparMarcacao(String(v == null ? '' : v)).replace(/\s+/g, ' ').slice(0, max); };
   return achados.map(function (a, i) {
     const t = a.trecho;
-    return (i + 1) + '. ' + lim(t.titulo || t.doc, 160) + ', ' + lim(t.referencia, 200) + (MARCA_TIPO[t.tipo] || '') + (MARCA_ADERENCIA[a.aderencia] || '') +
+    return (i + 1) + '. ' + lim(t.titulo || t.doc, 160) + ', ' + lim(t.referencia, 200) + (MARCA_TIPO[t.tipo] || '') + (MARCA_ADERENCIA[a.aderencia] || '') + (vigenciaTexto(t) ? ' [' + vigenciaTexto(t) + ']' : '') +
       ' (' + lim(t.norma, 240) + '): ' + lim(t.texto, MAX_TEXTO_TRECHO);
   }).join('\n');
 }
