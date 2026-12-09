@@ -24,6 +24,18 @@ node scripts/gerar-vapid.mjs
 
 Exige o **login do Paulus ligado** (senha ou Firebase): o Worker usa a conta para separar os avisos de cada pessoa. Sem VAPID configurado, o recurso fica desligado e o resto do Worker não muda.
 
+## Resumo da manhã (v0.66.0)
+
+Agenda → Avisos → **Resumo do dia, às** (sugestão: 07:00). Ao ligar "Avisar mesmo com o app fechado" pela primeira vez, o Paulus já liga o resumo às 07:00 (mude o horário ou desligue ali mesmo). O aviso traz, nesta ordem: feriado/MDS do dia, as anotações de hoje, anotações atrasadas, próximos dias, **🏠 parcela do apartamento** (até 10 dias antes), **💸 contas** que vencem em até 7 dias, **⚠ contas em atraso** e o **tempo** do dia (máxima, mínima, chance de chuva).
+
+- **Todos os dias, não só hoje:** o app agenda o resumo (e o "Resumo de amanhã", se ligado) para cada um dos próximos 14 dias. Antes só o de hoje era agendado, então com o app fechado por um dia o das 7h seguintes não chegava.
+- **O que vai ao servidor:** só a hora e um bloco cifrado, como nos outros avisos. As contas e a parcela vêm dos painéis Despesas e Apartamento *no último momento em que o app sincronizou*: pagou uma conta em outro aparelho? Abra o Paulus uma vez para o próximo resumo refletir isso.
+- **O tempo é buscado na hora da entrega:** o bloco cifrado leva só a posição (arredondada, ~1 km) e o dia; o service worker pergunta ao Open-Meteo quando o aviso chega (até 4 s). Sem rede, usa a frase salva (só hoje e amanhã, previsão com até 36 h); sem nenhuma, o aviso sai sem a linha do tempo. A posição vem de **Tempo** (botão ao lado do relógio); sem ela, Boa Vista.
+- **"Esconder o texto na tela bloqueada"** esconde tudo: sai só "Seu resumo do dia está pronto" e a posição nem é enviada.
+- **"No resumo do dia, incluir contas, parcela do apartamento e tempo"** (Avisos) desliga as três linhas e deixa só a agenda.
+- **Limite de tamanho:** o Worker descarta em silêncio bloco acima de 2000 caracteres cifrados. O corpo do aviso é encurtado para caber (`pushAjusta`), com "…" no fim.
+- Código: `console/hoje.js` (`extrasManha`, `linhasManha`, `climaLinha`), `console/agenda.js` (`dailyText(dia)`, `pushItens`), `sw.js` (`climaAoVivo`). Testes: `tests/resumo-manha.test.mjs`.
+
 ## Cota e limites
 
 - Durable Objects com SQLite e alarmes funcionam no plano gratuito (limites diários generosos para uso individual).

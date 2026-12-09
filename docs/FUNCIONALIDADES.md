@@ -245,3 +245,5 @@ Painéis do cabeçalho do console (grupo "Meu dia a dia"). Os dados ficam no apa
 - **Cadastro do CAS** na Central de Gráficos (planilha de responsáveis, dependentes e oficinas). [CADASTRO-CAS.md](CADASTRO-CAS.md)
 
 - **DSM-5-TR**: guia compacto na base; texto completo só offline. [DSM.md](DSM.md)
+
+**Resumo da manhã por push (v0.66.0):** o aviso "Resumo do dia" (sugestão 07:00) passou a juntar agenda, parcela do apartamento, contas a vencer e o tempo do dia, e agora é agendado para cada um dos próximos 14 dias (antes só para hoje: com o app fechado, o das 7h seguintes não chegava). O tempo é buscado pelo service worker na hora da entrega. Corrigido também o painel Hoje, que nunca mostrava o tempo (`PaulusClima.ler()` é o leitor da resposta da API; o estado agora vem de `PaulusClima.atual()`). Detalhes em [PUSH.md](PUSH.md#resumo-da-manhã-v0660).
