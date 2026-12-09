@@ -1,6 +1,6 @@
 // Service worker do Console do Paulus: guarda a tela para abrir sem internet. Rede primeiro (atualiza sozinho), cache como reserva.
 // Só arquivos do próprio site; as perguntas à IA (Worker, outro domínio) nunca passam pelo cache.
-var V = 'paulus-console-v51';
+var V = 'paulus-console-v52';
 var BASE = ['./', 'index.html', 'paulus.v1.js', 'login.js', 'console.js', 'advanced.js', 'ortografia.js', 'confirmar.js', 'lembretes.js', 'notas.js', 'apartamento.js', 'apartamento3d-mob.js', 'apartamento3d.js', 'apartamento3d-gl.js', 'despesas.js', 'clima.js', 'musica.js', 'videos.js', 'agenda.js', 'agenda-datas.js', 'agenda-busca.js', 'agenda-mds.js', 'docs.js', 'ferramentas.js', 'ferramentas.css', 'jarvis.css', 'relatorios-ui.mjs', 'relatorios-bf.mjs', 'relatorios-abrigos.mjs', 'abrigos-ui.mjs', 'rota-folhas.mjs', 'rota-visita-ui.mjs', 'planilhas-mds.mjs', 'planilhas-mds-ui.mjs', 'agenda-pdf.mjs', 'relatorio-individual-pdf.mjs', 'visitas.mjs', 'mapa-rotas.css', 'tema-v5.css', 'mapa-util.js', 'mapa-foco.js', 'mapa-offline.js', 'mapa-folhas.js', 'mapa-nuvem.js', 'mapa-rotas.js', 'mapa-ui.js', 'relatorios-nav.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-1024.png', 'icon-maskable-512.png'];
 // Para funcionar sem internet logo na primeira vez: a base de normas, o editor de PDF e o mapa também ficam guardados na instalação.
 // Um a um e sem derrubar a instalação se algum falhar (arquivo pesado, rede lenta, ainda não publicado): o que faltar entra no cache quando for usado.
@@ -10,15 +10,43 @@ var EXTRAS = ['spell/pt.aff', 'spell/pt.dic', 'spell/spell-worker.js', 'conhecim
   'tesseract/tesseract.min.js', 'tesseract/worker.min.js', 'tesseract/lang/por.traineddata.gz', 'tesseract/lang/eng.traineddata.gz', 'tesseract/core/tesseract-core-simd-lstm.wasm.js'];
 // Rede ruim (sinal que "existe" mas não anda): depois deste tempo, se já há cópia guardada, ela é usada em vez de esperar a rede. Sem cópia, espera a rede.
 var ESPERA_REDE_MS = 4000;
+// Instalação leve: só a tela e os scripts (BASE) seguram a instalação. Os arquivos pesados (EXTRAS, ~25 MB: base de normas, corretor, OCR, PDF, mapa)
+// NÃO são baixados aqui: antes, cada versão nova baixava tudo de uma vez, junto com a abertura do app, e o celular travava.
+// Em vez disso, entram (1) por reaproveitamento da cópia da versão anterior, que é local e rápida, e (2) um a um, quando o app pede (mensagem PREAQUECER) com o aparelho ocioso.
+function reaproveitarExtras(c) {
+  return caches.keys().then(function (ks) {
+    return ks.filter(function (k) { return k !== V && k.indexOf('paulus-console-') === 0; });
+  }).then(function (antigas) {
+    return antigas.reduce(function (p, k) {
+      return p.then(function () {
+        return caches.open(k).then(function (oc) {
+          return EXTRAS.reduce(function (q, u) {
+            return q.then(function () {
+              return c.match(u).then(function (ja) { return ja ? null : oc.match(u).then(function (m) { return m ? c.put(u, m) : null; }); });
+            });
+          }, Promise.resolve());
+        });
+      });
+    }, Promise.resolve());
+  }).catch(function () { /* sem cópia antiga: baixa depois */ });
+}
+function preaquecerExtras() {
+  return caches.open(V).then(function (c) {
+    return EXTRAS.reduce(function (p, u) {
+      return p.then(function () { return c.match(u).then(function (ja) { return ja ? null : c.add(u).catch(function () { /* fica para quando for usado */ }); }); });
+    }, Promise.resolve());
+  }).catch(function () { /* segue */ });
+}
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(V).then(function (c) {
-    return c.addAll(BASE).then(function () {
-      return Promise.all(EXTRAS.map(function (u) { return c.add(u).catch(function () { /* fica para quando for usado */ }); }));
-    });
+    return c.addAll(BASE).then(function () { return reaproveitarExtras(c); });
   }).then(function () { return self.skipWaiting(); }));
 });
-// O app pode pedir para a versão nova assumir já (ver o registro em console.js).
-self.addEventListener('message', function (e) { if (e.data === 'SKIP_WAITING') self.skipWaiting(); });
+// O app pode pedir para a versão nova assumir já (ver o registro em console.js) e, com o aparelho ocioso, para guardar os arquivos pesados.
+self.addEventListener('message', function (e) {
+  if (e.data === 'SKIP_WAITING') self.skipWaiting();
+  else if (e.data === 'PREAQUECER') e.waitUntil(preaquecerExtras());
+});
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== V; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
 });
