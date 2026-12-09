@@ -2,14 +2,17 @@
 // Mesmo contrato de desenho.mjs: cada layout devolve { w, h, svg, desc } ou null; a moldura (título/rodapé) é de desenhoSVG.
 // Nomes com prefixo dsx (o build concatena módulos). Import circular com desenho.mjs é seguro: tudo é usado só em tempo de chamada.
 import { dsnE, dsnN, dsnTxt, dsnSemAcento, dsnLista, dsnQuebrar, dsnTexto, dsnCaixa, dsnTam, dsnIcone, dsnIconeNome, dsnItens } from './desenho.mjs';
+import { DSW_TIPOS, dswDesenhar, dswLerPedido } from './desenho-trabalho.mjs';
 import { dsyGenograma, dsySequencia, dsyCronograma, dsyRaias } from './desenho-novos.mjs';
 
 const DSX_TIPOS = { swot: 'swot', fofa: 'swot', 'analise-swot': 'swot', kanban: 'kanban', 'quadro-kanban': 'kanban', etapas: 'etapas', escada: 'etapas', degraus: 'etapas', checklist: 'checklist', 'lista-de-verificacao': 'checklist', quadro: 'quadro', '5w2h': 'quadro', canvas: 'quadro', genograma: 'genograma', sequencia: 'sequencia', 'diagrama-de-sequencia': 'sequencia', cronograma: 'cronograma', gantt: 'cronograma', 'grafico-de-gantt': 'cronograma', 'diagrama-de-gantt': 'cronograma', raias: 'raias', swimlane: 'raias', 'fluxo-com-raias': 'raias', 'fluxograma-com-raias': 'raias', 'fluxo-por-responsavel': 'raias' };
 export function dsxNormTipo(t) {
   const s = dsnSemAcento(String(t || '')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  if (Object.prototype.hasOwnProperty.call(DSW_TIPOS, s)) return DSW_TIPOS[s];
   return Object.prototype.hasOwnProperty.call(DSX_TIPOS, s) ? DSX_TIPOS[s] : null;
 }
 export function dsxDesenhar(tipo, spec, T) {
+  if (tipo === 'arvore-problemas' || tipo === 'linha-vida' || tipo === 'roda' || tipo === 'gut') return dswDesenhar(tipo, spec, T);
   return tipo === 'swot' ? dsxSwot(spec, T) : tipo === 'kanban' ? dsxKanban(spec, T) : tipo === 'etapas' ? dsxEtapas(spec, T) : tipo === 'checklist' ? dsxChecklist(spec, T) : tipo === 'quadro' ? dsxQuadro(spec, T) : tipo === 'genograma' ? dsyGenograma(spec, T) : tipo === 'sequencia' ? dsySequencia(spec, T) : tipo === 'cronograma' ? dsyCronograma(spec, T) : tipo === 'raias' ? dsyRaias(spec, T) : null;
 }
 function dsxChaves(spec) { const K = {}; Object.keys(spec).forEach(function (k) { K[dsnSemAcento(k).toLowerCase().replace(/[^a-z0-9]/g, '')] = spec[k]; }); return K; }
@@ -165,6 +168,7 @@ function dsxSecoes(corpo) {
   return sec.filter(function (s) { return s.it.length; }).slice(0, 8);
 }
 export function dsxLerPedido(hs, head, corpo) {
+  const trab = dswLerPedido(hs, head, corpo); if (trab) return trab;
   const tipos = [['swot', /\b(swot|fofa)\b/], ['kanban', /\bkanban\b/], ['etapas', /\b(escada|degraus)\b/]];
   let tipo = null, m = null; for (const par of tipos) { m = par[1].exec(hs); if (m) { tipo = par[0]; break; } }
   if (!tipo) return null;
