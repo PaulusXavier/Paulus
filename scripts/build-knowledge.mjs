@@ -21,6 +21,14 @@ const TIPOS = ['norma', 'referencia', 'apoio'];
 const REVISOES = ['pendente', 'conferido'];
 const RE_ID = /^[a-z0-9][a-z0-9-]*$/;
 
+// Data de vigência: AAAA-MM-DD e dia que existe no calendário (2026-02-30 não passa).
+export function dataIsoValida(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v == null ? '' : v).trim());
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
+
 // Lê um documento .md e devolve { meta, trechos }. Lança erro claro quando o arquivo está errado.
 export function lerDocumentoCompleto(md, arquivo) {
   const nome = arquivo || 'documento.md';
@@ -42,14 +50,24 @@ export function lerDocumentoCompleto(md, arquivo) {
   if (campos.revisao !== undefined && REVISOES.indexOf(campos.revisao) < 0) throw new Error(nome + ': revisao "' + campos.revisao + '" inválida (use ' + REVISOES.join(' ou ') + ').');
   if (campos.url !== undefined && !/^https?:\/\/\S+$/.test(campos.url)) throw new Error(nome + ': url "' + campos.url + '" inválida (precisa começar com http:// ou https://).');
   if (campos.worker !== undefined && ['sim', 'nao'].indexOf(campos.worker) < 0) throw new Error(nome + ': worker "' + campos.worker + '" inválido (use sim ou nao).');
+  // vigência: desde quando a regra vale (e, se já acabou, até quando). Aparece em cada citação. Uma seção pode ter data própria
+  // com <!-- vigencia: AAAA-MM-DD --> logo abaixo do "## título" (valores que mudaram depois do resto do documento).
+  for (const k of ['vigencia', 'vigencia_ate']) if (campos[k] !== undefined && !dataIsoValida(campos[k])) throw new Error(nome + ': ' + k + ' "' + campos[k] + '" inválida (use AAAA-MM-DD, um dia que exista).');
+  if (campos.vigencia_ate !== undefined && !campos.vigencia) throw new Error(nome + ': vigencia_ate sem vigencia (diga também desde quando a regra vale).');
+  if (campos.vigencia_ate !== undefined && campos.vigencia_ate < campos.vigencia) throw new Error(nome + ': vigencia_ate (' + campos.vigencia_ate + ') é anterior a vigencia (' + campos.vigencia + ').');
+  if (campos.vigencia_nota !== undefined && (!campos.vigencia || campos.vigencia_nota.length > 160)) throw new Error(nome + ': vigencia_nota precisa de vigencia e ter até 160 caracteres.');
 
   const meta = { doc: campos.doc, titulo: campos.titulo, norma: campos.norma, ano: ano, tipo: campos.tipo || 'norma' };
   if (campos.pacote) meta.pacote = campos.pacote;
   if (campos.url) meta.url = campos.url;
   if (campos.worker) meta.worker = campos.worker;
   if (campos.revisao) meta.revisao = campos.revisao;
+  if (campos.vigencia) meta.vigencia = campos.vigencia;
+  if (campos.vigencia_ate) meta.vigenciaAte = campos.vigencia_ate;
+  if (campos.vigencia_nota) meta.vigenciaNota = campos.vigencia_nota;
 
-  const corpo = texto.slice(m[0].length).replace(/<!--[\s\S]*?-->/g, '');
+  // a marca de vigência da seção sobrevive à remoção dos comentários (vira uma linha própria)
+  const corpo = texto.slice(m[0].length).replace(/<!--[ \t]*vigencia:[ \t]*(\S+?)[ \t]*-->/g, '\n@@VIG:$1@@\n').replace(/<!--[\s\S]*?-->/g, '');
   const trechos = [];
   let atual = null;
   function fechar() {
@@ -60,6 +78,12 @@ export function lerDocumentoCompleto(md, arquivo) {
       if (campos.tipo && campos.tipo !== 'norma') c.tipo = campos.tipo;
       if (campos.revisao) c.revisao = campos.revisao;   // vira o selo "conferida / não conferida" na fonte da resposta
       if (meta.pacote) c.pacote = meta.pacote;
+      if (atual.vigencia) { c.vigencia = atual.vigencia; c.vigenciaSecao = true; }
+      else if (meta.vigencia) {
+        c.vigencia = meta.vigencia;
+        if (meta.vigenciaAte) c.vigenciaAte = meta.vigenciaAte;
+        if (meta.vigenciaNota) c.vigenciaNota = meta.vigenciaNota;
+      }
       trechos.push(c);
     }
     atual = null;
@@ -67,6 +91,12 @@ export function lerDocumentoCompleto(md, arquivo) {
   for (const linha of corpo.split('\n')) {
     const h = /^##[ \t]+(\S.*?)[ \t]*$/.exec(linha);
     if (h) { fechar(); atual = { ref: h[1], linhas: [] }; continue; }
+    const v = /^@@VIG:(.*)@@$/.exec(linha.trim());
+    if (v) {
+      if (!dataIsoValida(v[1])) throw new Error(nome + ': vigencia "' + v[1] + '" na seção "' + (atual ? atual.ref : '?') + '" inválida (use AAAA-MM-DD).');
+      if (atual && !atual.linhas.some(function (l) { return l.trim(); })) atual.vigencia = v[1];
+      continue;
+    }
     if (atual) atual.linhas.push(linha);
   }
   fechar();
@@ -101,6 +131,8 @@ export function montarCatalogo(pasta) {
     if (d.meta.url) c.url = d.meta.url;
     if (d.meta.worker) c.worker = d.meta.worker;
     if (d.meta.revisao) c.revisao = d.meta.revisao;
+    if (d.meta.vigencia) c.vigencia = d.meta.vigencia;
+    if (d.meta.vigenciaAte) c.vigenciaAte = d.meta.vigenciaAte;
     c.trechos = d.trechos.length;
     c.caracteres = d.trechos.reduce(function (s, t) { return s + t.texto.length; }, 0);
     return c;
@@ -117,6 +149,14 @@ export function avisosDaBase(pasta) {
     if (repetidas.size) avisos.push(d.meta.doc + ': referência repetida (' + Array.from(repetidas).slice(0, 5).join('; ') + (repetidas.size > 5 ? '; …' : '') + '). Citar fica ambíguo.');
   }
   return avisos;
+}
+
+// Cobertura da vigência: quais documentos de tipo norma já têm a data e quais ainda não (para quem mantém a base).
+export function coberturaDeVigencia(pasta) {
+  const docs = lerPasta(pasta || PASTA_DOCUMENTOS);
+  const normas = docs.filter(function (d) { return d.meta.tipo === 'norma'; });
+  const tem = function (d) { return d.meta.vigencia || d.trechos.some(function (t) { return t.vigencia; }); };
+  return { normas: normas.length, com: normas.filter(tem).map(function (d) { return d.meta.doc; }), sem: normas.filter(function (d) { return !tem(d); }).map(function (d) { return d.meta.doc; }), trechosComVigencia: docs.reduce(function (s, d) { return s + d.trechos.filter(function (t) { return t.vigencia; }).length; }, 0) };
 }
 
 // Gera os quatro arquivos. Os documentos com "worker: nao" ficam só no conhecimento.json (pacotes offline).
@@ -143,4 +183,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const r = construirConhecimento();
   console.log('Base: ' + r.documentos + ' documentos, ' + r.trechos + ' trechos (' + r.trechosWorker + ' no Worker).');
   for (const a of r.avisos) console.log('ATENÇÃO: ' + a);
+  const cv = coberturaDeVigencia();
+  console.log('Vigência: ' + cv.com.length + ' de ' + cv.normas + ' normas com data (' + cv.trechosComVigencia + ' trechos). Sem data: ' + cv.sem.length + '. Para preencher: vigencia: AAAA-MM-DD no começo do documento.');
 }
