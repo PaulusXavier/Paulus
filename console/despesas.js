@@ -1433,6 +1433,7 @@
   }
 
   window.PaulusDespesas = {
+    estado: function () { return estado; },
     normalizar: normalizar, proximosDias: proximosDias, projecao: projecao, eventosFuturos: eventosFuturos, planejamento: planejamento, itensDoMes: itensDoMes, resumoMes: resumoMes, atrasadasGeral: atrasadasGeral, historico: historico,
     ultimoPago: ultimoPago, montarTexto: montarTexto, primeiroMes: primeiroMes,
     valorEm: valorEm, mediaPaga: mediaPaga, categoriasDoMes: categoriasDoMes, pontualidade: pontualidade,

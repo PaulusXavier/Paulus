@@ -218,6 +218,7 @@
   }
 
   window.PaulusLembretes = {
+    lista: function () { return ler().map(function (l) { return { texto: l.texto, quando: l.quando }; }); },
     init: init, adiar: adiar, marcarAvisado: marcarAvisado, interpretar: interpretar, executar: executar, disparar: disparar, pendentes: pendentes,
     recibo: function () { var r = ultimo; ultimo = null; return r; },
     _quandoDe: quandoDe, _redefinir: function () { lista = null; }

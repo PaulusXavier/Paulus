@@ -1871,8 +1871,14 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     if (!mutedToday()) setTimeout(greeting, 900);
     checkAlerts();
   }
+  // Para o painel Hoje e a busca global: cópia rasa das anotações abertas (null com a agenda bloqueada) e atalho para um dia.
+  function allDays() { if (!state.key) return null; var o = {}; Object.keys(state.days).forEach(function (k) { o[k] = state.days[k]; }); return o; }
+  function goTo(k) {
+    if (typeof k !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    open(true); chosen = day(k); month = new Date(chosen.getFullYear(), chosen.getMonth(), 1, 12); if (ui) render();
+  }
   window.PaulusAgenda = {
-    abrir: open, init: init, saudacao: greeting, avisos: openAvisos,
+    abrir: open, init: init, saudacao: greeting, avisos: openAvisos, dias: allDays, irPara: goTo,
     // Ganchos para teste e para o resto do Paulus (somente leitura).
     _teste: { MAX_TEXTO: MAX_TEXTO, checkAlerts: checkAlerts, dueAlerts: dueAlerts, applyAction: applyAction, quickSet: quickSet, snoozed: snoozed, snoozeSet: snoozeSet, alertId: alertId, weekSummary: weekSummary, dailyText: dailyText, eveText: eveText, inQuiet: inQuiet, pushItens: pushItens, notify: notify, prefs: function () { return prefs; }, derive: derive, enc: enc, dec: dec, parseQuick: parseQuick, relDay: relDay, addDays: addDays, dotsHtml: dotsHtml, progressHtml: progressHtml, groupedHtml: groupedHtml, planMove: planMove, cellHtml: cellHtml, setView: function (v) { Object.assign(view, v); }, setDays: function (d) { state.days = d; }, days: function () { return state.days; }, computeYear: computeYear, easter: easter, setKey: function (k) { state.key = k; } },
     pendencias: function (k) { return rows(k || key(new Date())).filter(function (e) { return !e.done; }).map(function (e) { return { texto: e.text, hora: e.time || '', tipo: e.cat || '' }; }); }

@@ -960,11 +960,22 @@
     return new Promise(function (resolve) { var x = msgPaulus(); x.m.setAttribute('data-k', 'acao'); x.corpo.textContent = texto; var box = h('div', { class: 'ac' });
       box.appendChild(btn(op.sim, function () { box.remove(); resolve(true); })); box.appendChild(btn(op.nao, function () { box.remove(); resolve(false); })); x.corpo.appendChild(box); });
   }});
+  // Prazos em dias úteis e busca global: respondem no aparelho, sem IA e sem cota.
+  function localEnviar(texto) {
+    var DU = window.PaulusDiasUteis, BG = window.PaulusBuscaGlobal, r = null, rot = 'DIAS ÚTEIS';
+    if (BG) { var bq = BG.interpretar(texto); if (bq && bq.consulta) { r = BG.responder(bq.consulta); rot = 'BUSCA'; } }
+    if (!r && DU) { var d = DU.interpretar(texto); if (d) r = d.texto; }
+    if (!r) return false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'notas'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = rot;
+    pintar(x.corpo, r); transcricao.push({ papel: 'Paulus', texto: r }); estadoUI('idle'); if (vozLigada) falar(r, 'resumo'); rolar(true);
+    return true;
+  }
   var L = window.PaulusLembretes;
   if (L) L.init({ avisar: function (l) { aviso('Lembrete: ' + l.texto); } });
   if (window.PaulusAgenda) window.PaulusAgenda.init();
   var agendaBtn = document.createElement('button'); agendaBtn.type='button'; agendaBtn.textContent='AGENDA'; agendaBtn.className='ch'; agendaBtn.setAttribute('aria-label','Abrir agenda Paulus'); agendaBtn.addEventListener('click',function(){window.PaulusAgenda.abrir(true);});
   var toolbar=document.getElementById('tb'); if(toolbar) toolbar.appendChild(agendaBtn);
+  var hojeBtn=document.createElement('button'); hojeBtn.type='button'; hojeBtn.textContent='HOJE'; hojeBtn.className='ch'; hojeBtn.setAttribute('aria-label','Abrir o painel Hoje'); hojeBtn.addEventListener('click',function(){ if(window.PaulusHoje) window.PaulusHoje.abrir(); }); if(toolbar) toolbar.appendChild(hojeBtn);
   function enviarPesquisa(pergunta) {
     var idStore = 'paulus.investigacoes';
     function tokenPesquisa() { var S = window.PaulusSessao; if (!S || !S.token) return Promise.resolve(''); try { return Promise.resolve(typeof S.token === 'function' ? S.token() : S.token).then(function (t) { return t || ''; }, function () { return ''; }); } catch (_) { return Promise.resolve(''); } }
@@ -1001,6 +1012,7 @@
     if (FT && FT.ehPedidoGraficos && FT.ehPedidoGraficos(texto)) { vozPendente = false; FT.abrirGraficos(arqs); aviso('Gráficos abertos.'); return; }
     if (!arqs.length && notasEnviar(texto)) return;
     if (!arqs.length && L) { var lc = L.interpretar(texto); if (lc) { var lx=msgPaulus(); lx.m.setAttribute('data-k','notas'); L.executar(lc).then(function(t){ lx.corpo.textContent=t; transcricao.push({papel:'Paulus',texto:t}); },function(e){lx.corpo.textContent=e.message||'Falha nos lembretes.';}); return; } }
+    if (!arqs.length && localEnviar(texto)) return;
     if (!arqs.length && pesquisaEnviar(texto)) return;
     if (!arqs.length && faltouEnviar(texto)) return;
     if (!arqs.length && cota.ehPergunta(texto)) { vozPendente = false; cota.responder(); return; }
@@ -1100,6 +1112,7 @@
 
   // Ponte para ferramentas.js (botões "Central de PDF" e "Gráficos" do cabeçalho): leem os anexos, mandam pedidos e mostram resultados na conversa.
   window.PaulusConsole = {
+    docAtivo: function () { return docAtivo ? { nome: docAtivo.nome, texto: docAtivo.texto } : null; },
     anexos: function () { return anexos.slice(); },
     adicionar: adicionar,
     enviar: enviar,
@@ -1619,6 +1632,7 @@
     } });
     function clicar(id) { return function () { var b = $(id); if (b) b.click(); }; }
     P.registrarAcao({ id: 'painel-notas', titulo: 'Anotações e compras', rotulos: ['anotacoes', 'anotações', 'notas', 'bloco de notas', 'lista de compras', 'compras'], nome: true, executar: clicar('nt') });
+    P.registrarAcao({ id: 'painel-hoje', titulo: 'Painel Hoje', rotulos: ['painel hoje', 'meu dia', 'resumo do dia', 'hoje no trabalho', 'o dia de hoje'], nome: true, executar: function () { if (window.PaulusHoje) window.PaulusHoje.abrir(true); } });
     P.registrarAcao({ id: 'painel-despesas', titulo: 'Minhas despesas', rotulos: ['minhas despesas', 'despesas', 'despesas mensais', 'despesas do mes', 'contas do mes', 'contas mensais', 'contas fixas'], nome: true, executar: clicar('dp') });
     P.registrarAcao({ id: 'painel-videos', titulo: 'Vídeos', rotulos: ['video', 'videos', 'meus videos', 'player de video', 'reprodutor de video', 'reprodutor de videos', 'assistir video', 'assistir videos', 'filme', 'filmes'], nome: true, executar: clicar('vd') });
     P.registrarAcao({ id: 'painel-musica', titulo: 'Música', rotulos: ['musica', 'musicas', 'minhas musicas', 'player de musica', 'reprodutor de musica', 'reprodutor', 'player', 'itunes', 'biblioteca de musicas'], nome: true, executar: clicar('mu') });

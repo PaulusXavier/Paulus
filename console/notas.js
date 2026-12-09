@@ -548,5 +548,5 @@
     carregar().then(null, function () { /* a consola continua utilizável; o painel pode tentar carregar novamente */ });
   }
 
-  window.PaulusNotas = { recibo: function () { return reciboAtual; }, init: init, interpretar: interpretar, executar: executar, abrir: mostrar, _simples: simples };
+  window.PaulusNotas = { itens: function () { return itens.map(function (i) { return { texto: i.texto, lista: i.lista, feito: !!i.feito }; }); }, recibo: function () { return reciboAtual; }, init: init, interpretar: interpretar, executar: executar, abrir: mostrar, _simples: simples };
 })();
