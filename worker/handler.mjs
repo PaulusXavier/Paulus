@@ -30,7 +30,7 @@
 // Resposta com stream:true  -> text/event-stream:  data: {"fontes":[...]}  data: {"habilidades":["nome"]}  data: {"citaveis":{"a":[...],"l":[...],"v":["600","218.5"]}}  data: {"t":"..."}  data: [DONE]
 // Resposta sem stream       -> JSON { resposta, fontes, habilidades, citaveis }
 // Pergunta sobre o próprio Paulus ("o que você sabe fazer?"): responde com a ficha de si (<voce>), montada do repositório (shared/autoconhecimento.mjs).
-//   autoconhecimento (opcional em criarManipulador): { versao, catalogo } (package.json e knowledge/catalogo.json). Sem ele, a ficha sai da própria base.
+//   autoconhecimento (opcional em criarManipulador): { versao, catalogo, mapaCodigo } (package.json, knowledge/catalogo.json e knowledge/mapa-codigo.json). Sem ele, a ficha sai da própria base.
 // O Worker lê o tipo do pedido (shared/pedido.mjs): cumprimento (prompt mínimo, modelo pequeno), ajuste da resposta anterior, seguimento, consulta ou normal;
 // o tipo escolhe quantos trechos buscar, o tamanho da resposta e a temperatura.
 // O Worker não grava nada: nem pergunta, nem resposta, nem IP (o IP só fica na memória, por um minuto).
@@ -800,7 +800,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       if (sobreSi) {
         // Os temas saem da pergunta; se ela não diz o que quer saber ("e as normas?" já diz, "e aí?" não), vale a conversa.
         const textoSi = temasDaPergunta(pergunta).length ? pergunta : consulta;
-        voce = fichaComoTexto(ficha, textoSi, { app: app, pagina: corpo.pagina, modelos: resolverModelos(env, {}) });
+        voce = fichaComoTexto(ficha, textoSi, { app: app, pagina: corpo.pagina, modelos: resolverModelos(env, {}), mapa: (dadosAuto && dadosAuto.mapaCodigo) || null });
       }
       // Prompt enxuto: só os blocos opcionais que a pergunta pede (regras de mapa/rota, de PDF, visão dos outros apps) e, no pedido de ajuste
       // ("mais curto"), só o essencial para reescrever. PROMPT_ENXUTO="desligado" (wrangler.toml) volta ao texto inteiro em toda pergunta.
