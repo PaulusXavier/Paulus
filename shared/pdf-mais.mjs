@@ -12,7 +12,7 @@
 //     ocr         (opcional) async (imagemBytes) -> { largura, altura, palavras:[{ texto, x0, y0, x1, y1, linha, conf }] }  (pixels da imagem, origem em cima à esquerda)
 //                 Com `ocr` e `renderizar`, as páginas SEM texto selecionável (escaneadas) são lidas por OCR no aparelho e todas as ferramentas de texto passam a funcionar nelas.
 //     JSZip       (opcional; só PDF → Word) biblioteca JSZip (vendor/jszip.min.js): um .docx é um ZIP. Word → PDF também a usa para ler o .docx.
-//     progresso   (opcional) (texto) => void, para avisar "lendo a página 3 de 12 por OCR".
+//     progresso   (opcional) (texto, feito?, total?) => void, para avisar "lendo a página 3 de 12 por OCR".
 //
 // Todas recebem bytes (Uint8Array) e devolvem { ok, texto, arquivos:[{nome,bytes,tipo}], ... }. Erros de uso viram { ok:false, texto }.
 // Tarja REAL: a página tarjada é rasterizada (vira imagem com as caixas pretas já pintadas), então o texto de baixo deixa de existir no arquivo.
@@ -172,16 +172,54 @@ export async function extrairTexto(deps, bytes, nome) {
 }
 
 // ------------------------------------------------------------------ PDF -> Word e Word -> PDF (lógica em shared/pdf-word.mjs)
+// Fotos JPEG de cada página, para o Word. O vínculo página → imagem vem dos recursos da própria página (exato); a posição dentro da página não.
+// Só entra JPEG em tons de cinza ou RGB (CMYK sai com cor trocada no Word) e imagem de pelo menos 16 px. Máscaras de transparência não contam.
+// Devolve { porPagina: { 1: [{ bytes, w, h }] }, total, ignoradas, limite } (limite = true se passou de 60 imagens ou 40 MB).
+export async function imagensPorPagina(deps, bytes) {
+  var L = deps.PDFLib, doc = await maisAbrirLib(deps, bytes), ctx = doc.context, porPagina = {}, total = 0, ignoradas = 0, limite = false, peso = 0, mascaras = {};
+  function nomeDe(v) { return v && v.decodeText ? v.decodeText() : ''; }
+  ctx.enumerateIndirectObjects().forEach(function (par) {
+    var o = par[1]; if (!(o instanceof L.PDFRawStream)) return;
+    var sm = o.dict.get(L.PDFName.of('SMask')); if (sm && sm.tag) mascaras[sm.tag] = 1;
+  });
+  var paginas = doc.getPages();
+  for (var i = 0; i < paginas.length; i++) {
+    var res = paginas[i].node.Resources(), xo = res && res.lookup(L.PDFName.of('XObject'));
+    if (!xo || !xo.entries) continue;
+    var vistos = {};
+    xo.entries().forEach(function (par) {
+      var ref = par[1], o = ctx.lookup(ref);
+      if (!(o instanceof L.PDFRawStream)) return;
+      var d = o.dict; if (nomeDe(d.get(L.PDFName.of('Subtype'))) !== 'Image') return;
+      if (ref && ref.tag) { if (mascaras[ref.tag] || vistos[ref.tag]) return; vistos[ref.tag] = 1; }
+      var f = d.get(L.PDFName.of('Filter')), fn = [];
+      if (f && f.decodeText) fn = [nomeDe(f)]; else if (f && f.asArray) fn = f.asArray().map(nomeDe);
+      var w = d.get(L.PDFName.of('Width')), h = d.get(L.PDFName.of('Height')), cs = nomeDe(d.get(L.PDFName.of('ColorSpace')));
+      if (!(w && h && w.asNumber && h.asNumber)) return;
+      if (w.asNumber() < 16 || h.asNumber() < 16) return;
+      if (fn.length !== 1 || fn[0] !== 'DCTDecode' || cs === 'DeviceCMYK') { ignoradas++; return; }
+      if (total >= 60 || peso + o.contents.length > 40 * 1048576) { limite = true; return; }
+      (porPagina[i + 1] = porPagina[i + 1] || []).push({ bytes: new Uint8Array(o.contents), w: w.asNumber(), h: h.asNumber() });
+      total++; peso += o.contents.length;
+    });
+  }
+  return { porPagina: porPagina, total: total, ignoradas: ignoradas, limite: limite };
+}
+
 export async function pdfParaWord(deps, bytes, nome) {
   if (!deps || !deps.JSZip) return { ok: false, texto: 'A biblioteca que monta arquivos Word (ZIP) não está disponível neste aparelho agora. Tente de novo com a internet ligada.' };
-  var ps = await lerPaginasComTexto(deps, bytes);
-  if (!ps.some(function (p) { return p.texto; })) return { ok: false, texto: maisSemTexto(deps, '') };
-  var r = await montarDocx(deps.JSZip, ps, maisNomeBase(nome));
+  var ps = await lerPaginasComTexto(deps, bytes), fig = { porPagina: {}, total: 0, ignoradas: 0, limite: false };
+  try { fig = await imagensPorPagina(deps, bytes); } catch (e) { /* sem imagens: segue só com o texto */ }
+  if (!ps.some(function (p) { return p.texto; }) && !fig.total) return { ok: false, texto: maisSemTexto(deps, '') };
+  var r = await montarDocx(deps.JSZip, ps, maisNomeBase(nome), fig.porPagina);
   var nota = [];
   if (r.semTexto) nota.push(r.semTexto + ' página(s) sem texto ficaram em branco no Word.');
+  if (r.imagens) nota.push(r.imagens + ' imagem(ns) JPEG foram para o Word, no fim do texto da página onde estavam (a posição exata não é mantida).');
+  if (fig.ignoradas) nota.push(fig.ignoradas + ' imagem(ns) em outro formato (ou CMYK) ficaram de fora; \"converter o PDF em JPG\" traz as páginas inteiras.');
+  if (fig.limite) nota.push('Passou de 60 imagens ou 40 MB: só as primeiras entraram.');
   if (r.giradas) nota.push(r.giradas + ' página(s) estão giradas no PDF; confira a ordem das linhas.');
   return { ok: true,
-    texto: 'Converti ' + ps.length + ' página(s) em um Word editável (' + r.paragrafos + ' parágrafo(s)). O texto, os títulos, os recuos e as colunas foram reconstruídos pela posição; fonte vira Arial, e imagens, desenhos e linhas de tabela não vêm junto. Abra o Word e confira o resultado.' + (nota.length ? ' ' + nota.join(' ') : ''),
+    texto: 'Converti ' + ps.length + ' página(s) em um Word editável (' + r.paragrafos + ' parágrafo(s)). O texto, os títulos, os recuos e as colunas foram reconstruídos pela posição; fonte vira Arial; desenhos e linhas de tabela não vêm junto. Abra o Word e confira o resultado.' + (nota.length ? ' ' + nota.join(' ') : ''),
     arquivos: [{ nome: maisNomeBase(nome) + '.docx', bytes: r.bytes, tipo: DOCX_TIPO, paginas: ps.length }] };
 }
 
@@ -580,7 +618,7 @@ async function maisPdfPorImagens(deps, doc, degrau) {
 export async function comprimirPdf(deps, bytes, opcoes, nome) {
   var o = opcoes || {}, orig = maisBytes(bytes).length, doc = await maisAbrirLib(deps, bytes), melhor;
   var alvo = Number(o.alvoMB) > 0 ? Math.round(Number(o.alvoMB) * 1048576) : 0;
-  var avisa = function (t) { if (typeof deps.progresso === 'function') { try { deps.progresso(t); } catch (e) { /* ignora */ } } };
+  var avisa = function (t, feito, total) { if (typeof deps.progresso === 'function') { try { deps.progresso(t, feito, total); } catch (e) { /* ignora */ } } };
   if (alvo && orig <= alvo) return { ok: true, texto: 'O arquivo já tem ' + maisTam(orig) + ', dentro do limite de ' + maisMB(o.alvoMB) + ' MB. Não precisei mexer nele.', arquivos: [], coube: true };
   doc.setTitle(''); doc.setAuthor(''); doc.setSubject(''); doc.setKeywords([]); doc.setCreator('Paulus'); doc.setProducer('Paulus');
   melhor = new Uint8Array(await doc.save({ useObjectStreams: true }));
@@ -590,7 +628,7 @@ export async function comprimirPdf(deps, bytes, opcoes, nome) {
     if (typeof deps.renderizar !== 'function') return { ok: false, texto: 'Comprimir por imagem só funciona no navegador do app.' };
     var passos = alvo ? MAIS_ESCADA_COMPRESSAO : [{ escala: o.escala || 1.3, qualidade: o.qualidade || 0.6 }];
     for (var k = 0; k < passos.length; k++) {
-      if (alvo) avisa('Testando qualidade ' + (k + 1) + ' de ' + passos.length + ' (meta: até ' + maisMB(o.alvoMB) + ' MB)…');
+      if (alvo) avisa('Testando qualidade ' + (k + 1) + ' de ' + passos.length + ' (meta: até ' + maisMB(o.alvoMB) + ' MB)…', k, passos.length);
       var viaImg = await maisPdfPorImagens(deps, doc, passos[k]);
       testadas++;
       if (viaImg.length < melhor.length) { melhor = viaImg; modo = 'imagem'; }

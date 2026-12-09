@@ -71,16 +71,33 @@ function pwParagrafoXml(p, corpo) {
   return '<w:p>' + (ppr || p.quebra ? '<w:pPr>' + (p.quebra ? '<w:pageBreakBefore/>' : '') + (p.titulo ? '<w:keepNext/>' : '') + ppr + '</w:pPr>' : '') + runs + '</w:p>';
 }
 
-export async function montarDocx(JSZip, paginas, nome) {
-  var tams = [];
+// Parágrafo com uma imagem JPEG (rId = relação em word/_rels/document.xml.rels). Cabe na largura útil da página, sem deformar.
+function pwImagemXml(im, n, rId, larguraUtil, alturaUtil) {
+  var w = Math.max(1, im.w) * 9525, h = Math.max(1, im.h) * 9525, k = Math.min(1, (larguraUtil * 635) / w, (alturaUtil * 635) / h);
+  var cx = Math.max(9525, Math.round(w * k)), cy = Math.max(9525, Math.round(h * k));
+  return '<w:p><w:pPr><w:keepNext/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + n + '" name="Imagem ' + n + '"/>'
+    + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + '<pic:nvPicPr><pic:cNvPr id="' + n + '" name="imagem' + n + '.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + rId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+    + '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+}
+
+// imagens (opcional): { [número da página]: [{ bytes, w, h }] }, só JPEG. Cada página leva suas imagens depois do texto, na ordem em que o PDF as guarda.
+export async function montarDocx(JSZip, paginas, nome, imagens) {
+  var tams = [], midias = [], imgPorPag = imagens || {};
   paginas.forEach(function (pg) { pg.itens.forEach(function (it) { tams.push(it.h || 10); }); });
   var corpoMed = pwMediana(tams), xml = '', paragrafos = 0, semTexto = 0, giradas = 0, primeira = true;
   paginas.forEach(function (pg) {
     if (pg.rotacao) giradas++;
-    var linhas = pwLinhas(pg.itens);
+    var linhas = pwLinhas(pg.itens), figuras = imgPorPag[pg.pagina] || [];
+    var larguraUtil = Math.max(1000, Math.round((pg.largura || 595) * 20) - 2268), alturaUtil = Math.max(1000, Math.round((pg.altura || 842) * 20) - 2268);
+    function figurasXml() {
+      var o = '';
+      figuras.forEach(function (im) { midias.push(im); o += pwImagemXml(im, midias.length, 'rIdImg' + midias.length, larguraUtil, alturaUtil); paragrafos++; });
+      return o;
+    }
     if (!linhas.length) {
-      semTexto++;
-      xml += '<w:p>' + (primeira ? '' : '<w:pPr><w:pageBreakBefore/></w:pPr>') + '</w:p>';
+      if (!figuras.length) semTexto++;
+      xml += '<w:p>' + (primeira ? '' : '<w:pPr><w:pageBreakBefore/></w:pPr>') + '</w:p>' + figurasXml();
       primeira = false; paragrafos++;
       return;
     }
@@ -99,20 +116,22 @@ export async function montarDocx(JSZip, paginas, nome) {
     paras[0].quebra = !primeira;
     primeira = false;
     paras.forEach(function (p) { xml += pwParagrafoXml(p); paragrafos++; });
+    xml += figurasXml();
   });
   var pgW = paginas.length && paginas[0].largura ? Math.round(paginas[0].largura * 20) : 11906;
   var pgH = paginas.length && paginas[0].altura ? Math.round(paginas[0].altura * 20) : 16838;
-  var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+  var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>'
     + xml + '<w:sectPr><w:pgSz w:w="' + pgW + '" w:h="' + pgH + '"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>';
   var zip = new JSZip();
-  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
+  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + (midias.length ? '<Default Extension="jpg" ContentType="image/jpeg"/>' : '') + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
   zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
   zip.file('word/document.xml', doc);
-  zip.file('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  zip.file('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' + midias.map(function (m, i) { return '<Relationship Id="rIdImg' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/imagem' + (i + 1) + '.jpg"/>'; }).join('') + '</Relationships>');
+  midias.forEach(function (m, i) { zip.file('word/media/imagem' + (i + 1) + '.jpg', m.bytes); });
   zip.file('word/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="' + Math.max(16, Math.min(40, Math.round(corpoMed * 2))) + '"/><w:lang w:val="pt-BR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>');
   zip.file('docProps/core.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>' + pwXml(nome || 'documento') + '</dc:title></cp:coreProperties>');
   var bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-  return { bytes: bytes, paragrafos: paragrafos, semTexto: semTexto, giradas: giradas };
+  return { bytes: bytes, paragrafos: paragrafos, semTexto: semTexto, giradas: giradas, imagens: midias.length };
 }
 
 // ------------------------------------------------------------------ Word -> PDF

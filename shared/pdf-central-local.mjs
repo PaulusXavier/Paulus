@@ -215,7 +215,7 @@ export const CENTRAL_PDF_FERRAMENTAS = [
     { nome: 'tamanho', rotulo: 'Tamanho da página', tipo: 'opcao', padrao: 'a4', opcoes: [['a4', 'A4 (com margem)'], ['foto', 'Do tamanho da foto']] }] },
   { id: 'imagensDentro', grupo: 'converter', rotulo: 'Extrair as fotos do PDF', via: 'mais', precisa: 'um', descricao: 'Tira as imagens que estão dentro do arquivo.', campos: [] },
 
-  { id: 'pdfWord', grupo: 'converter', rotulo: 'PDF → Word', via: 'mais', precisa: 'um', descricao: 'Gera um .docx editável com o texto do PDF (títulos, recuos e colunas reconstruídos pela posição). Imagens, desenhos e linhas de tabela não vêm junto. Em PDF escaneado, usa OCR. Confira o resultado.', campos: [] },
+  { id: 'pdfWord', grupo: 'converter', rotulo: 'PDF → Word', via: 'mais', precisa: 'um', descricao: 'Gera um .docx editável com o texto do PDF (títulos, recuos e colunas reconstruídos pela posição). As imagens JPEG vão no fim do texto de cada página; desenhos e linhas de tabela não vêm junto. Em PDF escaneado, usa OCR. Confira o resultado.', campos: [] },
   { id: 'wordPdf', grupo: 'converter', rotulo: 'Word → PDF', via: 'mais', precisa: 'um', descricao: 'Anexe um arquivo Word (.docx) e receba um PDF: texto, negrito, listas, tabelas e imagens PNG/JPG. A fonte vira Helvetica e a paginação pode mudar. Confira o resultado.', campos: [] },
 
   { id: 'textoPdf', grupo: 'converter', rotulo: 'Texto → PDF', via: 'mais', precisa: 'nenhum', descricao: 'Escreva ou cole um texto e receba um PDF em A4, com letra simples. Não precisa de arquivo.', campos: [
@@ -540,6 +540,30 @@ function cpArquivosServem(f, ctx) {
   if (f.id === 'fotos') { if (n - pdfs < 1) return 'Anexe pelo menos uma foto (JPG ou PNG).'; return ''; }
   if (f.precisa !== 'varios' && f.id !== 'juntar' && pdfs < 1) return 'Esta ferramenta trabalha com PDF. Anexe um arquivo .pdf.';
   return '';
+}
+
+// Tarjar pelo teclado (sem arrastar). A tela guarda um retângulo em fração da página, { x, y, w, h } (0 a 1), e chama esta função a cada tecla.
+//   setas = mover · Shift+setas = mudar o tamanho (→/← largura, ↓/↑ altura) · Ctrl ou ⌘ = passo maior · Enter ou espaço = criar o retângulo ou confirmar a tarja
+//   Esc = cancelar o retângulo · Delete ou Backspace = cancelar o retângulo, ou desfazer a última área se não houver retângulo.
+// Devolve null para tecla que não é dela (a tela não deve bloquear a tecla) ou { cx, acao }: acao = 'criar' | 'mover' | 'confirmar' | 'cancelar' | 'desfazer'.
+export const TARJA_TECLADO_INICIAL = { x: 0.35, y: 0.45, w: 0.3, h: 0.04 };
+export function tarjaPorTecla(cx, tecla, mods) {
+  var m = mods || {}, passo = (m.ctrl || m.meta) ? 0.05 : 0.01, MINW = 0.01, MINH = 0.005;
+  function dentro(c) {
+    var w = Math.max(MINW, Math.min(1, c.w)), h = Math.max(MINH, Math.min(1, c.h));
+    return { x: Math.max(0, Math.min(1 - w, c.x)), y: Math.max(0, Math.min(1 - h, c.y)), w: w, h: h };
+  }
+  var setas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  if (setas[tecla]) {
+    var c = cx ? { x: cx.x, y: cx.y, w: cx.w, h: cx.h } : { x: TARJA_TECLADO_INICIAL.x, y: TARJA_TECLADO_INICIAL.y, w: TARJA_TECLADO_INICIAL.w, h: TARJA_TECLADO_INICIAL.h };
+    if (!cx) return { cx: dentro(c), acao: 'criar' };
+    if (m.shift) { c.w += setas[tecla][0] * passo; c.h += setas[tecla][1] * passo; } else { c.x += setas[tecla][0] * passo; c.y += setas[tecla][1] * passo; }
+    return { cx: dentro(c), acao: 'mover' };
+  }
+  if (tecla === 'Enter' || tecla === ' ') return cx ? { cx: dentro(cx), acao: 'confirmar' } : { cx: dentro(TARJA_TECLADO_INICIAL), acao: 'criar' };
+  if (tecla === 'Escape') return cx ? { cx: null, acao: 'cancelar' } : null;
+  if (tecla === 'Delete' || tecla === 'Backspace') return cx ? { cx: null, acao: 'cancelar' } : { cx: null, acao: 'desfazer' };
+  return null;
 }
 
 export function montarPedidoCentral(id, valores, ctx) {

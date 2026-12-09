@@ -773,6 +773,8 @@ export function consultaComContexto(pergunta, historico) {
 export function fonteDe(trecho, achado) {
   const f = { documento: trecho.titulo || trecho.doc, norma: trecho.norma, ano: trecho.ano, referencia: trecho.referencia };
   if (trecho.tipo && trecho.tipo !== 'norma') f.tipo = trecho.tipo;
+  // revisao: 'conferido' (conferida com o original) ou 'pendente' (ainda não); a tela mostra o selo
+  if (trecho.revisao === 'conferido' || trecho.revisao === 'pendente') f.revisao = trecho.revisao;
   // aderencia (só quando a seleção a calculou): o quanto o trecho responde ESTA pergunta (alta, media, baixa)
   if (achado && achado.aderencia) f.aderencia = achado.aderencia;
   return f;
