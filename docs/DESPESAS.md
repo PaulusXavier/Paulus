@@ -94,3 +94,9 @@ Em **Agenda → Avisos**, a opção **Vencimento das despesas, às [hora]** (pad
 - **Resumo → Contas que subiram**: último pagamento 15% ou mais acima da média dos até 3 anteriores.
 - **Resumo → Ano contra ano**: só meses fechados (tudo pago) nos dois anos.
 - **Contas → Renda, reserva e meta**: a meta de guardar por mês aparece na barra de renda da aba Mês.
+
+## Atenção (aba Mês e chat)
+No mês atual, o card **Atenção** reúne o que merece olhar, do mais urgente ao menos: despesas em atraso, o que vence hoje e amanhã, despesas da semana ainda sem valor, contas que subiram, orçamento perto do limite ou estourado, renda comprometida, meta de guardar, reserva abaixo de 3 meses e, como informação, comparação com o mês anterior, o valor do mesmo mês no ano passado e reajustes ou términos nos próximos meses. Sem alertas, mostra "Tudo em ordem". No chat: "como estão minhas contas?" ou "alertas das despesas".
+
+## Firebase
+A sincronização usa só `paulus_despesas/{uid}/dados/contas`, coberta pela regra `match /paulus_despesas/{uid}/dados/{doc}`. As regras do projeto do Paulus (`paulus_notas`, `paulus_apto`, `paulus_despesas`) não precisam mudar para nada do que foi acrescentado.
