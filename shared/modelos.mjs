@@ -47,6 +47,23 @@ export const MODELOS_3D = [
       'modo plano, nomes ligados ou desligados e bússola'
     ],
     assuntos: ['roraima', 'mapa', 'municipios', 'estado de roraima']
+  },
+  {
+    id: 'mapa-boa-vista',
+    nome: 'Boa Vista 3D · Edição Didática',
+    versao: 'v1',
+    arquivo: 'mapa-boa-vista-3d-didatico-v1.html',
+    resumo: 'Mapa 3D dos bairros de Boa Vista: a altura e a cor mostram quantos lugares com nome (saúde, escolas, assistência social...) há em cada bairro no OpenStreetMap, a área ou os lugares por km², com ficha de cada bairro, ranking, lições guiadas e desafio.',
+    recursos: [
+      'mapa 3D dos bairros com arraste, giro e zoom (mouse, toque e teclado)',
+      'altura e cor por lugares mapeados, saúde, escolas e creches, assistência social, área ou lugares por km²',
+      'ficha de cada bairro (o que está mapeado, área, notas sobre a cidade)',
+      'ranking ordenável pelo mesmo critério',
+      'lições guiadas (plano em leque de 1944, Centro, crescimento da cidade, uso no serviço)',
+      'desafio com perguntas e jogo de achar o bairro no mapa',
+      'modo plano, nomes ligados ou desligados, grade de 2 km e bússola'
+    ],
+    assuntos: ['boa vista', 'bairros', 'bairro', 'cidade de boa vista']
   }
 ];
 
@@ -73,6 +90,10 @@ function achaTema(norm) {
 
 const MODELO_SOLAR = () => MODELOS_3D.find((m) => m.id === 'sistema-solar');
 const MODELO_MAPA = () => MODELOS_3D.find((m) => m.id === 'mapa-roraima');
+const MODELO_MAPA_BV = () => MODELOS_3D.find((m) => m.id === 'mapa-boa-vista');
+// "mapa 3d de boa vista" e "maquete 3d dos bairros" são a cidade; "mapa 3d de roraima" (ou dos municípios) segue sendo o estado
+// ("mapa 3d dos bairros" sem outra cidade também é Boa Vista; "bairros de Manaus" não)
+function ehBoaVista(norm, tema) { return (/\bboa vista\b/.test(norm) && !/\b(roraima|municipio|municipios)\b/.test(norm)) || /^(?:(?:os|as)\s+)?bairros?$/.test(tema); }
 
 // "mapa 3d de roraima" -> 'roraima'; "modelo 3d do mapa de roraima" -> 'roraima'; "mapa 3d" -> ''
 function temaDoMapa(norm, tema) {
@@ -99,7 +120,7 @@ export function lerPedidoDeModelo(texto) {
   const temVerbo = RE_ENVIO.test(norm), curto = norm.split(' ').length <= 8;
   // "faça um mapa 3d de roraima como o do sistema solar" é mapa; "mapa do sistema solar 3d" continua sendo o Sistema Solar
   const ehMapa = (tem3d || RE_MAQUETE.test(norm)) && !/\b(mental|mentais|conceitual|conceituais)\b/.test(norm)
-    && (/\b(roraima|municipio|municipios)\b/.test(norm) || (RE_MAPA.test(norm) && !solar));
+    && (/\b(roraima|municipio|municipios|boa vista|bairros?)\b/.test(norm) || (RE_MAPA.test(norm) && !solar));
   let pedido = false;
   if (ehMapa) pedido = temVerbo || curto;                                               // "mapa 3D de Roraima", "me manda o mapa em 3d"
   else if (tem3d && temModelo) pedido = temVerbo || curto;                                   // "modelo 3D do corpo humano" também vale como pedido
@@ -109,6 +130,7 @@ export function lerPedidoDeModelo(texto) {
   const tema = achaTema(norm);
   if (ehMapa) {
     const t = temaDoMapa(norm, tema);
+    if (ehBoaVista(norm, t)) return { modelo: MODELO_MAPA_BV(), tema: t, novoTema: '' };
     return { modelo: MODELO_MAPA(), tema: t, novoTema: ehMapaDeRoraima(t) ? '' : temaComAcento(texto, norm, t) };
   }
   const base = MODELO_SOLAR();
@@ -136,11 +158,17 @@ export function urlDoModelo(modelo, pasta) {
 export function respostaDeModelo(texto) {
   const p = lerPedidoDeModelo(texto);
   if (!p) return null;
-  const m = p.modelo, mapa = m.id === 'mapa-roraima';
+  const m = p.modelo, mapa = m.id === 'mapa-roraima' || m.id === 'mapa-boa-vista';
   const base = 'Tenho um modelo-base pronto: ' + m.nome + ' (' + m.versao + '). ' + m.resumo + '\n\n'
     + 'É um arquivo único (.html): abre no navegador do celular ou do computador, sem internet e sem instalar nada. '
     + 'Ele traz: ' + m.recursos.join('; ') + '.';
   if (!p.novoTema) {
+    if (m.id === 'mapa-boa-vista') {
+      return {
+        texto: base + '\n\nUse o botão para baixar. Contornos e lugares vêm do OpenStreetMap, já guardados no Paulus; a área é calculada do contorno e os lugares por km² são calculados no próprio mapa. O mapa conta lugares com nome, não serviços oficiais: para endereço e telefone, use o diretório do Argo.',
+        modelo: m, novoTema: '', avisos: ['O arquivo é entregue pronto, direto do Paulus, sem passar pela IA. A altura é exagerada para comparar e não representa relevo. O OpenStreetMap é colaborativo e incompleto: mais lugares mapeados não quer dizer mais serviço, e bairro cinza está sem registro (não é zero). Loteamentos e conjuntos sem contorno próprio ficam de fora. Só contagem por bairro, sem dado de pessoa.']
+      };
+    }
     if (mapa) {
       return {
         texto: base + '\n\nUse o botão para baixar. Os números (população do Censo 2022, área e percentual indígena) vêm do arquivo do Argo; a densidade é calculada no próprio mapa. Para trocar ou acrescentar dados, peça "dados do modelo 3D" que eu explico os campos e escrevo o que você quiser.',
