@@ -129,8 +129,8 @@
     var orcamento = +e.orcamento > 0 ? arred(Math.min(+e.orcamento, 1e8)) : 0;
     var orcCat = {};
     if (e.orcCat && typeof e.orcCat === 'object') CATS.forEach(function (c) { var v = +e.orcCat[c]; if (v > 0) orcCat[c] = arred(Math.min(v, 1e8)); });
-    var renda = +e.renda > 0 ? arred(Math.min(+e.renda, 1e9)) : 0, reserva = +e.reserva > 0 ? arred(Math.min(+e.reserva, 1e10)) : 0;
-    return { contas: contas, semeados: semeados, pag: pag, extras: extras, orcamento: orcamento, orcCat: orcCat, renda: renda, reserva: reserva, atualizado: +e.atualizado || 0 };
+    var renda = +e.renda > 0 ? arred(Math.min(+e.renda, 1e9)) : 0, reserva = +e.reserva > 0 ? arred(Math.min(+e.reserva, 1e10)) : 0, meta = +e.meta > 0 ? arred(Math.min(+e.meta, 1e9)) : 0;
+    return { contas: contas, semeados: semeados, pag: pag, extras: extras, orcamento: orcamento, orcCat: orcCat, renda: renda, reserva: reserva, meta: meta, atualizado: +e.atualizado || 0 };
   }
 
   // Acrescenta uma única vez as despesas de SEMEAR (TIM, academia) a quem já tem dados; o que for excluído depois não volta.
@@ -357,7 +357,7 @@
   function planejamento(estado, hoje) {
     var e = normalizar(estado), r = resumoMes(itensDoMes(e, mesDe(hoje), hoje)), comp = arred(r.total + r.estimado), pr = projecao(e, hoje, 12);
     return {
-      renda: e.renda, reserva: e.reserva, comprometido: comp, sobra: e.renda > 0 ? arred(e.renda - comp) : 0, pct: e.renda > 0 ? Math.round(comp / e.renda * 100) : 0,
+      renda: e.renda, reserva: e.reserva, meta: e.meta, comprometido: comp, sobra: e.renda > 0 ? arred(e.renda - comp) : 0, pct: e.renda > 0 ? Math.round(comp / e.renda * 100) : 0,
       mediaMensal: pr.media, mesesReserva: e.reserva > 0 && pr.media > 0 ? Math.round(e.reserva / pr.media * 10) / 10 : 0
     };
   }
@@ -408,6 +408,7 @@
     if (sync.temporizador) clearTimeout(sync.temporizador);
     sync.temporizador = setTimeout(enviar, 700);
     marcarBotao();
+    try { if (window.PaulusAgenda && window.PaulusAgenda.avisosMudaram) window.PaulusAgenda.avisosMudaram(); } catch (e) { /* sem agenda */ }   // reagenda os avisos de vencimento
   }
   function carregarNuvem(silencioso) {
     if (sync.carregando || sync.temporizador) return; sync.carregando = true;
@@ -446,6 +447,7 @@
   }
   function rotuloLink(c) { return c.id === APTO_ID ? '🧾 Pegar boleto (Obra Prima)' : c.link === AMBAR ? '⚡ Abrir a Âmbar' : '🔗 Abrir o site'; }
   function marcarBotao() {
+    if (typeof document === 'undefined') return;
     var b = document.getElementById('dp'); if (!b) return;
     try { b.classList.toggle('has-alert', atrasadasGeral(estado, hojeData()).length > 0); } catch (e) { /* ok */ }
   }
@@ -768,7 +770,8 @@
     return h('div', { class: 'dp-orc ' + cls }, [
       h('div', { class: 'dp-prog-t' }, [h('span', { text: 'Renda do mês' }), h('b', { text: moeda(pl.comprometido) + ' de ' + moeda(pl.renda) })]),
       h('div', { class: 'dp-barra', role: 'img', 'aria-label': 'Despesas fixas comprometem ' + pl.pct + '% da renda' }, [h('i', { style: 'width:' + Math.min(100, pl.pct) + '%' })]),
-      h('small', { text: pl.pct + '% da renda já está comprometido. ' + (pl.sobra >= 0 ? 'Sobram ' + moeda(pl.sobra) + ' para o resto do mês.' : 'Faltam ' + moeda(-pl.sobra) + ': as despesas passam da renda.') })
+      h('small', { text: pl.pct + '% da renda já está comprometido. ' + (pl.sobra >= 0 ? 'Sobram ' + moeda(pl.sobra) + ' para o resto do mês.' : 'Faltam ' + moeda(-pl.sobra) + ': as despesas passam da renda.') }),
+      pl.meta > 0 ? h('small', { text: pl.sobra >= pl.meta ? 'Meta de guardar ' + moeda(pl.meta) + ': dá para cumprir e ainda sobram ' + moeda(pl.sobra - pl.meta) + '.' : 'Meta de guardar ' + moeda(pl.meta) + ': faltam ' + moeda(pl.meta - Math.max(0, pl.sobra)) + ' para chegar lá.' }) : null
     ]);
   }
   // Próximos 30 dias: o que vence daqui para a frente, de qualquer mês, por semana.
@@ -1047,13 +1050,14 @@
 
     var inRenda = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(estado.renda), placeholder: 'ex.: 6500,00', 'aria-label': 'Renda líquida mensal em reais' });
     var inReserva = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(estado.reserva), placeholder: 'ex.: 12000,00', 'aria-label': 'Reserva de emergência em reais' });
-    function gravarRenda() { var a = lerNum(inRenda.value), b = lerNum(inReserva.value); mudar(a > 0 || b > 0 ? 'Renda e reserva salvas.' : 'Renda e reserva removidas.', function () { estado.renda = a > 0 ? arred(a) : 0; estado.reserva = b > 0 ? arred(b) : 0; }); }
-    [inRenda, inReserva].forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); gravarRenda(); } }); });
+    var inMeta = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(estado.meta), placeholder: 'ex.: 500,00', 'aria-label': 'Meta de economia por mês em reais' });
+    function gravarRenda() { var a = lerNum(inRenda.value), b = lerNum(inReserva.value), m = lerNum(inMeta.value); mudar(a > 0 || b > 0 || m > 0 ? 'Renda, reserva e meta salvas.' : 'Renda, reserva e meta removidas.', function () { estado.renda = a > 0 ? arred(a) : 0; estado.reserva = b > 0 ? arred(b) : 0; estado.meta = m > 0 ? arred(m) : 0; }); }
+    [inRenda, inReserva, inMeta].forEach(function (i) { i.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); gravarRenda(); } }); });
     f.appendChild(h('section', { class: 'dp-bloco' }, [
-      h('h3', { text: 'Renda e reserva (opcional)' }),
-      h('div', { class: 'dp-form' }, [h('label', {}, [h('span', { text: 'Renda líquida mensal (R$)' }), inRenda]), h('label', {}, [h('span', { text: 'Reserva de emergência (R$)' }), inReserva])]),
+      h('h3', { text: 'Renda, reserva e meta (opcional)' }),
+      h('div', { class: 'dp-form' }, [h('label', {}, [h('span', { text: 'Renda líquida mensal (R$)' }), inRenda]), h('label', {}, [h('span', { text: 'Reserva de emergência (R$)' }), inReserva]), h('label', {}, [h('span', { text: 'Meta de guardar por mês (R$)' }), inMeta])]),
       h('div', { class: 'dp-edit-b' }, [h('button', { type: 'button', class: 'dp-btn pri', text: 'Salvar', on: { click: gravarRenda } })]),
-      h('p', { class: 'dp-nota', text: 'Com a renda, a aba Mês mostra quanto dela já está comprometido e quanto sobra. Com a reserva, o Resumo mostra por quantos meses ela cobre as despesas. Os valores ficam só no seu aparelho e na sua conta do Firebase; nada vai para a IA.' })
+      h('p', { class: 'dp-nota', text: 'Com a renda, a aba Mês mostra quanto dela já está comprometido e quanto sobra. Com a meta, a aba Mês mostra se dá para guardar esse valor. Com a reserva, o Resumo mostra por quantos meses ela cobre as despesas. Os valores ficam só no seu aparelho e na sua conta do Firebase; nada vai para a IA.' })
     ]));
     var orc = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(estado.orcamento), placeholder: 'ex.: 3500,00', 'aria-label': 'Orçamento mensal em reais' });
     function gravarOrc() { var v = lerNum(orc.value); mudar(v > 0 ? 'Orçamento definido em ' + moeda(v) + '.' : 'Orçamento removido.', function () { estado.orcamento = v > 0 ? arred(v) : 0; }); }
@@ -1134,6 +1138,21 @@
         mini('Atraso médio', pt.atrasadas ? pt.mediaAtraso + (pt.mediaAtraso === 1 ? ' dia' : ' dias') : (pt.pagas ? 'nenhum' : '—'), pt.atrasadas ? pt.atrasadas + (pt.atrasadas === 1 ? ' paga fora do prazo' : ' pagas fora do prazo') + ' (maior: ' + pt.maior + (pt.maior === 1 ? ' dia)' : ' dias)') : ''),
         mini('Este mês vs anterior', totAnt > 0 && totAtu > 0 ? (varMes > 0 ? '▲ ' : (varMes < 0 ? '▼ ' : '')) + Math.abs(varMes) + '%' : '—', totAnt > 0 ? mesCurto(ant.chave) + ': ' + moeda(totAnt) : 'sem mês anterior para comparar')
       ]), h('p', { class: 'dp-nota', text: 'Pagas em dia: pagamentos feitos até o vencimento. A comparação soma o que foi pago e o que falta pagar pelo valor padrão.' })]));
+    }
+
+    var sobem = contasQueSubiram(estado, hoje, 15);
+    if (sobem.length) {
+      f.appendChild(h('section', { class: 'dp-bloco' }, [h('h3', { text: 'Contas que subiram' })].concat(sobem.slice(0, 6).map(function (x) {
+        return h('div', { class: 'dp-cat' }, [h('span', { text: x.nome }), h('b', { text: moeda(x.ultimo) + ' · ▲ ' + x.pct + '%' }), h('small', { text: mesCurto(x.mes) + ': ' + moeda(x.ultimo) + ' contra a média de ' + moeda(x.media) + ' dos pagamentos anteriores (+' + moeda(x.extra) + ').' })]);
+      })).concat([h('p', { class: 'dp-nota', text: 'Mostra despesas cujo último pagamento ficou 15% ou mais acima da média dos até 3 anteriores. Confira se houve consumo maior, multa ou cobrança indevida.' })])));
+    }
+    var aa = anoAAno(estado, hoje);
+    if (aa.meses.length) {
+      f.appendChild(h('section', { class: 'dp-bloco' }, [h('h3', { text: aa.ano + ' contra ' + (aa.ano - 1) }), h('div', { class: 'dp-minis' }, [
+        mini('Este ano', moeda(aa.totalAtual), aa.meses.length + (aa.meses.length === 1 ? ' mês fechado' : ' meses fechados')),
+        mini('Ano passado', moeda(aa.totalAnterior), 'mesmos meses'),
+        mini('Diferença', (aa.pct > 0 ? '▲ ' : (aa.pct < 0 ? '▼ ' : '')) + Math.abs(aa.pct) + '%', moeda(Math.abs(arred(aa.totalAtual - aa.totalAnterior))) + (aa.totalAtual >= aa.totalAnterior ? ' a mais' : ' a menos'), aa.pct > 0 ? 'erro' : (aa.pct < 0 ? 'ok' : ''))
+      ]), h('p', { class: 'dp-nota', text: 'Compara só os meses em que todas as despesas estão pagas, nos dois anos.' })]));
     }
 
     var cats = {}; hist.forEach(function (x) { Object.keys(x.porCat).forEach(function (c) { cats[c] = arred((cats[c] || 0) + x.porCat[c]); }); });
@@ -1432,7 +1451,280 @@
     setInterval(function () { if (sync.sujo && sync.ligado && !sync.temporizador) enviar(); else if (aberto && !document.hidden) carregarNuvem(true); }, 60000);
   }
 
+
+  // ---------------------------------------------------------------- análise (contas que subiram, ano contra ano)
+  // Contas que subiram: o último valor pago contra a média dos até 3 pagamentos anteriores.
+  // Só entra se o último pagamento é recente (até 2 ciclos atrás), subiu "lim"% ou mais e a diferença é de pelo menos R$ 1.
+  function contasQueSubiram(estado, hoje, lim) {
+    lim = lim || 15;
+    var e = comApto(normalizar(estado)), fim = mesDe(hoje), out = [];
+    e.contas.forEach(function (c) {
+      var fr = c.freq || 1, vals = [], i, k, p, max = fr > 1 ? 36 : 12;
+      for (i = 0; i <= max && vals.length < 4; i++) { k = deslocar(fim, -i); p = (e.pag[k] || {})[c.id]; if (p && p.v > 0) vals.push({ mes: k, v: p.v }); }
+      if (vals.length < 2 || vals[0].mes < deslocar(fim, -2 * fr)) return;
+      var ant = vals.slice(1), media = arred(ant.reduce(function (s, x) { return s + x.v; }, 0) / ant.length), pct = pctVar(vals[0].v, media);
+      if (pct >= lim && vals[0].v - media >= 1) out.push({ id: c.id, nome: c.nome, mes: vals[0].mes, ultimo: vals[0].v, media: media, pct: pct, extra: arred(vals[0].v - media) });
+    });
+    out.sort(function (a, b) { return b.pct - a.pct; });
+    return out;
+  }
+
+  // Este ano contra o ano passado, mês a mês, só nos meses "fechados" (todas as despesas pagas) dos dois anos.
+  function anoAAno(estado, hoje) {
+    var e = comApto(normalizar(estado)), ano = hoje.getFullYear(), mAtual = hoje.getMonth() + 1, meses = [], ta = 0, tp = 0, m;
+    function fechado(k) { var r = resumoMes(itensDoMes(e, k, hoje)); return r.n > 0 && r.abertas === 0 ? r.pago : 0; }
+    for (m = 1; m <= mAtual; m++) {
+      var a = fechado(chaveMes(ano, m)), p = fechado(chaveMes(ano - 1, m));
+      if (a > 0 && p > 0) { meses.push({ mes: m, atual: a, anterior: p, pct: pctVar(a, p) }); ta += a; tp += p; }
+    }
+    return { ano: ano, meses: meses, totalAtual: arred(ta), totalAnterior: arred(tp), pct: pctVar(ta, tp) };
+  }
+
+  // ---------------------------------------------------------------- pelo chat do Paulus (tudo no aparelho, sem IA)
+  // "quanto falta pagar?", "o que vence esta semana?", "contas em atraso", "quanto gastei de energia?", "contas que subiram",
+  // "quanto sobra da renda?", "paguei a água 92,40", "paguei a luz 310 ontem", "desfazer pagamento da água".
+  // interpretarChat é pura: devolve { texto, acao } (acao = pagar/desfazer, aplicada por chat()) ou null quando a frase não é sobre as despesas.
+  var SINONIMOS = {
+    agua: ['agua', 'esgoto', 'caern', 'caer'], energia: ['energia', 'luz', 'eletrica', 'ambar'], internet: ['internet', 'wifi', 'wi-fi', 'fibra', 'banda larga'],
+    aluguel: ['aluguel'], tim: ['tim', 'telefone', 'celular'], academia: ['academia'], 'apto-parcela': ['apartamento', 'apto', 'obra prima']
+  };
+  var STOP = { de: 1, da: 1, do: 1, e: 1, a: 1, o: 1, das: 1, dos: 1, conta: 1, contas: 1, com: 1, para: 1, em: 1 };
+  function palavras(t) { return semAcento(t).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean); }
+  function temPalavra(txt, w) { return (' ' + txt + ' ').indexOf(' ' + w + ' ') >= 0; }
+  // Qual despesa a frase cita: pelo nome (palavras com 3+ letras) ou por sinônimo; empate entre duas = ambígua (null).
+  function acharConta(e, t) {
+    var txt = palavras(t).join(' '), melhor = null, nota = 0, empate = false;
+    e.contas.forEach(function (c) {
+      var pts = 0;
+      palavras(c.nome).forEach(function (w) { if (w.length >= 3 && !STOP[w] && temPalavra(txt, w)) pts += 2; });
+      (SINONIMOS[c.id] || []).forEach(function (s) { if (temPalavra(txt, palavras(s).join(' ').split(' ')[0]) && txt.indexOf(palavras(s).join(' ')) >= 0) pts += 3; });
+      if (pts > nota) { nota = pts; melhor = c; empate = false; } else if (pts === nota && pts > 0) empate = true;
+    });
+    return empate ? null : melhor;
+  }
+  // Último valor em reais da frase, sem confundir com datas ("dia 3", "03/12"). Aceita 92,40 · 1.250,50 · 310 · 92.40.
+  function numeroDe(t) {
+    var s = semAcento(t).replace(/\bdia\s+\d{1,2}\b/g, ' ').replace(/\d{1,2}\s*\/\s*\d{1,2}(?:\s*\/\s*\d{2,4})?/g, ' ');
+    var m = s.match(/\d[\d.,]*/g); if (!m) return 0;
+    var x = m[m.length - 1].replace(/[.,]+$/, ''), v;
+    if (x.indexOf(',') >= 0) v = parseFloat(x.replace(/\./g, '').replace(',', '.'));
+    else if (/^\d{1,3}(\.\d{3})+$/.test(x)) v = parseFloat(x.replace(/\./g, ''));
+    else v = parseFloat(x);
+    return v > 0 && v < 1e7 ? arred(v) : 0;
+  }
+  // Data do pagamento dita na frase: ontem, anteontem, "dia 3", "03/12"; sem nada, hoje. null = data inválida ou no futuro.
+  function dataDe(t, hoje) {
+    var s = semAcento(t), h = limpa(hoje), m, d;
+    if (/\banteontem\b/.test(s)) { d = new Date(h.getFullYear(), h.getMonth(), h.getDate() - 2); return d; }
+    if (/\bontem\b/.test(s)) { d = new Date(h.getFullYear(), h.getMonth(), h.getDate() - 1); return d; }
+    m = /\b(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*\/\s*(\d{2,4}))?\b/.exec(s);
+    if (m) { var a = m[3] ? (+m[3] < 100 ? 2000 + (+m[3]) : +m[3]) : h.getFullYear(); d = new Date(a, +m[2] - 1, +m[1]); if (d.getMonth() !== +m[2] - 1) return null; return d > h ? null : d; }
+    m = /\bdia\s+(\d{1,2})\b/.exec(s);
+    if (m) { d = new Date(h.getFullYear(), h.getMonth(), +m[1]); if (d.getMonth() !== h.getMonth()) return null; return d > h ? null : d; }
+    return h;
+  }
+  function plural(n, um, varios) { return n + ' ' + (n === 1 ? um : varios); }
+  function linhaItem(x) {
+    var v = x.previsto > 0 ? moeda(x.previsto) : (x.estimado > 0 ? '≈ ' + moeda(x.estimado) + ' (estimado)' : 'valor a informar');
+    return '• ' + x.conta.nome + ' · ' + br(x.venc) + ' · ' + v + (x.status === 'pendente' ? '' : ' · ' + textoPrazo(x.falta));
+  }
+  function listar(itens, max) {
+    max = max || 8; var l = itens.slice(0, max).map(linhaItem);
+    if (itens.length > max) l.push('… e mais ' + (itens.length - max) + '.');
+    return l;
+  }
+  function somaPrev(itens) { return arred(itens.reduce(function (s, x) { return s + (x.previsto > 0 ? x.previsto : 0); }, 0)); }
+  function semValor(itens) { return itens.filter(function (x) { return !(x.previsto > 0); }).length; }
+  function totalTxt(itens) { var t = somaPrev(itens), sv = semValor(itens); return moeda(t) + (sv ? ', ' + sv + ' sem valor informado' : ''); }
+
+  // Em aberto: o que falta no mês de "hoje" mais o que ficou atrasado de meses anteriores.
+  function emAberto(e, hoje) {
+    var k = mesDe(hoje), mesAtual = itensDoMes(e, k, hoje).filter(function (x) { return x.status !== 'paga'; });
+    var antes = atrasadasGeral(e, hoje).filter(function (x) { return x.chave < k; });
+    return antes.concat(mesAtual);
+  }
+  function textoFaltam(e, hoje) {
+    var l = emAberto(e, hoje), k = mesDe(hoje);
+    if (!itensDoMes(e, k, hoje).length && !l.length) return 'Não há despesas em ' + mesNome(k) + '.';
+    if (!l.length) return 'Tudo pago em ' + mesNome(k) + '. 🎉';
+    return [plural(l.length, 'conta falta', 'contas faltam') + ' (' + totalTxt(l) + '):'].concat(listar(l)).join('\n');
+  }
+
+  function interpretarChat(estado, texto, hoje) {
+    var e = comApto(normalizar(estado)), s = semAcento(texto).replace(/[?!.]+/g, ' ').replace(/\s+/g, ' ').trim(), k = mesDe(hoje), c = acharConta(e, texto), i, it;
+    if (!s || s.length > 200) return null;
+
+    // desfazer pagamento
+    if (/\b(desfaz\w*|desfeit\w*|cancel\w*|apag\w*|remov\w*|estorn\w*)\b/.test(s) && /\b(pagament\w*|paga|pago|baixa)\b/.test(s) && c) {
+      for (i = 0; i < 24; i++) {
+        var kk = deslocar(k, -i), pg = (e.pag[kk] || {})[c.id];
+        if (pg) { return { texto: 'Desfiz o pagamento de ' + c.nome + ' de ' + mesNome(kk) + (pg.v > 0 ? ' (' + moeda(pg.v) + ')' : '') + '. Voltou para "a pagar".', acao: { tipo: 'desfazer', chave: kk, id: c.id } }; }
+      }
+      return { texto: c.nome + ' não tem pagamento registrado nos últimos 24 meses.', acao: null };
+    }
+
+    // registrar pagamento
+    if (/\b(paguei|quitei|pagamos|dei baixa|ja paguei)\b/.test(s) && c) {
+      var d = dataDe(texto, hoje);
+      if (!d) return { texto: 'Não entendi a data. Diga, por exemplo, "paguei ' + c.nome.toLowerCase() + ' 92,40 ontem" ou "dia 3".', acao: null };
+      var abertas = [];
+      for (i = -6; i <= 0; i++) { it = itensDoMes(e, deslocar(k, i), hoje).filter(function (x) { return x.id === c.id && x.status !== 'paga'; }); abertas = abertas.concat(it); }
+      var alvo = abertas.filter(function (x) { return x.chave === k; })[0] || abertas.filter(function (x) { return x.status === 'atrasada'; })[0] || abertas[0];
+      if (!alvo) return { texto: c.nome + ' já está paga em ' + mesNome(k) + '. Se quiser corrigir, diga "desfazer pagamento da ' + c.nome.toLowerCase() + '".', acao: null };
+      var v = numeroDe(texto);
+      if (!(v > 0)) v = alvo.previsto;
+      if (!(v > 0)) {
+        var up = ultimoPago(e, c.id, alvo.chave);
+        return { texto: c.nome + ' de ' + mesNome(alvo.chave) + ' não tem valor padrão. Diga o valor: "paguei ' + c.nome.toLowerCase() + ' ' + (up ? fmtNum(up.valor) : '92,40') + '".' + (up ? ' O último pago foi ' + moeda(up.valor) + ' (' + mesCurto(up.mes) + ').' : ''), acao: null };
+      }
+      var alerta = '', med = estimativa(e, c.id, alvo.chave, (c.freq || 1) > 1 ? 36 : 12);
+      if (med > 0 && v >= med * 1.25) alerta = '\nAtenção: ' + pctVar(v, med) + '% acima da média dos últimos pagamentos (' + moeda(med) + '). Vale conferir a conta.';
+      return {
+        texto: 'Registrei: ' + c.nome + ' de ' + mesNome(alvo.chave) + ', ' + moeda(v) + ', pago em ' + br(d) + '.' + alerta,
+        acao: { tipo: 'pagar', chave: alvo.chave, id: c.id, d: dataIso(d), v: v, nome: c.nome }, desfazer: 'Se errei, diga "desfazer pagamento da ' + c.nome.toLowerCase() + '".'
+      };
+    }
+
+    var ctxDespesa = /\b(conta|contas|despesa|despesas|pagar|pagamento|pagamentos)\b/.test(s) || !!c;
+    var agendaMisturada = /\b(compromisso|compromissos|reuniao|agenda|anotac\w*|lembrete\w*|visita\w*)\b/.test(s);
+
+    // contas que subiram
+    if (/\b(subiu|subiram|aumentou|aumentaram|mais cara|mais caras|encareceu)\b/.test(s) && ctxDespesa) {
+      var sub = contasQueSubiram(e, hoje, 15);
+      if (c) sub = sub.filter(function (x) { return x.id === c.id; });
+      if (!sub.length) return { texto: (c ? c.nome + ' não subiu' : 'Nenhuma despesa subiu') + ' de forma relevante (15% ou mais sobre a média dos pagamentos anteriores).', acao: null };
+      return { texto: [plural(sub.length, 'despesa subiu', 'despesas subiram') + ' (último pago contra a média dos anteriores):'].concat(sub.slice(0, 6).map(function (x) {
+        return '• ' + x.nome + ' · ' + mesCurto(x.mes) + ' · ' + moeda(x.ultimo) + ' contra ' + moeda(x.media) + ' (▲ ' + x.pct + '%, +' + moeda(x.extra) + ')';
+      })).join('\n'), acao: null };
+    }
+
+    // ano contra ano
+    if (/\b(ano passado|ano anterior|mesmo periodo do ano|ano contra ano)\b/.test(s) && /\b(gast\w*|despesa\w*|conta\w*|paguei|pago)\b/.test(s)) {
+      var aa = anoAAno(e, hoje);
+      if (!aa.meses.length) return { texto: 'Ainda não há meses fechados (tudo pago) nos dois anos para comparar.', acao: null };
+      var t = 'Meses fechados de ' + aa.ano + ' contra ' + (aa.ano - 1) + ': ' + moeda(aa.totalAtual) + ' contra ' + moeda(aa.totalAnterior) + ' (' + (aa.pct > 0 ? '▲ ' : aa.pct < 0 ? '▼ ' : '') + Math.abs(aa.pct) + '%).';
+      return { texto: [t].concat(aa.meses.slice(-6).map(function (x) { return '• ' + CURTO[x.mes - 1] + ' · ' + moeda(x.atual) + ' contra ' + moeda(x.anterior) + ' (' + (x.pct > 0 ? '▲ ' : x.pct < 0 ? '▼ ' : '') + Math.abs(x.pct) + '%)'; })).join('\n'), acao: null };
+    }
+
+    // renda, sobra e meta de economia
+    if (/\b(renda|comprometid\w*|meta)\b/.test(s) || (/\b(sobra|sobrou|sobrando|guardar)\b/.test(s) && /\b(mes|despesa\w*|conta\w*|renda)\b/.test(s))) {
+      var pl = planejamento(e, hoje);
+      if (!(pl.renda > 0)) return { texto: 'Para eu calcular o que sobra, cadastre sua renda em Despesas → Contas → "Renda e reserva".', acao: null };
+      var L = ['Renda de ' + mesNome(k) + ': ' + moeda(pl.renda) + '. Despesas previstas: ' + moeda(pl.comprometido) + ' (' + pl.pct + '% da renda).',
+        pl.sobra >= 0 ? 'Sobram ' + moeda(pl.sobra) + '.' : 'Faltam ' + moeda(-pl.sobra) + ': as despesas passam da renda.'];
+      if (pl.meta > 0) L.push(pl.sobra >= pl.meta ? 'Meta de guardar ' + moeda(pl.meta) + ': dá para cumprir e ainda sobram ' + moeda(pl.sobra - pl.meta) + '.' : 'Meta de guardar ' + moeda(pl.meta) + ': faltam ' + moeda(pl.meta - Math.max(0, pl.sobra)) + ' para chegar lá.');
+      if (pl.mesesReserva > 0) L.push('A reserva cobre cerca de ' + String(pl.mesesReserva).replace('.', ',') + ' meses de despesas.');
+      return { texto: L.join('\n'), acao: null };
+    }
+
+    // atrasadas
+    if (/\b(atraso|atrasad\w*|vencid\w*|em aberto)\b/.test(s) && ctxDespesa && !agendaMisturada) {
+      var at = atrasadasGeral(e, hoje);
+      if (!at.length) return { texto: 'Nenhuma despesa em atraso. 👍', acao: null };
+      return { texto: [plural(at.length, 'conta em atraso', 'contas em atraso') + ' (' + totalTxt(at) + '):'].concat(listar(at)).join('\n'), acao: null };
+    }
+
+    // o que vence esta semana / nos próximos dias
+    if (/\b(vence\w*|vencimento\w*|a vencer)\b/.test(s) && /\b(semana|7 dias|sete dias|proximos dias|30 dias|proximo mes)\b/.test(s) && !agendaMisturada) {
+      var n = /\b(30 dias|proximo mes)\b/.test(s) ? 30 : 7, pd = proximosDias(e, hoje, n);
+      if (!pd.itens.length) return { texto: 'Nada vence nos próximos ' + n + ' dias.', acao: null };
+      return { texto: ['Vencem nos próximos ' + n + ' dias (' + totalTxt(pd.itens) + '):'].concat(listar(pd.itens)).join('\n'), acao: null };
+    }
+
+    // próxima conta
+    if (/\b(proxima|proximas|seguinte)\b/.test(s) && /\b(conta|contas|despesa|despesas)\b/.test(s) && !agendaMisturada) {
+      var pr = proximosDias(e, hoje, 60), at2 = atrasadasGeral(e, hoje), L2 = [];
+      if (at2.length) L2.push(plural(at2.length, 'conta já está em atraso', 'contas já estão em atraso') + ': ' + at2.slice(0, 3).map(function (x) { return x.conta.nome; }).join(', ') + (at2.length > 3 ? '…' : '') + '.');
+      if (!pr.itens.length) L2.push('Nenhuma conta a vencer nos próximos 60 dias.');
+      else { L2.push('A próxima: ' + linhaItem(pr.itens[0]).slice(2) + '.'); if (pr.itens.length > 1) L2.push('Depois:'); pr.itens.slice(1, 4).forEach(function (x) { L2.push(linhaItem(x)); }); }
+      return { texto: L2.join('\n'), acao: null };
+    }
+
+    // quanto falta pagar
+    if (/\b(falta|faltam)\s+pagar\b|\ba pagar\b|\bo que falta\b|\bquanto devo\b|\bo que devo\b|\bcontas?\s+(pendentes?|abertas?)\b|\bpendentes?\b/.test(s) && ctxDespesa && !agendaMisturada) {
+      return { texto: textoFaltam(e, hoje), acao: null };
+    }
+
+    // quanto gastei
+    if (/\bquanto\s+(eu\s+)?(ja\s+)?(gastei|paguei|gasto|pago)\b|\btotal\s+(pago|gasto|de despesas)\b/.test(s)) {
+      if (c) {
+        var h12 = historico(e, hoje, 12), tot = 0, nn = 0, doMes = 0;
+        h12.forEach(function (m) { var v2 = m.porConta[c.id]; if (v2 > 0) { tot += v2; nn++; } });
+        var atu = h12[h12.length - 1].porConta[c.id] || 0; doMes = atu;
+        if (!nn) return { texto: 'Ainda não há pagamentos de ' + c.nome + ' registrados nos últimos 12 meses.', acao: null };
+        var upg = ultimoPago(e, c.id, deslocar(k, 1));
+        return { texto: c.nome + ': ' + (doMes > 0 ? moeda(doMes) + ' pagos em ' + mesNome(k) + '; ' : 'nada pago em ' + mesNome(k) + '; ') + moeda(tot) + ' nos últimos 12 meses (média de ' + moeda(tot / nn) + ' em ' + plural(nn, 'pagamento', 'pagamentos') + ').' + (upg ? ' Último: ' + moeda(upg.valor) + ' (' + mesCurto(upg.mes) + ').' : ''), acao: null };
+      }
+      if (/\b(ano|este ano|no ano)\b/.test(s) && !/\bmes\b/.test(s)) {
+        var ha = historico(e, hoje, hoje.getMonth() + 1), ta = arred(ha.reduce(function (x, m) { return x + m.pago; }, 0));
+        return { texto: 'Em ' + hoje.getFullYear() + ' você já pagou ' + moeda(ta) + ' em despesas (' + ha.length + (ha.length === 1 ? ' mês' : ' meses') + ').', acao: null };
+      }
+      var rm = resumoMes(itensDoMes(e, k, hoje));
+      if (!rm.n) return { texto: 'Não há despesas em ' + mesNome(k) + '.', acao: null };
+      return { texto: mesNome(k) + ': ' + plural(rm.n, 'despesa', 'despesas') + ', ' + moeda(rm.pago) + ' pagos e ' + moeda(rm.aPagar) + ' a pagar (previsto no mês: ' + moeda(rm.total) + ')' + (rm.semValor ? '; ' + plural(rm.semValor, 'sem valor informado', 'sem valor informado') + '.' : '.'), acao: null };
+    }
+    return null;
+  }
+
+  function aplicarAcao(e, a) {   // usado pelos testes; no app, chat() grava com gravaPag/tirarPag (que também tratam a parcela do apartamento)
+    if (!a) return e;
+    if (a.tipo === 'pagar') (e.pag[a.chave] = e.pag[a.chave] || {})[a.id] = { d: a.d, v: a.v, o: 'Registrado pelo chat' };
+    else if (a.tipo === 'desfazer' && e.pag[a.chave]) { delete e.pag[a.chave][a.id]; if (!Object.keys(e.pag[a.chave]).length) delete e.pag[a.chave]; }
+    return e;
+  }
+
+  // Responde no chat. Devolve o texto, ou null quando a frase não é sobre despesas (o chat segue o caminho normal).
+  function chat(texto, hoje) {
+    hoje = hoje || hojeData();
+    var r = interpretarChat(estado, texto, hoje); if (!r) return null;
+    var out = r.texto;
+    if (r.acao) {
+      var a = r.acao;
+      mudar(null, function () {
+        if (a.tipo === 'pagar') gravaPag(a.chave, a.id, { d: a.d, v: a.v, o: 'Registrado pelo chat' });
+        else tirarPag(a.chave, a.id);
+      });
+      var e2 = comApto(normalizar(estado));
+      var fl = emAberto(e2, hoje);
+      out += '\n' + (fl.length ? 'Ainda ' + (fl.length === 1 ? 'falta 1 conta' : 'faltam ' + fl.length + ' contas') + ' (' + totalTxt(fl) + ').' : 'Tudo pago em ' + mesNome(mesDe(hoje)) + '. 🎉');
+      if (r.desfazer) out += '\n' + r.desfazer;
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- avisos com o app fechado (Web Push, via agenda.js)
+  // Para cada um dos próximos n dias, às "hora": o que vence hoje, o que vence em "aviso" dias (padrão: amanhã) e o que está em atraso.
+  // Só entra o que ainda não foi pago. O texto não leva valores. "o" é o texto genérico para quem escondeu o conteúdo dos avisos.
+  function avisosPush(estado, hoje, hora, n) {
+    hora = /^\d{1,2}:\d{2}$/.test(String(hora || '')) ? hora : '08:00'; n = n || 14;
+    var e = comApto(normalizar(estado)), h0 = limpa(hoje), hm = hora.split(':'), agora = hoje.getTime(), abertas = [], out = [], d, j, k0 = mesDe(h0);
+    for (j = -6; j <= 3; j++) itensDoMes(e, deslocar(k0, j), hoje).forEach(function (x) { if (x.status !== 'paga') abertas.push(x); });
+    function nomes(l, max) { var s = l.slice(0, max).join(' · '); return l.length > max ? s + ' · +' + (l.length - max) : s; }
+    for (d = 0; d < n; d++) {
+      var dia = new Date(h0.getFullYear(), h0.getMonth(), h0.getDate() + d), quando = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), +hm[0], +hm[1], 0, 0).getTime(), ik = dataIso(dia).replace(/-/g, '');
+      if (quando <= agora + 5000) continue;
+      var hojeV = abertas.filter(function (x) { return dias(dia, x.venc) === 0; });
+      var breve = abertas.filter(function (x) { var av = x.conta.aviso; return av > 0 && dias(dia, x.venc) === av; });
+      var atras = abertas.filter(function (x) { return dias(dia, x.venc) < 0; });
+      if (breve.length) {
+        out.push({ id: 'dpa' + ik, at: quando, titulo: breve.length === 1 ? 'Conta a vencer' : breve.length + ' contas a vencer',
+          corpo: nomes(breve.map(function (x) { var f = dias(dia, x.venc); return x.conta.nome + (f === 1 ? ' vence amanhã' : ' vence em ' + f + ' dias'); }), 4), o: 'Você tem contas a vencer.' });
+      }
+      if (hojeV.length) {
+        out.push({ id: 'dpv' + ik, at: quando, titulo: hojeV.length === 1 ? 'Conta vence hoje' : hojeV.length + ' contas vencem hoje',
+          corpo: nomes(hojeV.map(function (x) { return x.conta.nome; }), 4), o: 'Você tem contas que vencem hoje.' });
+      }
+      if (atras.length) {
+        out.push({ id: 'dpx' + ik, at: quando, titulo: atras.length === 1 ? 'Conta em atraso' : atras.length + ' contas em atraso',
+          corpo: nomes(atras.map(function (x) { var f = -dias(dia, x.venc); return x.conta.nome + ' (há ' + plural(f, 'dia', 'dias') + ')'; }), 4), o: 'Você tem contas em atraso.' });
+      }
+    }
+    return out;
+  }
+
   window.PaulusDespesas = {
+    contasQueSubiram: contasQueSubiram, anoAAno: anoAAno, interpretarChat: interpretarChat, chat: chat, avisosPush: avisosPush, aplicarAcao: aplicarAcao,
+    _teste: { definir: function (e) { estado = normalizar(e); }, numeroDe: numeroDe, dataDe: dataDe },
     estado: function () { return estado; },
     normalizar: normalizar, proximosDias: proximosDias, projecao: projecao, eventosFuturos: eventosFuturos, planejamento: planejamento, itensDoMes: itensDoMes, resumoMes: resumoMes, atrasadasGeral: atrasadasGeral, historico: historico,
     ultimoPago: ultimoPago, montarTexto: montarTexto, primeiroMes: primeiroMes,

@@ -1273,9 +1273,9 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
   }
   /* ---------- avisos (notificações do sistema) ---------- */
   var AVISOS = 'paulus.agenda.avisos', ENVIADOS = 'paulus.agenda.enviados', MUDO = 'paulus.agenda.saudacao-mudo', VISTO = 'paulus.agenda.saudacao-visto';
-  var prefs = { lead: 0, daily: '', mute: '', hide: false, vib: true, atTime: true, push: false, eve: '', quiet: false, qFrom: '22:00', qTo: '07:00', extras: true, manha: false }, sent = { d: '', ids: {} }, ADIADOS = 'paulus.agenda.adiados', LEMBRAR = 'paulus.agenda.lembrar';
+  var prefs = { lead: 0, daily: '', mute: '', hide: false, vib: true, atTime: true, push: false, eve: '', quiet: false, qFrom: '22:00', qTo: '07:00', extras: true, manha: false, contas: '08:00' }, sent = { d: '', ids: {} }, ADIADOS = 'paulus.agenda.adiados', LEMBRAR = 'paulus.agenda.lembrar';
   function loadPrefs() {
-    try { var p = JSON.parse(lsGet(AVISOS) || '{}'); prefs.lead = [0, 5, 15, 30, 60, 120].indexOf(+p.lead) >= 0 ? +p.lead : 0; prefs.daily = /^\d\d:\d\d$/.test(p.daily || '') ? p.daily : ''; prefs.mute = typeof p.mute === 'string' ? p.mute : ''; prefs.hide = !!p.hide; prefs.vib = p.vib !== false; prefs.atTime = p.atTime !== false; prefs.push = p.push === true; prefs.eve = /^\d\d:\d\d$/.test(p.eve || '') ? p.eve : ''; prefs.quiet = !!p.quiet; prefs.qFrom = /^\d\d:\d\d$/.test(p.qFrom || '') ? p.qFrom : '22:00'; prefs.qTo = /^\d\d:\d\d$/.test(p.qTo || '') ? p.qTo : '07:00'; prefs.extras = p.extras !== false; prefs.manha = p.manha === true; } catch (_) { /* padrão */ }
+    try { var p = JSON.parse(lsGet(AVISOS) || '{}'); prefs.lead = [0, 5, 15, 30, 60, 120].indexOf(+p.lead) >= 0 ? +p.lead : 0; prefs.daily = /^\d\d:\d\d$/.test(p.daily || '') ? p.daily : ''; prefs.mute = typeof p.mute === 'string' ? p.mute : ''; prefs.hide = !!p.hide; prefs.vib = p.vib !== false; prefs.atTime = p.atTime !== false; prefs.push = p.push === true; prefs.eve = /^\d\d:\d\d$/.test(p.eve || '') ? p.eve : ''; prefs.quiet = !!p.quiet; prefs.qFrom = /^\d\d:\d\d$/.test(p.qFrom || '') ? p.qFrom : '22:00'; prefs.qTo = /^\d\d:\d\d$/.test(p.qTo || '') ? p.qTo : '07:00'; prefs.extras = p.extras !== false; prefs.manha = p.manha === true; prefs.contas = p.contas === '' ? '' : (/^\d\d:\d\d$/.test(p.contas || '') ? p.contas : '08:00'); } catch (_) { /* padrão */ }
     try { var e = JSON.parse(lsGet(ENVIADOS) || '{}'); sent = e && e.d === key(new Date()) ? { d: e.d, ids: e.ids || {} } : { d: key(new Date()), ids: {} }; } catch (_) { sent = { d: key(new Date()), ids: {} }; }
   }
   function savePrefs() { lsSet(AVISOS, JSON.stringify(prefs)); }
@@ -1518,6 +1518,14 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
         if (!et.empty) out.push(Object.assign({ id: 'noite' + k2, at: hm2(prefs.eve, dia2), i: 'noite|' + k2 }, texto(et.title, et.body, 'Seu resumo de amanhã está pronto')));
       }
     }
+    // Vencimento das despesas (aba Despesas): vence amanhã, vence hoje e em atraso, só o que ainda não foi pago. Sem valores no texto.
+    try {
+      var DP = window.PaulusDespesas;
+      if (prefs.contas && DP && DP.avisosPush) DP.avisosPush(DP.estado(), new Date(), prefs.contas, 14).forEach(function (a) {
+        if (!okTempo(a.at)) return;
+        out.push(Object.assign({ id: a.id, at: a.at, i: a.id, w: a.at }, texto(a.titulo, a.corpo, a.o)));
+      });
+    } catch (_) { /* sem despesas */ }
     // Lembretes do chat ("me lembre às 15h de ...")
     try { var L = window.PaulusLembretes; if (L && L.pendentes) L.pendentes().forEach(function (l) { if (l.quando > now + 5000 && l.quando < now + 14 * 86400000) out.push({ id: 'l' + l.id, at: l.quando, i: l.id, l: l.id, w: l.quando, t: prefs.hide ? 'Paulus · lembrete' : 'Paulus · lembrete', b: prefs.hide ? 'Você tem um lembrete.' : l.texto }); }); } catch (_) { /* sem lembretes */ }
     out.sort(function (a, b) { return a.at - b.at; });
@@ -1663,6 +1671,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
       '<div class="pa-row"><input type="checkbox" id="pa-av-q" data-av-quiet-on' + (prefs.quiet ? ' checked' : '') + '><label for="pa-av-q">Silêncio das</label><input type="time" data-av-qfrom value="' + esc(prefs.qFrom) + '" style="width:auto"><span>às</span><input type="time" data-av-qto value="' + esc(prefs.qTo) + '" style="width:auto"></div>' +
       '<div class="pa-row"><input type="checkbox" id="pa-av-d" data-av-daily-on' + (prefs.daily ? ' checked' : '') + '><label for="pa-av-d">Resumo do dia, às</label><input type="time" data-av-daily value="' + esc(prefs.daily || '07:00') + '" style="width:auto"></div>' +
       '<div class="pa-row"><input type="checkbox" id="pa-av-x" data-av-extras' + (prefs.extras !== false ? ' checked' : '') + '><label for="pa-av-x">No resumo do dia, incluir contas, parcela do apartamento e tempo</label></div>' +
+      '<div class="pa-row"><input type="checkbox" id="pa-av-c" data-av-contas-on' + (prefs.contas ? ' checked' : '') + '><label for="pa-av-c">Vencimento das despesas, às</label><input type="time" data-av-contas value="' + esc(prefs.contas || '08:00') + '" style="width:auto"></div>' +
       '<div class="pa-row"><input type="checkbox" id="pa-av-m" data-av-mute' + (mutedAlerts() ? ' checked' : '') + '><label for="pa-av-m">Silenciar os avisos hoje</label></div>' +
       '<div class="pa-row"><input type="checkbox" id="pa-av-p" data-av-push' + (prefs.push ? ' checked' : '') + (pushSuporte() ? '' : ' disabled') + '><label for="pa-av-p">Avisar mesmo com o app fechado <span class="pa-muted">(o texto vai cifrado; o servidor só vê a hora)</span></label></div>' +
       '<p class="pa-note" data-av-push-st>' + esc(pushSuporte() ? (prefs.push ? 'Avisos com o app fechado: ligados neste aparelho.' : 'Desligado. Ative para receber avisos até com o app fechado.') : 'Indisponível aqui (precisa do Worker configurado e de um navegador com push).') + '</p>' +
@@ -1676,6 +1685,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     var salvar = function () {
       prefs.lead = +g('[data-av-lead]').value; prefs.daily = g('[data-av-daily-on]').checked && /^\d\d:\d\d$/.test(g('[data-av-daily]').value) ? g('[data-av-daily]').value : '';
       prefs.mute = g('[data-av-mute]').checked ? key(new Date()) : ''; prefs.hide = g('[data-av-hide]').checked; prefs.vib = g('[data-av-vib]').checked; prefs.atTime = g('[data-av-attime]').checked; prefs.extras = g('[data-av-extras]').checked;
+      prefs.contas = g('[data-av-contas-on]').checked && /^\d\d:\d\d$/.test(g('[data-av-contas]').value) ? g('[data-av-contas]').value : '';
       prefs.eve = g('[data-av-eve-on]').checked && /^\d\d:\d\d$/.test(g('[data-av-eve]').value) ? g('[data-av-eve]').value : '';
       prefs.quiet = g('[data-av-quiet-on]').checked && /^\d\d:\d\d$/.test(g('[data-av-qfrom]').value) && /^\d\d:\d\d$/.test(g('[data-av-qto]').value); if (/^\d\d:\d\d$/.test(g('[data-av-qfrom]').value)) prefs.qFrom = g('[data-av-qfrom]').value; if (/^\d\d:\d\d$/.test(g('[data-av-qto]').value)) prefs.qTo = g('[data-av-qto]').value;
       savePrefs(); pushSync();
@@ -1683,7 +1693,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     g('[data-av-x]').onclick = g('[data-av-close]').onclick = function () { salvar(); fechar(); };
     o.onclick = function (e) { if (e.target === o) { salvar(); fechar(); } };
     o.onkeydown = function (e) { if (e.key === 'Escape') { salvar(); fechar(); } };
-    ['[data-av-lead]', '[data-av-daily-on]', '[data-av-daily]', '[data-av-extras]', '[data-av-mute]', '[data-av-hide]', '[data-av-vib]', '[data-av-attime]', '[data-av-eve-on]', '[data-av-eve]', '[data-av-quiet-on]', '[data-av-qfrom]', '[data-av-qto]'].forEach(function (s) { g(s).onchange = salvar; });
+    ['[data-av-lead]', '[data-av-daily-on]', '[data-av-daily]', '[data-av-extras]', '[data-av-mute]', '[data-av-hide]', '[data-av-vib]', '[data-av-attime]', '[data-av-eve-on]', '[data-av-eve]', '[data-av-contas-on]', '[data-av-contas]', '[data-av-quiet-on]', '[data-av-qfrom]', '[data-av-qto]'].forEach(function (s) { g(s).onchange = salvar; });
     swipeDown(o.querySelector('.pa-box'), o.querySelector('[data-grab]'), function () { salvar(); fechar(); });
     var pst = g('[data-av-push-st]'), ptb = g('[data-av-push-teste]'), pck = g('[data-av-push]');
     pck.onchange = function () {
@@ -1910,7 +1920,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     open(true); chosen = day(k); month = new Date(chosen.getFullYear(), chosen.getMonth(), 1, 12); if (ui) render();
   }
   window.PaulusAgenda = {
-    abrir: open, init: init, saudacao: greeting, avisos: openAvisos, dias: allDays, irPara: goTo,
+    abrir: open, init: init, avisosMudaram: pushSync, saudacao: greeting, avisos: openAvisos, dias: allDays, irPara: goTo,
     // Ganchos para teste e para o resto do Paulus (somente leitura).
     _teste: { MAX_TEXTO: MAX_TEXTO, checkAlerts: checkAlerts, dueAlerts: dueAlerts, applyAction: applyAction, quickSet: quickSet, snoozed: snoozed, snoozeSet: snoozeSet, alertId: alertId, weekSummary: weekSummary, dailyText: dailyText, eveText: eveText, inQuiet: inQuiet, pushItens: pushItens, pushAjusta: pushAjusta, notify: notify, prefs: function () { return prefs; }, derive: derive, enc: enc, dec: dec, parseQuick: parseQuick, relDay: relDay, addDays: addDays, dotsHtml: dotsHtml, progressHtml: progressHtml, groupedHtml: groupedHtml, planMove: planMove, cellHtml: cellHtml, setView: function (v) { Object.assign(view, v); }, setDays: function (d) { state.days = d; }, days: function () { return state.days; }, computeYear: computeYear, easter: easter, setKey: function (k) { state.key = k; } },
     pendencias: function (k) { return rows(k || key(new Date())).filter(function (e) { return !e.done; }).map(function (e) { return { texto: e.text, hora: e.time || '', tipo: e.cat || '' }; }); }

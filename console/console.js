@@ -961,6 +961,16 @@
     return new Promise(function (resolve) { var x = msgPaulus(); x.m.setAttribute('data-k', 'acao'); x.corpo.textContent = texto; var box = h('div', { class: 'ac' });
       box.appendChild(btn(op.sim, function () { box.remove(); resolve(true); })); box.appendChild(btn(op.nao, function () { box.remove(); resolve(false); })); x.corpo.appendChild(box); });
   }});
+  // Despesas pelo chat ("quanto falta pagar?", "paguei a água 92,40"): responde no aparelho, sem IA e sem cota.
+  function despesasEnviar(texto) {
+    var DPS = window.PaulusDespesas, r = null;
+    try { r = DPS && DPS.chat ? DPS.chat(texto) : null; } catch (e) { r = null; }
+    if (!r) return false;
+    vozPendente = false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'notas'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = 'DESPESAS';
+    pintar(x.corpo, r); transcricao.push({ papel: 'Paulus', texto: r }); estadoUI('idle'); if (vozLigada) falar(r, 'resumo'); rolar(true);
+    return true;
+  }
   // Prazos em dias úteis e busca global: respondem no aparelho, sem IA e sem cota.
   function localEnviar(texto) {
     var DU = window.PaulusDiasUteis, BG = window.PaulusBuscaGlobal, r = null, rot = 'DIAS ÚTEIS';
@@ -1013,6 +1023,7 @@
     if (FT && FT.ehPedidoGraficos && FT.ehPedidoGraficos(texto)) { vozPendente = false; FT.abrirGraficos(arqs); aviso('Gráficos abertos.'); return; }
     if (!arqs.length && notasEnviar(texto)) return;
     if (!arqs.length && L) { var lc = L.interpretar(texto); if (lc) { var lx=msgPaulus(); lx.m.setAttribute('data-k','notas'); L.executar(lc).then(function(t){ lx.corpo.textContent=t; transcricao.push({papel:'Paulus',texto:t}); },function(e){lx.corpo.textContent=e.message||'Falha nos lembretes.';}); return; } }
+    if (!arqs.length && despesasEnviar(texto)) return;
     if (!arqs.length && localEnviar(texto)) return;
     if (!arqs.length && pesquisaEnviar(texto)) return;
     if (!arqs.length && faltouEnviar(texto)) return;
