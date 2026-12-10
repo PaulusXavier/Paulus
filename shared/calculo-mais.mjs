@@ -467,6 +467,14 @@ function cmxGeometria(n) {
   if (/\btriangulo\b/.test(n)) {
     const b = medida(n, 'base'), h = medida(n, 'altura');
     if (b !== null && h !== null) return [cmxItem('área do triângulo', cmxF(b) + ' × ' + cmxF(h) + ' ÷ 2', b * h / 2, cmxF(b * h / 2))];
+    // vértices em coordenadas: "triângulo de vértices (0,0), (4,0), (0,3)" -> área pela fórmula do cadarço
+    const vs = [];
+    n.replace(/\(\s*(-?\d+(?:[.,]\d+)?)\s*[,;]\s*(-?\d+(?:[.,]\d+)?)\s*\)/g, function (_, p, q) { vs.push([parseFloat(p.replace(',', '.')), parseFloat(q.replace(',', '.'))]); return ''; });
+    if (vs.length === 3) {
+      const ar = Math.abs(vs[0][0] * (vs[1][1] - vs[2][1]) + vs[1][0] * (vs[2][1] - vs[0][1]) + vs[2][0] * (vs[0][1] - vs[1][1])) / 2;
+      if (ar === 0) return [cmxErro('Os três pontos estão alinhados: não formam triângulo.')];
+      return [cmxItem('área do triângulo (vértices em coordenadas, fórmula do cadarço)', '|x₁(y₂ − y₃) + x₂(y₃ − y₁) + x₃(y₁ − y₂)| ÷ 2', ar, cmxF(ar))];
+    }
     x = apos(/\btriangulo\b/);
     if (x && x.length >= 3) {
       const s = (x[0] + x[1] + x[2]) / 2, q = s * (s - x[0]) * (s - x[1]) * (s - x[2]);

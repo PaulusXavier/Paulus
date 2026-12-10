@@ -20,6 +20,8 @@
 import { formatarNumero } from './calculo.mjs';
 import { topicosDaQuestao, arsenalDaQuestao } from './matematica.mjs';
 import { resolverProvaLocal, textoDaProvaLocal } from './prova-local.mjs';
+import { resolverSimbolico } from './matematica-simbolica.mjs';
+import { resolverEquacoes } from './matematica-equacoes.mjs';
 
 // ------------------------------------------------------------------ frações exatas
 
@@ -554,7 +556,7 @@ function mtlAcharPoliQualquer(n) {
   return null;
 }
 
-const MTL_FUNCAO_ESTRANHA = /\b(sen|cos|tg|tan|sec|cossec|cotg|log|ln|sqrt|exp|mod|lim|sen[oh])\b|\braiz (?:quadrada|cubica|de)\b|\||∑|∫/;
+const MTL_FUNCAO_ESTRANHA = /\b(sen|cos|tg|tan|sec|cossec|cotg|log_?\d*|ln|sqrt|exp|mod|lim|arc\w+|sen[oh])\b|\braiz (?:quadrada|cubica|de)\b|\||∑|∫/;
 
 // ------------------------------------------------------------------ solvers: polinômios e funções
 
@@ -1210,7 +1212,9 @@ export function resolverMatematicaLocal(texto) {
     function () { return mtlSolverTrig(n); },
     function () { return mtlSolverCalculo(n); },
     function () { return mtlSolverFuncao2(n); },
-    function () { return mtlSolverEquacao(n); }
+    function () { return mtlSolverEquacao(n); },
+    function () { return resolverSimbolico(texto); },
+    function () { return resolverEquacoes(texto); }
   ];
   for (let i = 0; i < ordem.length; i++) {
     const r = mtlTenta(ordem[i]);
@@ -1220,6 +1224,24 @@ export function resolverMatematicaLocal(texto) {
 }
 
 const MTL_AVISO = 'Resolvido neste aparelho, sem IA e sem rede, em frações exatas. Confira os dados que você digitou; o programa só lê contas escritas em símbolos (equação, matriz, sistema), não enunciado em linguagem corrente.';
+
+// Pedido curto e inequívoco de derivada, integral ou limite ("derivada de sen(x)*x^2", "limite de sen(x)/x quando x tende a 0"): resolvido direto, sem IA.
+// Só quando a mensagem COMEÇA pelo comando; enunciado longo ou com mais assunto segue para a IA. Devolve null se a conta não pôde ser conferida.
+export function respostaDeMatematicaDireta(texto) {
+  const n = mtlNorm(texto);
+  const comando = /^(?:por favor,? |paulus,? )?(?:(?:calcule|determine|encontre|ache|resolva|faca|qual (?:e|a|o)) )?(?:a |o |as |os )?(?:derivad|deriv|integra|integral|primitiva|limite|lim\b)/.test(n);
+  const resolva = /^(?:por favor,? |paulus,? )?(?:resolva|resolver|solucione|determine|encontre|ache|calcule)\b/.test(n) && /[=<>≤≥≡]/.test(n);
+  const numeros = n.length <= 90 && /\b(?:pa|pg|mdc|mmc|phi|divisores|ultimo digito|primo)\b|\bmod\b|\btermos?\b.*\b(?:pa|pg)\b/.test(n);
+  if (n.length > 200 || !(comando || resolva || numeros)) return null;
+  let r = null;
+  try { r = resolverSimbolico(texto) || resolverEquacoes(texto) || (resolva ? resolverMatematicaLocal(texto) : null); } catch (e) { r = null; }
+  if (!r || !r.resposta) return null;
+  const linhas = [r.titulo + (r.aproximado ? ' (valor aproximado onde marcado ≈)' : '')];
+  r.passos.forEach(function (s, i) { linhas.push((i + 1) + '. ' + s); });
+  linhas.push('Resposta: ' + r.resposta);
+  if (r.conferencia) linhas.push('Conferência: ' + r.conferencia);
+  return { texto: linhas.join('\n'), itens: [{ rotulo: 'Resposta', expressao: '', valor: null, texto: r.resposta, moeda: false, bool: false, erro: false, sensivel: false }], resolvida: true, parcial: false, topicos: [], avisos: ['Resolvido neste aparelho, sem IA e sem rede, e conferido por conta numérica independente. Confira se o programa leu a expressão como você escreveu.'] };
+}
 
 // Resposta para o app. resolvida=true quando uma conta foi feita; resolvida=false quando só há o roteiro do assunto (fórmulas e modelo resolvido).
 // parcial=true quando o texto é um enunciado maior que a conta reconhecida: o resultado é um passo da questão, não a resposta final dela.
