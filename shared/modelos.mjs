@@ -58,6 +58,7 @@ export const MODELOS_3D = [
       'mapa 3D dos bairros com arraste, giro e zoom (mouse, toque e teclado)',
       'altura e cor por lugares mapeados, saúde, escolas e creches, assistência social, área ou lugares por km²',
       'ficha de cada bairro (o que está mapeado, área, notas sobre a cidade)',
+      'aba Dados: cole uma tabela (ou abra um .csv) e os seus números aparecem em altura e cor nos bairros',
       'ranking ordenável pelo mesmo critério',
       'lições guiadas (plano em leque de 1944, Centro, crescimento da cidade, uso no serviço)',
       'desafio com perguntas e jogo de achar o bairro no mapa',
@@ -165,7 +166,7 @@ export function respostaDeModelo(texto) {
   if (!p.novoTema) {
     if (m.id === 'mapa-boa-vista') {
       return {
-        texto: base + '\n\nUse o botão para baixar. Contornos e lugares vêm do OpenStreetMap, já guardados no Paulus; a área é calculada do contorno e os lugares por km² são calculados no próprio mapa. O mapa conta lugares com nome, não serviços oficiais: para endereço e telefone, use o diretório do Argo.',
+        texto: base + '\n\nUse o botão para baixar. Contornos e lugares vêm do OpenStreetMap, já guardados no Paulus; a área é calculada do contorno e os lugares por km² são calculados no próprio mapa. O mapa conta lugares com nome, não serviços oficiais: para endereço e telefone, use o diretório do Argo. Para ver os seus próprios números no mapa, abra a aba Dados, cole a tabela (bairro e valor) e o mapa liga cada linha ao bairro pelo nome; os dados ficam só na página.',
         modelo: m, novoTema: '', avisos: ['O arquivo é entregue pronto, direto do Paulus, sem passar pela IA. A altura é exagerada para comparar e não representa relevo. O OpenStreetMap é colaborativo e incompleto: mais lugares mapeados não quer dizer mais serviço, e bairro cinza está sem registro (não é zero). Loteamentos e conjuntos sem contorno próprio ficam de fora. Só contagem por bairro, sem dado de pessoa.']
       };
     }
