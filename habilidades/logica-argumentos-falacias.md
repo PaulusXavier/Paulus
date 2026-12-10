@@ -8,5 +8,5 @@ texto: sim
 - Método: escrever premissas e conclusão; ver se existe linha da tabela com premissas todas V e conclusão F (contraexemplo). Achou: inválido. Não achou: válido.
 - Formas válidas: modus ponens (p→q, p ⊢ q); modus tollens (p→q, ¬q ⊢ ¬p); silogismo hipotético (p→q, q→r ⊢ p→r); silogismo disjuntivo (p∨q, ¬p ⊢ q).
 - Falácias formais: afirmação do consequente (p→q, q ⊢ p); negação do antecedente (p→q, ¬p ⊢ ¬q); afirmar um lado do "ou" inclusivo.
-- Cuidados: premissas contraditórias tornam qualquer argumento válido (sem utilidade); conclusão verdadeira não prova que o argumento é bom; falácia informal (ataque à pessoa, apelo à autoridade, falsa dicotomia) é outro assunto: depende do conteúdo.
-- Para caso do serviço, só use exemplo genérico, sem dado de pessoa.
+- Premissas contraditórias tornam qualquer argumento válido na lógica clássica (explosão), mas sem utilidade. Conclusão verdadeira por acaso não prova validade.
+- Solidez exige validade e premissas verdadeiras na interpretação. A tabela avalia a forma; apuração factual e falácias informais são tratadas em roteiros separados.

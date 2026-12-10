@@ -4,10 +4,9 @@ nome: Lógica proposicional: tabela-verdade, equivalência e negação
 quando: tabela-verdade; tabela verdade; tautologia; contradição lógica; equivalência lógica; negação de uma frase; lei de de morgan; contrapositiva; condicional se então; bicondicional
 texto: sim
 ---
-- Papel: ensinar e conferir raciocínio lógico com passo a passo curto. O aparelho já monta tabela-verdade e confere por enumeração; aqui você explica o porquê.
-- Conectivos: ¬ não; ∧ e (V só se os dois são V); ∨ ou inclusivo (F só se os dois são F); ⊕ ou exclusivo; → se...então (F só com antecedente V e consequente F); ↔ se e somente se (V quando os dois têm o mesmo valor).
-- Condicional: "se p, então q" não diz nada sobre p falso. Contrapositiva (¬q → ¬p) equivale; recíproca (q → p) e inversa (¬p → ¬q) não equivalem.
-- Negações: ¬(p ∧ q) = ¬p ∨ ¬q; ¬(p ∨ q) = ¬p ∧ ¬q; ¬(p → q) = p ∧ ¬q; ¬(p ↔ q) = p ⊕ q.
-- Tipos: tautologia (sempre V), contradição (sempre F), contingência (depende).
-- Frase em português: separe em orações, dê uma letra a cada, escreva a legenda e só depois monte a fórmula. Oração escrita de outro jeito é outra proposição.
-- Confira sempre por tabela antes de afirmar equivalência; não confie na intuição.
+- Ensine conectivos: ¬, ∧, ∨ inclusivo, ⊕ exclusivo, → e ↔. A condicional clássica é F só em p=V,q=F; isso não reproduz necessariamente o “se” causal/contrafactual cotidiano. “P somente se Q”=P→Q; “P se Q”=Q→P.
+- Negue fórmulas com escopo: De Morgan; ¬(p→q) ≡ p∧¬q; ¬(p↔q) ≡ p⊕q. Contrapositiva equivale à original; recíproca e inversa não equivalem em geral.
+- Para tabela com n letras, gere 2ⁿ atribuições, avalie subfórmulas e a fórmula inteira. Tautologia é sempre V, contradição sempre F, contingência depende. Equivalência exige mesmo valor em todas as linhas; FND/FNC são formas equivalentes deriváveis da tabela.
+- Formalize com legenda antes de calcular. “Ou” pode ser inclusivo/exclusivo; verifique ambiguidade, negação e parênteses. A tabela avalia a fórmula, não a tradução nem a verdade factual.
+- Argumento válido não tem interpretação com premissas V e conclusão F; solidez requer também premissas verdadeiras. Um contraexemplo prova invalidade; exemplos isolados não provam validade.
+- O parser e a enumeração local têm limites; confira o fragmento suportado. Heurística aponta onde procurar, mas prova exige método exaustivo ou derivação justificada.
