@@ -1,6 +1,6 @@
 {
   "name": "paulus",
-  "version": "0.70.0",
+  "version": "0.68.0",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
@@ -17,6 +17,7 @@
     "importar:enderecos-argo": "node scripts/importar-enderecos-argo.mjs",
     "importar:abas-argo": "node scripts/importar-abas-argo.mjs",
     "montar:mapa-roraima": "node scripts/montar-mapa-roraima.mjs",
+    "montar:mapa-boa-vista": "node scripts/montar-mapa-boa-vista.mjs",
     "inspecionar": "node scripts/inspecionar.mjs",
     "conferir": "node scripts/conferir.mjs",
     "conferir:aplicar": "node scripts/aplicar-conferencias.mjs",
