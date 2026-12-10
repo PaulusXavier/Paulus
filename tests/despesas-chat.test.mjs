@@ -146,3 +146,49 @@ test('push: hora inválida cai em 08:00; aviso 0 desliga o "amanhã"', () => {
   assert.ok(!a.some(x => x.id.startsWith('dpa')));
   assert.ok(a.every(x => new Date(x.at).getHours() === 8));
 });
+
+test('atenção: atrasos, hoje/amanhã e contas sem valor, do mais urgente ao menos', () => {
+  novo();
+  const l = J(D.insights(D.estado(), HOJE));
+  assert.equal(l[0].nivel, 'erro'); assert.match(l[0].texto, /^4 despesas em atraso \(R\$ 83,00, 3 sem valor informado\): /);
+  assert.ok(l.some(x => x.nivel === 'aviso' && /^Vence amanhã: Aluguel\.$/.test(x.texto)));
+  assert.ok(l.some(x => /vence nesta semana sem valor informado \(Aluguel\)/.test(x.texto)));
+  const peso = { erro: 0, aviso: 1, info: 2, ok: 3 };
+  assert.ok(l.every((x, i) => i === 0 || peso[l[i - 1].nivel] <= peso[x.nivel]), 'ordem por urgência');
+});
+
+test('atenção: orçamento, renda, meta e reserva', () => {
+  novo();
+  D._teste.definir(Object.assign(J(D.estado()), { orcamento: 200, renda: 300, meta: 100, reserva: 400 }));
+  const t = J(D.insights(D.estado(), HOJE)).map(x => x.nivel + '|' + x.texto).join('\n');
+  assert.match(t, /aviso\|O mês passa do orçamento em R\$ 33,00/);
+  assert.match(t, /aviso\|78% da renda já está comprometido; sobram R\$ 67,00/);
+  assert.match(t, /aviso\|Para guardar R\$ 100,00 faltam R\$ 33,00/);
+  assert.match(t, /aviso\|A reserva cobre só 1,7 meses/);
+});
+
+test('atenção: aumento, mesmo mês do ano passado e "tudo em ordem"', () => {
+  const e = { contas: [{ id: 'agua', nome: 'Água', dia: 1, desde: '2025-12' }], pag: {
+    '2025-12': { agua: { d: '2025-12-01', v: 70 } }, '2026-01': { agua: { d: '2026-01-01', v: 70 } }, '2026-02': { agua: { d: '2026-02-01', v: 70 } }, '2026-03': { agua: { d: '2026-03-01', v: 70 } }, '2026-04': { agua: { d: '2026-04-01', v: 70 } }, '2026-05': { agua: { d: '2026-05-01', v: 70 } }, '2026-06': { agua: { d: '2026-06-01', v: 70 } }, '2026-07': { agua: { d: '2026-07-01', v: 70 } }, '2026-08': { agua: { d: '2026-08-01', v: 70 } }, '2026-09': { agua: { d: '2026-09-01', v: 80 } }, '2026-10': { agua: { d: '2026-10-01', v: 80 } }, '2026-11': { agua: { d: '2026-11-01', v: 120 } } } };
+  const t = J(D.insights(e, new Date(2026, 11, 20, 9))).map(x => x.texto).join('\n');
+  assert.match(t, /Água subiu 57%/); assert.match(t, /Em dezembro de 2025, Água custou R\$ 70,00/);
+  const quieto = { contas: [{ id: 'a', nome: 'A', dia: 1, valor: 10, desde: '2026-12' }], pag: { '2026-12': { a: { d: '2026-12-01', v: 10 } } } };
+  assert.deepEqual(J(D.insights(quieto, HOJE)), [{ nivel: 'ok', texto: 'Tudo em ordem: nenhuma pendência nem alerta em dezembro de 2026.' }]);
+});
+
+test('atenção: eventos futuros (reajuste e término) aparecem como informação', () => {
+  const e = { contas: [{ id: 'alu', nome: 'Aluguel', dia: 5, valor: 900, desde: '2026-01', reaj: [{ de: '2027-02', v: 1000 }] }, { id: 'car', nome: 'Carro', dia: 10, valor: 500, desde: '2026-01', ate: '2026-12' }],
+    pag: { '2026-12': { alu: { d: '2026-12-05', v: 900 }, car: { d: '2026-12-10', v: 500 } } } };
+  const t = J(D.insights(e, new Date(2026, 11, 20, 9))).map(x => x.nivel + '|' + x.texto).join('\n');
+  assert.match(t, /info\|Carro termina: a partir de janeiro de 2027 você economiza R\$ 500,00 por mês/);
+  assert.match(t, /info\|Aluguel reajusta em fevereiro de 2027: R\$ 900,00 → R\$ 1\.000,00/);
+});
+
+test('chat: "como estão minhas contas" resume a atenção e não rouba outras frases', () => {
+  novo();
+  const r = dizer('como estão minhas contas?');
+  assert.match(r, /^Despesas de dezembro de 2026:\n• 🔴 4 despesas em atraso/);
+  assert.match(dizer('quais alertas das despesas?'), /🔴/);
+  assert.equal(D.interpretarChat(D.estado(), 'resumo da reunião de hoje', HOJE), null);
+  assert.equal(D.interpretarChat(D.estado(), 'alertas da agenda de hoje', HOJE), null);
+});
