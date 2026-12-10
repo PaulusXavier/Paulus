@@ -73,6 +73,7 @@ export function montarDados(base) {
     const maior = partes.reduce((a, p) => (areaPlana(p) > areaPlana(a) ? p : a), partes[0]);
     const o = { id: slug(b.n), nome: b.n, partes, rotulo: pontoDeRotulo(maior.concat([maior[0]])).map((v) => +v.toFixed(3)), areaKm2: +area.toFixed(2), n: lugares[i] };
     if (CURTO[b.n]) o.rot = CURTO[b.n];
+    if (b.a && b.a.length) o.al = b.a;                      // outras grafias, para ligar a tabela do usuário pelo nome
     const nota = base.notas[b.n]; if (nota) o.nota = nota;
     return o;
   });
