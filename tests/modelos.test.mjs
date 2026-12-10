@@ -299,3 +299,26 @@ test('mapa 3D de Boa Vista: a habilidade existe, entra no pedido de ajuda e não
   for (const p of ['traçar rota entre as visitas no mapa de Boa Vista', 'modelo de ofício para o conselho']) assert.ok(!ids(p).includes('modelo-3d-mapa-boa-vista'), p);
   assert.ok(readdirSync(join(construir(), 'modelos')).includes('mapa-boa-vista-3d-didatico-v1.html'));
 });
+
+test('mapa 3D de Boa Vista: a aba Dados lê tabela colada (separador, aspas, número brasileiro) e liga ao bairro só pelo nome', () => {
+  const src = bvHtml(), a = src.indexOf('// <<TABELA-PURA'), b = src.indexOf('// TABELA-PURA>>');
+  assert.ok(a > 0 && b > a, 'marcadores da parte pura');
+  const ctx = {}; vm.runInNewContext(src.slice(a, b) + '\nthis.f = { chaveNome, lerTabela, numero, detectarColunas, juntarTabela };', ctx);
+  const { chaveNome, lerTabela, numero, detectarColunas, juntarTabela } = ctx.f;
+  const d = dadosDoBV(), indice = new Map();
+  d.bairros.forEach((x) => [x.nome].concat(x.al || []).forEach((n) => { const k = chaveNome(n); if (k && !indice.has(k)) indice.set(k, x.id); }));
+  assert.equal(numero('1.234,5'), 1234.5); assert.equal(numero('1,234.5'), 1234.5); assert.equal(numero('12,5%'), 12.5); assert.equal(numero('R$ 1.200'), 1200);
+  assert.equal(numero('3.5'), 3.5); assert.equal(numero('-7'), -7); assert.equal(numero('abc'), null); assert.equal(numero(''), null);
+  assert.equal(lerTabela('só uma linha').erro !== undefined, true);
+  const t = lerTabela('Bairro;Famílias;Região\n"Centro";1.234;a\nAsa Branca;340,5;b\nasa branca;10;b\nDoutor Silvio Leite;55;c\nTreze de Setembro;70;c\nJardim Floresta;5;c\nFloresta;9;c\nLoteamento Novo Planalto;7;x\nSanta Tereza;abc;x');
+  assert.equal(t.cabec.join('|'), 'Bairro|Famílias|Região');
+  const col = detectarColunas(t, indice); assert.equal(col.colB + ',' + col.colV, '0,1');
+  const r = juntarTabela(t, 0, 1, 'soma', indice), v = (id) => r.valores.get(id);
+  assert.equal(v('centro'), 1234); assert.equal(v('asa-branca'), 350.5, 'linhas repetidas somam'); assert.equal(v('silvio-leite'), 55); assert.equal(v('13-de-setembro'), 70);
+  assert.equal(v('jardim-floresta'), 5, '"Floresta" não vira "Jardim Floresta"'); assert.ok(r.nao.has('Floresta') && r.nao.has('Loteamento Novo Planalto'));
+  assert.equal(r.ignoradas, 1, 'valor que não é número é ignorado'); assert.equal(juntarTabela(t, 0, 1, 'media', indice).valores.get('asa-branca'), 175.25);
+  assert.equal(juntarTabela(t, 0, -1, 'contar', indice).valores.get('asa-branca'), 2);
+  const tsv = lerTabela('Bairro\tQtd\nCentro\t3\nCaimbé\t4');
+  assert.equal(tsv.linhas.length, 2); assert.equal(juntarTabela(tsv, 0, 1, 'soma', indice).valores.get('caimbe'), 4);
+  assert.ok(!/localStorage|sessionStorage|indexedDB/.test(src), 'os dados do usuário não são guardados no navegador');
+});
