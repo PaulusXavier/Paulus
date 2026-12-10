@@ -130,7 +130,7 @@ test('resumo da manhã: o service worker junta o tempo do dia ao aviso (rede ok,
   assert.equal(await ao({ lat: 2.82, lng: -60.67, k: '2026-12-10', f: 'salva' }), 'salva');
   assert.equal(await ao({ lat: 2.82, lng: -60.67, k: '2026-12-10' }), '');
   assert.equal(await ao({ lat: 999, lng: 0, k: '2026-12-10', f: 'r' }), 'r');   // posição inválida não vai à rede
-  assert.ok(/climaAoVivo\(d\.cl\)/.test(src) && /var V = 'paulus-console-v55'/.test(src));
+  assert.ok(/climaAoVivo\(d\.cl\)/.test(src) && /var V = 'paulus-console-v57'/.test(src));
 });
 
 test('painel Hoje: o tempo vem de PaulusClima.atual (antes C.ler() sem argumento devolvia nulo e o tempo nunca aparecia)', () => {
