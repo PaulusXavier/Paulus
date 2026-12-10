@@ -32,7 +32,7 @@ import { responderPorExtracao } from '../shared/resposta-extrativa.mjs';
 import { respostaDeSaudacao } from '../shared/saudacao-local.mjs';
 import { respostaDeMapaRR } from '../shared/mapa-rr-saber.mjs';
 import { respostaDeContagem, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
-import { respostaDeMatematicaLocal } from '../shared/matematica-local.mjs';
+import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
 import { lgmResponder } from '../shared/logica-mais.mjs';
 import { lgeResponder } from '../shared/logica-enigma.mjs';
@@ -40,6 +40,8 @@ import { lgdResponder } from '../shared/logica-deducao.mjs';
 import { lgsResponder } from '../shared/logica-sequencia.mjs';
 import { lgjResponder } from '../shared/logica-jogos.mjs';
 import { lgqResponder } from '../shared/logica-concurso.mjs';
+import { lgzResponder } from '../shared/logica-pegadinhas.mjs';
+import { lgrResponder } from '../shared/logica-raciocinio.mjs';
 import { psiLerTabela, psiRespostaDoPedido, psiSemBase } from '../shared/psicometria.mjs';
 import { graficoResponder, graficoSVG } from '../shared/grafico.mjs';
 import { agruparResponder } from '../shared/tabela-agrupar.mjs';
@@ -1714,7 +1716,7 @@ async function perguntarFluxo(texto, opcoes) {
   if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
     // Enigma de lógica (casas, cores, quem cria os peixes): o enunciado passa de maxPergunta, então lê o texto inteiro (até 8000), só para este atalho.
     const tLongo = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim().slice(0, 8000);
-    let lg = null; try { lg = (tLongo.length > t.length ? lgeResponder(tLongo) : null) || lgeResponder(t) || lgdResponder(t) || lgsResponder(t) || lgjResponder(t) || lgqResponder(tLongo) || lgcResponder(t) || lgmResponder(t); } catch (e) { lg = null; }
+    let lg = null; try { lg = (tLongo.length > t.length ? lgeResponder(tLongo) : null) || lgeResponder(t) || lgdResponder(t) || lgsResponder(t) || lgjResponder(t) || lgqResponder(tLongo) || lgzResponder(t) || lgrResponder(t) || lgcResponder(t) || lgmResponder(t); } catch (e) { lg = null; }
     if (lg) return { tipo: 'logica', texto: lg.texto, analise: lg.analise, sensivel: true, fontes: [], avisos: lg.avisos, pergunta: '', docs: [] };
   }
 
@@ -1836,6 +1838,9 @@ async function perguntarFluxo(texto, opcoes) {
   if (!o.semCalculo) {
     const conta = respostaDoPedido(t);
     if (conta) return respostaDeCalculo(t, o, conta);
+    // Derivada, integral ou limite pedido de forma direta: resolvido no aparelho, conferido por conta numérica, sem gastar a cota da IA.
+    const mdir = respostaDeMatematicaDireta(t);
+    if (mdir) return { tipo: 'matematica', texto: mdir.texto, itens: mdir.itens, resolvida: true, parcial: false, topicos: mdir.topicos, fontes: [], avisos: mdir.avisos.slice(), pergunta: '', docs: [] };
   }
 
   if (!o.semAcoes) {
