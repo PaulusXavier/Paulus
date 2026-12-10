@@ -80,3 +80,17 @@ O painel prende o foco (Tab não vaza para a página de trás), **Esc** fecha e 
 - **Internet e telefone TIM**: dia 1, R$ 83,00, categoria Contas da casa, desde dez/2026.
 - **Academia**: dia 30, R$ 150,00, categoria Saúde, desde dez/2026.
 - Entram uma única vez em quem já tinha dados salvos; se você excluir, não voltam. Edite valor ou dia na aba Contas.
+
+## Pelo chat do Paulus (sem IA, tudo no aparelho)
+- Consultas: "quanto falta pagar?", "o que vence esta semana?", "qual a próxima conta?", "contas em atraso", "quanto gastei este mês / este ano / de energia?", "quais contas subiram?", "quanto gastei comparado ao ano passado?", "quanto sobra da renda?".
+- Registrar: "paguei a água 92,40", "paguei a luz 310 ontem", "paguei o aluguel 900 dia 2". Sem valor, usa o valor padrão; se não houver, pede o valor e sugere o último pago. Vale para o mês atual (ou o atraso mais antigo); mês futuro não é lançado pelo chat.
+- Desfazer: "desfazer pagamento da água".
+- Se o valor ficar 25% ou mais acima da média dos últimos pagamentos, a resposta avisa para conferir a conta.
+
+## Avisos de vencimento com o app fechado
+Em **Agenda → Avisos**, a opção **Vencimento das despesas, às [hora]** (padrão 08:00) manda, pelo mesmo Web Push da agenda (docs/PUSH.md), nos próximos 14 dias: "vence amanhã" (conforme o aviso de cada despesa, 0 = sem aviso), "vence hoje" e "em atraso". Só o que não foi pago; o texto não leva valores e respeita "Esconder o texto na tela bloqueada" e o horário de silêncio. Ao marcar uma despesa como paga, os avisos são reagendados.
+
+## Análise e meta
+- **Resumo → Contas que subiram**: último pagamento 15% ou mais acima da média dos até 3 anteriores.
+- **Resumo → Ano contra ano**: só meses fechados (tudo pago) nos dois anos.
+- **Contas → Renda, reserva e meta**: a meta de guardar por mês aparece na barra de renda da aba Mês.
