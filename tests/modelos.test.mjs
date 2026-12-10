@@ -8,6 +8,7 @@ import { escolherHabilidades } from '../shared/habilidades.mjs';
 import { lerTodas } from '../scripts/build-habilidades.mjs';
 import { juntar, construir } from '../scripts/build.mjs';
 import { areaAnelKm2, simplificar, pontoDeRotulo } from '../scripts/montar-mapa-roraima.mjs';
+import { montarDados as montarDadosBV, chave as chaveBV } from '../scripts/montar-mapa-boa-vista.mjs';
 
 const RAIZ = new URL('../', import.meta.url);
 const html = (m) => readFileSync(new URL('modelos/' + m.arquivo, RAIZ), 'utf8');
@@ -218,4 +219,83 @@ test('mapa 3D: a habilidade entra no pedido de ajuda com mapa 3D e não entra em
 test('mapa 3D: o build copia o mapa para dist/modelos/', () => {
   const dist = construir();
   assert.ok(readdirSync(join(dist, 'modelos')).includes('mapa-roraima-3d-didatico-v1.html'));
+});
+
+// ------------------------------------------------------------------ mapa 3D de Boa Vista (v0.68.0)
+
+const bvHtml = () => html(MODELOS_3D.find((m) => m.id === 'mapa-boa-vista'));
+function dadosDoBV() {
+  const t = bvHtml(), i = t.indexOf('const DADOS = '), f = t.indexOf('};\n', i);
+  return JSON.parse(t.slice(i + 'const DADOS = '.length, f + 1));
+}
+
+test('mapa 3D de Boa Vista: arquivo único, sem rede, sem biblioteca; o catálogo o conhece', () => {
+  const m = MODELOS_3D.find((x) => x.id === 'mapa-boa-vista');
+  assert.ok(m && m.arquivo === 'mapa-boa-vista-3d-didatico-v1.html');
+  const t = bvHtml();
+  assert.ok(!/<script[^>]+src=/i.test(t), 'script externo');
+  assert.ok(!/https?:\/\//.test(t.replace(/"fonte":"[^"]*"/, '')), 'endereço de internet dentro do arquivo');
+  assert.match(t, /<canvas id="mapa"/);
+});
+
+test('mapa 3D de Boa Vista: dados do arquivo batem com o gerador e entre si', () => {
+  const d = dadosDoBV();
+  assert.equal(d.bairros.length, 61);
+  assert.equal(new Set(d.bairros.map((b) => b.id)).size, 61);
+  assert.ok(!d.bairros.some((b) => b.nome === 'Colina Park'), 'bairro fora do quadro não entra');
+  assert.deepEqual(d.foraDoQuadro, ['Colina Park']);
+  const somaLigados = d.bairros.reduce((s, b) => s + (b.n ? b.n.t : 0), 0);
+  assert.equal(somaLigados, d.ligados);
+  assert.equal(d.ligados + d.soltos, d.totalLugares, 'todo lugar ou está num bairro ou está contado como sem contorno');
+  const centro = d.bairros.find((b) => b.id === 'centro');
+  assert.ok(centro.n.t >= 50 && centro.nota);
+  for (const b of d.bairros) {
+    assert.ok(b.areaKm2 > 0.05 && b.areaKm2 < 40, b.nome + ' área ' + b.areaKm2);
+    for (const p of b.partes) { assert.ok(p.length >= 3, b.nome); for (const [x, y] of p) assert.ok(Math.abs(x) < 12 && Math.abs(y) < 12, b.nome + ' fora do quadro'); }
+    if (b.n) assert.equal(Object.values(b.n.c).reduce((s, v) => s + v, 0), b.n.t, b.nome + ': categorias não somam o total');
+  }
+  assert.equal(d.cidade.pop, 413486);
+  assert.deepEqual(montarDadosBV(JSON.parse(readFileSync(new URL('scripts/modelos/mapa-boa-vista.dados.json', RAIZ), 'utf8'))).bairros.map((b) => b.id), d.bairros.map((b) => b.id));
+});
+
+test('mapa 3D de Boa Vista: bairro é ligado ao lugar só pelo nome (Doutor/Dr., número por extenso), nunca por parte do nome', () => {
+  assert.equal(chaveBV('Doutor Silvio Leite'), chaveBV('Silvio Leite'));
+  assert.equal(chaveBV('Treze de Setembro'), chaveBV('13 de Setembro'));
+  assert.equal(chaveBV('Trinta e Um de Março'), chaveBV('31 de março'));
+  assert.notEqual(chaveBV('Jardim Caranã'), chaveBV('Caranã'));
+  const d = dadosDoBV(), por = (n) => d.bairros.find((b) => b.nome === n);
+  assert.ok(por('13 de Setembro').n, 'Treze de Setembro ligado'); assert.ok(por('Caranã').n && por('Jardim Caranã').n);
+  assert.ok(d.semContorno.some((s) => /Novo Planalto/.test(s.nome)), 'loteamento sem contorno fica de fora, contado à parte');
+});
+
+test('mapa 3D de Boa Vista: o pedido é reconhecido e não rouba o de Roraima nem confunde com rota ou ajuda', () => {
+  for (const t of ['mapa 3d de boa vista', 'me manda o mapa 3D de Boa Vista', 'faça um mapa 3d de boa vista igual ao do sistema solar', 'maquete 3d dos bairros',
+    'mapa de Boa Vista em 3D', 'mapa 3d dos bairros de Boa Vista', 'quero que o aplicativo possa criar um mapa 3d de boa vista semelhante ao do sistema solar']) {
+    const r = lerPedidoDeModelo(t);
+    assert.ok(r, t); assert.equal(r.modelo.id, 'mapa-boa-vista', t); assert.equal(r.novoTema, '', t);
+  }
+  for (const t of ['mapa 3d de roraima', 'mapa 3d dos municípios de Roraima', 'me mande o mapa 3d']) assert.equal(lerPedidoDeModelo(t).modelo.id, 'mapa-roraima', t);
+  assert.equal(lerPedidoDeModelo('mapa 3d dos bairros de Manaus').modelo.id, 'mapa-roraima');
+  for (const t of ['traçar rota no mapa de Boa Vista', 'mapa de Boa Vista', 'como fazer um mapa 3d de boa vista', 'dados do mapa 3d de boa vista', 'quantos bairros tem Boa Vista']) assert.equal(lerPedidoDeModelo(t), null, t);
+});
+
+test('mapa 3D de Boa Vista: a resposta avisa os limites do OpenStreetMap e o Paulus entrega o arquivo no navegador', async () => {
+  const a = respostaDeModelo('mapa 3d de boa vista');
+  assert.equal(a.modelo.id, 'mapa-boa-vista');
+  assert.match(a.texto, /arquivo único/); assert.match(a.texto, /sem internet/); assert.match(a.texto, /OpenStreetMap/);
+  assert.match(a.avisos.join(' '), /não representa relevo/); assert.match(a.avisos.join(' '), /incompleto/);
+  const Paulus = carregar();
+  Paulus.init({ app: 'argo', minIntervaloMs: 0 });
+  const r = await Paulus.perguntar('faça um mapa 3d de boa vista como o do sistema solar');
+  assert.equal(r.tipo, 'modelo'); assert.equal(r.modelo.id, 'mapa-boa-vista');
+  assert.equal(r.arquivos[0].url, 'modelos/mapa-boa-vista-3d-didatico-v1.html');
+});
+
+test('mapa 3D de Boa Vista: a habilidade existe, entra no pedido de ajuda e não entra em rota ou texto; o build copia o arquivo', () => {
+  const lista = lerTodas();
+  assert.ok(lista.some((h) => h.id === 'modelo-3d-mapa-boa-vista'));
+  const ids = (p) => escolherHabilidades(lista, p, [], 'argo').map((h) => h.id);
+  assert.ok(ids('como fazer um mapa 3d de boa vista para a equipe do CRAS').includes('modelo-3d-mapa-boa-vista'));
+  for (const p of ['traçar rota entre as visitas no mapa de Boa Vista', 'modelo de ofício para o conselho']) assert.ok(!ids(p).includes('modelo-3d-mapa-boa-vista'), p);
+  assert.ok(readdirSync(join(construir(), 'modelos')).includes('mapa-boa-vista-3d-didatico-v1.html'));
 });
