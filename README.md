@@ -4,7 +4,7 @@ Copiloto de IA compartilhado pelos apps de **Paulo Xavier** (Argo SUAS, Anona, T
 
 > **USO INDIVIDUAL, SEM FINS COMERCIAIS.** O Paulus é um projeto pessoal e **só Paulo Xavier o usa**: não é serviço oferecido ao público, não é vendido, não tem clientes nem outros usuários. O repositório é público apenas por conveniência de publicação (GitHub Pages e Worker). Sem licença de uso por terceiros (`UNLICENSED`). Detalhes em [USO-INDIVIDUAL.md](USO-INDIVIDUAL.md).
 
-**Versão atual:** 0.67.0 · **Testes:** 1827 (todos passam) · **Base de normas:** 128 documentos · **Habilidades:** 802 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
+**Versão atual:** 0.69.0 · **Testes:** 1840 (1.839 passam, 1 ignorado) · **Base de normas:** 128 documentos · **Habilidades:** 809 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
 
 ## Sumário
 
@@ -26,7 +26,7 @@ O princípio é **fazer no aparelho tudo o que dá para fazer sem IA** (poupa a 
 |---|---|---|
 | **SUAS e psicologia** | Responde dúvidas do SUAS citando a norma (artigo e documento); sabe fazer tarefas do trabalho (registro, relatório, ofício, PAF, visita, grupo, discussão de caso) por meio de 794 roteiros: CRAS, PAIF/PAF, RAPS, Bolsa Família e condicionalidades, psicometria, psicodiagnóstico, psicopatologia, psicologia social, SUS | Base + IA |
 | **Conversa** | Entende o tipo de pedido, continua o assunto, raciocina antes de responder em perguntas de análise, aprende o estilo com o uso (só no aparelho) | Aparelho + IA |
-| **Cálculo, lógica e matemática** | Aritmética exata, estatística e testes (com conferência contra scipy/statsmodels), tabela-verdade, validade de argumento, questões de vestibular/ITA | Aparelho |
+| **Cálculo, lógica e matemática** | Aritmética exata, estatística e testes (com conferência contra scipy/statsmodels), resolvedores lógicos estritos no aparelho e roteiros de lógica proposicional/de predicados, provas, argumentos, raciocínio probabilístico/causal e pensamento algorítmico | Aparelho + IA |
 | **Tabelas e gráficos** | Anexe CSV/TSV/XLSX/ODS: tabela dinâmica, consulta de dados, central de gráficos com dezenas de tipos, mapas de Boa Vista e Roraima, **estilo SPSS** (P-P, resíduos, dendrograma, Kaplan-Meier, Cook, testes de normalidade...) | Aparelho |
 | **PDF e imagens** | Central de PDF com 61 ferramentas (juntar, dividir, girar, numerar, marca d'água, tarjar, OCR em português, PDF↔Word, comprimir com tamanho-alvo, remover senha, formulários...); leitura de foto/print pela IA de visão | Aparelho (+ visão) |
 | **Mapas e rotas** | Traça rota entre unidades, mapa com paradas, geografia (coordenadas, distância, bairro), mapas 3D (Sistema Solar, Roraima) | Aparelho |
@@ -97,7 +97,7 @@ Para incluir um app novo, veja a seção 4 de [docs/INTEGRACAO.md](docs/INTEGRAC
 | `worker/` | O Worker da Cloudflare: `index.mjs` e `handler.mjs` (rotas e lógica), `prompt.mjs`, `apps.mjs` (um bloco por app), `interpretar`, `planejar`, `raciocinar`, `visao`, `voz`, `cota`, `push`, `firebase`, `auth`, investigação durável |
 | `shared/` | ~100 módulos usados no navegador **e** no Worker: filtro de dados pessoais (`pii`, `pseudonimo`), socorro (`crise`, `suicidio`), busca nas normas, cálculo, lógica, estatística (`est-*`), gráficos (`grafico-*`), PDF (`pdf-*`), geografia e rotas, idiomas |
 | `knowledge/` | Base de normas: `documentos/*.md` (128) → `conhecimento.json`; só `catalogo.json` é versionado. `entrada/` recebe PDFs novos |
-| `habilidades/` | 794 roteiros de trabalho (`prefixo-assunto.md`) que o Paulus carrega quando o pedido combina |
+| `habilidades/` | 809 roteiros de trabalho (`prefixo-assunto.md`) que o Paulus carrega quando o pedido combina |
 | `modelos/` | Modelos 3D didáticos prontos (Sistema Solar, mapa de Roraima), arquivos `.html` únicos |
 | `vendor/` | Bibliotecas incluídas: pdf-lib, pdf.js, jsPDF, JSZip, xlsx-js-style, Leaflet, three.js, tesseract.js (com idioma `por`), dicionário Hunspell pt-BR |
 | `voz-servidor/` | Servidor opcional de voz própria (XTTS-v2), que roda no seu computador |
