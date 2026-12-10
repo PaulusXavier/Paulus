@@ -1,0 +1,30 @@
+{
+  "fonte": "Contornos dos bairros e lugares com nome: OpenStreetMap (© colaboradores, ODbL), simplificados, lidos em 14/11/2026; não são o limite oficial da Prefeitura nem cadastro oficial. Fatos da cidade: IBGE (Censo 2022), Prefeitura de Boa Vista (Plano Diretor) e reportagens citadas na base de conhecimento do Paulus.",
+  "cidade": {
+    "nome": "Boa Vista", "uf": "Roraima",
+    "pop": 413486, "domicilios": 133020, "areaKm2": 5687.037, "perimetroUrbanoPct": 9,
+    "pop1980": 52614, "pop1991": 120157, "pop2000": 197098, "pop2007": 246444,
+    "rio": "rio Branco", "plano": "plano urbanístico de 1944, do engenheiro Darcy Aleixo Derenusson (projeto elaborado entre 1944 e 1946)"
+  },
+  "notas": {
+    "Centro": "É o coração do plano em leque: dele se irradiam as avenidas. Reúne, em volta do Centro Cívico, o Palácio do Governo, a Assembleia Legislativa e o Tribunal de Justiça. Foi um dos cinco primeiros bairros da cidade.",
+    "São Francisco": "Um dos cinco primeiros bairros da cidade (com Centro, Porto da Olaria, São Pedro e Caimbé), segundo reportagem citada na base do Paulus.",
+    "São Pedro": "Um dos cinco primeiros bairros. A Av. Major Williams termina perto do rio, em São Pedro, e separa o núcleo central de São Francisco e São Pedro.",
+    "Caimbé": "Nasceu como conjunto habitacional entre 1988 e 1990, na expansão para o oeste.",
+    "Asa Branca": "Nasceu em 1982, na expansão da cidade para o oeste.",
+    "Santa Tereza": "Nasceu em 1989, em terrenos doados pelo Estado a famílias carentes.",
+    "Aeroporto": "O diagnóstico do Plano Diretor põe na região norte os grandes equipamentos, como o aeroporto, o campus da UFRR e o Parque Anauá.",
+    "Distrito Industrial": "A região sul é descrita no diagnóstico do Plano Diretor como zona industrial. O igarapé Bacabal passa por aqui.",
+    "13 de Setembro": "Fica perto da rodoviária, no lado oeste da Av. Ville Roy, perto da BR-174.",
+    "São Vicente": "Fica perto da rodoviária, no lado oeste da Av. Ville Roy, perto da BR-174.",
+    "Caçari": "A Av. Ville Roy passa por aqui a caminho do shopping, no lado leste da cidade.",
+    "Canarinho": "A Av. Ville Roy passa por aqui, no lado leste da cidade.",
+    "Mecejana": "O igarapé Jararaca passa por aqui.",
+    "Nova Cidade": "O igarapé Waizinho passa por aqui.",
+    "Pricumã": "Tem um parque linear no igarapé Pricumã.",
+    "Caranã": "O nome vem do igarapé Caranã (\"falso buriti\", em macuxi).",
+    "Said Salomão": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte.",
+    "Monte Cristo": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte.",
+    "Pedra Pintada": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte."
+  }
+}
