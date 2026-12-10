@@ -226,6 +226,18 @@ function lgsCiclica(texto, quant) {
   }
   return null;
 }
+function lgsCicloCresc(idx, mod, nome, titulo, quant) {
+  // letras/dias/meses em que o PASSO muda de modo regular (A, C, F, J: passos 2, 3, 4): segunda diferença constante
+  if (idx.length < 4) return null;
+  const u = [idx[0]];
+  for (let k = 1; k < idx.length; k++) { let v = idx[k]; while (v < u[k - 1]) v += mod; u.push(v); }
+  const d = u.slice(1).map(function (x, k) { return x - u[k]; });
+  const d2 = d.slice(1).map(function (x, k) { return x - d[k]; });
+  if (d2.length < 2 || d2[0] === 0 || !d2.every(function (x) { return x === d2[0]; })) return null;
+  let ult = u[u.length - 1], passo = d[d.length - 1]; const out = [];
+  for (let k = 0; k < quant; k++) { passo += d2[0]; if (passo < 1) return null; ult += passo; out.push(nome(ult % mod)); }
+  return { texto: '### ' + titulo + ': ' + idx.map(nome).join(', ') + '\n\n**Padrão:** o passo entre os termos ' + (d2[0] > 0 ? 'aumenta' : 'diminui') + ' ' + Math.abs(d2[0]) + ' a cada termo (passos: ' + d.join(', ') + ').\n\n**Próximos termos:** ' + out.join(', ') + '\n\n**Conferi:** a regra reproduz os ' + idx.length + ' termos que você deu.\n\n> Toda sequência finita admite infinitas continuações; esta é a regra mais simples que reproduz os termos dados.', analise: 'logica-sequencia', avisos: [LGC_AVISO] };
+}
 function lgsCicloResp(idx, mod, nome, titulo, quant) {
   const d = ((idx[1] - idx[0]) % mod + mod) % mod;
   const ok = idx.every(function (x, k) { return k === 0 || (((x - idx[k - 1]) % mod) + mod) % mod === d; });
@@ -235,18 +247,19 @@ function lgsCicloResp(idx, mod, nome, titulo, quant) {
     const a = idx.filter(function (x, k) { return k % 2 === 0; }), b = idx.filter(function (x, k) { return k % 2 === 1; });
     const da = ((a[1] - a[0]) % mod + mod) % mod, db = ((b[1] - b[0]) % mod + mod) % mod;
     const oka = a.every(function (x, k) { return k === 0 || (((x - a[k - 1]) % mod) + mod) % mod === da; }), okb = b.every(function (x, k) { return k === 0 || (((x - b[k - 1]) % mod) + mod) % mod === db; });
-    if (!oka || !okb) return null;
+    if (!oka || !okb) return lgsCicloCresc(idx, mod, nome, titulo, quant);
     regra = 'duas sequências intercaladas: as posições ímpares avançam ' + da + ' e as pares avançam ' + db;
     const seq = idx.slice(); for (let k = idx.length; k < idx.length + quant; k++) seq.push((seq[k - 2] + (k % 2 === 0 ? da : db)) % mod);
     return { texto: '### ' + titulo + ': ' + idx.map(nome).join(', ') + '\n\n**Padrão:** ' + regra + '.\n\n**Próximos termos:** ' + seq.slice(idx.length).map(nome).join(', '), analise: 'logica-sequencia', avisos: [LGC_AVISO] };
-  } else return null;
+  } else return lgsCicloCresc(idx, mod, nome, titulo, quant);
   const out = []; for (let n = 1; n <= quant; n++) out.push(nome(prox(n)));
   return { texto: '### ' + titulo + ': ' + idx.map(nome).join(', ') + '\n\n**Padrão:** ' + regra + '.\n\n**Próximos termos:** ' + out.join(', ') + '\n\n**Conferi:** a regra reproduz os ' + idx.length + ' termos que você deu.', analise: 'logica-sequencia', avisos: [LGC_AVISO] };
 }
 
 // ------------------------------------------------------------------ resposta
 
-const LGS_GATILHO = /(?<![\p{L}])(?:pr[oó]xim[oa]s?|seguinte|complet[ae]r?|que\s+falta|termo\s+geral|n[-\s]?[ée]simo|descubra|continue|continua[çc][ãa]o|padr[ãa]o|lei\s+de\s+forma[çc][ãa]o|\d+\s*[ºo°ª]\s*(?:termo|n[uú]mero|elemento|letra)|termo\s+(?:de\s+)?(?:posi[çc][ãa]o|n[ºo°]?)\s*\d+)(?![\p{L}])/iu;
+const LGS_GATILHO = /(?<![\p{L}])(?:pr[oó]xim[oa]s?|seguinte|vem\s+(?:a\s+)?(?:seguir|depois|em\s+seguida)|o\s+que\s+vem|qual\s+(?:[ée]\s+)?(?:o\s+)?n[uú]mero\s+que\s+falta|complet[ae]r?|que\s+falta|termo\s+geral|n[-\s]?[ée]simo|descubra|continue|continua[çc][ãa]o|padr[ãa]o|lei\s+de\s+forma[çc][ãa]o|\d+\s*[ºo°ª]\s*(?:termo|n[uú]mero|elemento|letra)|termo\s+(?:de\s+)?(?:posi[çc][ãa]o|n[ºo°]?)\s*\d+)(?![\p{L}])/iu;
+const LGS_GATILHO2 = /[,;]\s*(?:\?|_+|…|\.{3})\s*$/; // lista que termina em "?" ou reticências
 
 function lgsDiferencas(v) {
   const linhas = [{ rot: 'termos', v: v }]; let a = v;
@@ -255,7 +268,7 @@ function lgsDiferencas(v) {
 }
 export function lgsResponder(texto) {
   const orig = String(texto == null ? '' : texto).trim();
-  if (!orig || orig.length > 600 || !LGS_GATILHO.test(orig)) return null;
+  if (!orig || orig.length > 600 || !(LGS_GATILHO.test(orig) || LGS_GATILHO2.test(orig))) return null;
   const nQ = /(?:pr[oó]ximos|seguintes)\s+(\d{1,2})(?![\d,;/])|(?<![\d,;/]\s?)\b(\d{1,2})\s+(?:pr[oó]ximos|seguintes)/i.exec(orig);
   const quant = nQ ? Math.min(12, Math.max(1, Number(nQ[1] || nQ[2]))) : 3;
   const cic = lgsCiclica(orig.replace(/\d+/g, ' '), quant); // só letras/dias/meses quando não há corrida de números

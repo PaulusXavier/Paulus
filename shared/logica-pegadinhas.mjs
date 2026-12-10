@@ -6,6 +6,32 @@ function lgzDia(s) {
   const d = { domingo:0, segunda:1, 'segunda-feira':1, terca:2, 'terca-feira':2, quarta:3, 'quarta-feira':3, quinta:4, 'quinta-feira':4, sexta:5, 'sexta-feira':5, sabado:6 };
   return d[s] ?? null;
 }
+
+const LGZ_NOMES = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+const LGZ_DIA_RE = '(domingo|segunda(?:-feira)?|terca(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|sabado)';
+const LGZ_REF_RE = '(anteontem|depois de amanha|ontem|amanha|hoje)';
+const LGZ_REF = { anteontem: -2, ontem: -1, hoje: 0, amanha: 1, 'depois de amanha': 2 };
+const LGZ_REF_NOME = { anteontem: 'anteontem', ontem: 'ontem', hoje: 'hoje', amanha: 'amanhã', 'depois de amanha': 'depois de amanhã' };
+function lgzCalendario(t) {
+  const a = new RegExp(LGZ_REF_RE + '\\s+(?:foi|e|eh|era|sera|seria|caiu|cai|cairia)\\s+(?:numa?\\s+|em\\s+|um\\s+|uma\\s+)?' + LGZ_DIA_RE).exec(t);
+  if (!a) return null;
+  const hoje = (lgzDia(a[2]) - LGZ_REF[a[1]] + 700) % 7;
+  const q1 = new RegExp('que dia(?: da semana)?\\s+(?:e|eh|foi|sera|seria|cai|caira)\\s+' + LGZ_REF_RE).exec(t) || new RegExp(LGZ_REF_RE + '\\s+(?:e|eh|foi|sera|seria)\\s+(?:que|qual)\\s+dia').exec(t);
+  const intro0 = 'Se ' + LGZ_REF_NOME[a[1]] + ' ' + (LGZ_REF[a[1]] < 0 ? 'foi' : LGZ_REF[a[1]] > 0 ? 'é' : 'é') + ' ' + LGZ_NOMES[lgzDia(a[2])] + ', então hoje é **' + LGZ_NOMES[hoje] + '**. ';
+  const intro = a[1] === 'hoje' ? 'Hoje é ' + LGZ_NOMES[hoje] + '. ' : intro0;
+  if (q1 && q1[1] !== a[1]) {
+    const d = (hoje + LGZ_REF[q1[1]] + 700) % 7;
+    return intro + (q1[1] === 'hoje' ? 'Logo, ' : 'Logo, ') + LGZ_REF_NOME[q1[1]] + ' ' + (LGZ_REF[q1[1]] < 0 ? 'foi' : 'é') + ' **' + LGZ_NOMES[d] + '**.';
+  }
+  const f = /(?:daqui a|dentro de|em|apos|depois de)\s+(\d{1,6})\s+(dias?|semanas?)/.exec(t) || null;
+  const b = /(?:ha\s+(\d{1,6})\s+(dias?|semanas?)|(\d{1,6})\s+(dias?|semanas?)\s+(?:atras|antes))/.exec(t);
+  if (f || b) {
+    const sinal = f ? 1 : -1, num = Number(f ? f[1] : (b[1] || b[3])), un = (f ? f[2] : (b[2] || b[4])), dias = num * (/^semana/.test(un) ? 7 : 1) * sinal;
+    const d = (((hoje + dias) % 7) + 7) % 7;
+    return intro + (f ? 'Daqui a ' : 'Há ') + num + ' ' + un + ' (' + Math.abs(dias) + ' dias, resto ' + (Math.abs(dias) % 7) + ' na divisão por 7) ' + (f ? 'será' : 'foi') + ' **' + LGZ_NOMES[d] + '**.';
+  }
+  return null;
+}
 export function lgzResponder(texto) {
   const raw = String(texto || ''), t = raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
   let m;
@@ -15,17 +41,11 @@ export function lgzResponder(texto) {
     if (q && /meias?|objetos?/.test(t)) { const k=Number(q); return lgzR('Pelo princípio da casa dos pombos, para garantir dois itens na mesma categoria no pior caso, são necessários **' + (k+1) + '** itens: primeiro pode sair um de cada uma das ' + k + ' categorias; o próximo força a repetição.','logica-pombos'); }
     if (/13 pessoas|treze pessoas/.test(t)) return lgzR('Há 12 meses e 13 pessoas. Pelo princípio da casa dos pombos, pelo menos duas pessoas fazem aniversário no mesmo mês.','logica-pombos');
   }
-  if ((m = /(?:monty hall|tres portas|3 portas)/.exec(t))) return lgzR('**Trocar é melhor.** Ao escolher inicialmente, a chance de acertar é 1/3 e a de o prêmio estar em uma das outras portas é 2/3. O apresentador, que sabe onde está o prêmio, abre uma porta perdedora entre as não escolhidas; ao trocar, você ganha nos 2/3 dos casos em que sua escolha inicial estava errada.','logica-monty-hall');
-  // Dias relativos: cálculo explícito a partir do dia informado, sem assumir a data atual.
-  if ((m = /(?:hoje e|se hoje e)\s+(domingo|segunda(?:-feira)?|terca(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|sabado)[^\n]{0,100}?(?:daqui a|em)\s+(\d+)\s+dias?/.exec(t))) {
-    const nomes=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado']; const d=lgzDia(m[1]); const n=Number(m[2]);
-    return lgzR('Somando ' + n + ' dias e tomando o resto por 7: (' + d + ' + ' + n + ') mod 7 = ' + ((d+n)%7) + '. Será **' + nomes[(d+n)%7] + '**.','logica-calendario');
-  }
-  if ((m = /(?:anteontem|ontem|amanha|depois de amanha)[^.?!]{0,20}(?:que dia|qual dia)/.exec(t)) && (m = /(domingo|segunda(?:-feira)?|terca(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|sabado)/.exec(t))) {
-    let delta = /anteontem/.test(t)?-2:/depois de amanha/.test(t)?2:/ontem/.test(t)?-1:1; const d=(lgzDia(m[1])+delta+7)%7; const nomes=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado']; return lgzR('Deslocando ' + Math.abs(delta) + ' dia(s) a partir de ' + m[1] + ', resulta **' + nomes[d] + '**.','logica-calendario');
-  }
+  if ((m = (/monty hall/.test(t) || (/(?:tres|3) portas/.test(t) && /(?:premio|carro|cabra|apresentador|escolh)/.test(t))))) return lgzR('**Trocar é melhor.** Ao escolher inicialmente, a chance de acertar é 1/3 e a de o prêmio estar em uma das outras portas é 2/3. O apresentador, que sabe onde está o prêmio, abre uma porta perdedora entre as não escolhidas; ao trocar, você ganha nos 2/3 dos casos em que sua escolha inicial estava errada.','logica-monty-hall');
+  // Calendário: "Se ontem foi domingo, que dia é amanhã?", "Hoje é terça: que dia será daqui a 100 dias?". Acha o dia de hoje pela afirmação e só então responde.
+  { const cal = lgzCalendario(t); if (cal) return lgzR(cal, 'logica-calendario'); }
   // Ângulo entre ponteiros
-  if ((m = /(?:angulo|ponteiros?).{0,35}(\d{1,2})\s*h(?:oras?)?\s*(\d{1,2})?/.exec(t)) || (m = /(\d{1,2})\s*h(\d{2})/.exec(t))) {
+  if (/(?:angulo|ponteiros?)/.test(t) && ((m = /(?:angulo|ponteiros?).{0,35}?(\d{1,2})\s*h(?:oras?)?\s*(\d{1,2})?/.exec(t)) || (m = /(\d{1,2})\s*h(\d{2})/.exec(t)))) {
     const h=Number(m[1])%12, min=Number(m[2]||0); if(min<60){ const a=Math.abs(30*h+0.5*min-6*min), x=Math.min(a,360-a); return lgzR('Ponteiro dos minutos: 6° × '+min+' = '+(6*min)+'°. Ponteiro das horas: 30° × '+h+' + 0,5° × '+min+' = '+(30*h+0.5*min)+'°. Menor ângulo: **'+String(x).replace('.',',')+'°**.','logica-relogio'); }
   }
   // Wason: regra condicional, identificar falsificador.

@@ -609,6 +609,25 @@ export const lgcTirarEnfeite = function (s) {
   return lgcLimpaFim(x);
 };
 
+
+// "A negação de "Nenhum psicólogo é cruel" é?": fica só o que está entre aspas; sem aspas, tira o "é/seria" solto no fim.
+export const lgcDesaspar = function (s) {
+  const x = String(s == null ? '' : s).trim();
+  const m = /^["“'‘«]\s*(.+?)\s*["”'’»]/.exec(x);
+  if (m) return lgcLimpaFim(m[1]);
+  return lgcLimpaFim(x.replace(/\s+(?:[eé]|seria|ser[aá]|fica|ficaria)\s*$/i, ''));
+};
+
+
+// "Se todo A é B e algum B é C, então algum A é C?" -> { prem: [...], concl } (só quando as duas premissas começam com quantificador)
+export const lgcSeEntao = function (orig) {
+  const m = /^\s*(?:se|sabendo que|suponha que|admita que)\s+(.+?)\s+e\s+((?:todo|toda|todos|todas|nenhum|nenhuma|algum|alguma|alguns|algumas)\s.+?)\s*,?\s+ent[ãa]o\s+(.+?)\s*\??\s*$/i.exec(String(orig == null ? '' : orig));
+  if (!m) return null;
+  const p1 = lgcLimpaFim(m[1]), p2 = lgcLimpaFim(m[2]), c = lgcLimpaFim(m[3]);
+  if (!/^(?:todo|toda|todos|todas|nenhum|nenhuma|algum|alguma|alguns|algumas)\s/i.test(p1) || !/^(?:todo|toda|todos|todas|nenhum|nenhuma|algum|alguma|alguns|algumas)\s/i.test(c)) return null;
+  return { prem: [p1, p2], concl: c };
+};
+
 export function lgcAjudaTexto() {
   return 'Lógica no aparelho, sem IA e sem gastar cota. Exemplos:\n' +
     '- "tabela-verdade de (p → q) ∧ ¬q"\n- "p ∨ ¬p é tautologia?"\n- "p → q é equivalente a ¬p ∨ q?"\n' +
@@ -616,6 +635,7 @@ export function lgcAjudaTexto() {
     '- "negação de p ∧ (q ∨ r)" ou "negue: Todos os atendidos recebem o benefício"\n- "contrapositiva de se chove então a rua molha"\n- "simplifique (p ∧ q) ∨ (p ∧ ¬q)"\n' +
     '- "Todo A é B. Todo B é C. Logo, todo A é C." (silogismo)\n- "Ana diz: Bia mente. Bia diz: Ana e eu falamos a verdade." (quem mente)\n' +
     '- "jarras de 5 e 3 litros, medir 4", "lobo, cabra e repolho", "Torre de Hanói com 4 discos", "12 moedas, uma falsa, balança", sudoku (81 números) e "andei 5 km ao norte e 3 a leste" (quebra-cabeças por busca)\n- "Ana: fui eu. Bia: foi a Ana. Apenas uma diz a verdade. Quem é a culpada?", lista de afirmações sobre a própria lista e "o filho do filho do meu avô é meu o quê?"\n' +
+    '- raciocínio de concurso: "quantos anagramas tem ARARA?", "probabilidade de soma 7 em dois dados", "torneira enche em 6 h e outra em 3 h", "se ontem foi domingo, que dia é amanhã?", "resto de 2^100 por 7", "quantos quadrados num tabuleiro 8x8?"\n' +
     'Símbolos aceitos: ¬ ~ ! (não), ∧ & (e), ∨ | (ou), → -> (se...então), ↔ <-> (se e somente se), ⊕ (ou exclusivo).';
 }
 
@@ -630,6 +650,13 @@ export function lgcResponder(texto) {
 
   if (tem(/\b(?:o que (?:voce )?sabe (?:de|sobre|fazer em) logica|ajuda (?:de|com|em) logica|logica proposicional\??$)/) && !/[¬∧∨→↔]/.test(orig)) return feito(lgcAjudaTexto(), 'logica-ajuda');
 
+  // "Quantas linhas tem a tabela-verdade de 4 proposições?": 2^n (não é uma fórmula para montar)
+  const ml = /(?:quant(?:as|os)\s+(?:linhas|valores(?:\s+l[oó]gicos)?|combina[cç][oõ]es|casos|possibilidades)[^?]{0,70}?(\d{1,3})\s+proposi[cç][oõ]es?|(\d{1,3})\s+proposi[cç][oõ]es?[^?]{0,70}?quant(?:as|os)\s+(?:linhas|combina[cç][oõ]es|casos|possibilidades))/i.exec(orig);
+  if (ml && /tabela|verdade|linhas|valora/.test(norm)) {
+    const k = Number(ml[1] || ml[2]);
+    if (k >= 1 && k <= 60) return feito('### Linhas da tabela-verdade\n\nCada proposição pode ser V ou F, e as escolhas se multiplicam: 2 × 2 × … × 2 (' + k + ' vezes) = 2^' + k + ' = **' + (2n ** BigInt(k)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' linhas**' + (k > 1 ? ' (sem contar a linha do cabeçalho)' : '') + '.\n\nCom 1 proposição: 2 linhas; 2: 4; 3: 8; 4: 16; 5: 32.', 'logica-tabela-linhas');
+  }
+
   // puzzle de verdade/mentira
   if (tem(/\b(?:mente|mentem|minto|mentirosos?|patifes?|cavaleiros?|diz a verdade|falam a verdade|fala a verdade)\b/) && /[A-ZÀ-Ý][A-Za-zà-ÿ]*\s+(?:diz|afirma|declara|disse)/.test(orig)) {
     const r = lgcTenta(function () { return lgcPuzzle(orig); });
@@ -638,8 +665,9 @@ export function lgcResponder(texto) {
 
   // silogismo categórico
   const quantif = tem(/(?<![a-z])(?:todo|toda|todos|todas|nenhum|nenhuma|algum|alguma|alguns|algumas)\s+[a-z]/);
-  if (quantif && (LGC_MARCA.test(orig) || tem(/\bsilogismo\b/))) {
+  if (quantif && (LGC_MARCA.test(orig) || tem(/\bsilogismo\b/) || lgcSeEntao(orig))) {
     let sep = lgcSepararArgumento(orig), cats = null;
+    if (!sep) sep = lgcSeEntao(orig);
     if (sep) cats = sep.prem.concat([sep.concl]).map(lgcCategorica);
     if ((!cats || cats.some(function (c) { return !c; })) && tem(/\bsilogismo\b/)) {
       const fr = orig.replace(/^.*?(?:silogismo)\s*[:\-]?/i, '').split(/\.(?:\s|$)|[;\n]/).map(lgcLimpaFim).filter(function (x) { return x && lgcCategorica(x); });
@@ -655,6 +683,7 @@ export function lgcResponder(texto) {
   const mn = norm.match(/\b(?:negacao|negue|negar|negando|contrario|oposto)\b/);
   if (mn && !tem(/\bcontrapositiv/)) {
     let resto = lgcTirarEnfeite(orig.slice(mn.index + mn[0].length).replace(/^\s*(?:de|da|do)\s+/i, ''));
+    resto = lgcDesaspar(resto);
     if (resto) {
       const nf = /[¬∧∨→↔⊕]|->/.test(resto) ? null : lgcNegarFrase(resto);
       if (nf) return feito('### Negação de "' + lgcLimpaFim(resto) + '"\n\n**Negação:** ' + nf.neg + '\n\nRegra: ' + nf.regra + '\n\nErros comuns: negar "todos..." com "nenhum..." (isso é o CONTRÁRIO, não a negação: os dois podem ser falsos ao mesmo tempo) e negar "algum..." com "algum... não" (os dois podem ser verdadeiros juntos). Revise a concordância em português.', 'logica-negacao');
@@ -668,7 +697,7 @@ export function lgcResponder(texto) {
   // contrapositiva, recíproca, inversa
   const mc = norm.match(/\b(?:contrapositiv\w*|reciproc\w*|inversa)\b/);
   if (mc) {
-    const resto = lgcTirarEnfeite(orig.slice(mc.index + mc[0].length).replace(/^\s*(?:e\s+(?:a\s+)?(?:inversa|reciproca)|,\s*(?:a\s+)?(?:inversa|reciproca)|\s*e\s+inversa)?\s*(?:de|da|do)?\s*/i, '').replace(/^(?:e\s+)?(?:inversa|reciproca)\s+(?:de|da|do)\s+/i, ''));
+    const resto = lgcDesaspar(lgcTirarEnfeite(orig.slice(mc.index + mc[0].length).replace(/^\s*(?:e\s+(?:a\s+)?(?:inversa|reciproca)|,\s*(?:a\s+)?(?:inversa|reciproca)|\s*e\s+inversa)?\s*(?:de|da|do)?\s*/i, '').replace(/^(?:e\s+)?(?:inversa|reciproca)\s+(?:de|da|do)\s+/i, '')));
     if (resto) {
       const ctx = lgcNovoCtx(); lgcReservar(ctx, [resto]);
       const r = lgcTenta(function () { return lgcContraResp(lgcLer(resto, ctx), ctx); });
