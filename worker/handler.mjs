@@ -47,6 +47,7 @@ import { detectarCrise } from '../shared/crise.mjs';
 import { idiomaDoPedido, paraBusca, instrucaoDeIdioma, avisoPessoalNoIdioma } from '../shared/idioma.mjs';
 import { trechosDaRota, combinarComBusca } from '../shared/suicidio.mjs';
 import { escolherHabilidades } from '../shared/habilidades.mjs';
+import { semSentido, respostaSemSentido, consultaLocal, dicaLocal } from '../shared/interpretacao-local.mjs';
 import { classificarPedido, consultaDoPedido, trechosParaOPedido, perfilDaIA, ehSaudacao, ehSeguimento, partesDaPergunta, pedidoDeDesenho, pedidoDeMatematica } from '../shared/pedido.mjs';
 import { sanearEstado } from '../shared/conversa.mjs';
 import { escopoDaConversa } from '../shared/escopo.mjs';
@@ -576,6 +577,16 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       return sse('data: ' + JSON.stringify({ t: avisoP }) + '\n\ndata: [DONE]\n\n');
     }
 
+    // Sequência de letras ou símbolos sem sentido ("asdfgh", "kkkkkk", "???"): pede para reescrever, sem chamar a IA nem gastar cota.
+    // Com documento ou imagem anexados o texto pode ser só "?" ou "isso", então segue o fluxo normal.
+    const temAnexo = !!corpo.documento || !!corpo.imagem || (Array.isArray(corpo.imagens) && corpo.imagens.length > 0);
+    if (!temAnexo && semSentido(pergunta)) {
+      if (interpretar) return json({ interpretacao: null });
+      const avisoS = respostaSemSentido();
+      if (!querStream) return json({ resposta: avisoS, fontes: [] });
+      return sse('data: ' + JSON.stringify({ t: avisoS }) + '\n\ndata: [DONE]\n\n');
+    }
+
     const ip = request.headers.get('CF-Connecting-IP') || 'desconhecido';
     // Limitador da Cloudflare (opcional, vale para todas as instâncias; veja wrangler.toml). Se não existir ou falhar, vale só o limite local abaixo.
     if (env.LIMITADOR && typeof env.LIMITADOR.limit === 'function') {
@@ -717,6 +728,20 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
         const daBase = respostaDeFatoBoaVista(pergunta, base) || respostaDePolitica(pergunta, base) || respostaDaBase(pergunta, achados, { analise: pedeAnalise(pergunta, modo, hist), partes: partes.length, sobreSi: sobreSi, rota: rota.length > 0 });
         if (daBase) return responderLocal(daBase.texto, daBase.escolhidos.map(function (a) { return fonteDe(a.trecho, a); }));
       }
+      // Primeiro a leitura LOCAL (shared/interpretacao-local.mjs): a fala do dia a dia vira termos da norma, sem IA e sem cota.
+      // Só acrescenta palavras à consulta e só vale se a busca melhorar; se resolver, a releitura por IA abaixo nem precisa rodar.
+      if (!sobreSi && !rota.length && (modo === 'normal' || modo === 'seguimento') && (!achados.length || achados.every(function (a) { return a.aderencia === 'baixa'; }))) {
+        try {
+          const extraLocal = consultaLocal(pergunta, hist, estadoDaConversa);
+          if (extraLocal) {
+            const locais = buscarFontes(indice, (consulta + ' ' + extraLocal).trim(), opcoesBusca);
+            if (locais.some(function (a) { return a.aderencia !== 'baixa'; })) {
+              achados = locais;
+              fontes = achados.map(function (a) { return fonteDe(a.trecho, a); });
+            }
+          }
+        } catch (e) { /* sem a leitura local a busca segue como antes */ }
+      }
       // Compreensão: quando a busca por palavras não achou nada que responda (a pessoa falou "o bolsa caiu pra vizinha" e a norma escreve
       // "bloqueio do benefício"), a IA relê a pergunta com a conversa inteira, diz o que a pessoa quer e quais palavras técnicas a norma usaria,
       // e a busca roda de novo com isso. Só roda quando a primeira busca falhou (uma chamada a mais só nesses casos).
@@ -745,6 +770,10 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
             } else if (reescrita || leit.sentido) leitura = (leit.sentido ? 'O que a pessoa quer resolver: ' + leit.sentido + (/[.!?]$/.test(leit.sentido) ? '' : '.') + ' ' : '') + (reescrita ? 'Em outras palavras: ' + reescrita : '');
           }
         } catch (e) { /* sem a releitura a resposta segue como antes */ }
+      }
+      // Sem releitura por IA (cota esgotada, busca satisfeita, passo desligado ou falha): a leitura local dá a pista do que a pessoa pede.
+      if (!leitura && !sobreSi && !rota.length && (modo === 'normal' || modo === 'seguimento')) {
+        try { leitura = dicaLocal(pergunta, hist, estadoDaConversa); } catch (e) { leitura = ''; }
       }
       tema = !sobreSi && (rota.length > 0 || /suicid|ideacao|autolesao|automutil/.test(normalizar(consulta)));
       if (tema) env = Object.assign({}, env, { __semExterna: true });
