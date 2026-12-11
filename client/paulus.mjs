@@ -80,6 +80,7 @@ import { lerPedidoPdfMais, executarPdfMais, palavrasDoTesseract } from '../share
 import { ordenarVisitas, analisarEnderecoVisita, EXPLICACAO_VISITAS, ordenarComSugestao, ruasDasVisitas, aprenderVizinhanca, vizinhancaVazia, resumoVizinhanca, explicacaoDaOrdem } from '../shared/visitas.mjs';
 import { compactarHistorico, sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, soPerguntou } from '../shared/conversa.mjs';
 import { separarControles, ocultarControles, RE_ID_ACAO } from '../shared/sugestoes.mjs';
+import { interpretarNavegacao, acoesParecidas, descricaoPadraoAcao } from '../shared/navegacao.mjs';
 import { falaTexto, falaDividir, falaResumir, falaTrechos, falaAprender, falaDicionario } from '../shared/fala.mjs';
 import { SKINS } from './skins.mjs';
 import { criarMemoria, memEhSensivel } from './memoria.mjs';
@@ -89,7 +90,7 @@ const AVISO_PESSOAL = 'Para proteger as famílias, não consigo analisar mensage
 
 // Igual ao limite do Worker (worker/prompt.mjs). Antes eram 5 aqui, e o Argo mandava até 10 (lista de bairros, "liste todos").
 const MAX_FICHAS = 10;
-const MAX_ACOES_ENVIADAS = 20;
+const MAX_ACOES_ENVIADAS = 40;
 
 const PADRAO = {
   app: '',
@@ -292,7 +293,7 @@ function registrarAcao(a) {
     throw new Error('Paulus.registrarAcao: use { id, rotulos:[...], executar() }');
   }
   estado.acoes = estado.acoes.filter(function (x) { return x.id !== a.id; });
-  estado.acoes.push({ id: a.id, titulo: String(a.titulo || a.rotulos[0] || a.id), rotulos: a.rotulos.map(normalizar).filter(Boolean), descricao: a.descricao || '', executar: a.executar, confirmar: !!a.confirmar, fechar: !!a.fechar, nome: !!a.nome, abrirBusca: typeof a.abrirBusca === 'function' ? a.abrirBusca : null });
+  estado.acoes.push({ id: a.id, titulo: String(a.titulo || a.rotulos[0] || a.id), rotulos: a.rotulos.map(normalizar).filter(Boolean), descricao: a.descricao || descricaoPadraoAcao(a.id), palavras: Array.isArray(a.palavras) ? a.palavras.map(String).slice(0, 20) : [], executar: a.executar, confirmar: !!a.confirmar, fechar: !!a.fechar, nome: !!a.nome, abrirBusca: typeof a.abrirBusca === 'function' ? a.abrirBusca : null });
 }
 
 // Abridor de endereço digitado ("globo.com", "abrir uol.com.br"). { abrir(url) }: o app decide como abrir a aba (e avisa se o navegador barrar).
@@ -573,13 +574,53 @@ function tratarFechar(resto) {
   return tratarAcao(resto, true);
 }
 
+// Duas ou três telas combinam com o pedido: em vez de chutar, pergunta "você quis dizer?" com um botão que já ABRE a escolhida
+// (e grava o apelido, para a próxima vez abrir direto).
+function duvidaDeAcao(frase, candidatas) {
+  const aprendivel = normalizar(frase).split(' ').filter(Boolean).length <= 4;
+  return {
+    tipo: 'acao_desconhecida',
+    texto: 'Você quis dizer qual destas?',
+    opcoes: candidatas.map(function (x) { return x.titulo; }),
+    opcoesAcoes: candidatas.map(function (x) { return { id: x.id, rotulo: x.titulo, executar: function () { return x.executar(); } }; }),
+    aprender: function (id) { return aprendivel ? estado.mem.vincular(frase, id) : (estado.mem.aprenderAcao(id), true); },
+    duvida: true
+  };
+}
+
+// Pedido de abrir uma tela dito do jeito do dia a dia ("quero ver quanto gastei", "onde fica a música?", "despezas"): shared/navegacao.mjs.
+// Só roda depois dos atalhos exatos e de todos os respondedores locais; pergunta de conteúdo ("o que é um gráfico de pizza?") não passa daqui.
+function tratarNavegacaoNatural(t, prefixoId) {
+  const lista = estado.acoes.filter(function (x) { return !x.fechar && (!prefixoId || x.id.indexOf(prefixoId) === 0); });
+  if (!lista.length) return null;
+  let r = null;
+  try { r = interpretarNavegacao(t, lista); } catch (e) { r = null; }
+  if (!r) return null;
+  if (r.tipo === 'duvida') {
+    const cand = r.ids.map(function (id) { return lista.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean);
+    return cand.length > 1 ? duvidaDeAcao(t, cand) : null;
+  }
+  const a = lista.filter(function (x) { return x.id === r.id; })[0];
+  if (!a) return null;
+  if (a.confirmar) return { tipo: 'acao', acao: a.id, texto: 'Posso fazer isso, mas preciso da sua confirmação.', pedeConfirmacao: true, confirmar: function () { estado.mem.aprenderAcao(a.id); return a.executar(); } };
+  const dito = a.executar();
+  estado.mem.aprenderAcao(a.id);
+  return { tipo: 'acao', acao: a.id, texto: typeof dito === 'string' && dito ? dito : 'Abri: ' + a.titulo + '.', executada: true, entendidoComo: r.motivo };
+}
+
 function tratarAcao(resto, fechando) {
   const varias = tratarVariasAcoes(resto, fechando);
   if (varias) return varias;
   // Apelido que a pessoa ensinou ("cadunico" -> tela X) vale antes do rótulo cadastrado pelo app.
   const idApelido = estado.mem.apelidoDe(resto.trim());
   const doVerbo = estado.acoes.filter(function (x) { return !!x.fechar === !!fechando; });
-  const a = (idApelido && doVerbo.filter(function (x) { return x.id === idApelido; })[0]) || acharPorRotulo(doVerbo, resto);
+  let a = (idApelido && doVerbo.filter(function (x) { return x.id === idApelido; })[0]) || acharPorRotulo(doVerbo, resto);
+  // Não achou pelo nome exato: tenta pelo jeito de falar (plural, erro de digitação, sinônimo) antes de desistir.
+  if (!a && !fechando) {
+    const parecidas = acoesParecidas(resto, doVerbo, 3);
+    if (parecidas.length && (parecidas.length === 1 || parecidas[0].pontos - parecidas[1].pontos >= 0.1)) a = doVerbo.filter(function (x) { return x.id === parecidas[0].id; })[0] || null;
+    else if (parecidas.length > 1) return duvidaDeAcao(resto, parecidas.map(function (p) { return doVerbo.filter(function (x) { return x.id === p.id; })[0]; }).filter(Boolean));
+  }
   if (!a) {
     return {
       tipo: 'acao_desconhecida',
@@ -689,16 +730,24 @@ function telefonesDesconhecidos(texto, fichas) {
 
 // Ações que a IA pode PROPOR neste app: as registradas ou as passadas na chamada (opcoes.acoes, para apps com o próprio cérebro).
 // Cada uma: { id, rotulo|titulo, descricao?, confirmar?, executar? }. Só id, nome e descrição vão ao Worker; nada executa sozinho.
-function acoesDisponiveis(externas) {
+// O que o app sabe abrir/fazer, em até MAX_ACOES_ENVIADAS itens. Com muitas ações (o console tem dezenas de sites e sistemas),
+// as TELAS do app vêm primeiro e depois as mais parecidas com a pergunta; assim a IA sempre enxerga a aba certa para propor.
+function acoesDisponiveis(externas, texto) {
   const lista = Array.isArray(externas) ? externas : estado.acoes;
   const saida = [];
   for (const a of lista) {
     if (!a || !RE_ID_ACAO.test(String(a.id || ''))) continue;
     const rotulo = String(a.rotulo || a.titulo || '').replace(/\s+/g, ' ').trim().slice(0, 60);
     if (!rotulo) continue;
-    saida.push({ id: String(a.id), rotulo: rotulo, descricao: String(a.descricao || '').replace(/\s+/g, ' ').trim().slice(0, 100), confirmar: !!a.confirmar, executar: a.executar });
+    saida.push({ id: String(a.id), rotulo: rotulo, descricao: String(a.descricao || '').replace(/\s+/g, ' ').trim().slice(0, 100), confirmar: !!a.confirmar, executar: a.executar, rotulos: a.rotulos, palavras: a.palavras, titulo: a.titulo, nome: a.nome });
   }
-  return saida.slice(0, MAX_ACOES_ENVIADAS);
+  if (saida.length <= MAX_ACOES_ENVIADAS) return saida;
+  const escolhidas = [], vistas = new Set();
+  const pegar = function (a) { if (a && !vistas.has(a.id) && escolhidas.length < MAX_ACOES_ENVIADAS) { vistas.add(a.id); escolhidas.push(a); } };
+  if (texto) acoesParecidas(texto, saida, 8).forEach(function (p) { pegar(saida.find(function (a) { return a.id === p.id; })); });
+  saida.filter(function (a) { return /^(painel|modo|rel|modelo|nova|salvar)-/.test(a.id); }).forEach(pegar);
+  saida.forEach(pegar);
+  return escolhidas;
 }
 
 function lerSSE(resp, ganchos, controle) {
@@ -796,7 +845,7 @@ async function pedirIA(texto, opcoes) {
   // Segunda tentativa depois de uma resposta que só perguntou: a IA assume a premissa mais provável e responde.
   if (opcoes.semPerguntar === true) corpo.semPerguntar = true;
   // O que o app sabe abrir/fazer: a IA só pode propor ids desta lista.
-  const acoes = acoesDisponiveis(opcoes.acoes);
+  const acoes = acoesDisponiveis(opcoes.acoes, texto);
   if (acoes.length) corpo.acoes = acoes.map(function (a) { return { id: a.id, rotulo: a.rotulo, descricao: a.descricao }; });
   // O que o Paulus aprendeu sobre o estilo da pessoa: só códigos de lista fechada e ids públicos de documentos (nunca texto livre).
   const prefs = memEhSensivel(texto) ? null : estado.mem.paraEnvio();
@@ -1862,6 +1911,11 @@ async function perguntarFluxo(texto, opcoes) {
     if (soNome) return soNome;
   }
 
+  // "Quero ver o sistema solar em 3D", "abre o mapa 3D de Roraima": o app tem a página do modelo, então abre em outra aba ("me manda o modelo" continua entregando o arquivo).
+  if (!o.semAcoes && !o.semModelos && !comImagem) {
+    const nm = tratarNavegacaoNatural(t, 'modelo-');
+    if (nm) return nm;
+  }
   // Pedido de modelo 3D didático ("me manda o modelo 3D do sistema solar"): entrega o modelo-base no aparelho, sem IA.
   if (!o.semModelos) {
     const mod = tratarModelo(t, o);
@@ -1901,6 +1955,12 @@ async function perguntarFluxo(texto, opcoes) {
       const g = await tratarGeo(t, o, tg);
       if (g) return g;
     }
+  }
+
+  // Último atalho antes da base de normas e da IA: pedido de abrir uma aba dito do jeito do dia a dia (sem IA, sem rede, sem gastar cota).
+  if (!o.semAcoes && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    const nav = tratarNavegacaoNatural(t);
+    if (nav) return nav;
   }
 
   if (estado.iniciarBase) estado.iniciarBase();
