@@ -25,6 +25,7 @@ import { docPreparar } from '../shared/documento.mjs';
 import { detectarCrise } from '../shared/crise.mjs';
 import { respostaLocalDeIdioma, paraBusca, idiomaDoPedido, avisoPessoalNoIdioma } from '../shared/idioma.mjs';
 import { normalizar, tokenizar, criarIndice, criarIndiceEmFatias, buscarFontes, fonteDe, vigenciaTexto, K_PADRAO } from '../shared/busca.mjs';
+import { semSentido, respostaSemSentido, consultaLocal } from '../shared/interpretacao-local.mjs';
 import { classificarPedido, ehRefinamento, pedidoSobreResposta, consultaDoPedido, trechosParaOPedido, pedidoDeMatematica } from '../shared/pedido.mjs';
 import { marcarFontesUsadas, citacoesSemFonte } from '../shared/verificacao.mjs';
 import { respostaDoPedido } from '../shared/calculo-mais.mjs';
@@ -1853,6 +1854,10 @@ async function perguntarFluxo(texto, opcoes) {
   }
   if (temDadoPessoal(t)) return { tipo: 'bloqueio', texto: avisoPessoalNoIdioma(idiomaDoPedido(t, o.historico || estado.historico), AVISO_PESSOAL) };
 
+  // Sequência de letras ou símbolos sem sentido ("asdfgh", "kkkkkk", "???"): pede para reescrever, sem IA e sem gastar cota.
+  // Com foto ou documento anexado o texto pode ser só "?" ou "isso", então segue o fluxo normal.
+  if (!comImagem && !o.documento && semSentido(t)) return { tipo: 'sem_resposta', texto: respostaSemSentido(), fontes: [], avisos: [], pergunta: '', docs: [] };
+
   // QR Code: geração local no aparelho; o filtro de dados pessoais acima continua valendo.
   if (!o.semQr) {
     const qp = lerPedidoDeQr(t);
@@ -1968,7 +1973,7 @@ async function perguntarFluxo(texto, opcoes) {
   // O tipo do pedido (shared/pedido.mjs) decide a busca offline: cumprimento não busca norma; ajuste ("mais curto") e seguimento herdam o assunto anterior.
   const hist = Array.isArray(o.historico) ? o.historico : estado.historico;
   const modo = classificarPedido(t, hist);
-  const achados = estado.indice && modo !== 'saudacao' ? buscarFontes(estado.indice, (consultaDoPedido(t, hist, modo) + ' ' + paraBusca(t)).trim(), { k: trechosParaOPedido(modo, t, K_PADRAO), preferir: estado.mem.preferencias(), modo: modo }) : [];
+  const achados = estado.indice && modo !== 'saudacao' ? buscarComInterpretacao(t, hist, modo) : [];
   // Cumprimento, ajuste e seguimento não dizem nada sobre o assunto: não entram nas "perguntas frequentes" nem nos temas aprendidos.
   const aprende = modo === 'normal' || modo === 'consulta';
   const docs = achados.map(function (a) { return a.trecho.doc; }).filter(function (d, i, l) { return d && l.indexOf(d) === i; });
@@ -2112,6 +2117,21 @@ function respostaLocalDoAparelho(t, achados, modo) {
 // Consulta SÓ a base de normas, no aparelho: sem IA, sem rede, sem ação/busca do app.
 // Para apps que têm o próprio fluxo e só querem a norma quando não há IA (ex.: Argo, offline).
 // Devolve o mesmo formato de perguntar() com tipo 'norma', ou null se nada na base sustenta a pergunta.
+// Consulta da base de normas: a de sempre; se ela ficar fraca, tenta de novo com a fala do dia a dia traduzida em termos da norma
+// (shared/interpretacao-local.mjs). Só acrescenta palavras, nunca troca o que a pessoa escreveu; sem IA e sem rede.
+function buscarComInterpretacao(t, hist, modo) {
+  const base = (consultaDoPedido(t, hist, modo) + ' ' + paraBusca(t)).trim();
+  const opcoes = { k: trechosParaOPedido(modo, t, K_PADRAO), preferir: estado.mem.preferencias(), modo: modo };
+  const achados = buscarFontes(estado.indice, base, opcoes);
+  if (achados.length && achados.some(function (a) { return a.aderencia !== 'baixa'; })) return achados;
+  if (modo !== 'normal' && modo !== 'seguimento') return achados;
+  let extra = '';
+  try { extra = consultaLocal(t, hist, null); } catch (e) { extra = ''; }
+  if (!extra) return achados;
+  const novos = buscarFontes(estado.indice, (base + ' ' + extra).trim(), opcoes);
+  return novos.some(function (a) { return a.aderencia !== 'baixa'; }) || !achados.length ? novos : achados;
+}
+
 // Dado pessoal na pergunta → null (a norma não depende de identificar ninguém).
 // opcoes.historico: conversa do app ({papel:'usuario'|..., texto}); sem ela usa a do Paulus.
 async function consultarNormas(texto, opcoes) {
@@ -2124,7 +2144,7 @@ async function consultarNormas(texto, opcoes) {
   const hist = Array.isArray(o.historico) ? o.historico : estado.historico;
   const modo = classificarPedido(t, hist);
   if (modo === 'saudacao') return null;
-  const achados = buscarFontes(estado.indice, (consultaDoPedido(t, hist, modo) + ' ' + paraBusca(t)).trim(), { k: trechosParaOPedido(modo, t, K_PADRAO), preferir: estado.mem.preferencias(), modo: modo });
+  const achados = buscarComInterpretacao(t, hist, modo);
   return achados.length ? respostaDasNormas(achados, t) : null;
 }
 
