@@ -62,7 +62,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   const PARTIDA_CHAVE = 'paulusMapaPartida';
   const MSG_LINK_CURTO = 'Esse é um link curto do Google Maps (maps.app.goo.gl): o navegador não deixa o app abri-lo. Abra o link, copie o endereço (ou as coordenadas) e cole aqui; ou, no Google Maps, toque e segure no ponto e copie os números que aparecem no alto.';
   const usarOffline = () => !!motor && (sempreOffline || navigator.onLine === false);
-  const DICA_OFFLINE = ' Dica: baixe o mapa offline (em "Partida, posição e mapa offline") para usar sem internet.';
+  const DICA_OFFLINE = ' Dica: baixe o mapa offline (em "Mais opções") para usar sem internet.';
 
   function lerPref(k, f) { try { return localStorage.getItem(k) || f; } catch (e) { return f; } }
   function gravarPref(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* sem armazenamento: tudo bem */ } }
@@ -1570,6 +1570,9 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   $('mapaTelaCheia').addEventListener('click', () => (cheia ? sairCheia() : entrarCheia()));
   $('mapaSairCheia').addEventListener('click', sairCheia);
   $('mapaMais').addEventListener('click', () => recolherMais(!sec.querySelector('.mp-mais').classList.contains('is-recolhido')));
+  // celular, tela cheia: a lista de paradas fica recolhida ("Paradas no caminho (3 de 31) ▾") e abre com um toque no título
+  { const caixa = $('mapaParadasBox'), cab = caixa && caixa.querySelector && caixa.querySelector('.mp-paradas-cab');
+    if (cab && cab.addEventListener) cab.addEventListener('click', (e) => { if (e.target && e.target.closest && e.target.closest('button')) return; caixa.classList.toggle('is-aberta'); }); }
   $('mapaPassosBtn').addEventListener('click', () => { const f = $('mapaResumo').classList.toggle('is-passos-fechados'); $('mapaPassosBtn').setAttribute('aria-expanded', f ? 'false' : 'true'); });
   // "digitando": só um campo de TEXTO do painel de cima com foco (e não qualquer botão, como fazia :focus-within) encolhe o painel de rota e esconde os botões do mapa
   const campoDeTexto = (t) => !!t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && /^(text|search|url|tel|email|number)$/i.test(t.type || 'text'))) && !!(t.closest && t.closest('.mp-topo'));

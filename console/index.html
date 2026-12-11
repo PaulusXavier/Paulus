@@ -2004,7 +2004,7 @@ body.foco::before,body.foco #fx{display:none}
 </dialog>
 <dialog id="mp-dialog" aria-labelledby="mp-titulo">
   <div class="mp-inner">
-    <div class="mp-head"><h2 id="mp-titulo"><span class="mp-chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8c0 4.5-6 9-6 9s-6-4.5-6-9a6 6 0 0 1 12 0Z"/><circle cx="12" cy="8" r="2"/><path d="M8.835 14H5a1 1 0 0 0-.9.7l-2 6c-.1.1-.1.2-.1.3 0 .6.4 1 1 1h18c.6 0 1-.4 1-1 0-.1 0-.2-.1-.3l-2-6a1 1 0 0 0-.9-.7h-3.835"/></svg></span>Mapa e rotas<span class="mp-ia">✦ IA</span></h2><button id="mp-fechar" class="mp-fechar" type="button" aria-label="Fechar o mapa">×</button></div>
+    <div class="mp-head"><h2 id="mp-titulo" tabindex="-1" autofocus><span class="mp-chip" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8c0 4.5-6 9-6 9s-6-4.5-6-9a6 6 0 0 1 12 0Z"/><circle cx="12" cy="8" r="2"/><path d="M8.835 14H5a1 1 0 0 0-.9.7l-2 6c-.1.1-.1.2-.1.3 0 .6.4 1 1 1h18c.6 0 1-.4 1-1 0-.1 0-.2-.1-.3l-2-6a1 1 0 0 0-.9-.7h-3.835"/></svg></span>Mapa e rotas<span class="mp-ia">✦ IA</span></h2><button id="mp-fechar" class="mp-fechar" type="button" aria-label="Fechar o mapa">×</button></div>
   <section id="mapaRotas" aria-labelledby="mapaTitulo">
     <div class="mp-cab">
       <h3 id="mapaTitulo" class="sr-only">Mapa e rotas</h3>
@@ -2017,9 +2017,9 @@ body.foco::before,body.foco #fx{display:none}
         <section><h4>Melhor ordem</h4><p>Reorganiza as paradas por proximidade. <b>Voltar</b> fecha o circuito na partida.</p></section>
         <section><h4>Horários</h4><p>Informe a saída, o tempo de visita e o horário limite: o app mostra a chegada em cada parada e avisa se passar do expediente.</p></section>
         <section><h4>Na rua</h4><p><b>Acompanhar</b> fala as curvas, mostra quanto falta e recalcula se você sair da rota. <b>Concluir</b> ou <b>Pular</b> a parada avançam sem esperar o GPS; dá para <b>Desfazer</b>.</p></section>
-        <section><h4>Enviar e salvar</h4><p>Em <em>Enviar ou salvar a rota</em>: Google Maps, Waze, WhatsApp, PDF, ou <b>Enviar aos meus aparelhos</b>. Em <em>Rotas salvas</em>, dê um nome e toque em <b>Salvar rota</b>.</p></section>
+        <section><h4>Enviar e salvar</h4><p>Em <em>Enviar ou salvar a rota</em>: Google Maps, Waze, WhatsApp, PDF, ou <b>Enviar aos meus aparelhos</b>. Em <em>Mais opções › Rotas salvas</em>, dê um nome e toque em <b>Salvar rota</b>.</p></section>
         <section><h4>Satélite</h4><p>Mostra a imagem aérea onde o mapa de ruas não tem a casa.</p></section>
-        <section><h4>Sem internet</h4><p>Baixe o mapa offline uma vez (em <em>Partida, posição e mapa offline</em>): busca, mapa e rotas funcionam sem conexão.</p></section>
+        <section><h4>Sem internet</h4><p>Baixe o mapa offline uma vez (em <em>Mais opções</em>): busca, mapa e rotas funcionam sem conexão.</p></section>
       </div>
     </details>
     <div class="mp-grid">
@@ -2040,6 +2040,12 @@ body.foco::before,body.foco #fx{display:none}
           <div id="mapaRecentes" class="mp-focos mp-recentes hidden" role="group" aria-label="Destinos recentes desta sessão"></div>
           <ul id="mapaResultados" class="mp-resultados hidden"></ul>
           <p id="mapaStatus" class="mp-status hidden" role="status" aria-live="polite"></p>
+          <div id="mapaRecebida" class="mp-recebida hidden" role="status" aria-live="polite">
+            <span id="mapaRecebidaTxt"></span>
+            <button type="button" id="mapaRecebidaAbrir" class="mp-btn">Abrir</button>
+            <button type="button" id="mapaRecebidaFechar" class="mp-mini mp-mini-peq" aria-label="Dispensar">✕</button>
+          </div>
+          <div class="mp-ferr">
           <p class="mp-secao" id="mapaSecaoVarias">Várias visitas de uma vez</p>
           <div class="mp-acoes mp-folhas-acoes" role="group" aria-labelledby="mapaSecaoVarias">
             <label class="mp-btn mp-btn-arq" for="mapaFolhasArq"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m21 12-9.2 9.2a5.5 5.5 0 0 1-7.8-7.8l9.2-9.2a3.7 3.7 0 0 1 5.2 5.2l-9.2 9.2a1.8 1.8 0 0 1-2.6-2.6l8.5-8.5"/></svg>Anexar folhas resumo (PDF ou foto)</label>
@@ -2057,12 +2063,6 @@ body.foco::before,body.foco #fx{display:none}
             <small class="mp-lista-dica">Só o endereço — nada de nome de pessoa, NIS ou CPF. Nas folhas resumo (PDF ou foto), o app lê só o quadro “Endereço da família”; folha em imagem é lida por OCR no aparelho.</small>
           </details>
 
-          <div id="mapaRecebida" class="mp-recebida hidden" role="status" aria-live="polite">
-            <span id="mapaRecebidaTxt"></span>
-            <button type="button" id="mapaRecebidaAbrir" class="mp-btn">Abrir</button>
-            <button type="button" id="mapaRecebidaFechar" class="mp-mini mp-mini-peq" aria-label="Dispensar">✕</button>
-          </div>
-
           <details class="mp-lista mp-salvas" id="mapaSalvasBox">
             <summary>Rotas salvas <span id="mapaSalvasN" class="mp-salvas-n"></span></summary>
             <div class="mp-busca">
@@ -2074,6 +2074,7 @@ body.foco::before,body.foco #fx{display:none}
             <ul id="mapaSalvasLista" class="mp-salvas-lista"></ul>
             <small class="mp-lista-dica">Fica na sua conta e aparece em todos os seus aparelhos. Só endereço e nome da rota — nada de nome de pessoa, NIS ou CPF.</small>
           </details>
+          </div>
 
           <div class="mp-modos" role="group" aria-label="Meio de transporte">
             <button type="button" data-modo="carro" aria-pressed="true"><svg class="mp-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17H3v-5l2-5h14l2 5v5h-2M5 17a2 2 0 1 0 4 0m6 0a2 2 0 1 0 4 0M9 17h6M3 12h18"/></svg><span>Carro/moto</span></button>
@@ -2082,7 +2083,7 @@ body.foco::before,body.foco #fx{display:none}
           </div>
 
           <div class="mp-mais">
-            <button type="button" id="mapaMais" class="mp-mais-btn hidden" aria-expanded="true">Partida, posição e mapa offline ▾</button>
+            <button type="button" id="mapaMais" class="mp-mais-btn hidden" aria-expanded="true"><span class="mp-mais-t">Mais opções<small>visitas, rotas salvas, partida e mapa offline</small></span><span class="mp-seta" aria-hidden="true">▾</span></button>
             <div class="mp-mais-corpo">
               <div class="mp-linha">
                 <label for="mapaOrigem">Partir de</label>
