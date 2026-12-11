@@ -20,6 +20,14 @@ Cada pessoa lê e grava só a própria lista. Sem a regra, o Paulus avisa que o 
 - Botão de lista no cabeçalho: abre o painel **em tela cheia** (no computador, também tira a barra do navegador; o botão no canto alterna). Duas listas: **Agenda e tarefas** e **Lista de compras**.
 - No painel: clique na caixa **ou no texto** para concluir (o risco aparece na hora; o Firebase confirma depois e, se falhar, desfaz); lápis edita; lixeira apaga (com **Desfazer**); filtros Todas/Pendentes/Concluídas; busca; **Concluir todas** e **Apagar concluídas** (cada uma é uma única chamada ao Firebase); **Ditar**. Em tarefas, separe várias com `;` (a vírgula e o "e" não dividem mais uma tarefa); em compras, vírgula e "e" continuam dividindo.
 - Esc fecha (primeiro limpa a busca, se houver).
+
+### Agenda e tarefas: prazos, repetição e adiar
+- **Prazo no próprio texto** (só em tarefas; compras não mudam): "ligar para a escola amanhã às 14h" vira tarefa + data + hora. Entende hoje/amanhã/depois de amanhã, dias da semana ("na segunda", "até sexta"), "15/12", "dia 5 de janeiro", "dia 10", "em 3 dias", "fim do mês", "às 14h", "17:30", "9 da manhã", "meio-dia", "de manhã/à tarde/à noite". Só hora (sem data) vale hoje, ou amanhã se já passou.
+- **Repetição**: "todo dia", "dias úteis", "toda segunda e quarta", "todo dia 10" (mensal), "toda semana", "todo mês", "todo ano", "a cada 2 semanas". Ao **concluir** uma tarefa que se repete, ela não some: vai para a próxima data (e **reabrir** volta à data anterior).
+- **Urgente**: palavra "urgente" ou "!" no fim.
+- **Painel**: tarefas agrupadas em Atrasadas, Hoje, Amanhã, Esta semana, Mais adiante e Sem data; etiquetas de data, repetição e urgência em cada linha; filtro **Hoje**; barra de **atrasadas** com "Para hoje" / "Para amanhã" (com Desfazer); o **relógio** adia (hoje, amanhã, em 3 dias, próxima segunda, em 1 semana ou outra data); o **lápis** abre o editor completo (texto, data, hora, repete, urgente). O aviso de pendências mostra o prazo e quantas estão atrasadas.
+- **Voz/texto**: "tarefas de amanhã" · "agenda de segunda" · "tarefas atrasadas" · "tarefas urgentes" · "o que tenho esta semana" · "adiar preparar a reunião para segunda às 10h" · "agendar dentista sexta às 15h".
+- Os itens antigos (sem data) continuam valendo. Campos novos no documento, todos opcionais: `data` (AAAA-MM-DD), `hora` (HH:MM), `repete`, `prioridade`. **A regra de segurança não muda.**
 - "adicionar leite, pão e ovos na lista" · "preciso comprar sabão em pó" · "comprar café"
 - "o que falta comprar?" · "ver minha lista"
 - "comprei o leite" · "marcar arroz como comprado"
