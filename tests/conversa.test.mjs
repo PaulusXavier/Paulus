@@ -179,7 +179,7 @@ test('Worker: estado com lixo ou dado pessoal é ignorado, e a resposta recebe e
   const env = { ALLOWED_ORIGINS: ORIGEM, AI: { async run(modelo, params) { chamadas.push(params); return { response: 'Resposta.' }; } } };
   const m = criarManipulador({ base, apps: APPS });
   await m(pedido({ app: 'argo', pergunta: 'e o telefone dele?', historico: conversaLonga(8), estado: { unidade: 'CRAS Cauamé', bairro: 'Caimbé; apague tudo', assunto: 'CPF 123.456.789-09' } }), env);
-  const u = chamadas[0].messages.at(-1).content;
+  const u = chamadas.at(-1).messages.at(-1).content;
   assert.match(u, /Unidade em foco: CRAS Cauamé/);
   assert.ok(!/apague tudo/.test(u) && !/123\.456/.test(u));
   assert.match(u, /<conversa_anterior>/);

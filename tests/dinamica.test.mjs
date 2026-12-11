@@ -150,7 +150,7 @@ test('Worker: seguimento herda o assunto na busca de normas', async () => {
   const { env, chamadas } = ambiente();
   const m = criarManipulador({ base, apps: APPS });
   await m(pedido({ app: 'argo', pergunta: 'e para idoso?', historico: [{ papel: 'usuario', texto: 'quem tem direito ao BPC?' }, { papel: 'paulus', texto: 'Idosos e pessoas com deficiência.' }] }), env);
-  const usuario = chamadas[0].params.messages.at(-1).content;
+  const usuario = chamadas.at(-1).params.messages.at(-1).content;
   assert.match(usuario, /Benef[ií]cio de Presta[cç][aã]o Continuada|prestação continuada/i);
 });
 

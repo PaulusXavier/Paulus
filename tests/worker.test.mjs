@@ -108,9 +108,9 @@ test('histórico: papéis viram user/assistant e mensagem com dado pessoal é de
       { papel: 'paulus', texto: 'O CRAS Teste atende o bairro.' }
     ]
   }), env);
-  const roles = chamadas[0].params.messages.map(x => x.role);
+  const roles = chamadas.at(-1).params.messages.map(x => x.role);
   assert.deepEqual(roles, ['system', 'user', 'assistant', 'user']);
-  assert.ok(!chamadas[0].params.messages.some(x => /Maria Souza/.test(x.content)));
+  assert.ok(!chamadas.at(-1).params.messages.some(x => /Maria Souza/.test(x.content)));
 });
 
 test('fichas (ou "contexto", no formato antigo) entram no prompt; marcação é removida', async () => {
