@@ -123,7 +123,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     });
     aplicarModoMapa();
     mapa.on('click', (e) => escolherNoMapa(e.latlng.lat, e.latlng.lng));
-    mapa.on('dragstart', () => { if (seguindo) soltoAte = Date.now() + 12000; });
+    mapa.on('dragstart', () => { if (seguindo) { soltoAte = Date.now() + 12000; sec.classList.add('is-solto'); } });
     setTimeout(() => mapa.invalidateSize(), 150);
     return mapa;
   }
@@ -250,7 +250,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   async function mostrarPosicao(p) {
     await garantirMapa();
     const raio = Math.min(p.precisao || 0, 2000);
-    if (circPos && mPos) { circPos.setLatLng([p.lat, p.lng]); circPos.setRadius(raio); mPos.setLatLng([p.lat, p.lng]); return; }   // só move: no Acompanhar chega uma leitura por segundo
+    if (circPos && mPos) { circPos.setLatLng([p.lat, p.lng]); circPos.setRadius(raio); mPos.setLatLng([p.lat, p.lng]); try { const e = mPos.getElement && mPos.getElement(); if (e && p.rumo != null) e.style.setProperty('--rot', Math.round(p.rumo) + 'deg'); } catch (err) { /* sem seta girando: tudo bem */ } return; }   // só move: no Acompanhar chega uma leitura por segundo
     if (mPos) mapa.removeLayer(mPos); if (circPos) mapa.removeLayer(circPos);
     circPos = L.circle([p.lat, p.lng], { radius: raio, color: '#1a73e8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(mapa);
     mPos = L.marker([p.lat, p.lng], { icon: icone('mp-pino-pos', 18), keyboard: false, interactive: false }).addTo(mapa);
@@ -772,8 +772,24 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     if (ultimaFeita === f) mostrarDesfazer(null);
     aposMudarParadas();
   }
+  // estilo Uber: acompanhando no celular, a posição fica no terço de baixo da tela (sobra mais mapa à frente)
+  function centrarSeguindo(lat, lng, z) {
+    if (!(seguindo && cheia && MOBILE() && mapa && mapa.project && mapa.unproject)) return false;
+    try { const zz = z || mapa.getZoom(), pt = mapa.project([lat, lng], zz).subtract([0, mapa.getSize().y * 0.17]); mapa.setView(mapa.unproject(pt, zz), zz, { animate: true }); return true; } catch (e) { return false; }
+  }
+  // seta da manobra na faixa verde do alto
+  function setaDaManobra(s) {
+    const m = (s && s.maneuver) || {}, mod = m.modifier || '';
+    if (m.type === 'arrive' || (s && s._parada)) return '⚑';
+    if (/uturn/.test(mod)) return '↶';
+    if (mod === 'sharp left') return '↙'; if (mod === 'sharp right') return '↘';
+    if (mod === 'slight left') return '↖'; if (mod === 'slight right') return '↗';
+    if (mod === 'left') return '←'; if (mod === 'right') return '→';
+    if (/roundabout|rotary/.test(m.type || '')) return '⟳';
+    return '↑';
+  }
   function aoMoverPosicao(p) {
-    posicao = { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy || 0, quando: Date.now() };
+    posicao = { lat: p.coords.latitude, lng: p.coords.longitude, precisao: p.coords.accuracy || 0, quando: Date.now(), rumo: (typeof p.coords.heading === 'number' && isFinite(p.coords.heading)) ? p.coords.heading : null };
     mostrarPosicao(posicao).catch(() => {});
     if (!trilha || !destino) return;
     if (paradas.length && Date.now() - ultimoRecalculo > 4000 && U.alcancouParada(posicao, paradas[0], posicao.precisao)) { cumprirParada(false); return; }
@@ -789,16 +805,17 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       const i = U.passoAtual(trilha.passos, pr.ao_longo); marcarPassoAtual(i);
       const prox = trilha.steps[i + 1], loc = trilha.passos[i + 1];
       const el = $('mapaProximo');
-      if (prox && loc) { el.textContent = 'Em ' + fmtDist(Math.max(0, loc.inicio - pr.ao_longo)) + ': ' + instrucao(prox); el.classList.remove('hidden'); }
+      if (prox && loc) { el.textContent = 'Em ' + fmtDist(Math.max(0, loc.inicio - pr.ao_longo)) + ': ' + instrucao(prox); if (el.setAttribute) { el.setAttribute('data-seta', setaDaManobra(prox)); const dep = trilha.steps[i + 2]; if (dep && trilha.passos[i + 2] && !(dep.maneuver && dep.maneuver.type === 'arrive')) el.setAttribute('data-depois', 'Depois: ' + instrucao(dep)); else if (el.removeAttribute) el.removeAttribute('data-depois'); } el.classList.remove('hidden'); }
       else el.classList.add('hidden');
       trilha.proxDist = prox && loc ? loc.inicio - pr.ao_longo : null;
       atualizarFaltam(pr); avisarVoz(i, prox, loc, pr);
     }
-    if (mapa && Date.now() > soltoAte) {   // se a pessoa arrastou o mapa para olhar à frente, ele não volta sozinho por alguns segundos
+    if (mapa && Date.now() > soltoAte) {
+      sec.classList.remove('is-solto');   // se a pessoa arrastou o mapa para olhar à frente, ele não volta sozinho por alguns segundos
       // perto de uma curva, aproxima um pouco mais (ver a esquina); em trecho longo, volta ao zoom normal
       const alvo = trilha && trilha.proxDist != null ? (trilha.proxDist < 150 ? 18 : 17) : null, z = mapa.getZoom();
-      if (alvo && Math.abs(z - alvo) >= 1 && z >= 15 && Date.now() - ultimoZoom > 6000) { ultimoZoom = Date.now(); mapa.setView([posicao.lat, posicao.lng], alvo, { animate: true }); }
-      else mapa.panTo([posicao.lat, posicao.lng], { animate: true });
+      if (alvo && Math.abs(z - alvo) >= 1 && z >= 15 && Date.now() - ultimoZoom > 6000) { ultimoZoom = Date.now(); if (!centrarSeguindo(posicao.lat, posicao.lng, alvo)) mapa.setView([posicao.lat, posicao.lng], alvo, { animate: true }); }
+      else if (!centrarSeguindo(posicao.lat, posicao.lng)) mapa.panTo([posicao.lat, posicao.lng], { animate: true });
     }
   }
   function seguir(sim) {
@@ -813,7 +830,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
         (e) => { if (e && e.code === 1) { status(msgGeo(e), 'erro'); seguir(false); } else status('Sinal de GPS fraco. Vá para um local aberto.'); },
         { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
       pedirTelaLigada();
-      if (posicao && mapa) mapa.setView([posicao.lat, posicao.lng], Math.max(mapa.getZoom(), 17));
+      if (posicao && mapa) { const z0 = Math.max(mapa.getZoom(), 17); if (!centrarSeguindo(posicao.lat, posicao.lng, z0)) mapa.setView([posicao.lat, posicao.lng], z0); }
       status('Acompanhando a sua posição. A tela fica acesa enquanto estiver ligado.', 'ok');
       falar('Acompanhando a rota.');
     } else {
@@ -822,7 +839,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       vigia = null; soltarTela(); $('mapaProximo').classList.add('hidden'); $('mapaFaltam').classList.add('hidden'); calar();
       sec.querySelectorAll('#mapaPassos li.is-atual').forEach(li => li.classList.remove('is-atual')); if (trilha) trilha.atual = -1;
     }
-    sec.classList.toggle('is-seguindo', seguindo);   // o CSS enxuga os painéis enquanto acompanha
+    sec.classList.remove('is-solto'); sec.classList.toggle('is-seguindo', seguindo);   // o CSS enxuga os painéis enquanto acompanha
     btn.setAttribute('aria-pressed', seguindo ? 'true' : 'false');
     btn.querySelector('span').textContent = seguindo ? 'Parar de acompanhar' : 'Acompanhar';
     atualizarBotaoCheguei();
@@ -1700,7 +1717,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   });
   // botão redondo sobre o mapa: só centraliza na posição (não muda a partida nem refaz a rota)
   $('mapaLocalizar').addEventListener('click', async () => {
-    try { soltoAte = 0; await garantirMapa(); await usarMinhaPosicao(true); }
+    try { soltoAte = 0; sec.classList.remove('is-solto'); await garantirMapa(); await usarMinhaPosicao(true); }
     catch (e) { mostrarErro(e); }
   });
   $('mapaLimpar').addEventListener('click', limparTudo);

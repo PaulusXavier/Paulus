@@ -799,3 +799,27 @@ html.mp-aberto, html.mp-aberto body{ overscroll-behavior-y:none; }
   #mapaRotas.is-tela-cheia.is-seguindo #mapaVozNav span{ display:none; }
   #mapaRotas.is-tela-cheia.is-seguindo .mp-folga{ display:none; }
 }
+
+/* ===== Acompanhar (v10): seta da manobra, seta de direção e mapa mais limpo ===== */
+@media (max-width:1023px){
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-proximo[data-seta]{ display:flex; align-items:center; gap:.9rem; }
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-proximo[data-seta]::before{ content:attr(data-seta); flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; width:3.4rem; height:3.4rem; border-radius:.9rem; background:rgba(255,255,255,.18); font-size:2.4rem; line-height:1; }
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-proximo.hidden{ display:none !important; }
+  /* a bolinha azul vira seta de navegação que gira com o rumo do GPS */
+  #mapaRotas.is-seguindo .mp-pino-pos span{ background:#1a73e8; border:0; border-radius:0; clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%); transform:scale(1.7) rotate(var(--rot,0deg)); box-shadow:none; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-localizar{ bottom:calc(var(--mp-base-h, 0px) + 1rem); }
+  #mapaRotas.is-tela-cheia.is-seguindo .leaflet-control-scale{ display:none; }
+}
+
+/* ===== Acompanhar (v11): "Depois: …" na faixa e botão Recentralizar só quando o mapa foi arrastado ===== */
+@media (max-width:1023px){
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-proximo[data-seta]{ flex-wrap:wrap; }
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-proximo[data-depois]::after{ content:attr(data-depois); flex:1 0 100%; margin-top:.1rem; padding-top:.55rem; border-top:1px solid rgba(255,255,255,.28); font-size:.95rem; font-weight:600; line-height:1.25; opacity:.92; }
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-localizar{ display:none; }
+  #mapaRotas.is-tela-cheia.is-seguindo.is-solto .mp-localizar{ display:inline-flex; width:auto; height:3rem; border-radius:999px; padding:0 1.1rem; gap:.4rem; font-weight:800; font-size:.9rem; background:var(--verde); color:#fff; border-color:var(--verde); bottom:calc(var(--mp-base-h, 0px) + 1rem); right:50%; transform:translateX(50%); }
+  #mapaRotas.is-tela-cheia.is-seguindo.is-solto .mp-localizar::after{ content:"Recentralizar"; }
+}
+@media (max-width:1023px){
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-proximo[data-seta]{ display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:.9rem; }
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-proximo[data-depois]::after{ grid-column:1/-1; flex:none; }
+}
