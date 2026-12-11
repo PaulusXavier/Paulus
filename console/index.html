@@ -618,6 +618,38 @@ body[data-estado=busy] .qw{background-color:var(--panel)}
 @keyframes np-novo{from{background:#37e6ff33}to{background:transparent}}
 #np .nv{margin:18px 4px;color:var(--mut);font-size:15px}
 #np .nv[hidden]{display:none}
+/* agenda e tarefas: grupos por prazo, etiquetas de data, adiar, barra de atrasadas e editor completo */
+#np .ng{flex:none;margin:16px 4px 2px;font:700 12px var(--hud);letter-spacing:.07em;text-transform:uppercase;color:var(--c2)}
+#np .ng:first-child{margin-top:6px}
+#np .ng.atr{color:var(--red)}#np .ng.ok{color:var(--mut)}
+#np .nt{display:flex;flex-direction:column;justify-content:center;gap:4px}
+#np .nm{display:flex;flex-wrap:wrap;gap:6px}
+#np .nm:empty{display:none}
+#np .nm>span{padding:1px 9px;border-radius:999px;border:1px solid var(--bd);font:600 12px/1.5 var(--hud);color:var(--mut);white-space:nowrap;text-decoration:none}
+#np .nm .hj{color:var(--c2);border-color:var(--c)}
+#np .nm .atr{color:#ff9a90;border-color:var(--red);background:#ff6b5e1f}
+#np .nm .nm-p{color:var(--a);border-color:var(--a)}
+#np .feito .nm{opacity:.55}
+#np .na{flex:none;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;display:grid;place-items:center;border-radius:10px;background:transparent;border-color:transparent;color:var(--mut)}
+#np .na[hidden]{display:none}
+#np .na svg{width:18px;height:18px}
+#np .na:hover{color:var(--a);border-color:var(--a)}
+#np .ni-l.adiando,#np .ni-l.ed-full{flex-wrap:wrap}
+#np .na-menu{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 6px 10px 50px}
+#np .na-op{min-height:36px;padding:0 14px;border-radius:999px;background:transparent;border:1px solid var(--bd2);color:var(--c2);font:600 13px var(--hud)}
+#np .na-op:hover{background:var(--panel2);border-color:var(--c)}
+#np .na-data,#np .ne-form input[type=date],#np .ne-form input[type=time],#np .ne-form select{min-height:40px;padding:0 10px;border-radius:10px;background:var(--panel);border:1px solid var(--bd2);color:var(--t);font:inherit;font-size:16px;color-scheme:dark}
+#np .ed-full>.np-box,#np .ed-full>.nt,#np .ed-full>.ne,#np .ed-full>.nx,#np .ed-full>.na{display:none}
+#np .ne-form{flex:1 1 100%;display:flex;flex-direction:column;gap:10px;padding:10px 6px 14px}
+#np .ne-form .ne-t{margin:0;flex:none}
+#np .ne-linha{display:flex;flex-wrap:wrap;gap:10px}
+#np .ne-linha label{flex:1 1 140px;display:flex;flex-direction:column;gap:4px;font:600 12px var(--hud);color:var(--mut)}
+#np .ne-urg{display:flex;align-items:center;gap:8px;font:600 14px var(--hud);color:var(--t)}
+#np .ne-acoes{display:flex;gap:8px}
+#np .ne-acoes .nb{min-height:44px}
+#np .np-atraso{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 0;padding:8px 12px;border-radius:12px;border:1px solid var(--red);background:#ff6b5e1a;color:#ff9a90;font:600 14px var(--hud)}
+#np .np-atraso[hidden]{display:none}
+#np .np-atraso-b{display:flex;gap:6px}
 #np .np-rodape{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0 14px;border-top:1px solid var(--bd)}
 #np .ns{flex:1 1 220px;min-height:20px;margin:0;font-size:13px;color:var(--mut)}#np .ns.erro{color:#ff8a80}
 #np .ns .nd{min-height:32px;padding:0 12px;margin-left:8px}
@@ -675,6 +707,9 @@ body[data-estado=busy] .qw{background-color:var(--panel)}
   #np .ne,#np .nx{width:44px;height:44px;min-width:44px;min-height:44px}
   #np .ne svg,#np .nx svg{width:20px;height:20px}
   #np .ne-in{min-height:46px;font-size:17px}
+  #np .na-menu{padding-left:6px}
+  #np .ne-linha label{flex:1 1 100%}
+  #np .np-chip{font-size:13px;padding:0 4px}
   /* aviso (desfazer, erros): barra flutuante acima do campo, em vez de uma linha de 13 px escondida no rodapé */
   #np .ns{position:absolute;left:0;right:0;bottom:84px;z-index:3;flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:10px 14px;border-radius:14px;background:var(--panel2);border:1px solid var(--bd2);box-shadow:0 10px 28px #000a;font-size:14px;line-height:1.35;color:var(--t)}
   #np .ns:empty{display:none}
