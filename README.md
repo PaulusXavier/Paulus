@@ -4,7 +4,7 @@ Copiloto de IA compartilhado pelos apps de **Paulo Xavier** (Argo SUAS, Anona, T
 
 > **USO INDIVIDUAL, SEM FINS COMERCIAIS.** O Paulus é um projeto pessoal e **só Paulo Xavier o usa**: não é serviço oferecido ao público, não é vendido, não tem clientes nem outros usuários. O repositório é público apenas por conveniência de publicação (GitHub Pages e Worker). Sem licença de uso por terceiros (`UNLICENSED`). Detalhes em [USO-INDIVIDUAL.md](USO-INDIVIDUAL.md).
 
-**Versão atual:** 0.68.0 · **Testes:** 1841 (todos passam) · **Base de normas:** 128 documentos · **Habilidades:** 811 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
+**Versão atual:** 0.69.0 · **Testes:** 1841 (todos passam) · **Base de normas:** 128 documentos · **Habilidades:** 817 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
 
 ## Sumário
 
@@ -97,7 +97,7 @@ Para incluir um app novo, veja a seção 4 de [docs/INTEGRACAO.md](docs/INTEGRAC
 | `worker/` | O Worker da Cloudflare: `index.mjs` e `handler.mjs` (rotas e lógica), `prompt.mjs`, `apps.mjs` (um bloco por app), `interpretar`, `planejar`, `raciocinar`, `visao`, `voz`, `cota`, `push`, `firebase`, `auth`, investigação durável |
 | `shared/` | ~100 módulos usados no navegador **e** no Worker: filtro de dados pessoais (`pii`, `pseudonimo`), socorro (`crise`, `suicidio`), busca nas normas, cálculo, lógica, estatística (`est-*`), gráficos (`grafico-*`), PDF (`pdf-*`), geografia e rotas, idiomas |
 | `knowledge/` | Base de normas: `documentos/*.md` (128) → `conhecimento.json`; só `catalogo.json` é versionado. `entrada/` recebe PDFs novos |
-| `habilidades/` | 811 roteiros de trabalho (`prefixo-assunto.md`) que o Paulus carrega quando o pedido combina |
+| `habilidades/` | 817 roteiros de trabalho (`prefixo-assunto.md`) que o Paulus carrega quando o pedido combina |
 | `modelos/` | Modelos 3D didáticos prontos (Sistema Solar, mapa de Roraima), arquivos `.html` únicos |
 | `vendor/` | Bibliotecas incluídas: pdf-lib, pdf.js, jsPDF, JSZip, xlsx-js-style, Leaflet, three.js, tesseract.js (com idioma `por`), dicionário Hunspell pt-BR |
 | `voz-servidor/` | Servidor opcional de voz própria (XTTS-v2), que roda no seu computador |
