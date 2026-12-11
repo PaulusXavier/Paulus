@@ -31,7 +31,13 @@ const AMOSTRAS = {
   'arvore-problemas': { tipo: 'arvore-problemas', problema: 'P', causas: ['a', 'b'], efeitos: ['c'] },
   'linha-vida': { tipo: 'linha-vida', eventos: [{ texto: 'a', valor: 2 }, { texto: 'b', valor: -1 }] },
   roda: { tipo: 'roda', areas: [{ nome: 'A', valor: 1 }, { nome: 'B', valor: 2 }, { nome: 'C', valor: 3 }] },
-  gut: { tipo: 'gut', itens: [{ texto: 'a', g: 1, u: 2, t: 3 }, { texto: 'b', g: 3, u: 3, t: 3 }] }
+  gut: { tipo: 'gut', itens: [{ texto: 'a', g: 1, u: 2, t: 3 }, { texto: 'b', g: 3, u: 3, t: 3 }] },
+  ishikawa: { tipo: 'ishikawa', problema: 'P', categorias: [{ titulo: 'A', causas: ['x', 'y'] }, { titulo: 'B', causas: ['z'] }] },
+  rede: { tipo: 'rede', ligacoes: [['A', 'B', 'forte'], ['B', 'C', 'conflito'], ['A', 'C']] },
+  pontos: { tipo: 'pontos', itens: [{ texto: 'a', x: 1, y: 2 }, { texto: 'b', x: 4, y: 5 }] },
+  semana: { tipo: 'semana', atividades: [{ dia: 'Seg', inicio: '8h', fim: '10h', texto: 'a' }] },
+  calendario: { tipo: 'calendario', ano: 2026, mes: 12, marcacoes: [{ dia: 10, texto: 'a' }] },
+  porques: { tipo: 'porques', problema: 'P', respostas: ['a', 'b'] }
 };
 
 test('desenho local: todos os tipos geram SVG válido, acessível e sem script', () => {
