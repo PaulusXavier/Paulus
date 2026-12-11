@@ -39,4 +39,6 @@
     sec.appendChild(rod);
   });
   mostrar(lido());
+  // Para o Paulus abrir uma etapa pelo nome ("abrir dividir por técnico"): window.PaulusRelatoriosEtapa(indice)
+  window.PaulusRelatoriosEtapa = function (i) { mostrar(+i || 0); };
 })();

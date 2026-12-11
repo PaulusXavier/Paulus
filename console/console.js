@@ -781,7 +781,7 @@
       x.m.appendChild(h('div', { class: 'ac' }, [btn('Confirmar', function () { r.confirmar(); aviso('Feito.'); }), btn('Cancelar', function () { aviso('Cancelado.'); })]));
     }
     if (r.tipo === 'acao_desconhecida' && r.opcoesAcoes && r.opcoesAcoes.length) {
-      var ao = h('div', { class: 'ac' }); r.opcoesAcoes.forEach(function (o) { ao.appendChild(btn(o.rotulo, function () { r.aprender(o.id); aviso('Aprendi.'); })); }); x.m.appendChild(ao);
+      var ao = h('div', { class: 'ac' }); r.opcoesAcoes.forEach(function (o) { ao.appendChild(btn(o.rotulo, function () { r.aprender(o.id); if (typeof o.executar === 'function') { o.executar(); aviso('Abri: ' + o.rotulo + '.'); } else aviso('Aprendi.'); })); }); x.m.appendChild(ao);
     }
     if (r.tipo !== 'bloqueio' && r.tipo !== 'erro') acoes(x, r);
     var rp = rodape(r); if (rp) x.m.appendChild(rp);
@@ -1666,6 +1666,40 @@
     P.registrarAcao({ id: 'painel-relatorios', titulo: 'Relatórios locais', rotulos: ['relatorios', 'relatorio', 'relatorios locais', 'gerar relatorios', 'tabelas e relatorios'], nome: true, executar: clicar('rb') });
     P.registrarAcao({ id: 'painel-mapa', titulo: 'Mapa e rotas', rotulos: ['mapa', 'mapa e rotas', 'mapas', 'rotas', 'rota', 'rota de visita', 'rotas de visita', 'gps'], nome: true, executar: clicar('mr') });
     P.registrarAcao({ id: 'painel-agenda', titulo: 'Agenda', rotulos: ['agenda', 'minha agenda', 'agenda do paulus', 'compromissos', 'meus compromissos', 'lembretes'], nome: true, executar: function () { if (window.PaulusAgenda && window.PaulusAgenda.abrir) window.PaulusAgenda.abrir(true); else clicar('nt')(); } });
+    // Modelos 3D didáticos (Sistema Solar, Roraima, Boa Vista): abrem a própria página do modelo em outra aba.
+    (function () {
+      var M3 = [
+        { id: 'modelo-sistema-solar', k: 'sistema-solar', t: 'Sistema Solar 3D', r: ['sistema solar', 'sistema solar 3d', 'modelo do sistema solar', 'planetas 3d'] },
+        { id: 'modelo-mapa-roraima', k: 'mapa-roraima', t: 'Mapa 3D de Roraima', r: ['mapa 3d de roraima', 'mapa de roraima 3d', 'roraima 3d', 'roraima em 3d', 'mapa 3d roraima'] },
+        { id: 'modelo-mapa-boa-vista', k: 'mapa-boa-vista', t: 'Mapa 3D de Boa Vista', r: ['mapa 3d de boa vista', 'mapa de boa vista 3d', 'boa vista 3d', 'boa vista em 3d', 'mapa 3d boa vista'] }
+      ];
+      M3.forEach(function (m) {
+        P.registrarAcao({ id: m.id, titulo: m.t, rotulos: m.r, nome: true, executar: function () {
+          var cat = (P.modelos && P.modelos.catalogo) || [], mod = null;
+          for (var i = 0; i < cat.length; i++) if (cat[i].id === m.k) mod = cat[i];
+          if (!mod) { aviso('Esse modelo 3D não está nesta versão.'); return; }
+          var w = null; try { w = window.open(P.modelos.url(mod), '_blank', 'noopener'); } catch (e) { w = null; }
+          if (!w) aviso('O navegador bloqueou a nova aba. Libere pop-ups para este site e peça de novo.');
+        } });
+      });
+    })();
+    // Etapas (abas internas) dos Relatórios locais: abre o painel e já cai na etapa pedida.
+    (function () {
+      var ETAPAS = [
+        { id: 'rel-comparar', i: 0, t: 'Relatórios: comparar meses', r: ['comparar meses', 'comparar planilhas', 'etapa 1 dos relatorios'] },
+        { id: 'rel-dividir', i: 1, t: 'Relatórios: dividir por técnico', r: ['dividir por tecnico', 'divisao por tecnico', 'territorio volante', 'etapa 2 dos relatorios'] },
+        { id: 'rel-pdf-individual', i: 2, t: 'Relatórios: PDF individual', r: ['pdf individual', 'relatorio individual em pdf', 'etapa 3 dos relatorios'] },
+        { id: 'rel-abrigos', i: 3, t: 'Relatórios: abrigos', r: ['relatorio de abrigos', 'relatorios de abrigos', 'etapa 5 dos relatorios'] },
+        { id: 'rel-rota-visita', i: 4, t: 'Relatórios: rota de visita', r: ['rota de visita', 'rota de visitas', 'folhas resumo', 'etapa 6 dos relatorios'] },
+        { id: 'rel-planilhas-mds', i: 5, t: 'Relatórios: planilhas do MDS', r: ['planilhas mds', 'planilhas do mds', 'planilha mds', 'etapa 7 dos relatorios'] }
+      ];
+      ETAPAS.forEach(function (e) {
+        P.registrarAcao({ id: e.id, titulo: e.t, rotulos: e.r, executar: function () {
+          var b = $('rb'); if (b) b.click();
+          setTimeout(function () { if (window.PaulusRelatoriosEtapa) window.PaulusRelatoriosEtapa(e.i); }, 60);
+        } });
+      });
+    })();
     P.registrarAcao({ id: 'painel-voz', titulo: 'Escolher a voz', rotulos: ['escolher a voz', 'voz do paulus', 'vozes'], executar: clicar('vc') });
     P.registrarAcao({ id: 'modo-voz', titulo: 'Modo voz', rotulos: ['modo voz', 'conversa por voz', 'conversa falada'], executar: clicar('jv') });
     P.registrarAcao({ id: 'modo-foco', titulo: 'Modo foco', rotulos: ['modo foco', 'foco'], executar: clicar('fo') });
