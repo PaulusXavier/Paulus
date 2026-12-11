@@ -253,6 +253,35 @@
     im.onerror = function () { aviso('Não consegui gerar o PNG.'); };
     im.src = uri;
   }
+  // PDF do desenho: a biblioteca (jsPDF) é local e só carrega quando o botão é usado; o desenho vira imagem e cabe numa página A4, de pé ou deitada
+  var jsPdfDes = null;
+  function carregarJsPdfDes() {
+    if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+    if (jsPdfDes) return jsPdfDes;
+    jsPdfDes = new Promise(function (ok, falha) {
+      var sc = document.createElement('script'); sc.src = new URL('./jspdf.umd.min.js', document.baseURI).href;
+      sc.onload = function () { window.jspdf && window.jspdf.jsPDF ? ok(window.jspdf.jsPDF) : falha(new Error('pdf')); };
+      sc.onerror = function () { falha(new Error('pdf')); };
+      document.head.appendChild(sc);
+    });
+    jsPdfDes.catch(function () { jsPdfDes = null; });
+    return jsPdfDes;
+  }
+  function baixarPdfDesenho(d, uri) {
+    var im = new Image();
+    im.onload = function () {
+      carregarJsPdfDes().then(function (JsPDF) {
+        var esc = Math.min(3, Math.max(1, 2000 / d.w), 4096 / Math.max(d.w, d.h)), cv = document.createElement('canvas'); cv.width = Math.round(d.w * esc); cv.height = Math.round(d.h * esc);
+        var c2 = cv.getContext('2d'); c2.fillStyle = '#fff'; c2.fillRect(0, 0, cv.width, cv.height); c2.drawImage(im, 0, 0, cv.width, cv.height);
+        var deitado = d.w > d.h * 1.1, doc = new JsPDF({ orientation: deitado ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
+        var pw = doc.internal.pageSize.getWidth(), ph = doc.internal.pageSize.getHeight(), m = 28, k = Math.min((pw - 2 * m) / d.w, (ph - 2 * m) / d.h), w = d.w * k, h = d.h * k;
+        doc.addImage(cv.toDataURL('image/png'), 'PNG', (pw - w) / 2, m, w, h);
+        doc.save('desenho-paulus.pdf');
+      }).catch(function () { aviso('Não consegui gerar o PDF.'); });
+    };
+    im.onerror = function () { aviso('Não consegui gerar o PDF.'); };
+    im.src = uri;
+  }
   function ampliarDesenho(uri, alt) {
     var fundo = h('div', { class: 'dwm', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Desenho ampliado' });
     function fechar() { document.removeEventListener('keydown', tecla); fundo.remove(); }
@@ -270,6 +299,7 @@
     var barra = h('div', { class: 'ac' }, [
       btn('⤓ SVG', function () { baixarTexto('desenho-paulus.svg', d.svg, 'image/svg+xml;charset=utf-8'); }, 'Baixar o desenho (SVG, serve para editar)'),
       btn('⤓ PNG', function () { baixarPng(d, uri); }, 'Baixar o desenho como imagem PNG'),
+      btn('⤓ PDF', function () { baixarPdfDesenho(d, uri); }, 'Baixar o desenho em PDF (uma página A4)'),
       btn('Copiar código', function (e) { copiar(cod, e.currentTarget); }, 'Copiar o código SVG')
     ]);
     return h('div', { class: 'dw', role: 'group', 'aria-label': 'Desenho' }, [h('div', { class: 'dwh' }, [h('span', { class: 'cl', text: 'DESENHO' })]), h('div', { class: 'dwi' }, [img]), barra]);
