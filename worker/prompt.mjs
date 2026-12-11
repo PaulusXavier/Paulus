@@ -20,7 +20,7 @@ export const MAX_DESC_FICHA = 1800;
 // Teto do texto de todas as fichas juntas: acima disso, o "Sobre" das últimas fichas volta a 240 caracteres.
 export const MAX_FICHAS_CHARS = 9500;
 export const MAX_BASE_APP = 4;
-export const MAX_ACOES = 20;
+export const MAX_ACOES = 40;
 
 // Bloco de suicídio (~550 tokens): só entra quando a pergunta é sobre o tema, para não gastar a cota gratuita em todas as perguntas.
 const BLOCO_SUICIDIO = `SUICÍDIO E COMPORTAMENTO SUICIDA
@@ -500,7 +500,8 @@ const BLOCO_ACOES = `AÇÕES NO APP (viram botões que o(a) profissional toca; n
 - Em <acoes> está a lista do que este app sabe abrir ou fazer (id | nome | descrição). Você NÃO executa nada: só pode sugerir.
 - Quando a resposta apontar para uma tela ou função da lista que ajude de verdade (ex.: você falou de achar uma unidade e há a ação do mapa), escreva, depois da resposta e ANTES da linha SUGESTÕES, UMA linha: AÇÕES NO APP: id1 | id2
 - No máximo 2 ids, copiados exatamente de <acoes>. Nunca invente id nem escreva o nome no lugar do id. Se nenhuma ação ajudar, não escreva a linha.
-- NÃO escreva a linha em situação de risco, ao recusar o pedido, ao fazer pergunta de esclarecimento ou em resposta de uma frase.`;
+- Quando a pessoa pedir para abrir, ver, achar ou usar uma tela, aba ou ferramenta (mesmo com palavras do dia a dia: "quero ver meus gastos", "onde ponho uma anotação", "cadê o player"), escolha na lista a tela que ela quis dizer (leia a descrição, não só o nome), responda em UMA frase curta dizendo qual é e escreva a linha AÇÕES NO APP com o id. Se duas telas servem, ofereça as duas (máximo 2). Se nenhuma da lista corresponde, diga isso sem inventar tela.
+- NÃO escreva a linha em situação de risco, ao recusar o pedido ou ao fazer pergunta de esclarecimento. Em resposta de uma frase só escreva quando a frase for justamente o pedido de abrir uma tela.`;
 
 // Preferências aprendidas no aparelho (client/memoria.mjs). O Worker NÃO confia no que chega: aceita só códigos de uma lista fechada
 // e ids de documentos que existem na própria base (o título vem da base, nunca do pedido). Nenhum texto livre entra no prompt.

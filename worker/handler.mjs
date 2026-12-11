@@ -722,7 +722,11 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       // e a busca roda de novo com isso. Só roda quando a primeira busca falhou (uma chamada a mais só nesses casos).
       // COMPREENSAO="desligado" pula o passo. Falha ou lixo da IA: a resposta segue como antes.
       const buscaFraca = !achados.length || achados.every(function (a) { return a.aderencia === 'baixa'; });
-      if (!sobreSi && !rota.length && buscaFraca && (modo === 'normal' || modo === 'seguimento') && String(env.COMPREENSAO || '').toLowerCase() !== 'desligado' && !contasDoPedido(pergunta, { hoje: 0 }) && !pareceProblemaDeCalculo(pergunta, hist) && normalizar(pergunta).split(' ').filter(Boolean).length >= 3) {
+      // Pergunta curta no meio de uma conversa ("e o horário?", "lá tem?", "isso vale pra idoso?") quase sempre depende do que veio antes:
+      // a releitura roda mesmo com a busca satisfeita, para a pergunta sair completa e sem subentendido.
+      const nPal = normalizar(pergunta).split(' ').filter(Boolean).length;
+      const curtaNaConversa = Array.isArray(hist) && hist.length >= 2 && nPal >= 2 && nPal <= 6;
+      if (!sobreSi && !rota.length && (buscaFraca || curtaNaConversa) && (modo === 'normal' || modo === 'seguimento') && String(env.COMPREENSAO || '').toLowerCase() !== 'desligado' && !contasDoPedido(pergunta, { hoje: 0 }) && !pareceProblemaDeCalculo(pergunta, hist) && normalizar(pergunta).split(' ').filter(Boolean).length >= 3) {
         try {
           const leit = lerInterpretacao(extrairTexto(await chamarIA(env, montarMensagensInterpretacao({ app: app, historico: hist, pergunta: pergunta, estado: estadoDaConversa }), false,
             { modelo: env.MODELO_INTERPRETE, max_tokens: 320, temperature: 0 })), pergunta, { estado: estadoDaConversa, historico: hist });
@@ -736,7 +740,9 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
               }
             }
             const reescrita = leit.pergunta && normalizar(leit.pergunta) !== normalizar(pergunta) ? leit.pergunta : '';
-            if (reescrita || leit.sentido) leitura = (leit.sentido ? 'O que a pessoa quer resolver: ' + leit.sentido + (/[.!?]$/.test(leit.sentido) ? '' : '.') + ' ' : '') + (reescrita ? 'Em outras palavras: ' + reescrita : '');
+            if (leit.intencao === 'navegar' && Array.isArray(corpo.acoes) && corpo.acoes.length) {
+              leitura = 'A pessoa quer ABRIR ou ACHAR uma tela do app: escolha a ação da lista <acoes> que ela quis dizer e proponha-a (linha AÇÕES NO APP), com uma frase curta.' + (leit.sentido ? ' Sentido: ' + leit.sentido : '');
+            } else if (reescrita || leit.sentido) leitura = (leit.sentido ? 'O que a pessoa quer resolver: ' + leit.sentido + (/[.!?]$/.test(leit.sentido) ? '' : '.') + ' ' : '') + (reescrita ? 'Em outras palavras: ' + reescrita : '');
           }
         } catch (e) { /* sem a releitura a resposta segue como antes */ }
       }
