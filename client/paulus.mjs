@@ -42,6 +42,8 @@ import { lgjResponder } from '../shared/logica-jogos.mjs';
 import { lgqResponder } from '../shared/logica-concurso.mjs';
 import { lgzResponder } from '../shared/logica-pegadinhas.mjs';
 import { lgrResponder } from '../shared/logica-raciocinio.mjs';
+import { lgaResponder } from '../shared/logica-associacao.mjs';
+import { lgkResponder } from '../shared/logica-estrategia.mjs';
 import { psiLerTabela, psiRespostaDoPedido, psiSemBase } from '../shared/psicometria.mjs';
 import { graficoResponder, graficoSVG } from '../shared/grafico.mjs';
 import { agruparResponder } from '../shared/tabela-agrupar.mjs';
@@ -1716,7 +1718,7 @@ async function perguntarFluxo(texto, opcoes) {
   if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
     // Enigma de lógica (casas, cores, quem cria os peixes): o enunciado passa de maxPergunta, então lê o texto inteiro (até 8000), só para este atalho.
     const tLongo = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim().slice(0, 8000);
-    let lg = null; try { lg = (tLongo.length > t.length ? lgeResponder(tLongo) : null) || lgeResponder(t) || lgdResponder(t) || lgsResponder(t) || lgjResponder(t) || lgqResponder(tLongo) || lgzResponder(t) || lgrResponder(t) || lgcResponder(t) || lgmResponder(t); } catch (e) { lg = null; }
+    let lg = null; try { lg = (tLongo.length > t.length ? lgeResponder(tLongo) : null) || lgeResponder(t) || lgdResponder(t) || lgsResponder(t) || lgjResponder(t) || lgqResponder(tLongo) || lgaResponder(tLongo) || lgkResponder(t) || lgzResponder(t) || lgrResponder(t) || lgcResponder(t) || lgmResponder(t); } catch (e) { lg = null; }
     if (lg) return { tipo: 'logica', texto: lg.texto, analise: lg.analise, sensivel: true, fontes: [], avisos: lg.avisos, pergunta: '', docs: [] };
   }
 
@@ -2101,7 +2103,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.68.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.69.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
