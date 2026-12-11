@@ -411,9 +411,21 @@
     '.a3-bus{position:absolute;top:10px;right:10px;width:54px;height:54px;border-radius:50%;background:rgba(2,12,18,.62);border:1px solid rgba(55,230,255,.5);pointer-events:none;color:#ffd699;font:600 9px system-ui,sans-serif;text-align:center}' +
     '.a3-bus i{position:absolute;left:50%;top:50%;width:0;height:0;transform-origin:0 0}.a3-bus i::before{content:"";position:absolute;left:-2px;top:-22px;width:4px;height:22px;border-radius:2px;background:#ffb347}.a3-bus i::after{content:"";position:absolute;left:-5px;top:-27px;width:10px;height:10px;border-radius:50%;background:#ffb347}' +
     '.a3-bus span{position:absolute;left:0;right:0;bottom:-15px;white-space:nowrap}' +
-    '.a3-pad{position:absolute;left:10px;bottom:10px;display:grid;grid-template-columns:repeat(3,48px);gap:6px}.a3-pad[hidden]{display:none}' +
-    '.a3-pad button{width:48px;height:48px;border-radius:12px;border:1px solid rgba(55,230,255,.55);background:rgba(2,12,18,.66);color:#d6f7ff;font-size:18px;touch-action:none;cursor:pointer}.a3-pad button:active{background:rgba(55,230,255,.35)}' +
-    '.a3-sala{position:absolute;left:10px;top:10px;max-width:60%;padding:5px 10px;border-radius:99px;background:rgba(2,12,18,.66);border:1px solid rgba(55,230,255,.4);color:#d6f7ff;font:600 12.5px system-ui,sans-serif;pointer-events:none}.a3-sala[hidden]{display:none}' +
+    '.a3-sala{position:absolute;left:10px;top:10px;max-width:calc(100% - 90px);padding:6px 12px;border-radius:99px;background:rgba(2,12,18,.7);border:1px solid rgba(55,230,255,.4);color:#d6f7ff;font:600 12.5px system-ui,sans-serif;pointer-events:none;backdrop-filter:blur(4px)}.a3-sala[hidden]{display:none}' +
+    '.a3-cv.full{position:fixed;inset:0;z-index:9500;width:100%;height:100vh;height:100dvh;min-height:0;max-height:none;border-radius:0;border:0}' +
+    '.a3-fab{position:absolute;right:10px;top:74px;display:flex;flex-direction:column;gap:8px}.a3-fab[hidden]{display:none}' +
+    '.a3-fab button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(55,230,255,.5);background:rgba(2,12,18,.7);color:#d6f7ff;font-size:18px;cursor:pointer;backdrop-filter:blur(4px);touch-action:manipulation}.a3-fab button[hidden]{display:none}.a3-fab button[aria-pressed=true]{background:rgba(55,230,255,.32);border-color:#8fefff}.a3-fab button:hover{border-color:#8fefff}' +
+    '.a3-mini{position:absolute;left:10px;top:46px;width:168px;height:106px;border-radius:12px;border:1px solid rgba(55,230,255,.45);background:rgba(2,12,18,.72);cursor:pointer;touch-action:none;backdrop-filter:blur(4px)}.a3-mini[hidden]{display:none}' +
+    '.a3-joy{position:absolute;left:14px;bottom:14px;width:120px;height:120px;border-radius:50%;background:rgba(2,12,18,.5);border:1px solid rgba(55,230,255,.5);touch-action:none;backdrop-filter:blur(3px)}.a3-joy[hidden]{display:none}' +
+    '.a3-joy span{position:absolute;color:rgba(214,247,255,.55);font-size:11px;line-height:1;pointer-events:none}.a3-joy .n{left:50%;top:7px;transform:translateX(-50%)}.a3-joy .s{left:50%;bottom:7px;transform:translateX(-50%)}.a3-joy .o{left:8px;top:50%;transform:translateY(-50%)}.a3-joy .l{right:8px;top:50%;transform:translateY(-50%)}' +
+    '.a3-joy i{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(55,230,255,.38);border:1px solid #8fefff;pointer-events:none}' +
+    '.a3-tour{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(520px,calc(100% - 28px));padding:10px 14px 12px;border-radius:16px;background:rgba(2,12,18,.8);border:1px solid rgba(55,230,255,.5);color:#d6f7ff;backdrop-filter:blur(6px);box-sizing:border-box}.a3-tour[hidden]{display:none}' +
+    '.a3-tour h4{margin:0;font:700 15px system-ui,sans-serif;color:#8fefff;display:flex;justify-content:space-between;gap:8px}.a3-tour h4 small{font-weight:500;color:#9fd3df;font-size:12px;white-space:nowrap}' +
+    '.a3-tour p{margin:5px 0 8px;font:13px/1.45 system-ui,sans-serif;color:#cfe9ef;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}' +
+    '.a3-tour-p{height:4px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;margin-bottom:8px}.a3-tour-p i{display:block;height:100%;width:0;background:#8fefff}' +
+    '.a3-tour-b{display:flex;gap:8px;justify-content:center}.a3-tour-b button{min-width:46px;height:40px;border-radius:12px;border:1px solid rgba(55,230,255,.5);background:rgba(55,230,255,.1);color:#d6f7ff;font-size:15px;cursor:pointer;touch-action:manipulation}.a3-tour-b button:hover{border-color:#8fefff}' +
+    '.a3-cv.full .a3-joy{bottom:calc(14px + env(safe-area-inset-bottom,0px))}.a3-cv.full .a3-sala{top:calc(10px + env(safe-area-inset-top,0px))}.a3-cv.full .a3-mini{top:calc(46px + env(safe-area-inset-top,0px))}.a3-cv.full .a3-fab{top:calc(74px + env(safe-area-inset-top,0px))}' +
+    '.a3-chip.pri{border-color:var(--c,#37e6ff);color:var(--t,#d6f7ff)}.a3-chip[hidden]{display:none}' +
     '.a3-hora{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.a3-hora[hidden],.a3-bar[hidden]{display:none}.a3-hora input[type=range]{flex:1 1 180px;min-width:140px;min-height:42px;accent-color:var(--c,#37e6ff)}.a3-hora output{min-width:48px;font-variant-numeric:tabular-nums;color:var(--t,#d6f7ff);font-size:14px}' +
     '.a3-cv:focus-visible{border-color:var(--c,#37e6ff);box-shadow:0 0 0 2px var(--c,#37e6ff)}.a3-cv.g{cursor:grabbing}' +
     '.a3-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.a3-bar small{color:var(--mut,#7fb7c4);font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin-right:2px}' +
@@ -432,7 +444,7 @@
     '.a3-num{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--mut,#9cc3cd)}.a3-num input{width:118px;min-height:40px;padding:0 8px;border-radius:8px;border:1px solid var(--bd2,#37e6ff55);background:transparent;color:var(--t,#d6f7ff);font:inherit;font-size:14px}' +
     '.a3-perigo{border-color:#ff6b5e99;color:#ffb3ac}.a3-chip:disabled{opacity:.4;cursor:default}' +
     '.a3-inv-l{margin:4px 0;padding-left:18px;font-size:13.5px;line-height:1.55;color:var(--mut,#9cc3cd)}' +
-    '@media (max-width:520px){.a3-cv{height:min(56vh,430px);min-height:300px}}';
+    '@media (max-width:520px){.a3-cv{height:min(56vh,430px);min-height:300px}.a3-mini{width:128px;height:81px;top:44px}.a3-joy{width:104px;height:104px}.a3-joy i{width:42px;height:42px;margin:-21px 0 0 -21px}}';
 
   function h(tag, at, filhos) {
     var el = document.createElement(tag);
@@ -450,6 +462,7 @@
     try { if (ativo.raf) cancelAnimationFrame(ativo.raf); } catch (e) { /* ok */ }
     try { if (ativo.ro) ativo.ro.disconnect(); } catch (e) { /* ok */ }
     try { window.removeEventListener('resize', ativo.aoRedimensionar); } catch (e) { /* ok */ }
+    try { if (ativo.limpar) ativo.limpar(); } catch (e) { /* ok */ }
     try { if (ativo.gl) ativo.gl.destruir(); } catch (e) { /* ok */ }
     ativo = null;
   }
@@ -477,7 +490,9 @@
   var TECLAS = { ArrowUp: 'f', w: 'f', W: 'f', ArrowDown: 'b', s: 'b', S: 'b', a: 'l', A: 'l', d: 'r', D: 'r', ArrowLeft: 'gl', q: 'gl', Q: 'gl', ArrowRight: 'gr', e: 'gr', E: 'gr' };
   var DICA_ORBITA = 'Arraste para girar, role ou pince para aproximar, toque num cômodo para ver as medidas. Setas giram, + e − aproximam.';
   var DICA_CONDO = 'Condomínio: arraste para girar, role ou pince para aproximar. Esquema sem escala; a Torre A está em destaque e a ala do A301 (3º andar) em azul.';
-  var DICA_PASSEIO = 'Passeio: arraste para olhar em volta; as setas ou W A S D andam (os botões na tela também). Toque num cômodo do quadro para ir até lá.';
+  var DICA_PASSEIO = 'Passeio: arraste para olhar em volta e use o direcional (ou W A S D e as setas; Shift corre) para andar. Toque no mapa ou num cômodo do quadro para ir até lá andando, ou aperte ▶ Tour guiado para percorrer o apartamento sozinho.';
+  // Roteiro do tour guiado: da porta de entrada pela área social, depois serviço e área íntima. O caminho entre as paradas desvia de paredes e móveis.
+  var TOUR = ['entrada', 'office', 'hall', 'jantar', 'cozinha', 'servico', 'tecnica', 'sala', 'varanda', 'quarto', 'bsocial', 'suite', 'bsuite'];
 
   // Resumo do condomínio (memorial descritivo e site do empreendimento, consultados em 03/12/2026). Vale o contrato.
   var CONDO_RESUMO = [
@@ -494,7 +509,7 @@
     if (!estiloPronto) { var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); estiloPronto = true; }
     var cv = h('canvas', { class: 'a3-canvas' });
     var wrap = h('div', { class: 'a3-cv', tabindex: '0', role: 'img', 'aria-label': 'Maquete 3D do apartamento A301, planta do Tipo 1. ' + DICA_ORBITA }, [cv]);
-    var cena = criarCena(cv), E = cena.E, estado = { raf: 0, ro: null, aoRedimensionar: null, pend: false, ult: 0, gl: null, keys: {} };
+    var cena = criarCena(cv), E = cena.E, estado = { raf: 0, ro: null, aoRedimensionar: null, pend: false, ult: 0, gl: null, keys: {}, tour: null, limpar: null, fechar: null };
     E.cam = 'orbita'; E.hora = 10; E.hx = 0; E.hy = 0; E.h = 0; E.look = 0;
     ativo = estado;
     var info = h('div', { class: 'a3-info', 'aria-live': 'polite' });
@@ -505,15 +520,20 @@
     wrap.appendChild(bus); wrap.appendChild(salaTag);
 
     function pedir() { if (estado.pend || ativo !== estado) return; estado.pend = true; estado.raf = requestAnimationFrame(quadro); }
-    function teclasAtivas() { var k = estado.keys; return !!(k.f || k.b || k.l || k.r || k.gl || k.gr); }
+    function teclasAtivas() { var k = estado.keys; return !!(k.f || k.b || k.l || k.r || k.gl || k.gr || k.jf || k.js || k.jt); }
     function quadro(t) {
       estado.pend = false; if (ativo !== estado) return;
       if (!wrap.isConnected) { parar(); return; }
       var dt = estado.ult ? Math.min(0.06, (t - estado.ult) / 1000) : 0.016, cont = false;
       if (E.auto && E.cam !== 'passeio') { E.yaw += dt * 0.35; cont = true; }
       if (estado.gl && E.cam === 'passeio' && teclasAtivas()) { if (estado.gl.anim(dt, estado.keys)) { cont = true; vigiarSala(); } }
+      if (estado.gl && E.cam === 'passeio') {
+        var dtR = estado.ult ? Math.min(0.25, (t - estado.ult) / 1000) : 0.016;
+        if (estado.gl.temRota() && !(estado.tour && estado.tour.pausado)) { estado.gl.seguir(dtR); cont = true; vigiarSala(); }
+        if (estado.tour && tourPasso(dtR)) cont = true;
+      }
       estado.ult = cont ? t : 0;
-      cena.desenhar(); atualizarBussola();
+      cena.desenhar(); atualizarBussola(); desenharMini();
       if (cont) pedir();
     }
     function atualizarBussola() {
@@ -563,7 +583,7 @@
       info.appendChild(h('p', { text: c.info }));
     }
     function selecionar(id) {
-      if (E.cam === 'passeio' && estado.gl && id) estado.gl.irPasseio(id);
+      if (E.cam === 'passeio' && estado.gl && id) { pararTour(); if (!estado.gl.andarAte(id)) estado.gl.irPasseio(id); }
       E.sel = id; marcar(); mostrarInfo(); pedir();
     }
     function vista(v) { if (E.cam !== 'orbita') modoCam('orbita'); E.yaw = v[2]; E.pitch = v[3]; E.auto = false; marcar(); pedir(); }
@@ -572,15 +592,17 @@
     function modoCam(m) {
       if (m === 'passeio' && !estado.gl) return;
       if (m !== 'orbita' && E.edit) alternarEdicao(false);
+      if (m !== 'passeio') { pararTour(); sairTelaCheia(); }
       E.cam = m; E.auto = false; estado.keys = {}; E.zoom = 1;
       if (m === 'condo') { E.yaw = 3.5; E.pitch = 0.72; }
       if (m === 'passeio') { estado.gl.irPasseio(E.sel || 'entrada'); E.sel = estado.gl.comodoAtual(); }
       var txt = m === 'passeio' ? DICA_PASSEIO : m === 'condo' ? DICA_CONDO : DICA_ORBITA;
-      pad.hidden = m !== 'passeio'; bus.hidden = !estado.gl || m === 'condo'; dica.textContent = txt;
+      pad.hidden = m !== 'passeio'; mini.hidden = m !== 'passeio' || !miniLigado; fab.hidden = !estado.gl || m === 'condo'; btnTour.hidden = !estado.gl; bus.hidden = !estado.gl || m === 'condo'; dica.textContent = txt;
       wrap.setAttribute('aria-label', (m === 'condo' ? 'Visão 3D do condomínio. ' : 'Maquete 3D do apartamento A301, planta do Tipo 1. ') + txt);
       marcar(); mostrarInfo(); pedir();
     }
-    function andar(chave, ligado) { estado.keys[chave] = ligado; if (ligado) { estado.ult = 0; pedir(); } }
+    function andar(chave, ligado) { if (ligado) interromper(); estado.keys[chave] = ligado; if (ligado) { estado.ult = 0; pedir(); } }
+    function interromper() { if (estado.gl && estado.gl.temRota()) estado.gl.cancelarRota(); if (estado.tour) pararTour(); }
 
     // arrastar para girar (ou olhar, no passeio), pinça para aproximar, toque para escolher o cômodo
     var ptrs = {}, n = 0, dist0 = 0, zoom0 = 1, mov = 0, t0 = 0;
@@ -635,18 +657,127 @@
     wrap.addEventListener('keyup', function (e) { if (TECLAS[e.key]) andar(TECLAS[e.key], false); });
     wrap.addEventListener('blur', function () { estado.keys = {}; });
 
-    // botões na tela do passeio (segurar para andar)
-    function botaoPad(rot, txt, chave) {
-      var b = h('button', { type: 'button', 'aria-label': rot, text: txt });
-      b.addEventListener('pointerdown', function (e) { e.stopPropagation(); e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } andar(chave, true); });
-      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) { b.addEventListener(ev, function () { andar(chave, false); }); });
-      return b;
+    // direcional analógico (andar e correr) na tela do passeio
+    var knob = h('i'), pad = h('div', { class: 'a3-joy', hidden: true, role: 'group', 'aria-label': 'Direcional para andar pelo apartamento' }, [h('span', { class: 'n', text: '▲' }), h('span', { class: 's', text: '▼' }), h('span', { class: 'o', text: '◀' }), h('span', { class: 'l', text: '▶' }), knob]);
+    var joyId = null;
+    function joyMover(e) {
+      var r = pad.getBoundingClientRect(), R = r.width / 2 - 10, dx = (e.clientX - (r.left + r.width / 2)) / R, dy = (e.clientY - (r.top + r.height / 2)) / R, m = Math.sqrt(dx * dx + dy * dy);
+      if (m > 1) { dx /= m; dy /= m; m = 1; }
+      knob.style.transform = 'translate(' + (dx * R).toFixed(1) + 'px,' + (dy * R).toFixed(1) + 'px)';
+      var k = estado.keys; k.js = Math.abs(dx) < 0.15 ? 0 : dx; k.jf = Math.abs(dy) < 0.15 ? 0 : -dy; k.run = m > 0.96; estado.ult = 0; pedir();
     }
-    var pad = h('div', { class: 'a3-pad', hidden: true, role: 'group', 'aria-label': 'Andar pelo apartamento' }, [
-      botaoPad('Girar para a esquerda', '⟲', 'gl'), botaoPad('Andar para a frente', '▲', 'f'), botaoPad('Girar para a direita', '⟳', 'gr'),
-      botaoPad('Andar para a esquerda', '◀', 'l'), botaoPad('Andar para trás', '▼', 'b'), botaoPad('Andar para a direita', '▶', 'r')
-    ]);
+    function joyFim() { joyId = null; knob.style.transform = ''; estado.keys.js = estado.keys.jf = 0; estado.keys.run = false; }
+    pad.addEventListener('pointerdown', function (e) { e.stopPropagation(); e.preventDefault(); interromper(); joyId = e.pointerId; try { pad.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } joyMover(e); });
+    pad.addEventListener('pointermove', function (e) { if (e.pointerId === joyId) { e.stopPropagation(); joyMover(e); } });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (ev) { pad.addEventListener(ev, function (e) { if (e.pointerId === joyId) joyFim(); }); });
     wrap.appendChild(pad);
+
+    // mapa da planta: mostra onde você está e leva até o cômodo tocado
+    var miniLigado = true, mini = h('canvas', { class: 'a3-mini', hidden: true, width: 336, height: 212, role: 'img', 'aria-label': 'Mapa do apartamento: toque num cômodo para ir até lá' });
+    var MM = { pad: 8, base: null }; MM.sc = Math.min((336 - 2 * MM.pad) / PLANTA.largura, (212 - 2 * MM.pad) / PLANTA.profundidade);
+    MM.ox = (336 - PLANTA.largura * MM.sc) / 2; MM.oy = (212 - PLANTA.profundidade * MM.sc) / 2;
+    function mx(x) { return MM.ox + x * MM.sc; } function my(y) { return MM.oy + (PLANTA.profundidade - y) * MM.sc; }
+    function montarMiniBase() {
+      var c = document.createElement('canvas'); c.width = 336; c.height = 212; var g = c.getContext('2d');
+      ROOMS.forEach(function (r) { g.fillStyle = r.piso === 'anti' ? '#17323b' : '#1c3d49'; r.rects.forEach(function (q) { g.fillRect(mx(q[0]), my(q[3]), (q[2] - q[0]) * MM.sc, (q[3] - q[1]) * MM.sc); }); });
+      g.lineCap = 'butt'; g.strokeStyle = '#9fd3df'; g.lineWidth = Math.max(3, T * MM.sc);
+      WALLS.forEach(function (w) { g.beginPath(); g.moveTo(mx(w.x0), my(w.y0)); g.lineTo(mx(w.x1), my(w.y1)); g.stroke(); });
+      g.globalCompositeOperation = 'destination-out';
+      WALLS.forEach(function (w) { (w.ab || []).forEach(function (o) { if (o.z0 > 0.1) return; var h2 = w.y0 === w.y1; g.lineWidth = Math.max(4, T * MM.sc) + 2; g.beginPath(); if (h2) { g.moveTo(mx(o.de), my(w.y0)); g.lineTo(mx(o.ate), my(w.y0)); } else { g.moveTo(mx(w.x0), my(o.de)); g.lineTo(mx(w.x0), my(o.ate)); } g.stroke(); }); });
+      g.globalCompositeOperation = 'source-over'; g.strokeStyle = '#ffb347'; g.lineWidth = 3;
+      WALLS.forEach(function (w) { (w.ab || []).forEach(function (o) { if (o.z0 < 0.1 || (o.tipo !== 'janela' && o.tipo !== 'correr')) return; var h2 = w.y0 === w.y1; g.beginPath(); if (h2) { g.moveTo(mx(o.de), my(w.y0)); g.lineTo(mx(o.ate), my(w.y0)); } else { g.moveTo(mx(w.x0), my(o.de)); g.lineTo(mx(w.x0), my(o.ate)); } g.stroke(); }); });
+      g.fillStyle = 'rgba(214,247,255,.7)'; g.font = '600 20px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      ROOMS.forEach(function (r) { if (r.n) g.fillText(String(r.n), mx(r.lab[0]), my(r.lab[1])); });
+      MM.base = c;
+    }
+    function desenharMini() {
+      if (mini.hidden || E.cam !== 'passeio') return;
+      if (!MM.base) montarMiniBase();
+      var g = mini.getContext('2d'); g.clearRect(0, 0, 336, 212); g.drawImage(MM.base, 0, 0);
+      var atual = null, i; for (i = 0; i < ROOMS.length; i++) if (ROOMS[i].id === E.sel) atual = ROOMS[i];
+      if (atual) { g.fillStyle = 'rgba(55,230,255,.28)'; atual.rects.forEach(function (q) { g.fillRect(mx(q[0]), my(q[3]), (q[2] - q[0]) * MM.sc, (q[3] - q[1]) * MM.sc); }); }
+      var px = mx(E.hx), py = my(E.hy), a = E.h;
+      g.fillStyle = 'rgba(255,179,71,.3)'; g.beginPath(); g.moveTo(px, py); g.arc(px, py, 30, -Math.PI / 2 + a - 0.6, -Math.PI / 2 + a + 0.6); g.closePath(); g.fill();
+      g.fillStyle = '#ffb347'; g.strokeStyle = '#02070c'; g.lineWidth = 3; g.beginPath(); g.arc(px, py, 7, 0, 6.2832); g.stroke(); g.fill();
+    }
+    mini.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    mini.addEventListener('click', function (e) {
+      e.stopPropagation(); if (!estado.gl) return;
+      var r = mini.getBoundingClientRect(), cx = (e.clientX - r.left) / r.width * 336, cy = (e.clientY - r.top) / r.height * 212;
+      var x = (cx - MM.ox) / MM.sc, y = PLANTA.profundidade - (cy - MM.oy) / MM.sc, c = comodoEm(x, y);
+      if (!c) return; pararTour();
+      if (!estado.gl.andarAtePonto(x, y, null) && !estado.gl.andarAte(c.id)) estado.gl.irPasseio(c.id);
+      E.sel = c.id; marcar(); mostrarInfo(); pedir();
+    });
+    wrap.appendChild(mini);
+
+    // tour guiado: anda sozinho de cômodo em cômodo e mostra a ficha de cada um
+    var tTitulo = h('h4'), tTexto = h('p'), tBarra = h('i'), btnPlay;
+    var tourCard = h('div', { class: 'a3-tour', hidden: true, role: 'group', 'aria-label': 'Tour guiado' }, [tTitulo, tTexto, h('div', { class: 'a3-tour-p' }, [tBarra]),
+      h('div', { class: 'a3-tour-b' }, [
+        h('button', { type: 'button', 'aria-label': 'Cômodo anterior', text: '⏮', on: { click: function () { irParada((estado.tour ? estado.tour.i : 0) - 1); } } }),
+        (btnPlay = h('button', { type: 'button', 'aria-label': 'Pausar o tour', text: '❚❚', on: { click: pausarTour } })),
+        h('button', { type: 'button', 'aria-label': 'Próximo cômodo', text: '⏭', on: { click: function () { irParada((estado.tour ? estado.tour.i : 0) + 1); } } }),
+        h('button', { type: 'button', 'aria-label': 'Encerrar o tour', text: '✕', on: { click: function () { pararTour(); pedir(); } } })])]);
+    tourCard.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    wrap.appendChild(tourCard);
+    var btnTour = null;
+    function salaPor(id) { for (var i = 0; i < ROOMS.length; i++) if (ROOMS[i].id === id) return ROOMS[i]; return null; }
+    function mostrarTour() {
+      var T = estado.tour; if (!T) { tourCard.hidden = true; return; }
+      var c = salaPor(TOUR[T.i]); tourCard.hidden = false;
+      tTitulo.textContent = ''; tTitulo.appendChild(document.createTextNode((c.n ? c.n + ' · ' : '') + c.nome)); tTitulo.appendChild(h('small', { text: (T.i + 1) + ' de ' + TOUR.length + ' · ' + fmt(areaDe(c)) + ' m²' }));
+      tTexto.textContent = c.info; tBarra.style.width = '0%';
+      if (btnPlay) { btnPlay.textContent = T.pausado ? '▶' : '❚❚'; btnPlay.setAttribute('aria-label', T.pausado ? 'Continuar o tour' : 'Pausar o tour'); }
+      if (btnTour) { btnTour.setAttribute('aria-pressed', 'true'); btnTour.textContent = '■ Parar o tour'; }
+    }
+    function iniciarTour() {
+      if (!estado.gl) return; if (E.cam !== 'passeio') modoCam('passeio'); if (E.edit) alternarEdicao(false);
+      estado.gl.irPasseio(TOUR[0]); E.sel = TOUR[0];
+      estado.tour = { i: 0, fase: 'olhando', t: 0, dur: 3, pausado: false }; mostrarTour(); marcar(); mostrarInfo(); estado.ult = 0; pedir();
+    }
+    function irParada(i) {
+      var T = estado.tour; if (!T || !estado.gl) return; i = Math.max(0, Math.min(TOUR.length - 1, i));
+      T.i = i; T.fase = 'andando'; T.t = 0; T.pausado = false; E.sel = TOUR[i];
+      if (!estado.gl.andarAte(TOUR[i])) { estado.gl.irPasseio(TOUR[i]); T.fase = 'olhando'; T.dur = 4.5; }
+      mostrarTour(); marcar(); mostrarInfo(); estado.ult = 0; pedir();
+    }
+    function pausarTour() { var T = estado.tour; if (!T) return; T.pausado = !T.pausado; mostrarTour(); estado.ult = 0; pedir(); }
+    function pararTour() {
+      if (!estado.tour) return; estado.tour = null; tourCard.hidden = true;
+      if (estado.gl) estado.gl.cancelarRota();
+      if (btnTour) { btnTour.setAttribute('aria-pressed', 'false'); btnTour.textContent = '▶ Tour guiado'; }
+    }
+    // chamado a cada quadro: chegou? espera um pouco olhando o cômodo e segue para o próximo
+    function tourPasso(dt) {
+      var T = estado.tour; if (!T || T.pausado) return false;
+      if (T.fase === 'andando') {
+        if (!estado.gl.temRota()) { T.fase = 'olhando'; T.t = 0; var c = salaPor(TOUR[T.i]); T.dur = 4.5 + c.info.length / 55; E.sel = TOUR[T.i]; marcar(); mostrarInfo(); }
+        return true;
+      }
+      T.t += dt; tBarra.style.width = Math.min(100, T.t / T.dur * 100).toFixed(1) + '%';
+      if (T.t >= T.dur) { if (T.i >= TOUR.length - 1) { pararTour(); return false; } irParada(T.i + 1); }
+      return true;
+    }
+
+    // ampliar (tela cheia) e foto do ponto de vista
+    var full = false;
+    function telaCheia(v) { full = v; wrap.classList.toggle('full', v); document.documentElement.style.overflow = v ? 'hidden' : ''; if (btnFull) { btnFull.setAttribute('aria-pressed', String(v)); btnFull.textContent = v ? '✕' : '⛶'; btnFull.setAttribute('aria-label', v ? 'Sair da tela cheia' : 'Ampliar'); } ajustar(); }
+    function sairTelaCheia() { if (full) telaCheia(false); }
+    function foto() {
+      if (!estado.gl) return; var url; try { url = estado.gl.foto(); } catch (e) { return; }
+      var c = salaPor(E.sel), a = h('a', { href: url, download: 'apartamento-A301-' + (c ? c.id : E.cam) + '.jpg' }); a.style.display = 'none'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }
+    var btnFull = h('button', { type: 'button', 'aria-label': 'Ampliar', title: 'Ampliar a tela', 'aria-pressed': 'false', text: '⛶', on: { click: function () { telaCheia(!full); } } });
+    var btnMapa = h('button', { type: 'button', 'aria-label': 'Mostrar ou esconder o mapa', title: 'Mapa da planta', 'aria-pressed': 'true', text: '🗺', on: { click: function () { miniLigado = !miniLigado; mini.hidden = !miniLigado || E.cam !== 'passeio'; btnMapa.setAttribute('aria-pressed', String(miniLigado)); pedir(); } } });
+    var btnFoto = h('button', { type: 'button', 'aria-label': 'Salvar uma foto desta vista', title: 'Salvar foto', text: '📷', on: { click: foto } });
+    var fab = h('div', { class: 'a3-fab', hidden: true }, [btnFull, btnFoto, btnMapa]);
+    fab.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    wrap.appendChild(fab);
+    function teclaGlobal(e) { if (e.key === 'Escape' && (full || estado.tour)) { e.preventDefault(); e.stopPropagation(); if (estado.tour) pararTour(); else telaCheia(false); pedir(); } }
+    document.addEventListener('keydown', teclaGlobal, true);
+    estado.limpar = function () { document.removeEventListener('keydown', teclaGlobal, true); document.documentElement.style.overflow = ''; };
+    estado.fechar = function () { if (estado.tour) { pararTour(); pedir(); return true; } if (full) { telaCheia(false); return true; } return false; };
 
     var barVistas = h('div', { class: 'a3-bar', role: 'group', 'aria-label': 'Ponto de vista' }, [h('small', { text: 'Vista' })].concat(VISTAS.map(function (v) { return chip(v[1], 'vista', v[0], function () { vista(v); }); })));
     var barModo = h('div', { class: 'a3-bar', role: 'group', 'aria-label': 'Paredes' }, [h('small', { text: 'Paredes' })].concat(MODOS.map(function (m) { return chip(m[1], 'modo', m[0], function () { E.modo = m[0]; marcar(); pedir(); }); })));
@@ -655,11 +786,12 @@
       window.PaulusAptoMob ? chip('🛋 Mobiliar', 'tog', 'edit', function () { alternarEdicao(); }) : null,
       chip('Nomes', 'tog', 'rot', function () { E.rot = !E.rot; marcar(); pedir(); }),
       chip('Girar', 'tog', 'auto', function () { if (E.cam === 'passeio') modoCam('orbita'); E.auto = !E.auto; estado.ult = 0; marcar(); pedir(); }),
-      h('button', { type: 'button', class: 'a3-chip', text: '↺ Redefinir', on: { click: function () { E.zoom = 1; E.sel = null; E.modo = 'corte'; E.mob = true; E.rot = true; E.hora = 10; if (E.cam !== 'orbita') modoCam('orbita'); if (estado.gl) estado.gl.aplicarHora(); sliderHora.value = String(E.hora); saidaHora.textContent = hora(E.hora); vista(VISTAS[0]); mostrarInfo(); } } })
+      h('button', { type: 'button', class: 'a3-chip', text: '↺ Redefinir', on: { click: function () { E.zoom = 1; E.sel = null; E.modo = 'corte'; E.mob = true; E.rot = true; pararTour(); E.hora = 10; if (E.cam !== 'orbita') modoCam('orbita'); if (estado.gl) estado.gl.aplicarHora(); sliderHora.value = String(E.hora); saidaHora.textContent = hora(E.hora); vista(VISTAS[0]); mostrarInfo(); } } })
     ]);
     // só aparecem quando o motor WebGL carrega (ver tentarGL): câmera, hora do dia
     var barCam = h('div', { class: 'a3-bar', role: 'group', 'aria-label': 'Câmera', hidden: true }, [h('small', { text: 'Câmera' }),
-      chip('Órbita', 'cam', 'orbita', function () { modoCam('orbita'); }), chip('🚶 Passear', 'cam', 'passeio', function () { modoCam('passeio'); }), chip('🏢 Condomínio', 'cam', 'condo', function () { modoCam('condo'); })]);
+      chip('Órbita', 'cam', 'orbita', function () { modoCam('orbita'); }), chip('🚶 Passear', 'cam', 'passeio', function () { modoCam('passeio'); }), chip('🏢 Condomínio', 'cam', 'condo', function () { modoCam('condo'); }),
+      (btnTour = h('button', { type: 'button', class: 'a3-chip pri', 'aria-pressed': 'false', hidden: true, text: '▶ Tour guiado', on: { click: function () { if (estado.tour) { pararTour(); pedir(); } else iniciarTour(); } } }))]);
     var sliderHora = h('input', { type: 'range', min: '5', max: '22', step: '0.25', value: String(E.hora), 'aria-label': 'Hora do dia, para a luz do sol' });
     var saidaHora = h('output', { text: hora(E.hora) });
     function mudarHora(v) { E.hora = v; sliderHora.value = String(v); saidaHora.textContent = hora(v); if (estado.gl) estado.gl.aplicarHora(); marcar(); pedir(); }
@@ -894,7 +1026,7 @@
           cena = { E: E, desenhar: g.desenhar, selecionarEm: g.selecionarEm, planoEm: g.planoEm, pecaEm: g.pecaEm };
           estado.gl = g;
         } catch (err) { try { if (cv3.parentNode) cv3.parentNode.removeChild(cv3); } catch (x) { /* ok */ } if (g) { try { g.destruir(); } catch (x) { /* ok */ } } estado.gl = null; return; }
-        bus.hidden = false; barCam.hidden = false; barHora.hidden = false; notaLuz.hidden = false; marcar(); ajustar(); pedir();
+        bus.hidden = false; barCam.hidden = false; barHora.hidden = false; notaLuz.hidden = false; fab.hidden = false; btnTour.hidden = false; marcar(); ajustar(); pedir();
       });
     }
     // dimensionar depois de entrar na página
@@ -903,7 +1035,7 @@
   }
 
   window.PaulusApto3D = {
-    montar: montar, parar: parar, planta: PLANTA, paredes: WALLS, geometria: geometria, areas: areas, areaDe: areaDe, pegada: pegada,
+    montar: montar, parar: parar, fechar: function () { return !!(ativo && ativo.fechar && ativo.fechar()); }, planta: PLANTA, paredes: WALLS, geometria: geometria, areas: areas, areaDe: areaDe, pegada: pegada,
     base: base, projetar: projetar, planoDe: planoDe, comodoEm: comodoEm
   };
 })();

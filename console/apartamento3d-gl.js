@@ -41,9 +41,20 @@ function criar(canvas, E) {
   var alvo = new THREE.Vector3(W / 2, 0.9, -D / 2), tam = { w: 600, h: 420 };
   var UNIT = new THREE.BoxGeometry(1, 1, 1);
   var mats = {};
+  // Oclusão ambiente barata: escurece um pouco o encontro da parede com o piso e com o forro (só pela altura no mundo, sem textura).
+  // Tira o aspecto de "caixa de papelão" do interior e dá profundidade aos cantos.
+  function comAO(m) {
+    m.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWY = (modelMatrix * vec4(transformed, 1.0)).y;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWY;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.74, 1.0, smoothstep(0.0, 0.55, vWY)) * mix(1.0, 0.86, smoothstep(2.1, ' + PE.toFixed(2) + ', vWY));');
+    };
+    m.customProgramCacheKey = function () { return 'ao' + PE; };
+    return m;
+  }
   function mat(rgb, rough, metal) {
     var k = rgb.join(',') + '|' + rough + '|' + (metal || 0);
-    return mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color: cor(rgb), roughness: rough, metalness: metal || 0 }));
+    return mats[k] || (mats[k] = comAO(new THREE.MeshStandardMaterial({ color: cor(rgb), roughness: rough, metalness: metal || 0 })));
   }
 
   // ------------------------------------------------------------ luz
@@ -167,6 +178,77 @@ function criar(canvas, E) {
     }
   });
 
+  // ------------------------------------------------------------ acabamentos do passeio: rodapé, cerâmica, guarnições e peitoris
+  // Só aparecem no passeio (de longe seriam fios soltos). Saem das paredes e aberturas da própria geometria (A.paredes), sem medida nova:
+  // rodapé de 10 cm, cerâmica nas áreas molhadas (memorial), guarnições de 7 cm nas portas e peitoris de granito nas janelas.
+  var acab = new THREE.Group(); acab.visible = false; scene.add(acab);
+  var RGB_RODAPE = [240, 239, 234], RGB_BATENTE = [236, 233, 226], RGB_PEITORIL = [66, 74, 70];
+  var CER = { cozinha: ['branca', 1.5], servico: ['branca', 1.5], tecnica: ['branca', 1.5], bsocial: ['bege', PE], bsuite: ['bege', PE] };
+  function texCeramica(base, junta) {
+    var c = document.createElement('canvas'); c.width = 128; c.height = 256; var x = c.getContext('2d'), i;
+    var g = x.createLinearGradient(0, 0, 128, 256); g.addColorStop(0, base[0]); g.addColorStop(1, base[1]); x.fillStyle = g; x.fillRect(0, 0, 128, 256);
+    for (i = 0; i < 200; i++) { x.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '255,255,255' : '70,64,56') + ',' + (0.045 * Math.random()).toFixed(3) + ')'; x.fillRect(Math.random() * 128, Math.random() * 256, 2 + Math.random() * 7, 2 + Math.random() * 7); }
+    x.strokeStyle = junta; x.lineWidth = 4; x.strokeRect(0, 0, 128, 256);
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO; return t;
+  }
+  var matCer = {
+    branca: comAO(new THREE.MeshStandardMaterial({ map: texCeramica(['#f2f3f1', '#e4e7e5'], 'rgba(150,152,148,.9)'), roughness: 0.3, metalness: 0.02, side: THREE.DoubleSide })),
+    bege: comAO(new THREE.MeshStandardMaterial({ map: texCeramica(['#e6dccb', '#d8cdb9'], 'rgba(150,138,118,.9)'), roughness: 0.34, metalness: 0.02, side: THREE.DoubleSide }))
+  };
+  function acabCaixa(x0, y0, z0, x1, y1, z1, rgb, rough) {
+    var m = new THREE.Mesh(UNIT, mat(rgb, rough || 0.6, 0)); m.receiveShadow = true;
+    m.position.set((x0 + x1) / 2, (z0 + z1) / 2, -(y0 + y1) / 2); m.scale.set(Math.abs(x1 - x0), z1 - z0, Math.abs(y1 - y0)); acab.add(m); return m;
+  }
+  function painel(ax, ay, bx, by, z0, z1, chave) {
+    var len = Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)), g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([ax, z0, -ay, bx, z0, -by, bx, z1, -by, ax, z1, -ay], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, z0 / 0.6, len / 0.3, z0 / 0.6, len / 0.3, z1 / 0.6, 0, z1 / 0.6], 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
+    var m = new THREE.Mesh(g, matCer[chave]); m.receiveShadow = true; acab.add(m);
+  }
+  // trechos [a0,a1] do eixo da parede que sobram depois de tirar os cortes
+  function trechos(a0, a1, cortes) {
+    var r = [], at = a0; cortes.sort(function (p, q) { return p[0] - q[0]; });
+    cortes.forEach(function (c) { if (c[0] > at + 0.02) r.push([at, Math.min(c[0], a1)]); at = Math.max(at, c[1]); });
+    if (a1 > at + 0.02) r.push([at, a1]); return r;
+  }
+  A.paredes.forEach(function (w) {
+    var horiz = w.y0 === w.y1, a0 = horiz ? w.x0 : w.y0, a1 = horiz ? w.x1 : w.y1, c = horiz ? w.y0 : w.x0, ab = w.ab || [];
+    function xy(a, k, s, esp) { var off = s * (T / 2 + k); return horiz ? [a, c + off] : [c + off, a]; }
+    [-1, 1].forEach(function (s) {
+      var meio = (a0 + a1) / 2, pm = xy(meio, 0.2, s), sala = A.comodoEm(pm[0], pm[1]);
+      if (!sala) return;
+      // rodapé: tudo menos os vãos que descem até o piso
+      var cortesR = ab.filter(function (o) { return o.z0 < 0.1; }).map(function (o) { return [o.de, o.ate]; });
+      trechos(a0, a1, cortesR).forEach(function (q) {
+        var p0 = xy(q[0], 0, s), p1 = xy(q[1], 0, s), q0 = xy(q[0], 0.012, s), q1 = xy(q[1], 0.012, s);
+        acabCaixa(Math.min(p0[0], q1[0]), Math.min(p0[1], q1[1]), 0, Math.max(p0[0], q1[0]), Math.max(p0[1], q1[1]), 0.1, RGB_RODAPE, 0.5);
+      });
+      // cerâmica nas áreas molhadas
+      var cer = CER[sala.id];
+      if (cer) {
+        var zc = cer[1], cortes = ab.filter(function (o) { return o.z0 < zc - 0.05; }).map(function (o) { return [o.de, o.ate]; });
+        trechos(a0, a1, cortes).forEach(function (q) { var p0 = xy(q[0], 0.004, s), p1 = xy(q[1], 0.004, s); painel(p0[0], p0[1], p1[0], p1[1], 0.1, zc, cer[0]); });
+        ab.forEach(function (o) {   // faixa abaixo das janelas
+          if (o.z0 > 0.15 && o.z0 < zc) { var p0 = xy(o.de, 0.004, s), p1 = xy(o.ate, 0.004, s); painel(p0[0], p0[1], p1[0], p1[1], 0.1, o.z0, cer[0]); }
+        });
+      }
+      // guarnições das portas
+      ab.forEach(function (o) {
+        if (o.z0 > 0.1 || (o.tipo !== 'porta' && o.tipo !== 'passagem' && o.tipo !== 'entrada' && o.tipo !== 'correr')) return;
+        var g = 0.07, e0 = 0.003, e1 = 0.024;
+        function faixa(u0, u1, z0, z1) { var p0 = xy(u0, e0, s), p1 = xy(u1, e1, s); acabCaixa(Math.min(p0[0], p1[0]), Math.min(p0[1], p1[1]), z0, Math.max(p0[0], p1[0]), Math.max(p0[1], p1[1]), z1, RGB_BATENTE, 0.5); }
+        faixa(o.de - g, o.de, 0, o.z1 + g); faixa(o.ate, o.ate + g, 0, o.z1 + g); faixa(o.de - g, o.ate + g, o.z1, o.z1 + g);
+      });
+    });
+    // peitoris de granito nas janelas (atravessam a parede)
+    ab.forEach(function (o) {
+      if (o.z0 < 0.5 || (o.tipo !== 'janela' && o.tipo !== 'balancim')) return;
+      var ex = 0.05, u0 = o.de - 0.04, u1 = o.ate + 0.04;
+      if (horiz) acabCaixa(u0, c - T / 2 - ex, o.z0 - 0.03, u1, c + T / 2 + ex, o.z0, RGB_PEITORIL, 0.35); else acabCaixa(c - T / 2 - ex, u0, o.z0 - 0.03, c + T / 2 + ex, u1, o.z0, RGB_PEITORIL, 0.35);
+    });
+  });
+
   // ------------------------------------------------------------ colisão do passeio (retângulos no plano da maquete)
   var COLIS = [];
   G.caixas.forEach(function (b) { if ((b.tipo === 'parede' || b.tipo === 'porta' || b.tipo === 'guarda') && b.z0 < 1.5 && b.z1 > 0.3) COLIS.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1 }); });
@@ -177,10 +259,62 @@ function criar(canvas, E) {
   montarMoveis();
   var RAIO = 0.2;
   function livreParede(x, y) { for (var i = 0; i < COLIS.length; i++) { var c = COLIS[i]; if (x > c.x0 && x < c.x1 && y > c.y0 && y < c.y1) return false; } return true; }
-  function livre(x, y) {
+  function livreR(x, y, r) {
     var i, c, lista = [COLIS, E.mob ? COLIS_MOV : []], k;
-    for (k = 0; k < 2; k++) for (i = 0; i < lista[k].length; i++) { c = lista[k][i]; if (x > c.x0 - RAIO && x < c.x1 + RAIO && y > c.y0 - RAIO && y < c.y1 + RAIO) return false; }
+    for (k = 0; k < 2; k++) for (i = 0; i < lista[k].length; i++) { c = lista[k][i]; if (x > c.x0 - r && x < c.x1 + r && y > c.y0 - r && y < c.y1 + r) return false; }
     return true;
+  }
+  function livre(x, y) { return livreR(x, y, RAIO); }
+
+  // ------------------------------------------------------------ caminho: andar até um ponto desviando de paredes e móveis
+  // A* em grade de 10 cm (custo maior perto de obstáculos, para passar pelo meio das portas) e depois "puxa o fio" para sobrarem poucos pontos.
+  var GR = 0.1, NX = Math.ceil(W / GR) + 1, NY = Math.ceil(D / GR) + 1, grade = null, verGrade = '';
+  function montarGrade() {
+    verGrade = (E.mobVer || 0) + (E.mob ? 'm' : '-'); grade = new Uint8Array(NX * NY);   // 0 bloqueado · 1 livre · 2 livre e folgado
+    var i, j, x, y; for (i = 0; i < NX; i++) for (j = 0; j < NY; j++) { x = i * GR; y = j * GR; if (!A.comodoEm(x, y) || !livre(x, y)) continue; grade[i * NY + j] = livreR(x, y, 0.36) ? 2 : 1; }
+  }
+  function visivel(a, b) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], n = Math.max(1, Math.ceil(Math.sqrt(dx * dx + dy * dy) / 0.05)), k;
+    for (k = 0; k <= n; k++) { var x = a[0] + dx * k / n, y = a[1] + dy * k / n; if (!A.comodoEm(x, y) || !livre(x, y)) return false; }
+    return true;
+  }
+  function hpush(h, f, id) { h.push([f, id]); var i = h.length - 1; while (i > 0) { var p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; var t = h[p]; h[p] = h[i]; h[i] = t; i = p; } }
+  function hpop(h) {
+    var top = h[0], last = h.pop();
+    if (h.length) { h[0] = last; var i = 0, n = h.length; for (;;) { var l = 2 * i + 1, r = l + 1, m = i; if (l < n && h[l][0] < h[m][0]) m = l; if (r < n && h[r][0] < h[m][0]) m = r; if (m === i) break; var t = h[m]; h[m] = h[i]; h[i] = t; i = m; } }
+    return top;
+  }
+  function caminho(ax, ay, bx, by) {
+    if (!grade || verGrade !== (E.mobVer || 0) + (E.mob ? 'm' : '-')) montarGrade();
+    function ok(i, j) { return i >= 0 && j >= 0 && i < NX && j < NY && grade[i * NY + j] > 0; }
+    function perto(x, y) {
+      var i = Math.round(x / GR), j = Math.round(y / GR), r, di, dj; if (ok(i, j)) return [i, j];
+      for (r = 1; r < 14; r++) for (di = -r; di <= r; di++) for (dj = -r; dj <= r; dj++) { if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue; if (ok(i + di, j + dj)) return [i + di, j + dj]; }
+      return null;
+    }
+    var s0 = perto(ax, ay), t0 = perto(bx, by); if (!s0 || !t0) return null;
+    var N = NX * NY, g = new Float32Array(N), pai = new Int32Array(N), fe = new Uint8Array(N), h = [], si = s0[0] * NY + s0[1], ti = t0[0] * NY + t0[1], k, achou = false;
+    for (k = 0; k < N; k++) { g[k] = 1e9; pai[k] = -1; }
+    function heur(i, j) { var dx = i - t0[0], dy = j - t0[1]; return Math.sqrt(dx * dx + dy * dy); }
+    g[si] = 0; hpush(h, heur(s0[0], s0[1]), si);
+    while (h.length) {
+      var cur = hpop(h)[1]; if (fe[cur]) continue; fe[cur] = 1; if (cur === ti) { achou = true; break; }
+      var ci = Math.floor(cur / NY), cj = cur % NY, di, dj;
+      for (di = -1; di <= 1; di++) for (dj = -1; dj <= 1; dj++) {
+        if (!di && !dj) continue; var ni = ci + di, nj = cj + dj; if (!ok(ni, nj)) continue;
+        if (di && dj && (!ok(ci + di, cj) || !ok(ci, cj + dj))) continue;
+        var ni2 = ni * NY + nj; if (fe[ni2]) continue;
+        var custo = g[cur] + (di && dj ? 1.414 : 1) * (grade[ni2] === 2 ? 1 : 2.6);
+        if (custo < g[ni2]) { g[ni2] = custo; pai[ni2] = cur; hpush(h, custo + heur(ni, nj), ni2); }
+      }
+    }
+    if (!achou) return null;
+    var pts = [], c2 = ti; while (c2 !== -1) { pts.push([Math.floor(c2 / NY) * GR, (c2 % NY) * GR]); c2 = pai[c2]; }
+    pts.reverse(); pts[0] = [ax, ay]; pts[pts.length - 1] = [bx, by];
+    if (!livre(ax, ay)) pts[0] = [Math.floor(si / NY) * GR, (si % NY) * GR];
+    var out = [pts[0]], a = 0, b;
+    while (a < pts.length - 1) { b = pts.length - 1; while (b > a + 1 && !visivel(pts[a], pts[b])) b--; out.push(pts[b]); a = b; }
+    return out;
   }
 
 
@@ -229,7 +363,7 @@ function criar(canvas, E) {
     if (!v) {
       partes.forEach(function (p) { p.m.visible = false; }); moveis.forEach(function (p) { p.m.visible = false; });
       vidros.forEach(function (r) { r.m.visible = false; r.grupo.visible = false; });
-      forros.visible = false; rotulos.visible = false; marcas.visible = false;
+      forros.visible = false; rotulos.visible = false; marcas.visible = false; acab.visible = false;
     } else marcas.visible = true;
   }
   var emCondo = false;
@@ -300,7 +434,7 @@ function criar(canvas, E) {
       if (ab) r.grupo.visible = false;
     });
     atualizarPec(!walk && !!E.edit);
-    forros.visible = walk;
+    forros.visible = walk; acab.visible = walk;
     rotulos.visible = !walk && E.rot;
     marcas.children.forEach(function (mk) { mk.visible = !walk && E.sel === mk.userData.id; });
     chao.visible = true;
@@ -336,39 +470,63 @@ function criar(canvas, E) {
 
   // ------------------------------------------------------------ passeio em primeira pessoa
   function comodoAtual() { var c = A.comodoEm(E.hx, E.hy); return c ? c.id : null; }
-  function irPasseio(id) {
-    var c = null, i; for (i = 0; i < ROOMS.length; i++) if (ROOMS[i].id === (id || 'entrada')) c = ROOMS[i];
-    if (!c) c = ROOMS[0];
-    // ponto livre mais perto do centro do cômodo (a mesa ou a cama podem estar no meio dele)
-    var melhor = null, dm = 1e9;
+  function sala(id) { var i; for (i = 0; i < ROOMS.length; i++) if (ROOMS[i].id === id) return ROOMS[i]; return null; }
+  // Onde ficar para "fotografar" o cômodo: um canto livre, o mais longe possível do centro, olhando para o centro (como numa foto de imobiliária).
+  function destinoDe(id) {
+    var c = sala(id || 'entrada') || ROOMS[0];
+    var melhor = null, dm = 1e9, x, y, d, out = { x: c.lab[0], y: c.lab[1], h: 0 };
     c.rects.forEach(function (q) {
-      var x, y; for (x = q[0] + 0.3; x <= q[2] - 0.29; x += 0.2) for (y = q[1] + 0.3; y <= q[3] - 0.29; y += 0.2) {
-        if (!livre(x, y)) continue; var d = (x - c.lab[0]) * (x - c.lab[0]) + (y - c.lab[1]) * (y - c.lab[1]); if (d < dm) { dm = d; melhor = [x, y]; }
+      for (x = q[0] + 0.3; x <= q[2] - 0.29; x += 0.2) for (y = q[1] + 0.3; y <= q[3] - 0.29; y += 0.2) {
+        if (!livre(x, y)) continue; d = (x - c.lab[0]) * (x - c.lab[0]) + (y - c.lab[1]) * (y - c.lab[1]); if (d < dm) { dm = d; melhor = [x, y]; }
       }
     });
-    if (!melhor) melhor = [c.lab[0], c.lab[1]];
-    E.hx = melhor[0]; E.hy = melhor[1];
-    E.look = -0.04;
-    if (c.id === 'entrada') { E.h = 0; return; }
-    // como numa foto de imobiliária: fica num canto livre, o mais longe possível do centro do cômodo, e olha para o centro
+    if (melhor) { out.x = melhor[0]; out.y = melhor[1]; }
+    if (c.id === 'entrada') { if (livre(c.lab[0], c.y0 + 0.3)) { out.x = c.lab[0]; out.y = c.y0 + 0.3; } out.h = 0; return out; }   // junto à porta, olhando para dentro
     var margens = [0.55, 0.35, 0.2], mi, pos = null, dmax = -1;
     for (mi = 0; mi < margens.length && !pos; mi++) c.rects.forEach(function (q) {
-      var x, y, m = margens[mi]; for (x = q[0] + m; x <= q[2] - m + 1e-9; x += 0.15) for (y = q[1] + m; y <= q[3] - m + 1e-9; y += 0.15) {
-        if (!livre(x, y)) continue; var d = (x - c.lab[0]) * (x - c.lab[0]) + (y - c.lab[1]) * (y - c.lab[1]); if (d > dmax) { dmax = d; pos = [x, y]; }
+      var m = margens[mi]; for (x = q[0] + m; x <= q[2] - m + 1e-9; x += 0.15) for (y = q[1] + m; y <= q[3] - m + 1e-9; y += 0.15) {
+        if (!livre(x, y)) continue; var dd = (x - c.lab[0]) * (x - c.lab[0]) + (y - c.lab[1]) * (y - c.lab[1]); if (dd > dmax) { dmax = dd; pos = [x, y]; }
       }
     });
-    if (pos) { E.hx = pos[0]; E.hy = pos[1]; }
-    E.h = Math.atan2(c.lab[0] - E.hx, c.lab[1] - E.hy);
-    if (!pos || dmax < 0.04) E.h = Math.atan2(W / 2 - E.hx, D / 2 - E.hy);
+    if (pos) { out.x = pos[0]; out.y = pos[1]; }
+    out.h = Math.atan2(c.lab[0] - out.x, c.lab[1] - out.y);
+    if (!pos || dmax < 0.04) out.h = Math.atan2(W / 2 - out.x, D / 2 - out.y);
+    return out;
   }
+  function irPasseio(id) { var d = destinoDe(id); rota = null; E.hx = d.x; E.hy = d.y; E.h = d.h; E.look = -0.04; }
+  function angDif(a, b) { var d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
+  // andar até um ponto (ou cômodo): monta o caminho e seguir(dt) o percorre a 1,35 m/s, virando devagar nas curvas. false = sem caminho.
+  var rota = null;
+  function andarAtePonto(x, y, hf) { var p = caminho(E.hx, E.hy, x, y); if (!p) return false; rota = { p: p, i: 1, hf: hf == null ? null : hf }; return true; }
+  function andarAte(id) { var d = destinoDe(id); return andarAtePonto(d.x, d.y, d.h); }
+  function seguir(dt) {
+    if (!rota || E.cam !== 'passeio') { rota = null; return false; }
+    var p = rota.p, dh, passo;
+    if (rota.i >= p.length) {
+      if (rota.hf == null) { rota = null; return false; }
+      dh = angDif(rota.hf, E.h); passo = 2.4 * dt; E.look += (-0.04 - E.look) * Math.min(1, 4 * dt);
+      if (Math.abs(dh) <= passo) { E.h = rota.hf; rota = null; return false; }
+      E.h += (dh > 0 ? 1 : -1) * passo; return true;
+    }
+    var tx = p[rota.i][0], ty = p[rota.i][1], dx = tx - E.hx, dy = ty - E.hy, d = Math.sqrt(dx * dx + dy * dy);
+    dh = angDif(Math.atan2(dx, dy), E.h); passo = 3.2 * dt;
+    if (d > 0.08) E.h += Math.abs(dh) <= passo ? dh : (dh > 0 ? 1 : -1) * passo;
+    var v = 1.35 * dt * (1 - Math.min(0.75, Math.abs(dh) / 1.1));
+    if (d <= Math.max(v, 0.04)) { E.hx = tx; E.hy = ty; rota.i++; } else { E.hx += dx / d * v; E.hy += dy / d * v; }
+    E.look += (-0.04 - E.look) * Math.min(1, 3 * dt);
+    return true;
+  }
+  function foto() { desenhar(); return renderer.domElement.toDataURL('image/jpeg', 0.92); }
   // teclas: {f, b, l, r (andar), gl, gr (girar)}; devolve true se ainda há movimento (pede o próximo quadro)
   function anim(dt, k) {
     if (E.cam !== 'passeio' || !k) return false;
-    var v = 1.5 * dt, fx = Math.sin(E.h), fy = Math.cos(E.h), rx = fy, ry = -fx, dx = 0, dy = 0, mexeu = false;
+    var v = 1.5 * dt * (k.run ? 1.8 : 1), fx = Math.sin(E.h), fy = Math.cos(E.h), rx = fy, ry = -fx, dx = 0, dy = 0, mexeu = false;
     if (k.gl) { E.h -= 1.6 * dt; mexeu = true; } if (k.gr) { E.h += 1.6 * dt; mexeu = true; }
+    if (k.jt) { E.h += k.jt * 1.8 * dt; mexeu = true; }
     if (k.f) { dx += fx; dy += fy; } if (k.b) { dx -= fx; dy -= fy; } if (k.r) { dx += rx; dy += ry; } if (k.l) { dx -= rx; dy -= ry; }
+    if (k.jf) { dx += fx * k.jf; dy += fy * k.jf; } if (k.js) { dx += rx * k.js; dy += ry * k.js; }
     if (dx || dy) {
-      var n = Math.sqrt(dx * dx + dy * dy); dx = dx / n * v; dy = dy / n * v; mexeu = true;
+      var n = Math.sqrt(dx * dx + dy * dy), mg = Math.min(1, n); dx = dx / n * v * mg; dy = dy / n * v * mg; mexeu = true;
       var dentro = !livre(E.hx, E.hy);
       if (dentro || livre(E.hx + dx, E.hy)) E.hx += dx;
       if (dentro || livre(E.hx, E.hy + dy)) E.hy += dy;
@@ -383,7 +541,7 @@ function criar(canvas, E) {
   }
 
   enquadrar(); aplicarHora();
-  return { renderer: renderer, desenhar: desenhar, redimensionar: redimensionar, selecionarEm: selecionarEm, planoEm: planoEm, pecaEm: pecaEm, anim: anim, irPasseio: irPasseio, comodoAtual: comodoAtual, aplicarHora: aplicarHora, destruir: destruir, aviso: ANISO };
+  return { renderer: renderer, desenhar: desenhar, redimensionar: redimensionar, selecionarEm: selecionarEm, planoEm: planoEm, pecaEm: pecaEm, anim: anim, irPasseio: irPasseio, andarAte: andarAte, andarAtePonto: andarAtePonto, seguir: seguir, temRota: function () { return !!rota; }, cancelarRota: function () { rota = null; }, foto: foto, comodoAtual: comodoAtual, aplicarHora: aplicarHora, destruir: destruir, aviso: ANISO };
 }
 
 window.PaulusApto3DGL = { criar: criar, solPlano: solPlano, three: THREE.REVISION };
