@@ -155,7 +155,7 @@ function termosParecidos(limpo) {
 // ------------------------------------------------------------------ 4) o que a pessoa pede
 
 // Ordem importa: o primeiro que combinar vale ("quanto tempo" é prazo, não valor).
-const TIPOS = [
+const TIPOS_DE_PEDIDO_LOCAL = [
   ['prazo', /\b(?:prazo|quanto tempo|ate quando|quando (?:vence|expira|termina|acaba)|em quantos dias|dias uteis|data limite|tempo para)\b/, 'quer saber o PRAZO'],
   ['direito', /\b(?:tenho direito|tem direito|quem tem direito|quem pode (?:receber|ter|solicitar|pedir|acessar)|posso receber|elegivel|criterios?|requisitos?|quem recebe|publico alvo|a quem se destina|quem se enquadra|pode receber)\b/, 'quer saber QUEM TEM DIREITO ou o critério de acesso'],
   ['valor', /\b(?:quanto (?:e|vale|paga|recebe|custa|ganha|sera)|valor|limite de renda|renda per capita|teto)\b/, 'quer saber um VALOR ou limite'],
@@ -172,7 +172,7 @@ const TIPOS = [
 ];
 
 export function tipoDePedido(limpo) {
-  for (const t of TIPOS) if (t[1].test(limpo)) return { tipo: t[0], leitura: t[2] };
+  for (const t of TIPOS_DE_PEDIDO_LOCAL) if (t[1].test(limpo)) return { tipo: t[0], leitura: t[2] };
   return { tipo: '', leitura: '' };
 }
 
