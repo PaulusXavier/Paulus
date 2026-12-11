@@ -248,6 +248,7 @@ test('lerInterpretacao: sentido e termos entram, limpos; termos com dado pessoal
   assert.equal(lerInterpretacao('{"pergunta":"a b c"}', 'x').sentido, '');
 });
 
+// (pergunta escolhida de propósito: a busca local já resolve "o bolsa caiu...", então a releitura por IA só roda quando a busca realmente falha)
 test('worker: busca fraca aciona a releitura da pergunta, refaz a busca com os termos e passa a <leitura_da_pergunta> à resposta', async () => {
   const chamadas = [];
   const env = { ALLOWED_ORIGINS: ORIGEM, AI: { async run(modelo, params) {
@@ -257,12 +258,12 @@ test('worker: busca fraca aciona a releitura da pergunta, refaz a busca com os t
     return { response: 'Resposta final.' };
   } } };
   const m = criarManipulador({ base: baseReal, apps: APPS });
-  const r = await m(pedido({ app: 'umbrella', pergunta: 'o bolsa caiu pra uma vizinha da familia que eu atendo xuxubeleza', stream: false }), env);
+  const r = await m(pedido({ app: 'umbrella', pergunta: 'a vizinha da familia que eu atendo ficou sem o dinheiro do mes xuxubeleza', stream: false }), env);
   assert.equal(r.status, 200);
   assert.equal(chamadas.filter(c => (c.messages || []).some(x => /módulo de INTERPRETAÇÃO/.test(x.content || ''))).length, 1);
   const final = chamadas[chamadas.length - 1].messages;
   assert.match(final[final.length - 1].content, /<leitura_da_pergunta>[\s\S]*quer orientar uma família que perdeu o benefício[\s\S]*Em outras palavras: O Bolsa Família/);
-  assert.match(final[final.length - 1].content, /<pergunta>\no bolsa caiu pra uma vizinha/);
+  assert.match(final[final.length - 1].content, /<pergunta>\na vizinha da familia que eu atendo ficou sem o dinheiro do mes xuxubeleza/);
   assert.match(final[final.length - 1].content, /bolsa-familia|Bolsa Fam/i);
 });
 
