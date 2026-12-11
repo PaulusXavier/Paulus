@@ -16,7 +16,7 @@ const DSN_TEMAS = {
   terra: { bg: '#fffdf8', tx: '#3a2c1f', mudo: '#74614f', ln: '#9c8872', ac: ['#8c5a2b', '#6b8e23', '#b5651d', '#4f6b4a', '#a0522d', '#7a6a2f'], cl: ['#f1e4d6', '#ecf2da', '#f8e6d2', '#e3ece0', '#f3e0d6', '#f0ecd6'] },
   escuro: { bg: '#0f1b26', tx: '#e8f0f7', mudo: '#9db2c4', ln: '#6f8aa3', ac: ['#4aa3e0', '#4cc9b0', '#f2b84b', '#f07a62', '#a98be0', '#6cc58a'], cl: ['#1b3347', '#1a3a3a', '#3a3320', '#3f2a26', '#2e2742', '#1f3a2b'] }
 };
-export const DESENHO_TIPOS = ['fluxograma', 'organograma', 'mapa-mental', 'linha-tempo', 'ciclo', 'matriz', 'venn', 'piramide', 'funil', 'comparativo', 'ecomapa', 'infografico', 'cartaz', 'swot', 'kanban', 'etapas', 'checklist', 'quadro', 'genograma', 'sequencia', 'cronograma', 'raias', 'arvore-problemas', 'linha-vida', 'roda', 'gut'];
+export const DESENHO_TIPOS = ['fluxograma', 'organograma', 'mapa-mental', 'linha-tempo', 'ciclo', 'matriz', 'venn', 'piramide', 'funil', 'comparativo', 'ecomapa', 'infografico', 'cartaz', 'swot', 'kanban', 'etapas', 'checklist', 'quadro', 'genograma', 'sequencia', 'cronograma', 'raias', 'arvore-problemas', 'linha-vida', 'roda', 'gut', 'ishikawa', 'rede', 'pontos', 'semana', 'calendario', 'porques'];
 export const DESENHO_TEMAS = Object.keys(DSN_TEMAS);
 
 export function dsnE(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
