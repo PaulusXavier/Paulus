@@ -30,6 +30,7 @@
 import { limparMarcacao, temDadoPessoal } from '../shared/pii.mjs';
 import { numerosCitaveis, citacoesSemFonte } from '../shared/verificacao.mjs';
 import { normalizar } from '../shared/busca.mjs';
+import { enzNormalizar } from '../shared/enunciados.mjs';
 import { dataDeHoje, normasComoTexto, baseAppComoTexto, fichasComoTexto, habilidadesComoTexto, panoramaComoTexto } from './prompt.mjs';
 
 const MAX_NORMAS = 5000;
@@ -46,7 +47,7 @@ const RE_VAZIO = /^(?:nenhum[ao]?|nada|n[aã]o h[aá]|sem)\b/i;
 const CAMPOS_DO_TEXTO = ['FATOS', 'FONTE', 'EXCECAO', 'FALTA', 'CAMINHO', 'ALTERNATIVA', 'RISCO', 'CONTRAPONTO', 'PERGUNTA', 'SEGURANCA'];
 export const MAX_TRECHOS_NOVOS = 2;
 
-const RE_ANALISE = /\b(posso|devo|deve|pode|podem|preciso|precisa|tem direito|tenho direito|cabe|e obrigatorio|e permitido|e possivel|caso|situacao|familia que|mae que|pai que|idoso que|crianca que|adolescente que|o que fazer|o que eu faco|como proceder|como conduzir|como abordar|como lidar|qual o melhor|melhor caminho|qual caminho|vale a pena|diferenca entre|compar|elegivel|enquadra|se enquadr|e se |ou devo|ou posso|devo ou|dilema|duvida etica|sigilo|quebrar|notificar|denunciar|encaminhar ou|acompanhar ou|atender ou|e agora|nao aceita|nao aceitou|nao aceitam|recusou|recusa|nao quer|nao concorda|nao comparece|nao compareceu|deixou de|como faco|como fazer|qual a melhor forma|melhor forma|estou em duvida|nao sei se|sera que|faz sentido|esta certo|esta correto|o que voce acha|o que acha|na pratica|como priorizar|o que priorizar|por onde comecar|por onde comeco)\b/;
+const RE_ANALISE = /\b(posso|devo|deve|pode|podem|preciso|precisa|tem direito|tenho direito|cabe|e obrigatorio|e permitido|e possivel|caso|situacao|familia que|mae que|pai que|idoso que|crianca que|adolescente que|o que fazer|o que eu faco|como proceder|como conduzir|como abordar|como lidar|qual o melhor|melhor caminho|qual caminho|vale a pena|diferenca entre|compar|elegivel|enquadra|se enquadr|e se |ou devo|ou posso|devo ou|dilema|duvida etica|sigilo|quebrar|notificar|denunciar|encaminhar ou|acompanhar ou|atender ou|e agora|nao aceita|nao aceitou|nao aceitam|recusou|recusa|nao quer|nao concorda|nao comparece|nao compareceu|deixou de|como faco|como fazer|qual a melhor forma|melhor forma|estou em duvida|nao sei se|sera que|faz sentido|esta certo|esta correto|o que voce acha|o que acha|na pratica|como priorizar|o que priorizar|por onde comecar|por onde comeco|configura|caracteriza|e recomendavel|e adequad[oa]|e inadequad[oa]|avalie|interprete|justifique|priorize|indicio de|suspeita de|hipotese)\b/;
 // Texto normalizado (sem acento, minúsculo).
 const RE_INFORMATIVA = /^(?:como (?:faco|fazer|se faz|e feito|eu faco|incluir|inscrever|solicitar|pedir|acessar|cadastrar|registrar|emitir|atualizar|requerer|dar entrada|funciona)|o que (?:e|sao|significa|oferece)|o que .{1,30} pode (?:oferecer|ofertar|fazer)|quais? (?:sao )?(?:os |as )?(?:documentos|servicos|criterios|requisitos)|preciso (?:de|do|da|dos|das) )/;
 const RE_SINAL_DE_DECISAO = /\b(posso|devo|ou devo|ou posso|caso|situacao|dilema|etic[ao]s?|sigilo|quebrar|notificar|denunciar|recus\w*|nao (?:quer|aceit\w*|concorda|comparec\w*|autoriza)|deixou de|e se|o que fazer|como (?:lidar|conduzir|abordar|proceder)|vale a pena|melhor (?:caminho|forma)|qual caminho|estou em duvida|nao sei se|sera que|o que voce acha|encaminhar ou|acompanhar ou|atender ou|sem consentimento|contra a vontade)\b/;
@@ -142,6 +143,7 @@ export function calibrarSeguranca(r, achados) {
   if (r.sem && r.sem.length && i > 1) { i = 1; motivos.push('citação sem fonte no rascunho'); }
   const falta = normalizar(String((r.campos && r.campos.FALTA) || ''));
   if (falta && !/^nada que mude|^nenhum|^nada\b/.test(falta) && i > 1) { i = 1; motivos.push('falta dado que muda a conclusão'); }
+  if (r.fatosSem && r.fatosSem.length && i > 1) { i = 1; motivos.push('fato com número que a conversa não traz'); }
   if (semFonte && r.sem && r.sem.length && i > 0) { i = 0; motivos.push('sem fonte e com citação sem fonte'); }
   const nivel = NIVEIS[i];
   if (nivel === atual) return Object.assign({}, r, { nivel: nivel, motivo: '' });
@@ -305,12 +307,61 @@ export function completarAchados(achados, novos) {
   return { achados: saida, novos: entraram };
 }
 
-// Confere o rascunho contra o que a IA realmente leu. Artigo, lei ou valor em R$ fora das fontes (e fora da conversa) vira ATENCAO.
+function semAcento(t) { return String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+
+// Números do texto como algarismos ("três filhos" -> 3), em forma canônica: "1.200" e "1200" são o mesmo número.
+function numerosDoTexto(texto) {
+  const t = enzNormalizar(semAcento(texto));
+  const achou = new Set();
+  (t.match(/\d[\d.]*(?:,\d+)?/g) || []).forEach(function (x) {
+    let q = x.replace(/[.,]+$/, '');
+    q = q.indexOf(',') >= 0 ? q.replace(/\./g, '').replace(',', '.') : (/^\d{1,3}(?:\.\d{3})+$/.test(q) ? q.replace(/\./g, '') : q);
+    const v = Number(q);
+    if (isFinite(v)) achou.add(String(v));
+  });
+  return achou;
+}
+
+// Números que FATOS afirma e que ninguém disse: nem a pessoa, nem a conversa, nem as fichas e fontes lidas. FATOS deveria ser só o que a pessoa contou;
+// idade, quantidade ou valor que aparece ali do nada é fato inventado (ou conta do modelo). Ignora 1, 2 (artigo "uma"/"dois" ambíguo) e anos 19xx/20xx.
+export function fatosSemOrigem(r, origens) {
+  const fatos = r && r.campos && r.campos.FATOS ? String(r.campos.FATOS) : '';
+  if (!fatos) return [];
+  const vistos = new Set();
+  (Array.isArray(origens) ? origens : []).forEach(function (o) { numerosDoTexto(o).forEach(function (n) { vistos.add(n); }); });
+  const fora = [];
+  (enzNormalizar(semAcento(fatos)).match(/\d[\d.]*(?:,\d+)?/g) || []).forEach(function (x) {
+    const num = Array.from(numerosDoTexto(x))[0];
+    if (num == null) return;
+    const v = Number(num);
+    if (v <= 2 || (v >= 1900 && v <= 2100 && Number.isInteger(v))) return;
+    if (!vistos.has(num) && fora.indexOf(x) < 0) fora.push(x.replace(/[.,]+$/, ''));
+  });
+  return fora;
+}
+
+// Confere o rascunho contra o que a IA realmente leu. Artigo, lei ou valor em R$ fora das fontes (e fora da conversa) vira ATENCAO;
+// número em FATOS que a conversa não traz também (r.fatosSem, que calibrarSeguranca usa para rebaixar "alta").
 export function conferirRaciocinio(r, achados, extras) {
   if (!r || !r.texto) return r;
   const lista = (Array.isArray(extras) ? extras : []).map(function (e) { return String(e || ''); });
   const sem = citacoesSemFonte(r.texto, numerosCitaveis(achados, lista), null, lista);
-  if (!sem.length) return Object.assign({}, r, { sem: [] });
-  const aviso = 'ATENCAO: o rascunho cita ' + sem.slice(0, 4).join(', ') + ', que não aparece nas fontes lidas; ignore essa citação.';
-  return { campos: r.campos, texto: (r.texto + '\n' + aviso).slice(0, MAX_RACIOCINIO + 200), sem: sem };
+  const origens = lista.concat((Array.isArray(achados) ? achados : []).map(function (a) { return a && a.trecho ? String(a.trecho.texto || '') : ''; }));
+  const fatosSem = fatosSemOrigem(r, origens);
+  if (!sem.length && !fatosSem.length) return Object.assign({}, r, { sem: [], fatosSem: [] });
+  const avisos = [];
+  if (sem.length) avisos.push('ATENCAO: o rascunho cita ' + sem.slice(0, 4).join(', ') + ', que não aparece nas fontes lidas; ignore essa citação.');
+  if (fatosSem.length) avisos.push('ATENCAO: FATOS traz ' + fatosSem.slice(0, 4).join(', ') + ', que a pessoa não disse; não trate como dado da família, pergunte ou use "se".');
+  return { campos: r.campos, texto: (r.texto + '\n' + avisos.join('\n')).slice(0, MAX_RACIOCINIO + 400), sem: sem, fatosSem: fatosSem };
+}
+
+// Pergunta de sim ou não ("posso...", "é obrigatório...") cuja conclusão não abre com sim, não ou depende: acrescenta uma linha DIRETO ao rascunho.
+const RE_SIM_NAO = /\b(posso|devo|pode|podem|precisa|preciso|e obrigatorio|e permitido|e possivel|tenho direito|tem direito|cabe)\b/;
+const RE_ABRE_DIRETO = /^(?:sim|nao|depende|pode|podem|deve|devem|cabe|e obrigatorio|e permitido|e possivel|tem direito|tenho direito|ha|nao ha)\b/;
+export function exigirRespostaDireta(r, pergunta) {
+  if (!r || !r.texto || !r.campos || !r.campos.CAMINHO) return r;
+  const n = normalizar(String(pergunta == null ? '' : pergunta)).slice(0, 900);
+  if (!RE_SIM_NAO.test(n) || RE_ABRE_DIRETO.test(normalizar(r.campos.CAMINHO).trim())) return r;
+  if (/^DIRETO:/m.test(r.texto)) return r;
+  return Object.assign({}, r, { texto: r.texto + '\nDIRETO: a pergunta é de sim ou não; a primeira frase da resposta é "sim", "não" ou "depende de X" (dizendo de quê), antes dos passos.' });
 }
