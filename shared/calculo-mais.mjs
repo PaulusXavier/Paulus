@@ -12,6 +12,7 @@
 import { formatarNumero, arredondarCasas, calcularExpressao, contasConfiaveis, respostaDeConta } from './calculo.mjs';
 import { resolverDatas } from './datas.mjs';
 import { resolverAvancado } from './calculo-avancado.mjs';
+import { enzNormalizar, ENZ_ANTES, ENZ_DEPOIS, enzSaida } from './enunciados.mjs';
 
 const CMX_NUM = '\\d[\\d.]*(?:,\\d+)?';
 const CMX_PI = Math.PI;
@@ -268,6 +269,8 @@ function cmxPerCapita(n) {
   }
   // Comparação sem limite identificado: não dá para saber qual número é a renda e qual é o limite. Segue para a IA.
   if (limite === null && /\b(?:dentro|acima|abaixo|passa|passam|ultrapassa|menor|maior|inferior|superior|excede|limite|linha|teto)\b/.test(t)) return null;
+  // "salário mínimo 1621" solto pode ser a renda de alguém ou só a referência: somar os dois dava per capita errado (1.800 + 1.621). Não adivinha: quem decide é a leitura da frase (enunciados.mjs) ou a IA.
+  if (new RegExp('salario\\s+minimo\\s*(?:de\\s+|e\\s+|vale\\s+|=\\s*|:\\s*)?' + CMX_NUM).test(t)) return null;
   const rendas = cmxNumeros(t.replace(/\bem\s+(?:19|20)\d{2}\b/g, ' '));
   if (!rendas.length || pessoas < 1) return null;
   const itens = [];
@@ -951,7 +954,9 @@ function cmxProbabilidade(n) {
     if (f) return [cmxProbTexto(1, 6, 'probabilidade (dado de 6 faces)')];
   }
   if (/\bmoeda\b|\bcara\b|\bcoroa\b/.test(n)) {
-    const v = /(\d+)\s+vezes/.exec(n);
+    const v = /(\d+)\s+vezes/.exec(n) || /(\d+)\s+(?:caras?|coroas?)\s+(?:seguidas?|consecutivas?)/.exec(n);
+    // Número que a regra não leu ("3 caras em 5 lançamentos") não vira 1/2: segue para as outras regras ou para a IA.
+    if (!v && /\d/.test(n)) return null;
     const k = v ? Number(v[1]) : 1;
     if (k < 1 || k > 30) return null;
     return [cmxProbTexto(1, Math.pow(2, k), 'probabilidade (moeda' + (k > 1 ? ', ' + k + ' vezes seguidas, mesmo resultado' : '') + ')')];
@@ -1219,15 +1224,31 @@ const CMX_REGRAS = [cmxBijecoes, cmxLogaritmos, cmxExtenso, cmxJurosMais, cmxSuc
 // Resolve pedidos "de cálculo pronto". Devolve null se nenhuma regra reconhece a mensagem.
 export function resolverEspecial(texto) {
   const n = cmxSemAcentos(String(texto == null ? '' : texto).slice(0, 500)).toLowerCase().replace(/r\$\s*/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!n || !/\d|hexadecimal|binario|octal|romano|numero|decimal|metade|dobro|triplo/.test(n)) return null;
+  // Enunciado em palavras (enunciados.mjs): "trinta por cento de oitocentos e cinquenta" também vale. O texto original é tentado primeiro, então nada que já funcionava muda.
+  const n1 = enzNormalizar(n);
+  if (!n || !/\d|hexadecimal|binario|octal|romano|numero|decimal|metade|dobro|triplo|anagrama|probabilidade|chance/.test(n1)) return null;
+  for (let i = 0; i < ENZ_ANTES.length; i++) {
+    let r = null;
+    try { r = ENZ_ANTES[i](n1); } catch (e) { r = null; }
+    if (r && r.length) return enzSaida(r, n1);
+  }
   // Cálculos avançados (distribuições, testes, epidemiologia, psicometria, finanças, séries, vetores): regras de gatilho estrito, tentadas antes.
   let av = null;
   try { av = resolverAvancado(texto); } catch (e) { av = null; }
   if (av) return av;
-  for (let i = 0; i < CMX_REGRAS.length; i++) {
+  const formas = n1 === n ? [n] : [n, n1];
+  for (let f = 0; f < formas.length; f++) {
+    for (let i = 0; i < CMX_REGRAS.length; i++) {
+      let r = null;
+      try { r = CMX_REGRAS[i](formas[f]); } catch (e) { r = null; }
+      if (r && r.length) return cmxSaida(r, formas[f]);
+    }
+  }
+  // Só o que as regras de cima não reconheceram: problema escrito em frase (aumento, juros, regra de três, probabilidade, PA, raízes...).
+  for (let i = 0; i < ENZ_DEPOIS.length; i++) {
     let r = null;
-    try { r = CMX_REGRAS[i](n); } catch (e) { r = null; }
-    if (r && r.length) return cmxSaida(r, n);
+    try { r = ENZ_DEPOIS[i](n1); } catch (e) { r = null; }
+    if (r && r.length) return enzSaida(r, n1);
   }
   return null;
 }
@@ -1247,8 +1268,14 @@ export function contasDoPedido(texto, opc) {
   if (r) return r;
   r = resolverEspecial(texto);
   if (r) return r;
-  const a = contasConfiaveis(texto);
-  if (a) return Object.assign({}, a, { origem: 'aritmetica', sensivel: false });
+  let a = contasConfiaveis(texto), conta = texto;
+  if (!a) {
+    // "duzentos e cinquenta mais trezentos", "trinta por cento de oitocentos e cinquenta": a conta com os números por extenso trocados por algarismos
+    const base = cmxSemAcentos(String(texto == null ? '' : texto)).toLowerCase().replace(/\s+/g, ' ').trim();
+    const t2 = enzNormalizar(base);
+    if (t2 !== base) { a = contasConfiaveis(t2); conta = t2; }
+  }
+  if (a) return Object.assign({}, a, { origem: 'aritmetica', sensivel: false, textoConta: conta });
   return null;
 }
 
@@ -1264,7 +1291,7 @@ export function respostaDoPedido(texto, opc) {
   const r = contasDoPedido(texto, opc);
   if (!r || !r.soConta) return null;
   if (r.origem === 'aritmetica') {
-    const c = respostaDeConta(texto);
+    const c = respostaDeConta(r.textoConta || texto);
     return c ? { texto: c.texto, itens: c.itens, sensivel: false, origem: 'aritmetica' } : null;
   }
   const itens = r.itens.slice(0, 6).map(function (i) {
