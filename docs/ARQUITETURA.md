@@ -167,6 +167,7 @@ Pergunta de **análise** ("posso/devo", elegibilidade, caso pensado junto, "o qu
 **Conferências por código (v0.70.0, sem chamada extra à IA)**
 - **FATOS sem origem:** número que `FATOS` afirma (idade, quantidade, valor) e que a pessoa, a conversa, as fichas e as fontes não trazem vira `ATENCAO` no rascunho e rebaixa `SEGURANCA` "alta" para "media". Número por extenso conta ("três" = 3); 1, 2 e anos ficam de fora.
 - **Sim ou não:** se a pergunta é de sim ou não e `CAMINHO` não abre com sim, não ou depende, o rascunho ganha uma linha `DIRETO` pedindo que a resposta comece assim.
+- **Revisão final do esqueleto (v0.71.0, `revisarRaciocinio`, só código):** depois da conferência e da calibragem, o rascunho ganha linhas curtas quando falta algo que a resposta precisa levar: `LEITURA` (a fonte não cobre e o caminho não admite que é boa prática, não norma), `PERGUNTA` (há dado faltando e a IA não deixou pergunta; sai do próprio `FALTA`, e não com segurança alta), `CONDICIONAL` (há dado faltando e o caminho escolheu um lado sem "se...") e `ATENCAO` (caminho que condiciona benefício a comparecer ao PAIF/grupo, ou que fecha diagnóstico ou laudo). Só acrescenta; nunca muda `CAMINHO`. Testes em `tests/raciocinio.test.mjs`.
 - **Gatilhos:** "configura", "caracteriza", "é recomendável", "é adequado", "avalie", "interprete", "justifique", "priorize", "indício de", "suspeita de" e "hipótese" também acionam a análise (definição continua sem).
 
 **Melhorias da v0.9.2**
