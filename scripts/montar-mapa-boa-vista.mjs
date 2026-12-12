@@ -56,32 +56,50 @@ function areaPlana(anel) { // shoelace em unidades planas
 // traz ou, na falta dele, pelo bairro escrito no endereço. Só liga por nome inteiro; o que não casar vai para uma lista à parte, sem chute.
 export const EQ_CATS = [
   { id: 'saude', nome: 'Saúde' }, { id: 'educ', nome: 'Educação' }, { id: 'social', nome: 'Assistência social' },
-  { id: 'seg', nome: 'Segurança e justiça' }, { id: 'dir', nome: 'Direitos e proteção' }, { id: 'serv', nome: 'Documentos, trabalho e outros serviços' }
+  { id: 'seg', nome: 'Segurança pública e defesa civil' }, { id: 'just', nome: 'Justiça e defensoria' },
+  { id: 'dir', nome: 'Direitos, proteção e migração' }, { id: 'trab', nome: 'Trabalho, renda e qualificação' },
+  { id: 'doc', nome: 'Documentos e previdência' }, { id: 'serv', nome: 'Habitação, transporte, abastecimento e finanças' }
 ];
 const sa = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+// um grupo do diretório → uma área. Cada área responde a "que tipo de necessidade esse lugar atende?"
 const GRUPO_CAT = {
-  'abrigos de gestao estadual (setrabes/dpse)': 'social', 'acolhimento institucional': 'social', 'atencao a pessoa idosa': 'social',
-  'atencao basica': 'saude', 'atendimento e beneficios eventuais': 'social', 'autismo (tea) e neurodesenvolvimento': 'saude', 'bancos': 'serv',
-  'beneficios assistenciais e previdenciarios (inss)': 'serv', 'caps (boa vista)': 'saude', 'cas': 'social', 'clinicas-escola de psicologia': 'saude',
-  'conselhos': 'dir', 'conselhos municipais de direitos': 'dir', 'corpo de bombeiros militar de roraima': 'seg', 'cras': 'social', 'cras (boa vista)': 'social',
-  'creas (boa vista)': 'social', 'defesa civil': 'seg', 'delegacias e unidades federais': 'seg', 'delegacias especializadas': 'seg', 'distritos policiais': 'seg',
-  'documentacao': 'serv', 'documentacao e direitos da pessoa com deficiencia': 'dir', 'ensino superior': 'educ', 'gestao e coordenacao': 'social',
-  'gestao e secretarias': 'educ', 'gestao e vigilancia em saude': 'saude', 'guarda civil municipal': 'seg', 'habitacao': 'serv', 'hospitais': 'saude',
-  'juridico e defensoria': 'seg', 'migracao e refugio': 'dir', 'mobilidade e transporte': 'serv', 'outros equipamentos socioassistenciais': 'social',
-  'policia militar de roraima': 'seg', 'previdencia e inss': 'serv', 'producao, abastecimento e doacao de alimentos': 'serv', 'programas para pessoa idosa': 'social',
-  'programas socioeducativos (criancas e adolescentes)': 'social', 'rede de protecao a crianca e ao adolescente': 'dir', 'rede de protecao a mulher': 'dir',
-  'rede estadual': 'educ', 'rede municipal - creches e proinfancia': 'educ', 'rede municipal - escolas': 'educ', 'restaurante cidadao (setrabes)': 'social',
-  'saude indigena (dsei)': 'saude', 'saude, reabilitacao e medicamentos': 'saude', 'tarifas sociais e utilidades domesticas': 'serv',
-  'trabalho, emprego e renda': 'serv', 'ubs (boa vista)': 'saude', 'urgencia e atencao hospitalar': 'saude'
+  // saúde
+  'atencao basica': 'saude', 'ubs (boa vista)': 'saude', 'caps (boa vista)': 'saude', 'hospitais': 'saude', 'urgencia e atencao hospitalar': 'saude',
+  'gestao e vigilancia em saude': 'saude', 'saude indigena (dsei)': 'saude', 'saude, reabilitacao e medicamentos': 'saude',
+  'autismo (tea) e neurodesenvolvimento': 'saude', 'clinicas-escola de psicologia': 'saude',
+  // educação
+  'rede estadual': 'educ', 'rede municipal - escolas': 'educ', 'rede municipal - creches e proinfancia': 'educ', 'ensino superior': 'educ', 'gestao e secretarias': 'educ',
+  // assistência social
+  'cras': 'social', 'cras (boa vista)': 'social', 'creas (boa vista)': 'social', 'cas': 'social', 'outros equipamentos socioassistenciais': 'social',
+  'atendimento e beneficios eventuais': 'social', 'abrigos de gestao estadual (setrabes/dpse)': 'social', 'acolhimento institucional': 'social',
+  'atencao a pessoa idosa': 'social', 'programas para pessoa idosa': 'social', 'programas socioeducativos (criancas e adolescentes)': 'social',
+  'restaurante cidadao (setrabes)': 'social', 'gestao e coordenacao': 'social',
+  // segurança pública e defesa civil
+  'policia militar de roraima': 'seg', 'distritos policiais': 'seg', 'delegacias especializadas': 'seg', 'delegacias e unidades federais': 'seg',
+  'corpo de bombeiros militar de roraima': 'seg', 'defesa civil': 'seg', 'guarda civil municipal': 'seg',
+  // justiça e defensoria
+  'juridico e defensoria': 'just',
+  // direitos, proteção e migração
+  'conselhos': 'dir', 'conselhos municipais de direitos': 'dir', 'rede de protecao a crianca e ao adolescente': 'dir', 'rede de protecao a mulher': 'dir', 'migracao e refugio': 'dir',
+  // trabalho, renda e qualificação
+  'trabalho, emprego e renda': 'trab',
+  // documentos e previdência
+  'documentacao': 'doc', 'documentacao e direitos da pessoa com deficiencia': 'doc', 'previdencia e inss': 'doc', 'beneficios assistenciais e previdenciarios (inss)': 'doc',
+  // habitação, transporte, abastecimento e finanças
+  'habitacao': 'serv', 'mobilidade e transporte': 'serv', 'producao, abastecimento e doacao de alimentos': 'serv', 'tarifas sociais e utilidades domesticas': 'serv', 'bancos': 'serv'
 };
 export function categoriaDoGrupo(grupo) {
   const g = sa(grupo);
   if (GRUPO_CAT[g]) return GRUPO_CAT[g];
-  if (/conselho|protecao|migracao|refugio/.test(g)) return 'dir';                                                                  // grupo novo no diretório: melhor palpite pelo nome
-  if (/delegacia|distrito pol|policia|bombeiro|defesa civil|guarda|jurid|defensoria/.test(g)) return 'seg';
+  // grupo novo no diretório: melhor palpite pelo nome (a ordem importa: o mais específico primeiro)
+  if (/conselho|protecao|migracao|refugio/.test(g)) return 'dir';
+  if (/delegacia|distrito pol|policia|bombeiro|defesa civil|guarda/.test(g)) return 'seg';
+  if (/jurid|defensoria|tribunal|ministerio publico|justica/.test(g)) return 'just';
   if (/clinica|ubs|atencao basica|caps|hospita|urgencia|saude|autismo/.test(g)) return 'saude';
   if (/escola|creche|ensino|rede estadual|secretarias/.test(g)) return 'educ';
   if (/cras|creas|abrigo|acolhimento|restaurante cidadao|beneficios eventuais|socioeduc|idos|socioassist/.test(g)) return 'social';
+  if (/trabalho|emprego|aprendiz|qualificacao|profissionaliz/.test(g)) return 'trab';
+  if (/documenta|inss|previdenc|beneficios assist/.test(g)) return 'doc';
   return 'serv';
 }
 const ABREV = [[/^sen\.? /i, 'Senador '], [/^gov\.? /i, 'Governador '], [/^dr\.? /i, 'Doutor '], [/^profa?\.? /i, 'Professora ']];

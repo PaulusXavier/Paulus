@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Boa Vista 3D · Edição Didática</title>
+<style>
+  :root {
+    --bg: #03060d;
+    --panel: rgba(10, 15, 27, 0.82);
+    --panel-border: rgba(255, 255, 255, 0.15);
+    --text: #f6f8fd;
+    --muted: #9eb0cf;
+    --accent: #7ab8ff;
+    --gold: #ffca6b;
+    --emerald: #6ee7b7;
+    --rose: #fda4af;
+    --radius: 16px;
+    --painel-w: 348px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; }
+  body { background: radial-gradient(ellipse at 40% 35%, #0d1830 0%, #050913 60%, #02040a 100%); }
+  canvas#mapa { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: grab; touch-action: none; outline: none; }
+  canvas#mapa:active { cursor: grabbing; }
+  canvas#rot { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; pointer-events: none; z-index: 1; }
+  #semgl { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); max-width: 440px; z-index: 5; display: none; padding: 16px 18px; font-size: .85rem; line-height: 1.5; text-align: center; }
+  .controles label.alt { display: inline-flex; align-items: center; gap: 5px; font-size: .68rem; color: var(--muted); }
+  .controles input[type=range] { width: 72px; accent-color: #7ab8ff; height: 18px; }
+  .legenda details.dica summary { cursor: pointer; color: #cfe0ff; }
+  .legenda details.dica[open] summary { margin-bottom: 3px; }
+  .glass { background: var(--panel); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid var(--panel-border); border-radius: var(--radius); box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); }
+  .topbar { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; pointer-events: none; z-index: 20; }
+  .brand, .controles { pointer-events: auto; padding: 9px 13px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand i { width: 13px; height: 13px; border-radius: 4px; background: linear-gradient(135deg, #6ee7b7, #7ab8ff); box-shadow: 0 0 16px rgba(110,231,183,.7); flex: none; }
+  .brand h1 { font-size: .92rem; font-weight: 700; letter-spacing: .02em; }
+  .brand small { display: block; font-size: .68rem; color: var(--muted); font-weight: 400; }
+  .controles { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: flex-end; max-width: calc(100% - 250px); }
+  .controles .rot { font-size: .68rem; color: var(--muted); margin-right: 2px; }
+  button { font: inherit; color: inherit; }
+  button.btn { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); border-radius: 10px; padding: 6px 10px; font-size: .73rem; font-weight: 500; cursor: pointer; min-height: 30px; }
+  button.btn:hover, label.btn:hover { background: rgba(255,255,255,.12); }
+  label.btn { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); border-radius: 10px; padding: 6px 10px; font-size: .73rem; font-weight: 500; cursor: pointer; min-height: 30px; }
+  label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.btn:focus-visible, .aba:focus-visible, .linha:focus-visible, .op:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.btn.on { background: rgba(122,184,255,.22); border-color: rgba(122,184,255,.7); color: #e8f2ff; }
+  .painel { position: fixed; top: 76px; right: 12px; bottom: 12px; width: var(--painel-w); z-index: 15; display: flex; flex-direction: column; overflow: hidden; }
+  .abas { display: flex; border-bottom: 1px solid rgba(255,255,255,.1); flex: none; }
+  .aba { flex: 1; padding: 11px 4px; background: none; border: 0; font-size: .75rem; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .aba[aria-selected="true"] { color: #fff; border-bottom-color: var(--accent); }
+  .corpo { flex: 1; overflow-y: auto; padding: 14px 15px 16px; -webkit-user-select: text; user-select: text; }
+  .corpo h2 { font-size: 1.15rem; line-height: 1.2; margin-bottom: 2px; }
+  .corpo h3 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
+  .sub { font-size: .76rem; color: var(--muted); margin-bottom: 10px; }
+  .selo { display: inline-block; font-size: .64rem; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: rgba(255,202,107,.18); color: var(--gold); border: 1px solid rgba(255,202,107,.45); margin-left: 6px; vertical-align: middle; }
+  .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dado { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 8px 10px; }
+  .dado b { display: block; font-size: 1.02rem; font-weight: 700; }
+  .dado span { font-size: .66rem; color: var(--muted); }
+  .dado.larga { grid-column: 1 / -1; }
+  .barra { height: 8px; border-radius: 99px; background: rgba(255,255,255,.09); overflow: hidden; margin-top: 5px; }
+  .barra > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #3b8bbd, #6ee7b7); }
+  .nota { font-size: .78rem; line-height: 1.45; color: #dbe6fa; background: rgba(122,184,255,.09); border-left: 3px solid var(--accent); padding: 8px 10px; border-radius: 0 10px 10px 0; margin-top: 10px; }
+  .aviso { font-size: .7rem; line-height: 1.4; color: var(--muted); margin-top: 12px; }
+  p { font-size: .8rem; line-height: 1.5; color: #dbe6fa; margin-bottom: 8px; }
+  .linha { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-radius: 10px; padding: 6px 6px; cursor: pointer; }
+  .linha:hover, .linha.sel { background: rgba(255,255,255,.08); }
+  .linha .n { font-size: .7rem; color: var(--muted); text-align: right; }
+  .linha .nome { font-size: .8rem; font-weight: 600; }
+  .linha .val { font-size: .74rem; color: #cfe0ff; font-variant-numeric: tabular-nums; }
+  .linha .barra { grid-column: 2 / 4; margin-top: 0; height: 6px; }
+  .passos { display: flex; gap: 6px; margin: 10px 0; }
+  .passos button { flex: 1; }
+  .ponto { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.2); display: inline-block; margin: 0 2px; }
+  .ponto.on { background: var(--accent); }
+  .op { display: block; width: 100%; text-align: left; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); border-radius: 11px; padding: 9px 11px; font-size: .8rem; margin-bottom: 7px; cursor: pointer; }
+  .op:hover:not(:disabled) { background: rgba(255,255,255,.12); }
+  .op.certa { background: rgba(110,231,183,.22); border-color: var(--emerald); }
+  .op.errada { background: rgba(253,164,175,.2); border-color: var(--rose); }
+  .op:disabled { cursor: default; }
+  .placar { font-size: .74rem; color: var(--muted); display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .feedback { font-size: .8rem; line-height: 1.45; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.06); }
+  .modo { display: flex; gap: 6px; margin-bottom: 10px; }
+  .modo .btn { flex: 1; }
+  .legenda { position: fixed; left: 12px; bottom: 12px; z-index: 14; padding: 9px 12px; width: 250px; }
+  .legenda .tit { font-size: .7rem; font-weight: 600; margin-bottom: 5px; }
+  .legenda .gr { height: 9px; border-radius: 99px; background: linear-gradient(90deg, #24476b, #3b8bbd, #6ee7b7, #ffca6b); }
+  .legenda .fx { display: flex; justify-content: space-between; font-size: .66rem; color: var(--muted); margin-top: 3px; }
+  .legenda .sd { font-size: .66rem; color: var(--muted); margin-top: 5px; display: flex; align-items: center; gap: 6px; }
+  .legenda .sd i { width: 10px; height: 10px; border-radius: 3px; background: #4a5160; display: inline-block; }
+  .legenda .dica { font-size: .64rem; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+  #dica { position: fixed; z-index: 30; pointer-events: none; padding: 6px 9px; font-size: .74rem; border-radius: 9px; display: none; white-space: nowrap; }
+  #dica b { display: block; font-size: .8rem; }
+  .campo { display: block; font-size: .72rem; color: var(--muted); margin: 8px 0 3px; }
+  textarea, select, input[type=search] { width: 100%; font: inherit; font-size: .76rem; color: var(--text); background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16); border-radius: 10px; padding: 7px 9px; -webkit-user-select: text; user-select: text; }
+  textarea { resize: vertical; min-height: 96px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .72rem; }
+  select option { color: #111; }
+  textarea:focus-visible, select:focus-visible, input[type=search]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .passos label.btn { flex: 1; text-align: center; display: inline-flex; align-items: center; justify-content: center; }
+  .passos input[type=file], .zona input[type=file] { display: none; }
+  .passos.quebra { flex-wrap: wrap; }
+  .alerta { font-size: .74rem; line-height: 1.4; color: #ffe3b0; background: rgba(255,202,107,.12); border-left: 3px solid var(--gold); padding: 7px 9px; border-radius: 0 10px 10px 0; margin-top: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .chips .btn { font-size: .68rem; padding: 4px 8px; min-height: 26px; }
+  .eqcat { display: flex; justify-content: space-between; font-size: .76rem; margin: 10px 0 4px; color: #cfe0ff; }
+  .eqcat.em b { color: var(--gold); }
+  .eqcat span { color: var(--muted); font-variant-numeric: tabular-nums; }
+  ul.eq { list-style: none; }
+  ul.eq li { padding: 5px 8px; background: rgba(255,255,255,.04); border-radius: 8px; margin-bottom: 4px; font-size: .78rem; line-height: 1.35; }
+  ul.eq li span { display: block; font-size: .68rem; color: var(--muted); }
+  .eqitem { display: block; width: 100%; text-align: left; background: rgba(255,255,255,.04); border: 0; border-radius: 10px; padding: 7px 9px; margin-bottom: 5px; font: inherit; font-size: .78rem; color: var(--text); line-height: 1.35; }
+  button.eqitem { cursor: pointer; }
+  button.eqitem:hover { background: rgba(255,255,255,.1); }
+  button.eqitem:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .eqitem span { display: block; font-size: .68rem; color: var(--muted); }
+  .eqitem.sem { opacity: .75; }
+  details.sem summary { cursor: pointer; font-size: .74rem; color: var(--muted); margin: 10px 0 6px; }
+  .zona { display: block; text-align: center; border: 2px dashed rgba(122,184,255,.5); border-radius: 14px; padding: 14px 10px; font-size: .78rem; color: #cfe0ff; background: rgba(122,184,255,.07); margin: 8px 0; }
+  .zona small { display: block; color: var(--muted); font-size: .68rem; margin-top: 3px; }
+  #solte { position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center; pointer-events: none; background: rgba(3,6,13,.62); }
+  #solte div { border: 3px dashed var(--accent); border-radius: 22px; padding: 30px 38px; text-align: center; font-size: 1.1rem; font-weight: 700; background: rgba(10,15,27,.9); }
+  #solte small { display: block; font-size: .78rem; font-weight: 400; color: var(--muted); margin-top: 6px; }
+  .pilha { display: flex; height: 10px; border-radius: 99px; overflow: hidden; margin: 6px 0 2px; background: rgba(255,255,255,.08); }
+  .pilha i { display: block; height: 100%; }
+  .pt { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .alterna { display: flex; gap: 6px; margin: 4px 0 8px; }
+  .alterna .btn { flex: 1; font-size: .68rem; }
+  .tabmini { overflow-x: auto; }
+  .tabmini table { border-collapse: collapse; font-size: .72rem; width: 100%; }
+  .tabmini th, .tabmini td { text-align: left; padding: 4px 6px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .tabmini th { color: var(--muted); font-weight: 600; }
+  .nao-achados { font-size: .72rem; color: var(--muted); line-height: 1.5; margin-top: 6px; }
+  @media (max-width: 820px) {
+    .painel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; height: 44vh; }
+    .controles button.btn { padding: 4px 8px; font-size: .68rem; min-height: 28px; }
+    .controles .rot { display: none; }
+    .painel.baixo { height: 46px; }
+    .painel.baixo .corpo { display: none; }
+    .topbar { top: 8px; left: 8px; right: 8px; flex-direction: column; gap: 6px; }
+    .controles { max-width: 100%; justify-content: flex-start; }
+    .legenda { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="mapa" tabindex="0" role="img" aria-label="Mapa 3D dos bairros de Boa Vista. Arraste para girar, use as setas do teclado para girar e inclinar, W A S D para mover e + e - para o zoom. A lista de bairros na aba Ranking permite escolher sem o mouse."></canvas>
+<canvas id="rot" aria-hidden="true"></canvas>
+<div class="glass" id="semgl" role="status"></div>
+
+<div class="topbar">
+  <div class="brand glass"><i></i><div><h1>Boa Vista 3D · Edição Didática</h1><small>bairros · OpenStreetMap</small></div></div>
+  <div class="controles glass" role="group" aria-label="Controles do mapa">
+    <span class="rot">Altura e cor:</span>
+    <button class="btn on" data-metrica="tot" aria-pressed="true">Lugares</button>
+    <button class="btn" data-metrica="saude" aria-pressed="false">Saúde</button>
+    <button class="btn" data-metrica="educ" aria-pressed="false">Escolas</button>
+    <button class="btn" data-metrica="social" aria-pressed="false">Assist. social</button>
+    <button class="btn" data-metrica="area" aria-pressed="false">Área</button>
+    <button class="btn" data-metrica="dens" aria-pressed="false">Densidade</button>
+    <button class="btn" data-metrica="dcentro" aria-pressed="false" title="Distância em linha reta do Centro, medida no desenho (≈)">Dist. Centro</button>
+    <button class="btn" data-metrica="equip" id="bEquip" aria-pressed="false" title="Unidades e serviços do diretório público do Paulus, por bairro">Equipamentos</button>
+    <button class="btn" data-metrica="meus" id="bMeus" aria-pressed="false" hidden>Meus dados</button>
+    <button class="btn" data-metrica="razao" id="bRazao" aria-pressed="false" hidden title="Seus dados divididos pelo número de equipamentos do bairro">Dados por equip.</button>
+    <button class="btn on" id="bRotulos" aria-pressed="true">Nomes</button>
+    <button class="btn" id="bNum" aria-pressed="false" title="Mostra o valor de cada bairro ao lado do nome">Números</button>
+    <button class="btn" id="bGirar" aria-pressed="false">Girar</button>
+    <button class="btn" id="bPlano" aria-pressed="false">Plano</button>
+    <button class="btn" id="bAneis" aria-pressed="false" title="Anéis de 1 em 1 km em linha reta a partir do Centro">Anéis</button>
+    <button class="btn" id="bVista" title="Troca o ângulo da câmera: inclinada, de cima ou de lado">Vista: inclinada</button>
+    <label class="alt" title="Quanto a altura é exagerada. Em 0 o mapa fica plano.">Altura <input type="range" id="rAltura" min="0" max="150" value="100" aria-label="Exagero da altura"></label>
+    <button class="btn on" id="bFocar" aria-pressed="true" title="Ao escolher um bairro, aproxima a câmera nele">Focar</button>
+    <button class="btn" id="bRedef">Redefinir</button>
+    <button class="btn" id="bImg" title="Salva o mapa como imagem PNG, com título e fonte">Salvar imagem</button>
+  </div>
+</div>
+
+<aside class="painel glass" id="painel" aria-label="Painel de estudo">
+  <div class="abas" role="tablist">
+    <button class="aba" role="tab" id="aba-ficha" data-aba="ficha" aria-selected="true">Ficha</button>
+    <button class="aba" role="tab" id="aba-equip" data-aba="equip" aria-selected="false" title="Equipamentos: unidades e serviços por bairro">Equip.</button>
+    <button class="aba" role="tab" id="aba-rank" data-aba="rank" aria-selected="false">Ranking</button>
+    <button class="aba" role="tab" id="aba-licoes" data-aba="licoes" aria-selected="false">Lições</button>
+    <button class="aba" role="tab" id="aba-desafio" data-aba="desafio" aria-selected="false">Desafio</button>
+    <button class="aba" role="tab" id="aba-dados" data-aba="dados" aria-selected="false">Dados</button>
+  </div>
+  <div class="corpo" id="corpo" role="tabpanel" aria-live="polite"></div>
+</aside>
+
+<div class="legenda glass" id="legenda"></div>
+<div id="solte" aria-hidden="true"><div>Solte a tabela aqui<small>.xlsx, .csv, .tsv ou .txt · uma coluna com o nome do bairro</small></div></div>
+<div class="glass" id="dica"></div>
+
+
+<script>
+"use strict";
+const DADOS = /*__DADOS__*/null;
+
+// ------------------------------------------------------------------ dados derivados
+const M = DADOS.bairros, CIDADE = DADOS.cidade;
+const nf = (v) => Math.round(v).toLocaleString("pt-BR");
+const nd = (v, c) => v.toLocaleString("pt-BR", { minimumFractionDigits: c == null ? 1 : c, maximumFractionDigits: c == null ? 1 : c });
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const $ = (id) => document.getElementById(id);
+
+// geometria em km (x para leste, y para o norte): o motor 3D usa essas medidas direto
+M.forEach((m) => {
+  m.nomeCurto = m.rot || m.nome;
+  m.partesP = m.partes.map((pts) => {
+    const r = pts.map((q) => [q[0], q[1]]);
+    let s = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; s += a[0] * b[1] - b[0] * a[1]; }
+    if (s < 0) r.reverse();                                   // sentido anti-horário
+    return r;
+  });
+  m.rx = m.rotulo[0]; m.ry = m.rotulo[1];
+  m.tot = m.n ? m.n.t : null;
+  const c = (k) => (m.n ? (m.n.c[k] || 0) : null);
+  m.saude = c("saúde");
+  m.educ = m.n ? (m.n.c["escolas"] || 0) + (m.n.c["creches e pré-escolas"] || 0) : null;
+  m.social = c("assistência social");
+  m.dens = m.n ? m.n.t / m.areaKm2 : null;
+  m.meus = null;
+  m.eq = m.eq || []; m.eqc = {}; m.eq.forEach((e) => { m.eqc[e[1]] = (m.eqc[e[1]] || 0) + 1; });
+  m.h = 0.05; m.ht = 0.05; m.lift = 0; m.glow = 0; m.dim = 1; m.cor = [0.29, 0.32, 0.38]; m.corAlvo = m.cor.slice();
+});
+const CENTRO = M.find((m) => m.id === "centro") || M[0];
+M.forEach((m) => { m.dcentro = Math.hypot(m.rx - CENTRO.rx, m.ry - CENTRO.ry); });   // linha reta entre os pontos de rótulo do desenho (≈)
+const TOTAL_LIG = M.reduce((s, m) => s + (m.tot || 0), 0);
+const RANK_TOT = M.filter((m) => m.tot != null).sort((a, b) => b.tot - a.tot);
+RANK_TOT.forEach((m, i) => { m.posTot = i + 1; });
+const EQ_CATS = DADOS.eqCats, EQ_NOME = {}; EQ_CATS.forEach((c) => { EQ_NOME[c.id] = c.nome; });
+const EQF = { cat: "", busca: "" };                       // filtro dos equipamentos: categoria e texto
+const nEq = (m) => (EQF.cat ? (m.eqc[EQF.cat] || 0) : m.eq.length);
+const porId = (id) => M.find((m) => m.id === id);
+const porNome = (n) => M.find((m) => m.nome === n);
+
+const METRICAS = {
+  tot:    { nome: "Lugares mapeados", curto: "lugares mapeados", get: (m) => m.tot, fmt: (v) => nf(v) + (v === 1 ? " lugar" : " lugares"), esc: "raiz" },
+  saude:  { nome: "Saúde (lugares mapeados)", curto: "lugares de saúde", get: (m) => m.saude, fmt: (v) => nf(v) + (v === 1 ? " lugar" : " lugares"), esc: "raiz" },
+  educ:   { nome: "Escolas e creches (mapeadas)", curto: "escolas e creches", get: (m) => m.educ, fmt: (v) => nf(v) + (v === 1 ? " lugar" : " lugares"), esc: "raiz" },
+  social: { nome: "Assistência social (mapeados)", curto: "lugares de assistência social", get: (m) => m.social, fmt: (v) => nf(v) + (v === 1 ? " lugar" : " lugares"), esc: "raiz" },
+  area:   { nome: "Área do contorno", curto: "km²", get: (m) => m.areaKm2, fmt: (v) => nd(v, 1) + " km²", esc: "raiz" },
+  dcentro:{ nome: "Distância do Centro (linha reta)", curto: "km do Centro", get: (m) => m.dcentro, fmt: (v) => nd(v, 1) + " km", esc: "raiz" },
+  dens:   { nome: "Lugares por km²", curto: "lugares por km²", get: (m) => m.dens, fmt: (v) => nd(v, 1) + " por km²", esc: "raiz" },
+  equip:  { nome: "Equipamentos públicos", curto: "equipamentos", get: (m) => nEq(m) || null, fmt: (v) => nf(v) + (v === 1 ? " equipamento" : " equipamentos"), esc: "raiz", sem: "nenhum equipamento do diretório ligado" },
+  eqkm:   { nome: "Equipamentos por km²", curto: "equipamentos por km²", get: (m) => (nEq(m) ? nEq(m) / m.areaKm2 : null), fmt: (v) => nd(v, 1) + " por km²", esc: "raiz", sem: "nenhum equipamento do diretório ligado" },
+  razao:  { nome: "Meus dados por equipamento", curto: "dados por equipamento", get: (m) => (m.meus != null && nEq(m) ? m.meus / nEq(m) : null), fmt: (v) => fmtNum(v) + " por equipamento", esc: "raiz", sem: "sem valor na tabela ou sem equipamento no bairro" },
+  meus:   { nome: "Meus dados", curto: "meus dados", get: (m) => m.meus, fmt: (v) => fmtNum(v), esc: "meus", sem: "sem valor na tabela" }
+};
+function nomeEquip() {
+  const sf = EQF.cat ? " · " + EQ_NOME[EQF.cat] : "";
+  METRICAS.equip.nome = "Equipamentos" + (EQF.cat ? sf : " públicos"); METRICAS.equip.curto = METRICAS.equip.nome.toLowerCase();
+  METRICAS.eqkm.nome = "Equipamentos por km²" + sf; METRICAS.razao.nome = METRICAS.meus.nome + " por equipamento" + sf;
+}
+const fmtNum = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? nf(v) : nd(v, 2));
+let metrica = "tot";
+function maxMetrica(k) { let mx = 0; M.forEach((m) => { const v = METRICAS[k].get(m); if (v != null && v > mx) mx = v; }); return mx; }
+function minMetrica(k) { let mn = Infinity; M.forEach((m) => { const v = METRICAS[k].get(m); if (v != null && v < mn) mn = v; }); return mn; }
+function norm(k, v) {
+  if (v == null) return null;
+  if (k === "meus") return normMeus(v);
+  const mx = maxMetrica(k) || 1, t = Math.max(0, Math.min(1, v / mx));
+  return Math.sqrt(t);
+}
+
+// ------------------------------------------------------------------ cor
+const PALETA = [[36, 71, 107], [59, 139, 189], [110, 231, 183], [255, 202, 107]];
+const SEM_DADO = [74, 81, 96];
+function corDe(t) {
+  if (t == null) return SEM_DADO;
+  const x = Math.max(0, Math.min(1, t)) * (PALETA.length - 1), i = Math.min(PALETA.length - 2, Math.floor(x)), f = x - i;
+  return [0, 1, 2].map((c) => Math.round(PALETA[i][c] + (PALETA[i + 1][c] - PALETA[i][c]) * f));
+}
+const rgb = (c, k, a) => "rgba(" + Math.min(255, Math.round(c[0] * k)) + "," + Math.min(255, Math.round(c[1] * k)) + "," + Math.min(255, Math.round(c[2] * k)) + "," + (a == null ? 1 : a) + ")";
+
+// ------------------------------------------------------------------ câmera (órbita), janela e estado
+// Motor 3D em WebGL (um arquivo só, sem biblioteca): profundidade real, luz presa à câmera, sombra suave no chão,
+// seleção por cor (exata, mesmo com bairros de pé um na frente do outro) e câmera com inércia e voo suave.
+// Medidas em km: x para leste, y para o norte, z para cima (a altura é exagerada para comparar, não é relevo).
+const cv = $("mapa"), cvR = $("rot"), cr = cvR.getContext("2d");
+const reduzir = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const FOV = 0.62, TANV = Math.tan(FOV / 2), HMAX = 2.8, HMIN = 0.05, PITCH0 = 0.96;
+const cam = { yaw: 0, pitch: PITCH0, dist: 40, tx: 0, ty: 0 };
+let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, LW = 0, LH = 0, distAjuste = 40, mexeu = false, TOPO = 70;
+let plano = false, girar = false, rotulos = true, numeros = false, aneis = false, exagero = 1, vista = 0;
+let selecionado = null, sobre = null, sujo = true, alvoCam = null, focar = true, ultimo = 0;
+let VP = new Float32Array(16), EYE = [0, 0, 1], BAS = null, pxKm = 0.03, LUZ3 = [0, 0, 1];
+let velYaw = 0, velPitch = 0, arrastando = false, movido = 0, pinca = null;
+const dedos = new Map(), ptr = { x: 0, y: 0, pend: false, dentro: false };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function mmul(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; }
+  return o;
+}
+function atualizaCamera() {
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cyw = Math.cos(cam.yaw), syw = Math.sin(cam.yaw);
+  const ex = cam.tx + cam.dist * syw * cp, ey = cam.ty - cam.dist * cyw * cp, ez = cam.dist * sp;
+  const f = [-syw * cp, cyw * cp, -sp], r = [cyw, syw, 0];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  EYE = [ex, ey, ez]; BAS = { f: f, r: r, u: u };
+  const V = new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0,
+    -(r[0] * ex + r[1] * ey + r[2] * ez), -(u[0] * ex + u[1] * ey + u[2] * ez), f[0] * ex + f[1] * ey + f[2] * ez, 1]);
+  const n = Math.max(0.05, cam.dist * 0.02), fa = cam.dist * 8 + 60, a = W / H, t = 1 / TANV;
+  const sx = (CX - W / 2) / (W / 2), sy = -(CY - H / 2) / (H / 2);               // a cidade fica no meio da área livre (fora do painel)
+  const P = new Float32Array([t / a, 0, 0, 0, 0, t, 0, 0, -sx, -sy, -(fa + n) / (fa - n), -1, 0, 0, -2 * fa * n / (fa - n), 0]);
+  VP = mmul(P, V);
+  pxKm = 2 * cam.dist * TANV / H;                                                  // km por pixel de tela, no alvo
+  // luz presa à câmera: vem da frente, da esquerda e de cima
+  const fh = [-syw, cyw], ln = Math.hypot(0.45 + 0.0, 0.55, 0.78);
+  LUZ3 = [(-0.45 * fh[0] - 0.55 * r[0]) / ln, (-0.45 * fh[1] - 0.55 * r[1]) / ln, 0.78 / ln];
+}
+function proj(x, y, z) {
+  const m = VP, w = m[3] * x + m[7] * y + m[11] * z + m[15];
+  const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+  return [(cx / w * 0.5 + 0.5) * W, (1 - (cy / w * 0.5 + 0.5)) * H, w];
+}
+function chaoEm(px, py) {                                                          // ponto do chão (z = 0) sob um pixel
+  if (!BAS) return null;
+  const sx = (CX - W / 2) / (W / 2), sy = -(CY - H / 2) / (H / 2);
+  const xv = (px / W * 2 - 1 - sx) * TANV * (W / H), yv = (1 - py / H * 2 - sy) * TANV;
+  const dz = BAS.r[2] * xv + BAS.u[2] * yv + BAS.f[2];
+  if (dz > -1e-4) return null;
+  const t = -EYE[2] / dz;
+  return [EYE[0] + (BAS.r[0] * xv + BAS.u[0] * yv + BAS.f[0]) * t, EYE[1] + (BAS.r[1] * xv + BAS.u[1] * yv + BAS.f[1]) * t];
+}
+function limitaCam() {
+  cam.pitch = clamp(cam.pitch, 0.12, 1.5); cam.dist = clamp(cam.dist, 1.5, distAjuste * 1.6);
+  cam.tx = clamp(cam.tx, -14, 14); cam.ty = clamp(cam.ty, -12, 12);
+}
+
+// ------------------------------------------------------------------ geometria: topo (triangulado), paredes e fita do contorno
+function triangular(pts) {                                                         // anel anti-horário -> triângulos (orelhas)
+  const idx = pts.map((_, i) => i), out = [];
+  const cruz = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const dentro = (p, a, b, c) => cruz(a, b, p) > -1e-12 && cruz(b, c, p) > -1e-12 && cruz(c, a, p) > -1e-12;
+  let guarda = 0;
+  while (idx.length > 3 && guarda++ < 20000) {
+    let achou = false;
+    for (let i = 0; i < idx.length; i++) {
+      const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length];
+      const a = pts[ia], b = pts[ib], c = pts[ic];
+      if (cruz(a, b, c) <= 1e-12) continue;
+      let ok = true;
+      for (let k = 0; k < idx.length; k++) { const q = idx[k]; if (q === ia || q === ib || q === ic) continue; if (dentro(pts[q], a, b, c)) { ok = false; break; } }
+      if (!ok) continue;
+      out.push(ia, ib, ic); idx.splice(i, 1); achou = true; break;
+    }
+    if (!achou) { out.push(idx[0], idx[1], idx[2]); idx.splice(1, 1); }             // contorno que toca a si mesmo: corta em leque
+  }
+  if (idx.length === 3) out.push(idx[0], idx[1], idx[2]);
+  return out;
+}
+function geometria(m) {
+  const V = [], T = [], Wl = [], R = [], RI = [];
+  m.partesP.forEach((p0) => {
+    const pts = p0.filter((p, i) => { const q = p0[(i + p0.length - 1) % p0.length]; return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) > 1e-6; });
+    const n = pts.length; if (n < 3) return;
+    const base = V.length / 6;
+    pts.forEach((p) => V.push(p[0], p[1], 1, 0, 0, 1));
+    triangular(pts).forEach((k) => T.push(base + k));
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, a = pts[i], b = pts[j], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+      const nx = dy / L, ny = -dx / L, tx = dx / L, ty = dy / L, k0 = V.length / 6, r0 = R.length / 7;
+      V.push(a[0], a[1], 0, nx, ny, 0, b[0], b[1], 0, nx, ny, 0, b[0], b[1], 1, nx, ny, 0, a[0], a[1], 1, nx, ny, 0);
+      Wl.push(k0, k0 + 1, k0 + 2, k0, k0 + 2, k0 + 3);
+      R.push(a[0], a[1], 1, -nx, -ny, -tx, -ty, b[0], b[1], 1, -nx, -ny, tx, ty, b[0], b[1], 1, nx, ny, tx, ty, a[0], a[1], 1, nx, ny, -tx, -ty);
+      RI.push(r0, r0 + 1, r0 + 2, r0, r0 + 2, r0 + 3);
+    }
+  });
+  return { v: new Float32Array(V), i: new Uint16Array(T.concat(Wl)), nTop: T.length, nTot: T.length + Wl.length, r: new Float32Array(R), ri: new Uint16Array(RI) };
+}
+M.forEach((m) => { m.g = geometria(m); });
+
+// ------------------------------------------------------------------ WebGL: programas e buffers
+let gl = null, GLOK = false, PG = {}, FB = null, GQ = null;
+const VS_CORPO = "attribute vec3 a_p; attribute vec3 a_n; uniform mat4 u_vp; uniform float u_h; uniform float u_bias; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
+  + "void main() { float z = a_p.z * u_h + a_p.z * u_bias; v_w = vec3(a_p.xy, z); v_n = a_n; v_z = a_p.z; gl_Position = u_vp * vec4(v_w, 1.0); }";
+const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; uniform float u_dim; uniform float u_glow; uniform float u_modo; uniform vec3 u_idc; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
+  + "void main() {\n"
+  + "  if (u_modo > 0.5) { gl_FragColor = vec4(u_idc, 1.0); return; }\n"
+  + "  vec3 N = normalize(v_n), V = normalize(u_eye - v_w);\n"
+  + "  float lam = max(dot(N, u_L), 0.0), hemi = 0.5 + 0.5 * N.z, topo = step(0.5, N.z);\n"
+  + "  float base = mix(0.52 + 0.48 * smoothstep(0.0, 1.0, v_z), 1.0, topo);\n"
+  + "  vec3 c = u_col * (0.30 + 0.60 * lam + 0.16 * hemi) * base;\n"
+  + "  vec3 Hh = normalize(u_L + V);\n"
+  + "  float spec = pow(max(dot(N, Hh), 0.0), 40.0) * (0.05 + 0.10 * topo);\n"
+  + "  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);\n"
+  + "  c += vec3(0.55, 0.75, 1.0) * fres * 0.10 + spec + u_glow * vec3(1.0, 0.78, 0.40) * 0.20;\n"
+  + "  gl_FragColor = vec4(c * u_dim, 1.0);\n"
+  + "}";
+const VS_CHAO = "attribute vec3 a_p; uniform mat4 u_vp; varying vec2 v_xy; void main() { v_xy = a_p.xy; gl_Position = u_vp * vec4(a_p.xy, -0.012, 1.0); }";
+const FS_CHAO = "uniform vec2 u_c; uniform float u_px; uniform float u_aneis; uniform vec3 u_eye; uniform float u_dist; varying vec2 v_xy;\n"
+  + "void main() {\n"
+  + "  float r = length(v_xy);\n"
+  + "  vec3 col = mix(vec3(0.080, 0.122, 0.215), vec3(0.036, 0.056, 0.112), smoothstep(0.0, 17.0, r));\n"
+  + "  float alfa = 1.0 - smoothstep(14.0, 26.0, r);\n"
+  + "  float de = length(u_eye - vec3(v_xy, 0.0));\n"
+  + "  float fadeL = 1.0 - smoothstep(1.5 * u_dist, 2.8 * u_dist, de);\n"
+  + "  vec2 g = abs(fract(v_xy / 2.0 + 0.5) - 0.5) * 2.0;\n"
+  + "  float w = u_px * 0.75, linha = 1.0 - smoothstep(w, w * 2.3, min(g.x, g.y));\n"
+  + "  col += vec3(0.28, 0.45, 0.75) * linha * 0.15 * fadeL;\n"
+  + "  float rc = length(v_xy - u_c), rr = abs(rc - floor(rc + 0.5));\n"
+  + "  float anel = (1.0 - smoothstep(w * 0.9, w * 2.4, rr)) * step(0.75, rc) * step(rc, 10.5) * u_aneis * fadeL;\n"
+  + "  col = mix(col, vec3(1.0, 0.79, 0.42), anel * 0.50);\n"
+  + "  alfa *= 1.0 - smoothstep(2.6 * u_dist, 4.5 * u_dist, de);\n"
+  + "  gl_FragColor = vec4(col * alfa, alfa);\n"
+  + "}";
+const VS_SOMBRA = "attribute vec3 a_p; uniform mat4 u_vp; uniform vec2 u_off; void main() { gl_Position = u_vp * vec4(a_p.xy + u_off, 0.004, 1.0); }";
+const FS_SOMBRA = "void main() { gl_FragColor = vec4(0.0, 0.006, 0.026, 0.30); }";
+const VS_FITA = "attribute vec3 a_p; attribute vec4 a_o; uniform mat4 u_vp; uniform float u_h; uniform float u_w; uniform float u_bias;\n"
+  + "void main() { vec2 xy = a_p.xy + (a_o.xy + a_o.zw * 0.5) * u_w; gl_Position = u_vp * vec4(xy, u_h + u_bias, 1.0); }";
+const FS_FITA = "uniform vec4 u_c; void main() { gl_FragColor = vec4(u_c.rgb * u_c.a, u_c.a); }";
+
+function compila(tipo, src) {
+  const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || "shader");
+  return s;
+}
+function programa(vs, fs, attrs, unifs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compila(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compila(gl.FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" + fs));
+  attrs.forEach((a, i) => gl.bindAttribLocation(p, i, a));
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "programa");
+  const o = { p: p, u: {} }; unifs.forEach((n) => { o.u[n] = gl.getUniformLocation(p, n); }); return o;
+}
+function buf(alvo, dados) { const b = gl.createBuffer(); gl.bindBuffer(alvo, b); gl.bufferData(alvo, dados, gl.STATIC_DRAW); return b; }
+function iniciaGL() {
+  try {
+    const op = { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, powerPreference: "high-performance" };
+    gl = cv.getContext("webgl", op) || cv.getContext("experimental-webgl", op);
+    if (!gl) throw new Error("sem WebGL");
+    PG.corpo = programa(VS_CORPO, FS_CORPO, ["a_p", "a_n"], ["u_vp", "u_h", "u_bias", "u_col", "u_L", "u_eye", "u_dim", "u_glow", "u_modo", "u_idc"]);
+    PG.chao = programa(VS_CHAO, FS_CHAO, ["a_p"], ["u_vp", "u_c", "u_px", "u_aneis", "u_eye", "u_dist"]);
+    PG.sombra = programa(VS_SOMBRA, FS_SOMBRA, ["a_p"], ["u_vp", "u_off"]);
+    PG.fita = programa(VS_FITA, FS_FITA, ["a_p", "a_o"], ["u_vp", "u_h", "u_w", "u_bias", "u_c"]);
+    M.forEach((m) => { m.g.vb = buf(gl.ARRAY_BUFFER, m.g.v); m.g.ib = buf(gl.ELEMENT_ARRAY_BUFFER, m.g.i); m.g.rb = buf(gl.ARRAY_BUFFER, m.g.r); m.g.rib = buf(gl.ELEMENT_ARRAY_BUFFER, m.g.ri); });
+    const Q = 90; GQ = buf(gl.ARRAY_BUFFER, new Float32Array([-Q, -Q, 0, Q, -Q, 0, Q, Q, 0, -Q, -Q, 0, Q, Q, 0, -Q, Q, 0]));
+    gl.enableVertexAttribArray(0);
+    GLOK = true; $("semgl").style.display = "none";
+  } catch (e) {
+    GLOK = false; gl = null; $("semgl").style.display = "block";
+    $("semgl").textContent = "Este aparelho ou navegador não abriu o 3D (WebGL). A ficha, o ranking, as lições e o desafio continuam funcionando. Tente o Chrome, o Edge ou o Firefox atualizados.";
+  }
+}
+function novoFB(w, h) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const d = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d);
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return ok ? { f: f, t: t, d: d, w: w, h: h } : null;
+}
+function soltaFB(o) { if (o) { gl.deleteFramebuffer(o.f); gl.deleteTexture(o.t); gl.deleteRenderbuffer(o.d); } }
+let VM = null, vmBuf = null;                                                       // mapa de visibilidade (30% do tamanho): qual bairro aparece em cada ponto
+function fazFB() {
+  if (!GLOK) return;
+  soltaFB(FB); soltaFB(VM);
+  FB = novoFB(cv.width, cv.height);
+  const w = Math.max(48, Math.round(W * 0.3)), h = Math.max(48, Math.round(H * 0.3)); VM = novoFB(w, h); vmBuf = new Uint8Array(w * h * 4);
+}
+
+// ------------------------------------------------------------------ janela
+function ajustar() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = cvR.width = Math.round(W * DPR); cv.height = cvR.height = Math.round(H * DPR);
+  TOPO = document.querySelector(".topbar").getBoundingClientRect().bottom + 6;
+  if (W <= 820) {
+    $("painel").style.top = "";
+    const fundo = H * 0.56 - 6; LH = Math.max(140, fundo - TOPO); LW = W; CX = W / 2; CY = TOPO + LH / 2;
+  } else {
+    $("painel").style.top = TOPO + "px";
+    LW = W - 348 - 24; LH = H - TOPO - 12; CX = LW / 2 + 6; CY = TOPO + LH / 2;
+  }
+  const dw = 22.8 * H / (2 * TANV * LW), dh = 16.2 * H / (2 * TANV * LH);          // a cidade (≈ 21 km por 16 km) cabe na área livre
+  const antes = distAjuste; distAjuste = Math.max(dw, dh) * 1.1;
+  if (!mexeu) cam.dist = distAjuste; else cam.dist *= distAjuste / antes;
+  fazFB(); atualizaCamera(); sujo = true;
+}
+
+// ------------------------------------------------------------------ alturas e cores
+function definirAlturas(imediato) {
+  M.forEach((m) => {
+    const t = norm(metrica, METRICAS[metrica].get(m));
+    m.ht = plano ? HMIN : HMIN + (HMAX - HMIN) * exagero * (t == null ? 0 : t);
+    const c = corDe(t); m.corAlvo = [c[0] / 255, c[1] / 255, c[2] / 255];
+    if (imediato || reduzir) { m.h = m.ht; m.cor = m.corAlvo.slice(); }
+  });
+  sujo = true;
+}
+
+// ------------------------------------------------------------------ desenho
+function estadoCorpo(modoId) {
+  const u = PG.corpo.u;
+  gl.useProgram(PG.corpo.p); gl.enableVertexAttribArray(1);
+  gl.uniformMatrix4fv(u.u_vp, false, VP); gl.uniform3fv(u.u_L, LUZ3); gl.uniform3fv(u.u_eye, EYE); gl.uniform1f(u.u_modo, modoId ? 1 : 0);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
+}
+function desenhaCorpos(modoId) {
+  estadoCorpo(modoId); gl.disable(gl.BLEND);
+  const u = PG.corpo.u;
+  M.forEach((m, i) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.g.vb); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.g.ib);
+    gl.uniform1f(u.u_h, m.h + m.lift); gl.uniform1f(u.u_bias, i * 0.000012 * cam.dist);
+    if (modoId) gl.uniform3f(u.u_idc, (i + 1) / 255, 0, 0);
+    else { gl.uniform3fv(u.u_col, m.cor); gl.uniform1f(u.u_dim, m.dim); gl.uniform1f(u.u_glow, m.glow); }
+    gl.drawElements(gl.TRIANGLES, m.g.nTot, gl.UNSIGNED_SHORT, 0);
+  });
+}
+function desenhaChaoGL() {
+  const u = PG.chao.u;
+  gl.useProgram(PG.chao.p); gl.disableVertexAttribArray(1); gl.uniformMatrix4fv(u.u_vp, false, VP); gl.uniform2f(u.u_c, CENTRO.rx, CENTRO.ry); gl.uniform1f(u.u_px, pxKm);
+  gl.uniform1f(u.u_aneis, aneis ? 1 : 0); gl.uniform3fv(u.u_eye, EYE); gl.uniform1f(u.u_dist, cam.dist);
+  gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.bindBuffer(gl.ARRAY_BUFFER, GQ); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+}
+function desenhaSombras() {                                                         // sombra suave: o topo "varrido" até o chão, sem somar camadas (stencil)
+  if (!gl.getContextAttributes().stencil) return;
+  const u = PG.sombra.u, ps = 5, s = 0.62, ox = -LUZ3[0] / LUZ3[2] * s, oy = -LUZ3[1] / LUZ3[2] * s;
+  gl.useProgram(PG.sombra.p); gl.disableVertexAttribArray(1); gl.uniformMatrix4fv(u.u_vp, false, VP);
+  gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+  M.forEach((m) => {
+    const h = m.h + m.lift; if (h < 0.15) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.g.vb); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.g.ib);
+    for (let k = 1; k <= ps; k++) { gl.uniform2f(u.u_off, ox * h * k / ps, oy * h * k / ps); gl.drawElements(gl.TRIANGLES, m.g.nTop, gl.UNSIGNED_SHORT, 0); }
+  });
+  gl.disable(gl.STENCIL_TEST); gl.depthMask(true);
+}
+function desenhaFitas() {                                                           // contorno do topo: espessura constante na tela
+  const u = PG.fita.u;
+  gl.useProgram(PG.fita.p); gl.enableVertexAttribArray(1); gl.uniformMatrix4fv(u.u_vp, false, VP);
+  gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
+  const fita = (m, i, larg, c) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.g.rb); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.g.rib);
+    gl.uniform1f(u.u_h, m.h + m.lift); gl.uniform1f(u.u_w, pxKm * larg); gl.uniform1f(u.u_bias, 0.0004 * cam.dist + i * 0.000012 * cam.dist); gl.uniform4fv(u.u_c, c);
+    gl.drawElements(gl.TRIANGLES, m.g.ri.length, gl.UNSIGNED_SHORT, 0);
+  };
+  M.forEach((m, i) => { if (m !== selecionado && m !== sobre) fita(m, i, 0.55, [1, 1, 1, 0.34]); });
+  if (sobre && sobre !== selecionado) fita(sobre, M.indexOf(sobre), 1.1, [1, 1, 1, 0.95]);
+  if (selecionado) fita(selecionado, M.indexOf(selecionado), 1.7, [1, 0.79, 0.42, 1]);
+  gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true);
+}
+function desenhaGL() {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.disable(gl.SCISSOR_TEST);
+  gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clearStencil(0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+  desenhaChaoGL(); desenhaSombras(); desenhaCorpos(false); desenhaFitas();
+}
+
+const valorCurto = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? nf(v) : nd(v, Math.abs(v) < 10 ? 2 : 1));
+let rotBoxes = [];
+function pillTexto(txt, x, y, fonte, cor, fundo) {
+  const w = cr.measureText(txt).width + 9, h = fonte + 7, bx = x - w / 2, by = y - h / 2;
+  cr.fillStyle = fundo; cr.beginPath();
+  if (cr.roundRect) cr.roundRect(bx, by, w, h, 6); else cr.rect(bx, by, w, h);
+  cr.fill(); cr.fillStyle = cor; cr.fillText(txt, x, y + 0.5);
+  return [bx, by, w, h];
+}
+function atualizaVisivel() {                                                        // desenha só os códigos de cor em 30% do tamanho e lê tudo de uma vez
+  if (!GLOK || !VM) return false;
+  atualizaCamera();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, VM.f); gl.viewport(0, 0, VM.w, VM.h); gl.disable(gl.SCISSOR_TEST);
+  gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  desenhaCorpos(true);
+  gl.readPixels(0, 0, VM.w, VM.h, gl.RGBA, gl.UNSIGNED_BYTE, vmBuf);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
+  return true;
+}
+function aparece(m, px, py) {                                                       // o bairro está à vista nesse ponto? (não escondido atrás de outro mais alto)
+  const ix = Math.floor(px * VM.w / W), iy = Math.floor((H - py) * VM.h / H), id = M.indexOf(m) + 1;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const x = ix + dx, y = iy + dy; if (x < 0 || y < 0 || x >= VM.w || y >= VM.h) continue;
+    if (vmBuf[(y * VM.w + x) * 4] === id) return true;
+  }
+  return false;
+}
+function desenhaRotulos() {
+  rotBoxes = [[10, (W <= 820 ? 126 : 146) - 36, 74, 72]];                         // reserva o lugar da bússola
+  if (!rotulos) return;
+  const temVis = atualizaVisivel();
+  const z = distAjuste / cam.dist, fonte = clamp(10 * Math.sqrt(z), 9, 14.5), xmax = W > 820 ? W - 348 - 16 : W, ymax = W > 820 ? H : H * 0.56 - 4;
+  cr.font = "600 " + fonte + "px Inter, -apple-system, Segoe UI, sans-serif"; cr.textAlign = "center"; cr.textBaseline = "middle";
+  const val = (m) => { const v = METRICAS[metrica].get(m); return v == null ? -1 : v; };
+  M.slice().sort((a, b) => (b === selecionado) - (a === selecionado) || (b === sobre) - (a === sobre) || val(b) - val(a) || b.areaKm2 - a.areaKm2).forEach((m) => {
+    const v = numeros ? METRICAS[metrica].get(m) : null, txt = v == null ? m.nomeCurto : m.nomeCurto + " · " + valorCurto(v);
+    const p = proj(m.rx, m.ry, m.h + m.lift + 0.03); if (p[2] <= 0 || p[0] < 8 || p[0] > xmax || p[1] < TOPO - 4 || p[1] > ymax) return;
+    if (temVis && !aparece(m, p[0], p[1])) return;
+    const w = cr.measureText(txt).width + 9, h = fonte + 7, box = [p[0] - w / 2, p[1] - h / 2, w, h];
+    if (rotBoxes.some((b) => box[0] < b[0] + b[2] + 2 && box[0] + box[2] > b[0] - 2 && box[1] < b[1] + b[3] + 1 && box[1] + box[3] > b[1] - 1)) return;
+    rotBoxes.push(pillTexto(txt, p[0], p[1], fonte, m === selecionado ? "#ffca6b" : "#f6f8fd", m === selecionado ? "rgba(3,6,13,0.82)" : "rgba(3,6,13,0.58)"));
+  });
+}
+function desenhaAneisRotulos() {
+  if (!aneis) return;
+  cr.font = "600 10px Inter, -apple-system, Segoe UI, sans-serif"; cr.textAlign = "center"; cr.textBaseline = "middle";
+  for (let k = 2; k <= 10; k += (cam.dist > 45 ? 2 : 1)) {
+    const p = proj(CENTRO.rx, CENTRO.ry - k, 0.02); if (p[2] <= 0 || p[0] < 8 || p[0] > W - 8 || p[1] < TOPO || p[1] > H - 8) continue;
+    pillTexto(k + " km", p[0], p[1], 10, "#ffca6b", "rgba(3,6,13,0.55)");
+  }
+}
+function desenhaBussola() {
+  const x = 46, y = (W <= 820 ? 126 : 146), a = proj(cam.tx, cam.ty, 0), b = proj(cam.tx, cam.ty + 1.5, 0);
+  let dx = b[0] - a[0], dy = b[1] - a[1]; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+  cr.save(); cr.translate(x, y);
+  cr.beginPath(); cr.arc(0, 0, 21, 0, 7); cr.fillStyle = "rgba(10,15,27,0.72)"; cr.fill(); cr.strokeStyle = "rgba(255,255,255,0.22)"; cr.lineWidth = 1; cr.stroke();
+  cr.beginPath(); cr.moveTo(-dx * 8, -dy * 8); cr.lineTo(dx * 15, dy * 15); cr.strokeStyle = "#ffca6b"; cr.lineWidth = 2.6; cr.lineCap = "round"; cr.stroke();
+  cr.fillStyle = "#ffca6b"; cr.font = "700 10px sans-serif"; cr.textAlign = "center"; cr.textBaseline = "middle"; cr.fillText("N", dx * 28, dy * 28);
+  cr.restore();
+}
+function desenhaEscala() {
+  const km = [0.5, 1, 2, 5, 10].find((k) => k / pxKm >= 70) || 10, len = km / pxKm;
+  const x1 = CX + LW / 2 - 16, y = CY + LH / 2 - 8, x0 = x1 - len;
+  cr.save(); cr.strokeStyle = "rgba(246,248,253,0.85)"; cr.lineWidth = 2; cr.beginPath(); cr.moveTo(x0, y - 5); cr.lineTo(x0, y); cr.lineTo(x1, y); cr.lineTo(x1, y - 5); cr.stroke();
+  cr.font = "600 10px Inter, -apple-system, Segoe UI, sans-serif"; cr.textAlign = "center"; cr.textBaseline = "bottom"; cr.lineWidth = 3; cr.strokeStyle = "rgba(3,6,13,0.8)";
+  const t = (km < 1 ? nd(km, 1) : nf(km)) + " km (no centro da tela)"; cr.strokeText(t, (x0 + x1) / 2, y - 6); cr.fillStyle = "#f6f8fd"; cr.fillText(t, (x0 + x1) / 2, y - 6);
+  cr.restore();
+}
+function desenha() {
+  atualizaCamera();
+  cr.setTransform(DPR, 0, 0, DPR, 0, 0); cr.clearRect(0, 0, W, H);
+  if (!GLOK) return;
+  desenhaGL(); desenhaAneisRotulos(); desenhaRotulos(); desenhaBussola(); desenhaEscala();
+}
+
+// ------------------------------------------------------------------ escolher bairro por cor (exato, mesmo com um bairro na frente do outro)
+const lido = new Uint8Array(4);
+function achar(px, py) {
+  if (!GLOK || !FB) return null;
+  const x = Math.floor(px * DPR), y = Math.floor((H - py) * DPR);
+  if (x < 0 || y < 0 || x >= cv.width || y >= cv.height) return null;
+  atualizaCamera();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, FB.f); gl.viewport(0, 0, cv.width, cv.height);
+  gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, 1, 1); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  desenhaCorpos(true);
+  gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, lido);
+  gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return lido[0] > 0 && lido[0] <= M.length ? M[lido[0] - 1] : null;
+}
+
+// ------------------------------------------------------------------ laço de animação (só desenha quando precisa)
+const difAng = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+function laco(t) {
+  const dt = Math.min(0.05, (t - ultimo) / 1000 || 0.016); ultimo = t;
+  let anda = false;
+  if (girar && !reduzir && !arrastando) { cam.yaw += dt * 0.22; anda = true; }
+  if (!arrastando && !reduzir && (Math.abs(velYaw) > 0.002 || Math.abs(velPitch) > 0.002)) {
+    cam.yaw += velYaw * dt; cam.pitch += velPitch * dt; const k = Math.exp(-dt * 4.2); velYaw *= k; velPitch *= k; limitaCam(); anda = true;
+  } else if (!arrastando) { velYaw = 0; velPitch = 0; }
+  if (alvoCam) {
+    const k = reduzir ? 1 : 1 - Math.exp(-dt * 6.5);
+    cam.tx += (alvoCam.tx - cam.tx) * k; cam.ty += (alvoCam.ty - cam.ty) * k; cam.dist += (alvoCam.dist - cam.dist) * k;
+    if (alvoCam.yaw != null) cam.yaw += difAng(cam.yaw, alvoCam.yaw) * k;
+    if (alvoCam.pitch != null) cam.pitch += (alvoCam.pitch - cam.pitch) * k;
+    anda = true;
+    if (Math.abs(alvoCam.tx - cam.tx) < 0.004 && Math.abs(alvoCam.ty - cam.ty) < 0.004 && Math.abs(alvoCam.dist - cam.dist) < 0.01 * cam.dist
+      && (alvoCam.yaw == null || Math.abs(difAng(cam.yaw, alvoCam.yaw)) < 0.003) && (alvoCam.pitch == null || Math.abs(alvoCam.pitch - cam.pitch) < 0.003)) { Object.assign(cam, alvoCam); alvoCam = null; }
+  }
+  if (ptr.pend && !arrastando) {
+    ptr.pend = false; const m = ptr.dentro ? achar(ptr.x, ptr.y) : null;
+    if (m !== sobre) { sobre = m; cv.style.cursor = m ? "pointer" : "grab"; anda = true; }
+    mostrarDica(m);
+  }
+  const kh = reduzir ? 1 : Math.min(1, dt * 9), kc = reduzir ? 1 : Math.min(1, dt * 6), kl = reduzir ? 1 : Math.min(1, dt * 12);
+  M.forEach((m) => {
+    const alvoLift = m === sobre ? 0.07 : m === selecionado ? 0.04 : 0;
+    const alvoGlow = m === selecionado ? 1 : m === sobre ? 0.55 : 0;
+    const alvoDim = selecionado && m !== selecionado && m !== sobre ? 0.68 : 1;
+    const dh = m.ht - m.h; if (Math.abs(dh) > 0.0008) { m.h += dh * kh; anda = true; } else if (dh) { m.h = m.ht; anda = true; }
+    [["lift", alvoLift, kl], ["glow", alvoGlow, kl], ["dim", alvoDim, kc]].forEach((q) => { const d = q[1] - m[q[0]]; if (Math.abs(d) > 0.002) { m[q[0]] += d * q[2]; anda = true; } else if (d) { m[q[0]] = q[1]; anda = true; } });
+    for (let i = 0; i < 3; i++) { const d = m.corAlvo[i] - m.cor[i]; if (Math.abs(d) > 0.002) { m.cor[i] += d * kc; anda = true; } else if (d) { m.cor[i] = m.corAlvo[i]; anda = true; } }
+  });
+  if (anda) sujo = true;
+  if (sujo) { sujo = false; desenha(); }
+  requestAnimationFrame(laco);
+}
+
+// ------------------------------------------------------------------ gestos
+function zoomEm(fator, px, py) {
+  atualizaCamera(); const g0 = chaoEm(px, py);
+  cam.dist = clamp(cam.dist / fator, 1.5, distAjuste * 1.6); atualizaCamera();
+  const g1 = chaoEm(px, py); if (g0 && g1) { cam.tx += g0[0] - g1[0]; cam.ty += g0[1] - g1[1]; }
+  limitaCam(); alvoCam = null; mexeu = true; sujo = true;
+}
+function arrastarChao(x0, y0, x1, y1) {
+  atualizaCamera(); const a = chaoEm(x0, y0), b = chaoEm(x1, y1);
+  if (a && b) { cam.tx += a[0] - b[0]; cam.ty += a[1] - b[1]; limitaCam(); }
+}
+cv.addEventListener("pointerdown", (e) => {
+  alvoCam = null; velYaw = 0; velPitch = 0; mexeu = true;                                    // o gesto da pessoa vale mais que o voo automático
+  cv.setPointerCapture(e.pointerId); dedos.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button });
+  arrastando = true; movido = 0;
+  if (dedos.size === 2) { const [a, b] = [...dedos.values()]; pinca = { d: dist2(a, b), ang: Math.atan2(b.y - a.y, b.x - a.x), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; }
+  cv.focus({ preventScroll: true });
+});
+cv.addEventListener("pointermove", (e) => {
+  const d = dedos.get(e.pointerId);
+  if (!d) { if (e.pointerType !== "touch") { ptr.x = e.clientX; ptr.y = e.clientY; ptr.pend = true; ptr.dentro = true; } return; }
+  const dx = e.clientX - d.x, dy = e.clientY - d.y, ox = d.x, oy = d.y;
+  d.x = e.clientX; d.y = e.clientY; movido += Math.abs(dx) + Math.abs(dy);
+  if (dedos.size === 2 && pinca) {
+    const [a, b] = [...dedos.values()], dd = dist2(a, b), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x);
+    if (pinca.d > 8 && dd > 8) zoomEm(dd / pinca.d, cx, cy);
+    arrastarChao(pinca.cx, pinca.cy, cx, cy);
+    cam.yaw -= difAng(pinca.ang, ang) * 0.9;                                                  // girar com dois dedos
+    pinca.d = dd; pinca.cx = cx; pinca.cy = cy; pinca.ang = ang;
+  } else if (dedos.size === 1) {
+    if (d.b === 2 || d.b === 1 || e.shiftKey) arrastarChao(ox, oy, d.x, d.y);
+    else { const dy2 = dy * 0.006, dx2 = dx * 0.006; cam.yaw -= dx2; cam.pitch += dy2; velYaw = -dx2 * 60; velPitch = dy2 * 60; limitaCam(); }
+  }
+  esconderDica(); sujo = true;
+});
+function soltar(e) {
+  const era = dedos.size === 1 && movido < 7;
+  dedos.delete(e.pointerId); if (dedos.size < 2) pinca = null; if (!dedos.size) arrastando = false;
+  if (era && e.type === "pointerup") clicou(e.clientX, e.clientY);
+}
+cv.addEventListener("pointerup", soltar); cv.addEventListener("pointercancel", soltar);
+cv.addEventListener("contextmenu", (e) => e.preventDefault());
+cv.addEventListener("wheel", (e) => { e.preventDefault(); zoomEm(Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)), e.clientX, e.clientY); }, { passive: false });
+cv.addEventListener("dblclick", (e) => { const m = achar(e.clientX, e.clientY); if (m) { selecionar(m, true); if (!focar) focarEm(m, true); } else redefinir(); });
+cv.addEventListener("keydown", (e) => {
+  const k = e.key; let usei = true;
+  if (k === "ArrowLeft") cam.yaw += 0.1; else if (k === "ArrowRight") cam.yaw -= 0.1;
+  else if (k === "ArrowUp") cam.pitch += 0.06; else if (k === "ArrowDown") cam.pitch -= 0.06;
+  else if (k === "+" || k === "=") zoomEm(1.15, CX, CY); else if (k === "-" || k === "_") zoomEm(1 / 1.15, CX, CY);
+  else if (/^[wasdWASD]$/.test(k)) { const p = cam.dist * 0.04, s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), l = k.toLowerCase(); alvoCam = null;
+    if (l === "w") { cam.tx -= s * -p; cam.ty += c * p; } else if (l === "s") { cam.tx += s * -p; cam.ty -= c * p; } else if (l === "a") { cam.tx -= c * p; cam.ty -= s * p; } else { cam.tx += c * p; cam.ty += s * p; } }
+  else if (k === "0" || k === "Home") redefinir(); else if (k === "Escape" && selecionado) selecionar(null); else usei = false;
+  if (usei) { e.preventDefault(); limitaCam(); mexeu = true; sujo = true; }
+});
+cv.addEventListener("pointerleave", () => { ptr.dentro = false; ptr.pend = true; esconderDica(); });
+cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); GLOK = false; });
+cv.addEventListener("webglcontextrestored", () => { iniciaGL(); fazFB(); sujo = true; });
+
+const dica = $("dica");
+function esconderDica() { dica.style.display = "none"; }
+function mostrarDica(m) {
+  if (!m || jogoMapa) { esconderDica(); return; }
+  const v = METRICAS[metrica].get(m);
+  dica.innerHTML = "<b>" + esc(m.nome) + "</b>" + (v == null ? (METRICAS[metrica].sem || "sem lugar mapeado") : esc(METRICAS[metrica].nome) + ": " + esc(METRICAS[metrica].fmt(v)))
+    + (metrica !== "equip" && metrica !== "eqkm" && m.eq.length ? "<br>" + nf(m.eq.length) + (m.eq.length === 1 ? " equipamento" : " equipamentos") + " no diretório" : "");
+  dica.style.display = "block";
+  dica.style.left = Math.min(W - 240, ptr.x + 14) + "px"; dica.style.top = (ptr.y + 14) + "px";
+}
+function clicou(x, y) {
+  const m = achar(x, y);
+  if (jogoMapa) { responderMapa(m); return; }
+  selecionar(m, true);
+}
+
+// ------------------------------------------------------------------ controles
+document.querySelectorAll("[data-metrica]").forEach((b) => b.addEventListener("click", () => mudarMetrica(b.dataset.metrica)));
+function mudarMetrica(k) {
+  metrica = k;
+  document.querySelectorAll("[data-metrica]").forEach((b) => { const on = b.dataset.metrica === k; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  definirAlturas(); legenda(); if (aba === "rank" || aba === "ficha") renderAba(); else if (aba === "equip") htmlEquipChips();
+}
+function ligar(id, fn) { const b = $(id); b.addEventListener("click", () => { fn(b); }); return b; }
+ligar("bRotulos", (b) => { rotulos = !rotulos; b.classList.toggle("on", rotulos); b.setAttribute("aria-pressed", rotulos); sujo = true; });
+ligar("bNum", (b) => { numeros = !numeros; b.classList.toggle("on", numeros); b.setAttribute("aria-pressed", numeros); sujo = true; });
+ligar("bGirar", (b) => { girar = !girar; b.classList.toggle("on", girar); b.setAttribute("aria-pressed", girar); });
+ligar("bPlano", (b) => { plano = !plano; b.classList.toggle("on", plano); b.setAttribute("aria-pressed", plano); definirAlturas(); });
+ligar("bAneis", (b) => { aneis = !aneis; b.classList.toggle("on", aneis); b.setAttribute("aria-pressed", aneis); sujo = true; legenda(); });
+const VISTAS = [{ nome: "inclinada", pitch: PITCH0 }, { nome: "de cima", pitch: 1.5 }, { nome: "de lado", pitch: 0.3 }];
+ligar("bVista", (b) => { vista = (vista + 1) % VISTAS.length; b.textContent = "Vista: " + VISTAS[vista].nome; mexeu = true; alvoCam = { tx: cam.tx, ty: cam.ty, dist: cam.dist, pitch: VISTAS[vista].pitch }; });
+ligar("bRedef", () => redefinir());
+ligar("bFocar", (b) => { focar = !focar; b.classList.toggle("on", focar); b.setAttribute("aria-pressed", focar); if (!focar) alvoCam = null; else if (selecionado) focarEm(selecionado); });
+ligar("bImg", () => salvarImagem());
+$("rAltura").addEventListener("input", (e) => { exagero = +e.target.value / 100; definirAlturas(); });
+// imagem PNG do mapa (só a área do desenho), com título, faixa de valores e fonte
+function salvarImagem() {
+  if (!GLOK) return;
+  desenha();                                                    // quadro novo, no mesmo instante da cópia
+  const mobile = W <= 820, sw = Math.round((mobile ? W : W - 348 - 12) * DPR), sh = Math.round((mobile ? H * 0.56 : H) * DPR);
+  const topo = Math.round(52 * DPR), rod = Math.round(46 * DPR), o = document.createElement("canvas"); o.width = sw; o.height = sh + topo + rod;
+  const c = o.getContext("2d"), k = METRICAS[metrica], mn = minMetrica(metrica), mx = maxMetrica(metrica);
+  c.fillStyle = "#050913"; c.fillRect(0, 0, o.width, o.height); c.drawImage(cv, 0, 0, sw, sh, 0, topo, sw, sh); c.drawImage(cvR, 0, 0, sw, sh, 0, topo, sw, sh);
+  c.textBaseline = "middle"; c.textAlign = "left";
+  c.fillStyle = "#f6f8fd"; c.font = "700 " + Math.round(17 * DPR) + "px Inter, Segoe UI, sans-serif"; c.fillText("Boa Vista 3D · " + k.nome + (selecionado ? " · " + selecionado.nome : ""), 16 * DPR, topo / 2);
+  c.fillStyle = "#9eb0cf"; c.font = Math.round(10.5 * DPR) + "px Inter, Segoe UI, sans-serif";
+  c.fillText("Altura e cor: " + k.fmt(mn) + " (menor) a " + k.fmt(mx) + " (maior). Altura exagerada para comparar; não é relevo. Cinza: sem valor, não é zero.", 16 * DPR, topo + sh + rod * 0.32);
+  c.fillText("Contornos: OpenStreetMap (ODbL), simplificados, não são o limite oficial. Equipamentos: diretório público do Paulus (incompleto). Só totais por bairro.", 16 * DPR, topo + sh + rod * 0.7);
+  o.toBlob((b) => { if (!b) return; const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "boa-vista-3d-" + metrica + ".png"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }, "image/png");
+}
+function redefinir() {
+  vista = 0; $("bVista").textContent = "Vista: " + VISTAS[0].nome; mexeu = false; velYaw = 0; velPitch = 0;
+  alvoCam = { tx: 0, ty: 0, dist: distAjuste, yaw: 0, pitch: PITCH0 }; definirAlturas(); sujo = true;
+}
+
+function legenda() {
+  const k = METRICAS[metrica], mn = minMetrica(metrica), mx = maxMetrica(metrica), temNulo = M.some((m) => k.get(m) == null);
+  $("legenda").innerHTML = '<div class="tit">' + esc(k.nome) + " (altura e cor)</div><div class=\"gr\"></div>"
+    + '<div class="fx"><span>' + esc(k.fmt(mn)) + "</span><span>" + esc(k.fmt(mx)) + "</span></div>"
+    + (temNulo ? '<div class="sd"><i></i> ' + (metrica === "meus" || metrica === "razao" ? "sem valor na tabela (ou sem equipamento no bairro)" : metrica === "equip" || metrica === "eqkm" ? "nenhum equipamento do diretório ligado (o diretório não é completo)" : "sem lugar mapeado (não é zero de serviço)") + "</div>" : "")
+    + '<div class="dica">Altura exagerada para comparar: não é relevo. Quadrados do chão: 2 km.</div><details class="dica"><summary>Como mexer no mapa</summary>Arraste para girar e inclinar; role ou pince para o zoom (vai para onde você aponta); Shift ou botão direito + arrastar move o mapa; dois cliques abrem o bairro; teclas: setas, W A S D, + e -, 0.</details>' + (aneis ? '<div class="dica">Anéis dourados: de 1 em 1 km em linha reta a partir do Centro (≈).</div>' : '');
+}
+
+// ------------------------------------------------------------------ painel
+let aba = "ficha";
+document.querySelectorAll(".aba").forEach((b) => b.addEventListener("click", () => irParaAba(b.dataset.aba)));
+function irParaAba(a) {
+  if (jogoMapa && a !== "desafio") sairJogoMapa();
+  aba = a;
+  document.querySelectorAll(".aba").forEach((b) => b.setAttribute("aria-selected", b.dataset.aba === a));
+  renderAba();
+}
+function renderAba() {
+  const c = $("corpo");
+  if (aba === "ficha") { c.innerHTML = htmlFicha(); const l = $("limpaSel"); if (l) l.addEventListener("click", () => selecionar(null)); }
+  else if (aba === "rank") { c.innerHTML = htmlRank(); ligaBuscaRank(c); c.querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", () => selecionar(porId(b.dataset.id), true))); }
+  else if (aba === "equip") htmlEquip(c);
+  else if (aba === "licoes") htmlLicoes(c);
+  else if (aba === "dados") htmlDados(c);
+  else htmlDesafio(c);
+}
+function focarEm(m, forcar) {
+  if ((!focar && !forcar) || jogoMapa) return;
+  mexeu = true;
+  if (!m) { alvoCam = { tx: 0, ty: 0, dist: distAjuste }; return; }
+  alvoCam = { tx: m.rx, ty: m.ry, dist: clamp(5 + 4.2 * Math.sqrt(m.areaKm2), 6, distAjuste) };
+}
+function selecionar(m, abrirFicha) {
+  const mudou = m !== selecionado; selecionado = m; sujo = true; if (mudou) focarEm(m);
+  if (abrirFicha && aba !== "ficha") irParaAba("ficha"); else renderAba();
+}
+$("painel").addEventListener("dblclick", (e) => { if (e.target.closest(".abas") && window.innerWidth <= 820) $("painel").classList.toggle("baixo"); });
+
+const AVISO_EQ = "Equipamentos: unidades e serviços do diretório público do Paulus (Argo SUAS), ligados ao bairro pelo nome. O diretório não é completo nem cadastro oficial, e só traz unidades, nunca residência de pessoa.";
+const AVISO_OSM = "Os lugares vêm do OpenStreetMap (colaborativo): é incompleto, pode estar desatualizado e não é cadastro oficial. Mais lugares mapeados não quer dizer mais serviço.";
+function dado(rot, val, larga) { return '<div class="dado' + (larga ? " larga" : "") + '"><b>' + val + "</b><span>" + rot + "</span></div>"; }
+function htmlFicha() {
+  const m = selecionado;
+  if (!m) {
+    return "<h2>" + esc(CIDADE.nome) + ", " + esc(CIDADE.uf) + '</h2><div class="sub">Capital · ' + M.length + " bairros com contorno neste mapa</div>"
+      + '<div class="grade">'
+      + dado("População (Censo 2022)", nf(CIDADE.pop)) + dado("Domicílios (2022)", nf(CIDADE.domicilios))
+      + dado("Município (área)", nf(CIDADE.areaKm2) + " km²") + dado("Perímetro urbano", "cerca de " + CIDADE.perimetroUrbanoPct + "% do município")
+      + dado("Lugares ligados a um bairro com contorno", nf(DADOS.ligados) + " de " + nf(DADOS.totalLugares), true)
+      + dado("Equipamentos do diretório ligados a um bairro", nf(DADOS.eqLigados) + " de " + nf(DADOS.eqTotal), true) + "</div>"
+      + '<div class="nota">O mapa mostra só a parte urbana que tem contorno no OpenStreetMap. ' + nf(DADOS.soltos) + " lugares estão em loteamentos, conjuntos ou na zona rural, sem contorno próprio, e por isso não aparecem em nenhum bairro. Fora do quadro, não desenhado: " + esc(DADOS.foraDoQuadro.join(", ")) + ".</div>"
+      + '<h3>Como usar</h3><p>Toque ou clique num bairro para abrir a ficha. Troque o que a altura e a cor mostram nos botões do alto. Em <b>Equipamentos</b> (botão do alto ou aba <b>Equip.</b>) a altura mostra as unidades de cada bairro, e a lista traz nome e endereço. Na aba <b>Dados</b> você pode <b>soltar uma tabela</b> (.xlsx ou .csv) em cima do mapa e ver os valores por bairro. Na aba <b>Lições</b> há um roteiro guiado e, em <b>Desafio</b>, perguntas e um jogo de achar o bairro no mapa.</p>'
+      + '<div class="aviso">' + esc(DADOS.fonte) + " " + esc(AVISO_OSM) + " Só contagem por bairro: não há dado de pessoa, família nem endereço de residência.</div>";
+  }
+  const k = METRICAS[metrica], v = k.get(m), t = norm(metrica, v);
+  let h = "<h2>" + esc(m.nome) + '</h2><div class="sub">' + (m.tot == null ? "sem lugar mapeado" : m.posTot + "º em lugares mapeados, de " + RANK_TOT.length + " bairros com registro") + "</div>";
+  h += '<div class="grade">'
+    + dado("Lugares mapeados", m.tot == null ? "sem registro" : nf(m.tot)) + dado("Parte dos lugares ligados a bairros", m.tot == null ? "–" : nd(100 * m.tot / TOTAL_LIG, 1) + "%")
+    + dado("Área do contorno (≈)", nd(m.areaKm2, 1) + " km²") + dado("Lugares por km²", m.dens == null ? "–" : nd(m.dens, 1))
+    + dado("Equipamentos no diretório", m.eq.length ? nf(m.eq.length) : "nenhum ligado", true);
+  h += "</div>";
+  h += htmlEqBairro(m);
+  if (m.n) {
+    const cats = Object.entries(m.n.c).sort((a, b) => b[1] - a[1]);
+    h += "<h3>O que está mapeado</h3>";
+    cats.forEach((c) => { h += '<div class="dado larga" style="margin-bottom:6px"><b>' + nf(c[1]) + "</b><span>" + esc(c[0]) + '</span><div class="barra"><i style="width:' + Math.max(4, Math.round(100 * c[1] / m.n.t)) + '%"></i></div></div>'; });
+  } else {
+    h += '<div class="nota">Nenhum lugar com o nome desse bairro foi achado no mapa. Isso não quer dizer que não haja serviços: o mapa é colaborativo e a ligação é feita pelo nome do bairro.</div>';
+  }
+  if (TAB.ativa) {
+    h += '<div class="dado larga" style="margin-top:8px"><b>' + (m.meus == null ? "sem valor na tabela" : esc(fmtNum(m.meus))) + "</b><span>" + esc(METRICAS.meus.nome) + " (seus dados)</span></div>";
+    const rz = METRICAS.razao.get(m);
+    if (rz != null) h += '<div class="dado larga" style="margin-top:6px"><b>' + esc(fmtNum(rz)) + "</b><span>seus dados por equipamento (" + nf(nEq(m)) + (EQF.cat ? " de " + esc(EQ_NOME[EQF.cat]) : "") + ")</span></div>";
+  }
+  h += "<h3>" + esc(k.nome) + "</h3>";
+  h += v == null ? "<p>Sem registro nesse bairro. Sem registro não quer dizer zero.</p>"
+    : '<div class="dado larga"><b>' + esc(k.fmt(v)) + '</b><span>maior da cidade: ' + esc(k.fmt(maxMetrica(metrica))) + '</span><div class="barra"><i style="width:' + Math.max(2, Math.round(100 * v / (maxMetrica(metrica) || 1))) + '%"></i></div></div>';
+  if (m.nota) h += '<div class="nota">' + esc(m.nota) + "</div>";
+  h += '<div class="aviso">' + esc(AVISO_OSM) + " O contorno é simplificado e não é o limite oficial da Prefeitura; a área pode diferir da oficial.</div>";
+  h += '<div class="passos"><button class="btn" id="limpaSel">Ver a cidade</button></div>';
+  return h;
+}
+const COR_EQ = { saude: "#fda4af", educ: "#7ab8ff", social: "#6ee7b7", seg: "#ffca6b", just: "#f0abfc", dir: "#c4b5fd", trab: "#fdba74", doc: "#5eead4", serv: "#9eb0cf" };
+function htmlEqBairro(m) {
+  let h = "<h3>Equipamentos públicos neste bairro</h3>";
+  if (!m.eq.length) return h + '<p class="nao-achados">Nenhuma unidade do diretório está ligada a este bairro. Não quer dizer que não haja serviço: o diretório não é completo e algumas unidades não trazem o bairro no endereço.</p>';
+  h += '<div class="pilha" role="img" aria-label="Composição por tipo">' + EQ_CATS.filter((c) => m.eqc[c.id]).map((c) => '<i style="width:' + (100 * m.eqc[c.id] / m.eq.length) + "%;background:" + COR_EQ[c.id] + '" title="' + esc(c.nome) + '"></i>').join("") + "</div>";
+  EQ_CATS.forEach((c) => {
+    const l = m.eq.filter((e) => e[1] === c.id); if (!l.length) return;
+    h += '<div class="eqcat' + (EQF.cat === c.id ? " em" : "") + '"><b><i class="pt" style="background:' + COR_EQ[c.id] + '"></i>' + esc(c.nome) + "</b><span>" + l.length + "</span></div><ul class=\"eq\">"
+      + l.map((e) => "<li>" + esc(e[0]) + (e[2] ? "<span>" + esc(e[2]) + "</span>" : "") + "</li>").join("") + "</ul>";
+  });
+  return h + '<div class="aviso">' + esc(AVISO_EQ) + "</div>";
+}
+// ------------------------------------------------------------------ aba Equipamentos: filtro por tipo, busca e lista da cidade
+function listaEq() {
+  const q = chaveNome(EQF.busca), r = [];
+  M.forEach((m) => m.eq.forEach((e) => { if ((!EQF.cat || e[1] === EQF.cat) && (!q || chaveNome(e[0] + " " + m.nome + " " + e[2]).includes(q))) r.push({ b: m, e: e }); }));
+  return r.sort((a, b) => a.b.nome.localeCompare(b.b.nome, "pt-BR") || a.e[0].localeCompare(b.e[0], "pt-BR"));
+}
+function htmlEquipChips() {
+  const el = $("eqChips"); if (!el) return;
+  const tot = M.reduce((s, m) => s + m.eq.length, 0);
+  el.innerHTML = '<button class="btn' + (EQF.cat ? "" : " on") + '" data-cat="">Todos ' + tot + "</button>"
+    + EQ_CATS.map((c) => '<button class="btn' + (EQF.cat === c.id ? " on" : "") + '" data-cat="' + c.id + '">' + esc(c.nome) + " " + M.reduce((s, m) => s + (m.eqc[c.id] || 0), 0) + "</button>").join("");
+  el.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => { EQF.cat = b.dataset.cat; nomeEquip(); mudarMetrica(metrica === "eqkm" || metrica === "razao" ? metrica : "equip"); htmlEquipLista(); }));
+}
+function htmlEquipLista() {
+  const el = $("eqLista"); if (!el) return;
+  const l = listaEq(), MAX = 120;
+  el.innerHTML = '<div class="sub">' + nf(l.length) + (l.length === 1 ? " equipamento" : " equipamentos") + (l.length > MAX ? " · mostrando os " + MAX + " primeiros; use a busca" : "") + "</div>"
+    + l.slice(0, MAX).map((x, i) => '<button class="eqitem" data-i="' + i + '">' + esc(x.e[0]) + "<span>" + esc(x.b.nome) + " · " + esc(EQ_NOME[x.e[1]]) + (x.e[2] ? " · " + esc(x.e[2]) : "") + "</span></button>").join("");
+  el.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => selecionar(l[+b.dataset.i].b, true)));
+}
+function htmlEquip(c) {
+  c.innerHTML = "<h2>Equipamentos por bairro</h2><div class=\"sub\">Escolha um tipo: a altura e a cor do mapa passam a mostrar quantas unidades há em cada bairro.</div>"
+    + '<div class="alterna"><button class="btn' + (metrica !== "eqkm" ? " on" : "") + '" id="eqQtd">Quantidade</button><button class="btn' + (metrica === "eqkm" ? " on" : "") + '" id="eqKm">Por km²</button></div><div class="chips" id="eqChips"></div><input type="search" id="eqBusca" placeholder="Buscar nome, bairro ou rua" aria-label="Buscar equipamento" value="' + esc(EQF.busca) + '"><div id="eqLista"></div>'
+    + '<details class="sem"><summary>Sem bairro no mapa (' + DADOS.eqSem.length + ")</summary>"
+    + DADOS.eqSem.map((x) => '<div class="eqitem sem">' + esc(x[0]) + "<span>" + esc(EQ_NOME[x[1]]) + (x[3] ? " · " + esc(x[3]) : "") + (x[2] ? " · " + esc(x[2]) : "") + "</span></div>").join("")
+    + '<p class="nao-achados">Zona rural, comunidades indígenas, conjuntos e loteamentos sem contorno próprio, e serviços que atendem a cidade toda. Ficam de fora do mapa em vez de serem postos num bairro por chute.</p></details>'
+    + '<div class="aviso">' + esc(AVISO_EQ) + "</div>";
+  htmlEquipChips(); htmlEquipLista();
+  $("eqQtd").addEventListener("click", () => { mudarMetrica("equip"); $("eqQtd").classList.add("on"); $("eqKm").classList.remove("on"); });
+  $("eqKm").addEventListener("click", () => { mudarMetrica("eqkm"); $("eqKm").classList.add("on"); $("eqQtd").classList.remove("on"); });
+  $("eqBusca").addEventListener("input", (e) => { EQF.busca = e.target.value; htmlEquipLista(); });
+  if (metrica !== "equip" && metrica !== "eqkm") { nomeEquip(); mudarMetrica("equip"); }
+}
+let rankQ = "";
+function ligaBuscaRank(c) {
+  const f = () => { const q = chaveNome(rankQ); c.querySelectorAll(".linha").forEach((l) => { l.style.display = !q || chaveNome(l.textContent).includes(q) ? "" : "none"; }); };
+  const i = $("rkBusca"); if (!i) return; i.addEventListener("input", (e) => { rankQ = e.target.value; f(); }); f();
+}
+function htmlRank() {
+  const k = METRICAS[metrica], lista = M.slice().sort((a, b) => { const x = k.get(a), y = k.get(b); return (y == null ? -1 : y) - (x == null ? -1 : x); });
+  const mx = maxMetrica(metrica) || 1;
+  let h = "<h2>Ranking</h2><div class=\"sub\">" + esc(k.nome) + " · troque nos botões do alto</div><input type=\"search\" id=\"rkBusca\" placeholder=\"Achar bairro\" aria-label=\"Achar bairro no ranking\" value=\"" + esc(rankQ) + "\">";
+  lista.forEach((m, i) => {
+    const v = k.get(m);
+    h += '<button class="linha' + (m === selecionado ? " sel" : "") + '" data-id="' + m.id + '"><span class="n">' + (v == null ? "–" : i + 1) + '</span><span class="nome">' + esc(m.nome) + '</span><span class="val">' + (v == null ? "sem registro" : esc(k.fmt(v))) + '</span><div class="barra"><i style="width:' + (v == null ? 0 : Math.max(2, Math.round(100 * v / mx))) + '%"></i></div></button>';
+  });
+  return h + '<div class="aviso">Barras proporcionais ao valor (a altura no mapa usa raiz quadrada para os pequenos aparecerem). ' + esc(AVISO_OSM) + "</div>";
+}
+
+
+// ------------------------------------------------------------------ tabela do usuário (as funções puras ficam entre os marcadores e são testadas à parte)
+// <<TABELA-PURA
+function chaveNome(s) {
+  const t = String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+    .replace(/\btrinta e um\b/g, "31").replace(/\btreze\b/g, "13");
+  return t.replace(/^bairro (?:d[aeo]s? )?/, "").replace(/^(?:doutor|dr) /, "").trim();   // "Doutor Silvio Leite" = "Silvio Leite"; "Jardim X" nunca vira "X"
+}
+function dividirLinha(l, d) {
+  const r = []; let c = "", asp = false;
+  for (let i = 0; i < l.length; i++) {
+    const ch = l[i];
+    if (asp) { if (ch === '"') { if (l[i + 1] === '"') { c += '"'; i++; } else asp = false; } else c += ch; }
+    else if (ch === '"') asp = true;
+    else if (ch === d) { r.push(c.trim()); c = ""; }
+    else c += ch;
+  }
+  r.push(c.trim()); return r;
+}
+function tabelaDeMatriz(todas) {
+  const lin = todas.filter((r) => r && r.some((c) => String(c == null ? "" : c).trim() !== ""));
+  if (lin.length < 2) return { erro: "Preciso de uma linha de títulos e pelo menos uma linha de dados." };
+  let larg = 0; lin.forEach((r) => { for (let i = r.length - 1; i >= 0; i--) if (String(r[i] == null ? "" : r[i]).trim() !== "") { larg = Math.max(larg, i + 1); break; } });
+  const cell = (r, i) => (r[i] == null ? "" : String(r[i]).trim());
+  const cabec = Array.from({ length: larg }, (_, i) => cell(lin[0], i) || "Coluna " + (i + 1));
+  return { cabec: cabec, linhas: lin.slice(1).map((r) => cabec.map((_, i) => cell(r, i))) };
+}
+function lerTabela(texto) {
+  const linhas = String(texto || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  if (linhas.length < 2) return { erro: "Preciso de uma linha de títulos e pelo menos uma linha de dados." };
+  let d = "\t", melhor = 0;
+  ["\t", ";", ","].forEach((x) => { const n = linhas[0].split(x).length - 1; if (n > melhor) { melhor = n; d = x; } });
+  return tabelaDeMatriz(linhas.map((l) => dividirLinha(l, melhor ? d : "\u0000")));
+}
+function numero(s) {
+  let t = String(s == null ? "" : s).replace(/[\s ]|R\$|%/g, "");
+  if (!/^-?[\d.,]+$/.test(t) || !/\d/.test(t)) return null;
+  const v = t.indexOf(","), p = t.indexOf(".");
+  if (v >= 0 && p >= 0) t = t.lastIndexOf(",") > t.lastIndexOf(".") ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  else if (v >= 0) t = t.replace(/,/g, ".");
+  else if (p >= 0 && /^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const n = parseFloat(t); return isFinite(n) ? n : null;
+}
+function detectarColunas(tab, indice) {
+  let colB = 0, melhor = -1;
+  tab.cabec.forEach((_, c) => { const n = tab.linhas.filter((r) => indice.has(chaveNome(r[c]))).length; if (n > melhor) { melhor = n; colB = c; } });
+  let colV = -1;
+  for (let c = 0; c < tab.cabec.length && colV < 0; c++) {
+    if (c === colB) continue;
+    const cheias = tab.linhas.filter((r) => String(r[c]).trim() !== "");
+    if (cheias.length && cheias.filter((r) => numero(r[c]) != null).length >= 0.6 * cheias.length) colV = c;
+  }
+  return { colB: colB, colV: colV };
+}
+// indice: Map(chave do nome -> id do bairro). modo: soma | media | contar | maior | menor
+function juntarTabela(tab, colB, colV, modo, indice) {
+  const acum = new Map(), nao = new Map(); let usadas = 0, ignoradas = 0;
+  const contar = modo === "contar" || colV < 0;
+  tab.linhas.forEach((r) => {
+    const nome = String(r[colB]).trim(); if (!nome) { ignoradas++; return; }
+    const id = indice.get(chaveNome(nome));
+    if (id == null) { nao.set(nome, (nao.get(nome) || 0) + 1); return; }
+    let v = 1;
+    if (!contar) { v = numero(r[colV]); if (v == null) { ignoradas++; return; } }
+    const e = acum.get(id) || { s: 0, n: 0, mx: -Infinity, mn: Infinity };
+    e.s += v; e.n++; e.mx = Math.max(e.mx, v); e.mn = Math.min(e.mn, v); acum.set(id, e); usadas++;
+  });
+  const valores = new Map();
+  acum.forEach((e, id) => { valores.set(id, contar || modo === "soma" ? e.s : modo === "media" ? e.s / e.n : modo === "maior" ? e.mx : e.mn); });
+  return { valores: valores, nao: nao, usadas: usadas, ignoradas: ignoradas };
+}
+// ---- arquivo .xlsx (um zip com XML): lido aqui, sem biblioteca. inflar(bytes) devolve os bytes descompactados (o navegador usa DecompressionStream).
+function xmlTexto(t) {
+  return String(t).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+function xmlAttr(tag, nome) { const r = new RegExp("(?:^|\\s)" + nome + '="([^"]*)"').exec(tag); return r ? xmlTexto(r[1]) : ""; }
+function xmlTextos(xml) { const r = []; const re = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g; let m; while ((m = re.exec(xml))) r.push(xmlTexto(m[1])); return r.join(""); }
+function zipEntradas(b) {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let e = -1; for (let i = b.length - 22; i >= Math.max(0, b.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error("Esse arquivo não parece ser um .xlsx válido.");
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const out = new Map();
+  for (let k = 0; k < n; k++) {
+    if (p + 46 > b.length || dv.getUint32(p, true) !== 0x02014b50) break;
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    out.set(new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl)), { met: dv.getUint16(p + 10, true), cs: dv.getUint32(p + 20, true), off: dv.getUint32(p + 42, true) });
+    p += 46 + nl + xl + cl;
+  }
+  return { dv: dv, out: out };
+}
+async function zipLer(b, z, nome, inflar) {
+  const en = z.out.get(nome); if (!en) return null;
+  const ini = en.off + 30 + z.dv.getUint16(en.off + 26, true) + z.dv.getUint16(en.off + 28, true), dados = b.subarray(ini, ini + en.cs);
+  const raw = en.met === 0 ? dados : en.met === 8 ? await inflar(dados) : null;
+  if (!raw) throw new Error("Esse .xlsx usa uma compactação que não leio aqui: salve como CSV ou copie as células e cole.");
+  return new TextDecoder().decode(raw);
+}
+function colunaDe(ref) { const m = /^([A-Za-z]+)/.exec(ref); if (!m) return -1; let n = 0; for (const ch of m[1].toUpperCase()) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; }
+function numeroXlsx(raw) {
+  const n = +raw; if (!isFinite(n)) return raw;
+  let t = String(+n.toPrecision(12)); if (/e/i.test(t)) t = n.toFixed(8).replace(/0+$/, "").replace(/\.$/, "");
+  return t.replace(".", ",");                                  // a leitura de número do mapa espera vírgula decimal ("1.234" seria mil duzentos e trinta e quatro)
+}
+// devolve { abas: [{ nome, tabela }] }; tabela = { cabec, linhas } ou { erro }
+async function lerXlsx(b, inflar) {
+  const z = zipEntradas(b);
+  const wb = await zipLer(b, z, "xl/workbook.xml", inflar); if (wb == null) throw new Error("Não achei as planilhas dentro do arquivo .xlsx.");
+  const rels = (await zipLer(b, z, "xl/_rels/workbook.xml.rels", inflar)) || "", alvo = {};
+  (rels.match(/<Relationship\b[^>]*>/g) || []).forEach((t) => { alvo[xmlAttr(t, "Id")] = xmlAttr(t, "Target"); });
+  const ss = [], sx = await zipLer(b, z, "xl/sharedStrings.xml", inflar);
+  if (sx) (sx.match(/<si\b[\s\S]*?<\/si>/g) || []).forEach((si) => { ss.push(xmlTextos(si.replace(/<rPh\b[\s\S]*?<\/rPh>/g, ""))); });
+  const abas = [];
+  for (const tag of (wb.match(/<sheet\b[^>]*>/g) || [])) {
+    if (/hidden/i.test(xmlAttr(tag, "state"))) continue;
+    let t = alvo[xmlAttr(tag, "r:id")]; if (!t) continue;
+    t = /^\//.test(t) ? t.slice(1) : "xl/" + t.replace(/^\.\//, "");
+    const xml = await zipLer(b, z, t, inflar); if (xml == null) continue;
+    const mat = [];
+    (xml.match(/<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g) || []).forEach((row) => {
+      const rr = /^<row\b([^>]*)>/.exec(row), rn = rr ? +xmlAttr(rr[1], "r") : 0, lin = [], re = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g; let m;
+      while ((m = re.exec(row))) {
+        const ty = xmlAttr(m[1], "t"), body = m[2] || "", ci = colunaDe(xmlAttr(m[1], "r")), col = ci >= 0 ? ci : lin.length; let v = "";
+        if (ty === "inlineStr") v = xmlTextos(body);
+        else { const vv = /<v>([\s\S]*?)<\/v>/.exec(body), raw = vv ? vv[1] : ""; v = ty === "s" ? (ss[+raw] || "") : ty === "b" ? (raw === "1" ? "VERDADEIRO" : "FALSO") : (ty === "str" || ty === "e") ? xmlTexto(raw) : raw === "" ? "" : numeroXlsx(raw); }
+        lin[col] = v;
+      }
+      mat[rn > 0 ? rn - 1 : mat.length] = Array.from(lin, (x) => (x == null ? "" : x));
+    });
+    abas.push({ nome: xmlAttr(tag, "name") || "Planilha", tabela: tabelaDeMatriz(Array.from(mat, (r) => r || [])) });
+  }
+  return { abas: abas };
+}
+// TABELA-PURA>>
+
+const INDICE = new Map();
+M.forEach((m) => { [m.nome].concat(m.al || []).forEach((n) => { const k = chaveNome(n); if (k && !INDICE.has(k)) INDICE.set(k, m.id); }); });
+const TAB = { texto: "", origem: "", abas: null, aba: 0, tab: null, colB: 0, colV: -1, modo: "soma", escala: "linear", res: null, erro: "", ativa: false, aviso: "" };
+
+function normMeus(v) {
+  let mn = Infinity, mx = -Infinity;
+  M.forEach((m) => { if (m.meus != null) { mn = Math.min(mn, m.meus); mx = Math.max(mx, m.meus); } });
+  const base = mn < 0 ? mn : 0, den = (mx - base) || 1, t = Math.max(0, Math.min(1, (v - base) / den));
+  return TAB.escala === "raiz" && mn >= 0 ? Math.sqrt(t) : t;
+}
+function distancia(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  let ant = []; for (let j = 0; j <= b.length; j++) ant[j] = j;
+  for (let i = 1; i <= a.length; i++) { const at = [i]; for (let j = 1; j <= b.length; j++) at[j] = Math.min(ant[j] + 1, at[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); ant = at; }
+  return ant[b.length];
+}
+function sugestao(nome) {
+  const k = chaveNome(nome); let melhor = null, md = 3;
+  M.forEach((m) => { const d = distancia(k, chaveNome(m.nome)); if (d < md && k.length >= 5) { md = d; melhor = m; } });
+  return melhor;
+}
+const RE_PESSOA = /\b(cpf|nis|rg|telefone|celular|endereco|endereço|rua|nome (?:da|do|completo)|responsavel|responsável|beneficiari[oa])\b/i;
+
+function aplicarTabela() {
+  const t = TAB.tab; if (!t) return;
+  const r = juntarTabela(t, TAB.colB, TAB.colV, TAB.modo, INDICE);
+  TAB.res = r; TAB.ativa = r.valores.size > 0;
+  M.forEach((m) => { m.meus = r.valores.has(m.id) ? r.valores.get(m.id) : null; });
+  const contar = TAB.modo === "contar" || TAB.colV < 0;
+  const rot = contar ? "Linhas por bairro" : t.cabec[TAB.colV] + { soma: " (soma)", media: " (média)", maior: " (maior)", menor: " (menor)" }[TAB.modo];
+  METRICAS.meus.nome = rot; METRICAS.meus.curto = rot; nomeEquip();
+  $("bMeus").hidden = !TAB.ativa; $("bRazao").hidden = !TAB.ativa;
+  if (TAB.ativa) { numeros = true; $("bNum").classList.add("on"); $("bNum").setAttribute("aria-pressed", "true"); mudarMetrica("meus"); } else { if (metrica === "meus") mudarMetrica("tot"); }
+  sujo = true;
+}
+function limparTabela() {
+  TAB.tab = null; TAB.res = null; TAB.ativa = false; TAB.abas = null; TAB.aba = 0;
+  M.forEach((m) => { m.meus = null; }); $("bMeus").hidden = true; $("bRazao").hidden = true; if (metrica === "meus" || metrica === "razao") mudarMetrica("tot"); sujo = true;
+}
+function usarTabela(t, texto, origem) {
+  TAB.texto = texto || ""; TAB.origem = origem || ""; TAB.erro = ""; TAB.aviso = "";
+  if (t.erro) { const ab = TAB.abas, ia = TAB.aba; limparTabela(); TAB.abas = ab; TAB.aba = ia; TAB.erro = t.erro; return; }
+  const c = detectarColunas(t, INDICE);
+  TAB.tab = t; TAB.colB = c.colB; TAB.colV = c.colV; TAB.modo = c.colV < 0 ? "contar" : "soma";
+  const pessoa = t.cabec.filter((h) => RE_PESSOA.test(h));
+  if (pessoa.length) TAB.aviso = "A tabela tem coluna que parece dado de pessoa (" + pessoa.join(", ") + "). O mapa só usa o bairro e o valor, e nada sai desta página, mas prefira totais por bairro.";
+  aplicarTabela();
+}
+function lerTexto(texto, origem) { TAB.abas = null; usarTabela(lerTabela(texto), texto, origem); }
+function escolherAba(i) { TAB.aba = i; usarTabela(TAB.abas[i].tabela, "", TAB.origem); }
+
+// ---- entrada da tabela: arquivo (.xlsx, .csv, .tsv, .txt) arrastado, aberto ou colado em qualquer lugar da página
+async function inflar(bytes) {
+  if (typeof DecompressionStream === "undefined") throw new Error("Este navegador não abre .xlsx: salve como CSV ou copie as células e cole.");
+  const ds = new DecompressionStream("deflate-raw"), w = ds.writable.getWriter();
+  w.write(bytes); w.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+function textoDoArquivo(buf) {                                   // CSV do Excel em português costuma sair em Windows-1252, não UTF-8
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch (e) { return new TextDecoder("windows-1252").decode(buf); }
+}
+async function abrirArquivo(f) {
+  try {
+    if (/\.xls$/i.test(f.name)) throw new Error("Esse é o Excel antigo (.xls): salve como .xlsx ou CSV, ou copie as células e cole.");
+    const buf = await f.arrayBuffer();
+    if (/\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type)) {
+      const r = await lerXlsx(new Uint8Array(buf), inflar);
+      if (!r.abas.length) throw new Error("O arquivo não tem planilha visível.");
+      let i = r.abas.findIndex((x) => !x.tabela.erro); if (i < 0) i = 0;
+      TAB.abas = r.abas; TAB.aba = i; usarTabela(r.abas[i].tabela, "", f.name);
+    } else lerTexto(textoDoArquivo(buf), f.name);
+  } catch (e) { limparTabela(); TAB.erro = e && e.message ? e.message : "Não consegui ler o arquivo."; TAB.origem = f.name; }
+  irParaAba("dados");
+}
+const solte = $("solte"); let arrasto = 0;
+const temArquivo = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].some((t) => t === "Files" || t === "text/plain");
+window.addEventListener("dragenter", (e) => { if (!temArquivo(e)) return; e.preventDefault(); arrasto++; solte.style.display = "flex"; });
+window.addEventListener("dragover", (e) => { if (temArquivo(e)) e.preventDefault(); });
+window.addEventListener("dragleave", () => { arrasto = Math.max(0, arrasto - 1); if (!arrasto) solte.style.display = "none"; });
+window.addEventListener("drop", (e) => {
+  if (!temArquivo(e)) return;
+  e.preventDefault(); arrasto = 0; solte.style.display = "none";
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) { abrirArquivo(f); return; }
+  const t = e.dataTransfer.getData("text/plain");
+  if (t && t.trim()) { lerTexto(t, "texto solto"); irParaAba("dados"); }
+});
+document.addEventListener("paste", (e) => {                       // Ctrl+V com o mapa em foco (fora de caixas de texto) também vale
+  const a = e.target; if (a && /^(textarea|input|select)$/i.test(a.tagName)) return;
+  const cd = e.clipboardData; if (!cd) return;
+  if (cd.files && cd.files[0]) { e.preventDefault(); abrirArquivo(cd.files[0]); return; }
+  const t = cd.getData("text/plain");
+  if (t && /\n/.test(t.trim())) { e.preventDefault(); lerTexto(t, "colado"); irParaAba("dados"); }
+});
+
+// ---- baixar modelos (CSV com BOM e ponto e vírgula, que o Excel em português abre direto)
+function baixarCsv(nome, linhas) {
+  const q = (v) => { const t = String(v == null ? "" : v); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const blob = new Blob(["\uFEFF" + linhas.map((l) => l.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function baixarBairros() { baixarCsv("bairros-boa-vista.csv", [["Bairro", "Valor"]].concat(M.map((m) => [m.nome, ""]))); }
+function baixarEquipamentos() {
+  const l = [["Bairro", "Tipo", "Equipamento", "Endereço da unidade"]];
+  M.slice().sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).forEach((m) => m.eq.forEach((e) => l.push([m.nome, EQ_NOME[e[1]], e[0], e[2]])));
+  baixarCsv("equipamentos-por-bairro-boa-vista.csv", l);
+}
+const EXEMPLO = "Bairro;Famílias acompanhadas\nCentro;18\nAsa Branca;74\nCaimbé;52\nPintolândia;61\nSanta Tereza;47\nCambará;39\nSão Francisco;22\nAeroporto;9\nTancredo Neves;33\nPricumã;28";
+
+function opcoes(lista, atual, extra) {
+  return (extra || "") + lista.map((n, i) => '<option value="' + i + '"' + (i === atual ? " selected" : "") + ">" + esc(n) + "</option>").join("");
+}
+function htmlDados(c) {
+  const t = TAB.tab, r = TAB.res;
+  let h = "<h2>Meus dados no mapa</h2><div class=\"sub\">Solte uma tabela em cima do mapa (ou aqui) com uma coluna de bairro e uma de valores: a altura e a cor passam a mostrar o seu dado.</div>"
+    + '<label class="zona" for="tArq">Solte o arquivo aqui ou toque para abrir<small>.xlsx, .csv, .tsv ou .txt · também dá para colar com Ctrl+V</small><input type="file" id="tArq" accept=".xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>'
+    + (TAB.origem ? '<div class="sub">Tabela atual: <b>' + esc(TAB.origem) + "</b></div>" : "");
+  if (TAB.abas && TAB.abas.length > 1) h += '<label class="campo" for="tAba">Planilha (aba) do arquivo</label><select id="tAba">' + opcoes(TAB.abas.map((x) => x.nome), TAB.aba) + "</select>";
+  h += '<label class="campo" for="tTexto">Ou cole a tabela (a primeira linha são os títulos)</label><textarea id="tTexto" rows="5" spellcheck="false" placeholder="Bairro;Famílias&#10;Centro;120&#10;Asa Branca;340">' + esc(TAB.texto) + "</textarea>"
+    + '<div class="passos quebra"><button class="btn on" id="tLer">Mostrar no mapa</button><button class="btn" id="tEx">Exemplo</button><button class="btn" id="tLimpa">Limpar</button></div>';
+  if (TAB.erro) h += '<div class="alerta">' + esc(TAB.erro) + "</div>";
+  if (t) {
+    const modos = [["soma", "Somar os valores"], ["media", "Média"], ["maior", "Maior valor"], ["menor", "Menor valor"], ["contar", "Contar as linhas"]];
+    h += '<label class="campo" for="tColB">Coluna do bairro</label><select id="tColB">' + opcoes(t.cabec, TAB.colB) + "</select>"
+      + '<label class="campo" for="tColV">Coluna do valor</label><select id="tColV">' + opcoes(t.cabec, TAB.colV, '<option value="-1"' + (TAB.colV < 0 ? " selected" : "") + ">(sem coluna: contar linhas)</option>") + "</select>"
+      + '<label class="campo" for="tModo">Bairro que aparece em várias linhas</label><select id="tModo">' + modos.map((x) => '<option value="' + x[0] + '"' + (TAB.modo === x[0] ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select>"
+      + '<label class="campo" for="tEsc">Escala da altura e da cor</label><select id="tEsc"><option value="linear"' + (TAB.escala === "linear" ? " selected" : "") + '>Linear (proporcional ao valor)</option><option value="raiz"' + (TAB.escala === "raiz" ? " selected" : "") + ">Raiz quadrada (destaca os pequenos)</option></select>";
+  }
+  if (r) {
+    h += '<div class="grade" style="margin-top:10px">' + dado("Bairros com valor", r.valores.size + " de " + M.length) + dado("Linhas usadas", nf(r.usadas) + " de " + nf(t.linhas.length), false) + "</div>";
+    if (r.valores.size) {
+      const par = [...r.valores.entries()].map((x) => ({ m: porId(x[0]), v: x[1] })).sort((a, b) => b.v - a.v), soma = par.reduce((s, x) => s + x.v, 0);
+      h += '<div class="grade" style="margin-top:6px">' + dado("Soma dos bairros", esc(fmtNum(soma))) + dado("Média por bairro", esc(fmtNum(soma / par.length)))
+        + dado("Maior: " + esc(par[0].m.nome), esc(fmtNum(par[0].v))) + dado("Menor: " + esc(par[par.length - 1].m.nome), esc(fmtNum(par[par.length - 1].v))) + "</div>"
+        + "<h3>Maiores valores</h3>" + par.slice(0, 5).map((x) => '<button class="eqitem" data-b="' + x.m.id + '">' + esc(x.m.nome) + "<span>" + esc(fmtNum(x.v)) + (x.m.eq.length ? " · " + nf(x.m.eq.length) + " equipamentos no diretório" : "") + "</span></button>").join("");
+    }
+    if (!r.valores.size) h += '<div class="alerta">Nenhuma linha casou com um bairro do mapa. Confira se a coluna do bairro é a certa e a grafia dos nomes.</div>';
+    if (r.ignoradas) h += '<div class="nao-achados">' + nf(r.ignoradas) + " linha(s) ignorada(s): bairro vazio ou valor que não é número.</div>";
+    if (r.nao.size) {
+      const lista = [...r.nao.entries()].sort((a, b) => b[1] - a[1]), mostra = lista.slice(0, 12);
+      h += '<div class="nao-achados"><b>Não achei no mapa (' + lista.length + "):</b> " + mostra.map((x) => { const s = sugestao(x[0]); return esc(x[0]) + (x[1] > 1 ? " (" + x[1] + " linhas)" : "") + (s ? " — será " + esc(s.nome) + "?" : ""); }).join("; ") + (lista.length > mostra.length ? " e mais " + (lista.length - mostra.length) : "")
+        + ". Loteamentos, conjuntos e zona rural sem contorno próprio não aparecem; corrija a grafia na tabela se for erro de digitação. Só ligo pelo nome inteiro do bairro.</div>";
+    }
+    h += '<h3>Prévia da tabela</h3><div class="tabmini"><table><thead><tr>' + t.cabec.map((x) => "<th>" + esc(x) + "</th>").join("") + "</tr></thead><tbody>"
+      + t.linhas.slice(0, 5).map((l) => "<tr>" + l.map((x) => "<td>" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>"
+      + (t.linhas.length > 5 ? '<div class="nao-achados">Mostrando 5 de ' + nf(t.linhas.length) + " linhas.</div>" : "");
+  }
+  if (TAB.aviso) h += '<div class="alerta">' + esc(TAB.aviso) + "</div>";
+  h += '<h3>Modelos para baixar</h3><div class="passos quebra"><button class="btn" id="bBaixaB">Lista de bairros (.csv)</button><button class="btn" id="bBaixaE">Equipamentos por bairro (.csv)</button></div>'
+    + '<div class="aviso">Os dados ficam só nesta página: não são enviados nem guardados, e somem ao fechar ou recarregar. O mapa mostra um total por bairro, nunca uma pessoa ou família. Bairro cinza não apareceu na tabela (não é zero). Use o botão <b>Números</b> do alto para ver o valor ao lado do nome de cada bairro.</div>';
+  c.innerHTML = h;
+  $("tLer").addEventListener("click", () => { lerTexto($("tTexto").value, "texto colado"); htmlDados(c); });
+  $("tTexto").addEventListener("paste", () => { setTimeout(() => { lerTexto($("tTexto").value, "texto colado"); htmlDados(c); }, 0); });
+  $("tEx").addEventListener("click", () => { lerTexto(EXEMPLO, "exemplo"); htmlDados(c); });
+  $("tLimpa").addEventListener("click", () => { TAB.texto = ""; TAB.origem = ""; TAB.erro = ""; TAB.aviso = ""; limparTabela(); htmlDados(c); });
+  $("tArq").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) abrirArquivo(f); });
+  c.querySelectorAll("[data-b]").forEach((b) => b.addEventListener("click", () => selecionar(porId(b.dataset.b), true)));
+  $("bBaixaB").addEventListener("click", baixarBairros); $("bBaixaE").addEventListener("click", baixarEquipamentos);
+  if (TAB.abas && TAB.abas.length > 1) $("tAba").addEventListener("change", (e) => { escolherAba(+e.target.value); htmlDados(c); });
+  if (t) {
+    const muda = () => { TAB.colB = +$("tColB").value; TAB.colV = +$("tColV").value; TAB.modo = $("tModo").value; TAB.escala = $("tEsc").value; if (TAB.colV < 0) TAB.modo = "contar"; aplicarTabela(); htmlDados(c); };
+    ["tColB", "tColV", "tModo", "tEsc"].forEach((id) => $(id).addEventListener("change", muda));
+  }
+}
+
+// ------------------------------------------------------------------ lições
+const maiorPor = (f) => M.filter((m) => f(m) != null).reduce((a, b) => (f(b) > f(a) ? b : a));
+const LICOES = [
+  { t: "A cidade", m: "tot", s: null, x: () => "Boa Vista é a capital de Roraima, com " + nf(CIDADE.pop) + " habitantes (Censo 2022). O município tem " + nf(CIDADE.areaKm2) + " km², mas a parte urbana é só cerca de " + CIDADE.perimetroUrbanoPct + "% disso. Este mapa mostra " + M.length + " bairros e a altura mostra quantos lugares com nome há em cada um." },
+  { t: "O leque de 1944", m: "tot", s: "centro", x: () => "O traçado é planejado: o " + CIDADE.plano + ", desenha um leque. Avenidas radiais partem do Centro Cívico e ruas em arco andam em volta dele; o rio Branco limita a cidade a leste. Gire o mapa e veja os bairros se abrindo a partir do Centro." },
+  { t: "Onde estão os lugares", m: "tot", s: "centro", x: () => { const c = porId("centro"); return "O Centro tem " + nf(c.tot) + " lugares mapeados, " + nd(100 * c.tot / TOTAL_LIG, 1) + "% dos que estão ligados a bairros com contorno. Reúne órgãos públicos (" + nf(c.n.c["órgãos públicos"] || 0) + "), escolas, bancos e comércio. É o pico mais alto do mapa." } },
+  { t: "Grande não é cheio", m: "area", s: null, x: () => { const g = maiorPor((m) => m.areaKm2); return g.nome + " é o maior bairro em área (" + nd(g.areaKm2, 1) + " km²) e tem " + (g.tot == null ? "nenhum lugar mapeado" : nf(g.tot) + " lugares mapeados") + ". Troque entre Área e Lugares: o que é grande em território nem sempre é grande em lugares." } },
+  { t: "Densidade de lugares", m: "dens", s: null, x: () => { const d = maiorPor((m) => m.dens); return "Lugares por km² é o número de lugares dividido pela área do contorno. O maior é " + d.nome + ", com " + nd(d.dens, 1) + " por km². Bairro pequeno com muita coisa mapeada fica alto aqui, mesmo sem ser o maior em lugares." } },
+  { t: "Saúde e escola", m: "saude", s: null, x: () => { const s = maiorPor((m) => m.saude), e = maiorPor((m) => m.educ); return "Em saúde, " + s.nome + " lidera os lugares mapeados (" + nf(s.saude) + "); em escolas e creches, " + e.nome + " (" + nf(e.educ) + "). Alterne os botões Saúde e Escolas. Lembre: o mapa é colaborativo, então diferença pequena pode ser só falta de registro." } },
+  { t: "A cidade que cresceu", m: "tot", s: "asa-branca", x: () => "Boa Vista tinha " + nf(CIDADE.pop1980) + " habitantes em 1980, " + nf(CIDADE.pop2000) + " em 2000 e " + nf(CIDADE.pop) + " em 2022. Os cinco primeiros bairros foram Centro, Porto da Olaria, São Francisco, São Pedro e Caimbé; depois a cidade avançou para o oeste (Asa Branca nasceu em 1982, Santa Tereza em 1989). A corrida do ouro (1987 a 1990) puxou a migração." },
+  { t: "Onde estão as unidades", m: "equip", s: null, x: () => { const e = maiorPor((m) => m.eq.length || null), k = maiorPor((m) => (m.eq.length ? m.eq.length / m.areaKm2 : null)); return "O diretório público do Paulus tem " + nf(DADOS.eqTotal) + " unidades e serviços; " + nf(DADOS.eqLigados) + " estão ligados a um bairro do mapa. " + e.nome + " reúne mais (" + nf(e.eq.length) + ")" + (k === e ? ", e também lidera por km² (" + nd(k.eq.length / k.areaKm2, 1) + ")" : ", mas por km² o destaque é " + k.nome + " (" + nd(k.eq.length / k.areaKm2, 1) + ")") + ". Na aba Equip. escolha um tipo, como Saúde ou Assistência social, e compare. Bairro cinza não quer dizer bairro sem serviço: o diretório não é completo."; } },
+  { t: "Para o serviço", m: "social", s: null, x: () => "O diagnóstico do Plano Diretor descreve a região oeste como a de urbanização mais extensa, com conjuntos habitacionais e maior concentração de famílias de baixa renda. Veja o botão Assist. social: só " + nf(M.reduce((s, m) => s + (m.social || 0), 0)) + " lugares aparecem no mapa. Para endereço e telefone de unidades, use o diretório do Argo; este mapa é só ponto de partida." }
+];
+let licao = 0;
+function htmlLicoes(c) {
+  const L = LICOES[licao];
+  let pontos = ""; LICOES.forEach((_, i) => { pontos += '<span class="ponto' + (i === licao ? " on" : "") + '"></span>'; });
+  c.innerHTML = "<h2>" + (licao + 1) + ". " + esc(L.t) + '</h2><div class="sub">Lição ' + (licao + 1) + " de " + LICOES.length + "</div><p>" + esc(L.x()) + "</p>"
+    + '<div class="passos"><button class="btn" id="lAnt"' + (licao ? "" : " disabled") + '>Anterior</button><button class="btn on" id="lProx">' + (licao < LICOES.length - 1 ? "Próxima" : "Recomeçar") + "</button></div><div style=\"text-align:center\">" + pontos + "</div>";
+  $("lAnt").addEventListener("click", () => { licao--; aplicaLicao(); });
+  $("lProx").addEventListener("click", () => { licao = licao < LICOES.length - 1 ? licao + 1 : 0; aplicaLicao(); });
+}
+function aplicaLicao() {
+  const L = LICOES[licao]; selecionado = L.s ? porId(L.s) : null; if (metrica !== L.m) mudarMetrica(L.m); sujo = true; htmlLicoes($("corpo"));
+}
+
+// ------------------------------------------------------------------ desafio
+function embaralhar(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function perguntaDeBairro(titulo, correto, explic) {
+  const outros = embaralhar(M.filter((m) => m !== correto)).slice(0, 3);
+  return { q: titulo, ops: embaralhar([correto].concat(outros)).map((m) => m.nome), certa: correto.nome, e: explic };
+}
+function fazPerguntas() {
+  const mt = maiorPor((m) => m.tot), ma = maiorPor((m) => m.areaKm2), ms = maiorPor((m) => m.saude), me = maiorPor((m) => m.educ), md = maiorPor((m) => m.dens);
+  const lista = [
+    perguntaDeBairro("Qual bairro tem mais lugares mapeados?", mt, mt.nome + " tem " + nf(mt.tot) + " lugares mapeados."),
+    perguntaDeBairro("Qual bairro é o maior em área do contorno?", ma, ma.nome + " tem cerca de " + nd(ma.areaKm2, 1) + " km²."),
+    perguntaDeBairro("Qual bairro tem mais lugares de saúde mapeados?", ms, ms.nome + " tem " + nf(ms.saude) + " lugares de saúde mapeados."),
+    perguntaDeBairro("Qual bairro tem mais escolas e creches mapeadas?", me, me.nome + " tem " + nf(me.educ) + "."),
+    perguntaDeBairro("Qual bairro tem mais equipamentos no diretório público do Paulus?", maiorPor((m) => m.eq.length || null), maiorPor((m) => m.eq.length || null).nome + " tem " + nf(maiorPor((m) => m.eq.length || null).eq.length) + " unidades ligadas."),
+    perguntaDeBairro("Qual bairro tem a maior densidade de lugares (por km²)?", md, md.nome + ": " + nd(md.dens, 1) + " lugares por km²."),
+    { q: "Em que ano foi vencido o concurso do plano urbanístico em leque de Boa Vista?", ops: embaralhar(["1890", "1944", "1975", "1991"]), certa: "1944", e: "O concurso foi vencido em 21/09/1944; o projeto, do engenheiro Darcy Aleixo Derenusson, foi elaborado entre 1944 e 1946." },
+    { q: "De que ponto partem as avenidas radiais do plano da cidade?", ops: embaralhar(["Do aeroporto", "Do Centro Cívico", "Da rodoviária", "Da Ponte dos Macuxis"]), certa: "Do Centro Cívico", e: "As avenidas radiais partem do Centro Cívico e as ruas em arco andam em volta dele." },
+    { q: "Qual rio limita a cidade a leste?", ops: embaralhar(["Rio Branco", "Rio Negro", "Rio Tacutu", "Rio Uraricoera"]), certa: "Rio Branco", e: "O rio Branco banha a cidade pelo lado leste e limita a mancha urbana." },
+    { q: "Boa Vista é a única capital brasileira inteira ao norte de qual linha?", ops: embaralhar(["Trópico de Câncer", "Equador", "Trópico de Capricórnio", "Meridiano de Greenwich"]), certa: "Equador", e: "Boa Vista fica a cerca de 2°49' N: é a única capital brasileira inteira ao norte do equador." },
+    { q: "Quantos habitantes tinha Boa Vista no Censo 2022?", ops: embaralhar(["198 mil", "246 mil", "413 mil", "620 mil"]), certa: "413 mil", e: "Foram " + nf(CIDADE.pop) + " habitantes no Censo 2022." }
+  ];
+  return embaralhar(lista).slice(0, 6);
+}
+let quiz = null, jogoMapa = null, modoDesafio = "quiz";
+function htmlDesafio(c) {
+  const modos = '<div class="modo"><button class="btn' + (modoDesafio === "quiz" ? " on" : "") + '" id="mQuiz">Perguntas</button><button class="btn' + (modoDesafio === "mapa" ? " on" : "") + '" id="mMapa">Achar no mapa</button></div>';
+  if (modoDesafio === "mapa" && !jogoMapa) entrarJogoMapa();
+  c.innerHTML = "<h2>Desafio</h2>" + modos + '<div id="areaJogo"></div>';
+  $("mQuiz").addEventListener("click", () => { if (jogoMapa) sairJogoMapa(); modoDesafio = "quiz"; htmlDesafio(c); });
+  $("mMapa").addEventListener("click", () => { modoDesafio = "mapa"; entrarJogoMapa(); htmlDesafio(c); });
+  if (modoDesafio === "quiz") desenhaQuiz(); else desenhaJogoMapa();
+}
+function desenhaQuiz() {
+  const a = $("areaJogo");
+  if (!quiz) { quiz = { p: fazPerguntas(), i: 0, ok: 0, resp: false }; }
+  if (quiz.i >= quiz.p.length) {
+    a.innerHTML = '<div class="feedback"><b>Fim!</b> Você acertou ' + quiz.ok + " de " + quiz.p.length + ".</div><div class=\"passos\"><button class=\"btn on\" id=\"qNovo\">Jogar de novo</button></div>";
+    $("qNovo").addEventListener("click", () => { quiz = null; desenhaQuiz(); }); return;
+  }
+  const p = quiz.p[quiz.i];
+  a.innerHTML = '<div class="placar"><span>Pergunta ' + (quiz.i + 1) + " de " + quiz.p.length + "</span><span>Acertos: " + quiz.ok + "</span></div><p><b>" + esc(p.q) + "</b></p>"
+    + p.ops.map((o, i) => '<button class="op" data-i="' + i + '">' + esc(o) + "</button>").join("") + '<div id="fb"></div>';
+  a.querySelectorAll(".op").forEach((b) => b.addEventListener("click", () => {
+    if (quiz.resp) return; quiz.resp = true;
+    const ok = p.ops[+b.dataset.i] === p.certa; if (ok) quiz.ok++;
+    a.querySelectorAll(".op").forEach((x) => { x.disabled = true; if (p.ops[+x.dataset.i] === p.certa) x.classList.add("certa"); });
+    if (!ok) b.classList.add("errada");
+    $("fb").innerHTML = '<div class="feedback">' + (ok ? "<b>Certo!</b> " : "<b>Não foi dessa vez.</b> ") + esc(p.e) + '</div><div class="passos"><button class="btn on" id="qProx">' + (quiz.i < quiz.p.length - 1 ? "Próxima" : "Ver resultado") + "</button></div>";
+    $("qProx").addEventListener("click", () => { quiz.i++; quiz.resp = false; desenhaQuiz(); });
+  }));
+}
+let rotulosAntes = true;
+function entrarJogoMapa() {
+  if (!jogoMapa) rotulosAntes = rotulos; rotulos = false; $("bRotulos").classList.remove("on"); selecionado = null;
+  const grandes = M.slice().sort((a, b) => b.areaKm2 - a.areaKm2).slice(0, 30);   // os pequenos são difíceis demais sem nome
+  jogoMapa = { fila: embaralhar(grandes).slice(0, 10), i: 0, ok: 0, tent: 0, msg: "" }; sujo = true; esconderDica();
+}
+function sairJogoMapa() {
+  jogoMapa = null; rotulos = rotulosAntes; $("bRotulos").classList.toggle("on", rotulos); sujo = true;
+}
+function desenhaJogoMapa() {
+  const a = $("areaJogo"), j = jogoMapa; if (!j) return;
+  if (j.i >= j.fila.length) {
+    a.innerHTML = '<div class="feedback"><b>Fim!</b> Você achou ' + j.ok + " de " + j.fila.length + " de primeira.</div><div class=\"passos\"><button class=\"btn on\" id=\"jNovo\">Jogar de novo</button></div>";
+    $("jNovo").addEventListener("click", () => { entrarJogoMapa(); desenhaJogoMapa(); }); return;
+  }
+  a.innerHTML = '<div class="placar"><span>' + (j.i + 1) + " de " + j.fila.length + "</span><span>De primeira: " + j.ok + '</span></div><p>Clique no bairro:</p><h2 style="margin:4px 0 8px">' + esc(j.fila[j.i].nome) + '</h2><div class="feedback">' + (j.msg ? esc(j.msg) : "Os nomes estão escondidos. Use o Centro e o formato como pista; dê zoom se precisar.") + '</div><div class="passos"><button class="btn" id="jPula">Pular</button></div>';
+  $("jPula").addEventListener("click", () => { j.i++; j.tent = 0; j.msg = "Era " + j.fila[j.i - 1].nome + "."; desenhaJogoMapa(); });
+}
+function responderMapa(m) {
+  const j = jogoMapa; if (!j || j.i >= j.fila.length || !m) return;
+  const alvo = j.fila[j.i];
+  if (m === alvo) { if (!j.tent) j.ok++; j.msg = "Certo: " + alvo.nome + "!"; j.i++; j.tent = 0; selecionado = null; }
+  else { j.tent++; j.msg = "Esse é " + m.nome + ". Tente de novo."; }
+  desenhaJogoMapa(); sujo = true;
+}
+
+// ------------------------------------------------------------------ início
+window.addEventListener("resize", ajustar);
+iniciaGL(); ajustar(); definirAlturas(true); legenda(); renderAba();
+if (!reduzir) { M.forEach((m) => { m.h = 0.04; }); cam.yaw = -0.5; cam.dist = distAjuste * 1.3; cam.pitch = 0.6; alvoCam = { tx: 0, ty: 0, dist: distAjuste, yaw: 0, pitch: PITCH0 }; }
+requestAnimationFrame(laco);
+</script>
+</body>
+</html>
