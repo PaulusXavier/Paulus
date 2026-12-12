@@ -137,11 +137,14 @@ export function enderecoCurto(e) {
   if (/confirmar|^diversas/i.test(t)) return '';
   return t.length > 70 ? t.slice(0, 67).replace(/[\s,;-]+\S*$/, '') + '…' : t;
 }
+// grupos do diretório (CRAS, CREAS, Abrigos...), na ordem em que aparecem: cada equipamento guarda só o número do seu grupo (4º campo)
+// e o mapa usa o texto do grupo na busca "Destacar no mapa" (digitar CRAS, CREAS, abrigos...).
+export const EQ_GRUPOS = [...new Set(DIRETORIO_BOA_VISTA.map((e) => String(e.grupo || '').trim()))];
 export function ligarEquipamentos(geo, idx) {
   const eq = geo.map(() => []), sem = [];
   DIRETORIO_BOA_VISTA.forEach((e) => {
-    const cat = categoriaDoGrupo(e.grupo), reg = [e.nome, cat, enderecoCurto(e)], i = bairroDoEquipamento(e, idx);
-    if (i == null) { const b = String(e.bairro || soBairro(e) || '').trim(); sem.push([e.nome, cat, reg[2], b.length > 40 || /confirmar/i.test(b) ? '' : b]); } else eq[i].push(reg);
+    const cat = categoriaDoGrupo(e.grupo), gi = EQ_GRUPOS.indexOf(String(e.grupo || '').trim()), reg = [e.nome, cat, enderecoCurto(e), gi], i = bairroDoEquipamento(e, idx);
+    if (i == null) { const b = String(e.bairro || soBairro(e) || '').trim(); sem.push([e.nome, cat, reg[2], b.length > 40 || /confirmar/i.test(b) ? '' : b, gi]); } else eq[i].push(reg);
   });
   const ordem = EQ_CATS.map((c) => c.id);
   eq.forEach((l) => l.sort((a, b) => ordem.indexOf(a[1]) - ordem.indexOf(b[1]) || a[0].localeCompare(b[0], 'pt-BR')));
@@ -185,7 +188,7 @@ export function montarDados(base) {
   return {
     v: 1, fonte: base.fonte, dataLugares: MAPA_BAIRROS.data, cidade: base.cidade, categorias: Object.keys(MAPA_BAIRROS.categorias), totalLugares: MAPA_BAIRROS.total,
     ligados, soltos, semContorno: semContorno.sort((a, b) => b.t - a.t), foraDoQuadro: fora,
-    eqCats: EQ_CATS, eqPaineis: PAINEIS_ATENDIMENTO.map((e) => [e.nome, enderecoCurto(e), String(e.bairro || '').trim()]), eqTotal: DIRETORIO_BOA_VISTA.length, eqLigados: eq.reduce((n, l) => n + l.length, 0), eqSem, bairros
+    eqCats: EQ_CATS, eqGrupos: EQ_GRUPOS, eqPaineis: PAINEIS_ATENDIMENTO.map((e) => [e.nome, enderecoCurto(e), String(e.bairro || '').trim()]), eqTotal: DIRETORIO_BOA_VISTA.length, eqLigados: eq.reduce((n, l) => n + l.length, 0), eqSem, bairros
   };
 }
 
