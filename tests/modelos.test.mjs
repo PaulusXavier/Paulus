@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { inflateRawSync } from 'node:zlib';
+import { DIRETORIO_BOA_VISTA } from '../shared/diretorio-boa-vista.mjs';
 import { MODELOS_3D, lerPedidoDeModelo, respostaDeModelo, urlDoModelo } from '../shared/modelos.mjs';
 import { escolherHabilidades } from '../shared/habilidades.mjs';
 import { lerTodas } from '../scripts/build-habilidades.mjs';
 import { juntar, construir } from '../scripts/build.mjs';
 import { areaAnelKm2, simplificar, pontoDeRotulo } from '../scripts/montar-mapa-roraima.mjs';
-import { montarDados as montarDadosBV, chave as chaveBV } from '../scripts/montar-mapa-boa-vista.mjs';
+import { montarDados as montarDadosBV, chave as chaveBV, categoriaDoGrupo as categoriaDoGrupoBV } from '../scripts/montar-mapa-boa-vista.mjs';
 
 const RAIZ = new URL('../', import.meta.url);
 const html = (m) => readFileSync(new URL('modelos/' + m.arquivo, RAIZ), 'utf8');
@@ -270,7 +272,8 @@ test('mapa 3D de Boa Vista: bairro é ligado ao lugar só pelo nome (Doutor/Dr.,
 
 test('mapa 3D de Boa Vista: o pedido é reconhecido e não rouba o de Roraima nem confunde com rota ou ajuda', () => {
   for (const t of ['mapa 3d de boa vista', 'me manda o mapa 3D de Boa Vista', 'faça um mapa 3d de boa vista igual ao do sistema solar', 'maquete 3d dos bairros',
-    'mapa de Boa Vista em 3D', 'mapa 3d dos bairros de Boa Vista', 'quero que o aplicativo possa criar um mapa 3d de boa vista semelhante ao do sistema solar']) {
+    'mapa de Boa Vista em 3D', 'mapa 3d dos bairros de Boa Vista', 'quero que o aplicativo possa criar um mapa 3d de boa vista semelhante ao do sistema solar',
+    'mapa 3d boa vista', '3d boa vista', 'boa vista 3d', 'mapa3d boa vista', 'mapa 3d bv', 'mapa 3d da cidade', 'mapa 3d da capital']) {
     const r = lerPedidoDeModelo(t);
     assert.ok(r, t); assert.equal(r.modelo.id, 'mapa-boa-vista', t); assert.equal(r.novoTema, '', t);
   }
@@ -321,4 +324,50 @@ test('mapa 3D de Boa Vista: a aba Dados lê tabela colada (separador, aspas, nú
   const tsv = lerTabela('Bairro\tQtd\nCentro\t3\nCaimbé\t4');
   assert.equal(tsv.linhas.length, 2); assert.equal(juntarTabela(tsv, 0, 1, 'soma', indice).valores.get('caimbe'), 4);
   assert.ok(!/localStorage|sessionStorage|indexedDB/.test(src), 'os dados do usuário não são guardados no navegador');
+});
+
+test('mapa 3D de Boa Vista: equipamentos do diretório ligados ao bairro só pelo nome inteiro, com o resto contado à parte', () => {
+  const d = dadosDoBV();
+  assert.equal(d.eqTotal, DIRETORIO_BOA_VISTA.length);
+  const nos = d.bairros.reduce((n, b) => n + (b.eq || []).length, 0);
+  assert.equal(nos, d.eqLigados); assert.equal(d.eqLigados + d.eqSem.length, d.eqTotal, 'toda unidade ou está num bairro ou está na lista sem bairro');
+  assert.ok(d.eqLigados > 280, 'quase todo o diretório tem bairro');
+  assert.deepEqual(d.eqCats.map((c) => c.id), ['saude', 'educ', 'social', 'seg', 'dir', 'serv']);
+  for (const b of d.bairros) for (const e of b.eq || []) { assert.equal(e.length, 3); assert.ok(d.eqCats.some((c) => c.id === e[1]), e[0]); }
+  const por = (n) => d.bairros.find((b) => b.nome === n);
+  assert.ok(por('Centro').eq.some((e) => e[0] === 'Hospital Coronel Mota' && e[1] === 'saude'));
+  assert.ok(por('13 de Setembro').eq.some((e) => e[0] === 'UBS 13 de Setembro'), '"Treze de Setembro" e "13 de Setembro" são o mesmo bairro');
+  assert.ok(por('Caranã').eq.some((e) => /Pinho Lima/.test(e[0])), 'rede estadual traz só o bairro no endereço');
+  assert.ok(!por('Jardim Caranã').eq || !por('Jardim Caranã').eq.some((e) => /Pinho Lima/.test(e[0])), '"Caranã" não vira "Jardim Caranã"');
+  assert.ok(d.eqSem.some((x) => /Zona Rural/.test(x[3])) && d.eqSem.some((x) => /Farmácia Popular/.test(x[0])), 'zona rural e rede de farmácias ficam sem bairro, sem chute');
+  assert.ok(por('Centro').eq.some((e) => e[0] === 'SEMADS'), 'bairro com CEP no lugar do nome: acha o bairro no endereço');
+  assert.ok(!/\(\d{2}\)\s?\d{4,5}-?\d{4}/.test(JSON.stringify(d.eqSem) + JSON.stringify(d.bairros.map((b) => b.eq))), 'sem telefone');
+  assert.equal(categoriaDoGrupoBV('Clínicas-Escola de Psicologia'), 'saude'); assert.equal(categoriaDoGrupoBV('Rede Municipal - Escolas'), 'educ');
+  assert.equal(categoriaDoGrupoBV('Distritos Policiais'), 'seg'); assert.equal(categoriaDoGrupoBV('grupo novo qualquer'), 'serv');
+  const t = bvHtml();
+  for (const f of ['id="bRazao"', 'id="bImg"', 'id="bFocar"', 'function salvarImagem(', 'function focarEm(', 'rkBusca', 'id="bEquip"', 'id="aba-equip"', 'id="solte"', 'function htmlEquip(', 'function htmlEqBairro(', 'function abrirArquivo(']) assert.ok(t.includes(f), f);
+});
+
+test('mapa 3D de Boa Vista: a aba Dados abre planilha .xlsx (abas, texto, número decimal, acentos) sem biblioteca', async () => {
+  const src = bvHtml(), a = src.indexOf('// <<TABELA-PURA'), b = src.indexOf('// TABELA-PURA>>');
+  const ctx = { TextDecoder, DataView, Array, Math, String, Number, Map };
+  vm.runInNewContext(src.slice(a, b) + '\nthis.f = { lerXlsx, lerTabela, tabelaDeMatriz, detectarColunas, juntarTabela, chaveNome, xmlTexto };', ctx);
+  const { lerXlsx, tabelaDeMatriz, detectarColunas, juntarTabela, chaveNome, xmlTexto } = ctx.f;
+  const buf = new Uint8Array(readFileSync(new URL('tests/mapa-boa-vista-amostra.xlsx', RAIZ)));
+  const r = await lerXlsx(buf, async (x) => new Uint8Array(inflateRawSync(x)));
+  assert.equal(r.abas.map((x) => x.nome).join('|'), 'Famílias|Outra');
+  const t = r.abas[0].tabela;
+  assert.equal(t.cabec.join('|'), 'Bairro|Famílias acompanhadas|Obs'); assert.equal(t.linhas.length, 10);
+  assert.equal(t.linhas[1][1], '74,5', 'decimal do xlsx vira vírgula: "74.5" lido como número brasileiro seria 745');
+  assert.equal(t.linhas[0][2], 'a & b', 'entidade XML desfeita');
+  const d = dadosDoBV(), indice = new Map();
+  d.bairros.forEach((x) => [x.nome].concat(x.al || []).forEach((n) => { const k = chaveNome(n); if (k && !indice.has(k)) indice.set(k, x.id); }));
+  const col = detectarColunas(t, indice); assert.equal(col.colB + ',' + col.colV, '0,1');
+  const j = juntarTabela(t, 0, 1, 'soma', indice);
+  assert.equal(j.valores.get('asa-branca'), 74.5); assert.equal(j.valores.get('caimbe'), 1234); assert.equal(j.valores.get('13-de-setembro'), 33); assert.equal(j.valores.get('silvio-leite'), 12);
+  assert.ok(j.nao.has('Loteamento Novo'));
+  await assert.rejects(() => lerXlsx(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]), async (x) => x), /xlsx/);
+  assert.equal(tabelaDeMatriz([['a', 'b'], ['', '']]).erro !== undefined, true, 'só título, sem dado');
+  assert.equal(tabelaDeMatriz([['Bairro', '', 'V'], ['Centro', '', '3']]).cabec.join('|'), 'Bairro|Coluna 2|V');
+  assert.equal(xmlTexto('a &amp; b &lt;c&gt; &#233;'), 'a & b <c> é');
 });
