@@ -68,6 +68,8 @@ const MAPA_ROTULO = { 'escolas': 'escolas', 'creches e pré-escolas': 'creches e
 // ------------------------------------------------------------------ categorias
 
 const ESTADUAL_ESCOLA = /^(?:cem|ceep|e\.?\s?e\.?\s?i?\.?|col[eé]gio|esc\.)\b/i;
+// "Atendimento CRAS" e "Atendimento CAS" são o painel de atendimento (o endereço onde a pessoa é recebida), não uma unidade a mais: o CRAS e o CAS já estão no diretório com o mesmo endereço.
+export const ehPainelDeAtendimento = (u) => /^Atendimento (?:CRAS|CAS)$/i.test(String((u && u.nome) || '').trim());
 const grupoRe = (re) => (u) => re.test(u.grupo);
 
 // [id, singular, plural, onde aparece na pergunta, predicado sobre a unidade do diretório, categoria do mapa (ou null), aviso]
@@ -124,7 +126,7 @@ function indiceDasFontes(diretorio, mapa) {
   const bairros = new Map(); // chave -> { nome, dir: [], osm: {t, c} | null }
   const pegar = (chave, nome) => { if (!bairros.has(chave)) bairros.set(chave, { nome: NOME_FIXO[chave] || limparNome(nome), dir: [], osm: null }); return bairros.get(chave); };
   for (const u of diretorio) {
-    if (!u || !u.nome) continue;
+    if (!u || !u.nome || ehPainelDeAtendimento(u)) continue;
     const k = normalizar(u.nome);
     if (vistos.has(k)) continue; // a mesma unidade em dois grupos (UBS em "Atenção Básica" e "UBS") conta uma vez
     vistos.add(k);
