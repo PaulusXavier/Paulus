@@ -60,7 +60,7 @@ import { montarMensagens, montarMensagensSaudacao, preferenciasValidas, fichasCo
 import { montarMensagensInterpretacao, lerInterpretacao } from './interpretar.mjs';
 import { pareceProblemaDeCalculo, temNumeroPorExtenso } from '../shared/calculo.mjs';
 import { contasDoPedido, contasDeProva } from '../shared/calculo-mais.mjs';
-import { pedeAnalise, montarMensagensRaciocinio, lerRaciocinio, raciocinioComoTexto, buscaDoRaciocinio, completarAchados, conferirRaciocinio, calibrarSeguranca, exigirRespostaDireta, tipoDeAnalise, disseSemAnalise, montarMensagensReformatar, limparPensamento } from './raciocinar.mjs';
+import { pedeAnalise, montarMensagensRaciocinio, lerRaciocinio, raciocinioComoTexto, buscaDoRaciocinio, completarAchados, conferirRaciocinio, calibrarSeguranca, exigirRespostaDireta, revisarRaciocinio, tipoDeAnalise, disseSemAnalise, montarMensagensReformatar, limparPensamento } from './raciocinar.mjs';
 import { tratarVoz } from './voz.mjs';
 import { externaLigada, chamarExterna, conversaSensivel } from './reserva-externa.mjs';
 import { consultarCota, ehErroDeCota, marcarCotaEsgotada, cotaMarcadaEsgotada, corpoCotaEsgotada } from './cota.mjs';
@@ -829,6 +829,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
             lido = conferirRaciocinio(lido, achados, [fichasComoTexto(fichasRecebidas), baseAppComoTexto(corpo.baseApp), panoramaComoTexto(corpo.panorama), pergunta].concat(hist.map(function (x) { return String((x && x.texto) || ''); })));
             lido = calibrarSeguranca(lido, achados);
             lido = exigirRespostaDireta(lido, pergunta);
+            lido = revisarRaciocinio(lido);
             raciocinio = raciocinioComoTexto(lido);
           }
         } catch (e) { /* sem o esqueleto a IA responde como antes */ }

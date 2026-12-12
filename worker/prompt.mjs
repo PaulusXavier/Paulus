@@ -272,6 +272,7 @@ const BLOCO_RACIOCINIO = `ESQUELETO DE ANÁLISE (<raciocinio>)
 - Responda primeiro ao que a pessoa PERGUNTOU. Pergunta de sim ou não: a primeira frase é "sim", "não" ou "depende de X" (dizendo de quê). Mantenha a conclusão de CAMINHO; só a mude se a fonte ou a conversa a contrariarem, e então diga a correção sem esconder a mudança. Quando FALTA nomear um dado que muda a conclusão, dê a resposta para cada lado ("se X, ...; se Y, ...").
 - Diferencie na resposta o que a norma exige, o que a orientação técnica recomenda e o que depende da prática local, sem tratar recomendação como obrigação.
 - Se o rascunho contrariar a fonte ou a conversa, vale a fonte e a conversa. Linha ATENCAO no rascunho: não use a citação apontada.
+- Linhas que a revisão acrescentou ao rascunho: LEITURA (as fontes não cobrem: diga em uma frase que é boa prática profissional, não norma); CONDICIONAL (dê a resposta para cada lado, "se X, ...; se Y, ..."); ATENCAO sobre participação voluntária ou sobre diagnóstico (corrija o caminho, não repita o erro). Não mostre esses rótulos.
 - Quando houver PERGUNTA e SEGURANCA não for alta, termine com essa pergunta, em uma linha e como a única, depois de ter respondido o que dá para afirmar (nunca responda só com a pergunta).
 - Quando houver ALTERNATIVA, ofereça-a em uma frase como segunda opção, com o que ela custa. Quando houver RISCO, traga o cuidado em uma frase, no ponto da resposta em que ele pesa, sem sermão.`;
 

@@ -365,3 +365,39 @@ export function exigirRespostaDireta(r, pergunta) {
   if (/^DIRETO:/m.test(r.texto)) return r;
   return Object.assign({}, r, { texto: r.texto + '\nDIRETO: a pergunta é de sim ou não; a primeira frase da resposta é "sim", "não" ou "depende de X" (dizendo de quê), antes dos passos.' });
 }
+
+// ------------------------------------------------------------------ revisão final do esqueleto (código, sem chamada extra à IA)
+// A IA às vezes escreve o esqueleto certo e deixa de fora o que a resposta precisa levar. Esta revisão confere o rascunho já lido e acrescenta
+// linhas curtas (LEITURA, PERGUNTA, CONDICIONAL, ATENCAO) que o prompt da resposta já sabe usar. Só acrescenta; nunca apaga nem muda CAMINHO.
+const RE_FALTA_VAZIA = /^(?:nada\b|nenhum|nao ha\b|sem\b)/;
+const RE_ADMITE_LEITURA = /\b(boa pratica|leitura|nao e norma|nao ha norma|nao consta|nada nas fontes|sem norma|pratica profissional|depende do municipio|pratica local)\b/;
+const RE_CONDICIONA_BENEFICIO = /\b(condicion\w+|vincul\w+|exig\w+|obrig\w+|so (?:recebe|mantem|tem)\b)[^.;]{0,60}\b(benef\w*|bolsa|cesta|auxilio)\b[^.;]{0,70}\b(particip\w+|compare\w+|paif|grupo|oficina|atendimento|acompanhamento)|\b(particip\w+|compare\w+|paif|grupo|oficina)\b[^.;]{0,50}\b(para|como condicao para) (?:receber|manter|ter|continuar)\b[^.;]{0,25}\b(benef\w*|bolsa|cesta|auxilio)/;
+const RE_DIAGNOSTICA = /\b(diagnosticar|fechar (?:o )?diagnostico|laudar|emitir (?:um )?laudo|dar (?:o )?diagnostico|diagnostico de)\b/;
+const RE_NEGA_DIAGNOSTICO = /\b(sem|nao|evit\w+|nunca)\b[^.;]{0,25}\b(diagnostic\w+|laud\w+)/;
+
+export function revisarRaciocinio(r) {
+  if (!r || !r.texto || !r.campos || !r.campos.CAMINHO) return r;
+  const c = r.campos, linhas = [];
+  const tem = function (rot) { return new RegExp('^' + rot + ':', 'm').test(r.texto); };
+  const caminho = semAcento(c.CAMINHO), fonte = semAcento(c.FONTE || ''), falta = semAcento(c.FALTA || '');
+  const faltaReal = !!falta && !RE_FALTA_VAZIA.test(falta);
+  const nivel = r.nivel || normalizar(String(c.SEGURANCA || '')).replace(/[^a-z]/g, '');
+  // 1) a fonte não cobre: a resposta tem de dizer que é leitura profissional, e não norma
+  if (/^(?:nada nas fontes|nenhum|nao consta)/.test(fonte) && !RE_ADMITE_LEITURA.test(caminho) && !tem('LEITURA'))
+    linhas.push('LEITURA: as fontes não cobrem este ponto; diga que o caminho é boa prática profissional, não norma, e o que confirmar na norma local.');
+  // 2) falta dado que muda a conclusão e a IA não deixou pergunta: a pergunta sai do próprio FALTA
+  if (faltaReal && !c.PERGUNTA && nivel !== 'alta' && !tem('PERGUNTA')) {
+    const q = String(c.FALTA).replace(/[.;\s]+$/, '').slice(0, 220);
+    linhas.push('PERGUNTA: pode me dizer ' + q.charAt(0).toLowerCase() + q.slice(1) + '?');
+  }
+  // 3) falta dado e a conclusão escolheu um lado em silêncio
+  if (faltaReal && !/\bse\b[^.;]{2,80}[,;:]/.test(caminho) && !/\bdepende\b/.test(caminho) && !tem('CONDICIONAL'))
+    linhas.push('CONDICIONAL: falta um dado que muda a conclusão; dê a resposta para cada lado ("se X, ...; se Y, ..."), não escolha um em silêncio.');
+  // 4) limites éticos que o caminho não pode cruzar
+  if (RE_CONDICIONA_BENEFICIO.test(caminho) && !tem('ATENCAO: participação'))
+    linhas.push('ATENCAO: participação em serviço (PAIF, grupo, oficina) é voluntária; não condicione benefício a comparecer. Corrija o caminho para convite e busca ativa.');
+  if (RE_DIAGNOSTICA.test(caminho) && !RE_NEGA_DIAGNOSTICO.test(caminho) && !tem('ATENCAO: o CRAS'))
+    linhas.push('ATENCAO: o CRAS não diagnostica nem emite laudo; descreva fatos observados e encaminhe à rede (saúde, CREAS) quando for o caso.');
+  if (!linhas.length) return r;
+  return Object.assign({}, r, { texto: (r.texto + '\n' + linhas.join('\n')).slice(0, MAX_RACIOCINIO + 900), revisao: linhas.map(function (l) { return l.split(':')[0]; }) });
+}
