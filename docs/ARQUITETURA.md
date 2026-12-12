@@ -164,6 +164,11 @@ Pergunta de **análise** ("posso/devo", elegibilidade, caso pensado junto, "o qu
 - **Custo:** uma chamada a mais (até 480 tokens, temperatura 0,2) só nessas perguntas. `RACIOCINIO = "desligado"` nas variáveis do Worker pula o passo; `MODELO_RACIOCINIO` troca o modelo do passo.
 - **Falha:** se a IA falhar, vier vazia ou fora do formato, a resposta segue como antes.
 
+**Conferências por código (v0.70.0, sem chamada extra à IA)**
+- **FATOS sem origem:** número que `FATOS` afirma (idade, quantidade, valor) e que a pessoa, a conversa, as fichas e as fontes não trazem vira `ATENCAO` no rascunho e rebaixa `SEGURANCA` "alta" para "media". Número por extenso conta ("três" = 3); 1, 2 e anos ficam de fora.
+- **Sim ou não:** se a pergunta é de sim ou não e `CAMINHO` não abre com sim, não ou depende, o rascunho ganha uma linha `DIRETO` pedindo que a resposta comece assim.
+- **Gatilhos:** "configura", "caracteriza", "é recomendável", "é adequado", "avalie", "interprete", "justifique", "priorize", "indício de", "suspeita de" e "hipótese" também acionam a análise (definição continua sem).
+
 **Melhorias da v0.9.2**
 - **Mais campos:** além de fato, fonte, exceção, o que falta e caminho, o esqueleto traz `ALTERNATIVA` (o outro caminho razoável e o que ele custa) e `RISCO` (o cuidado ético ou legal que não pode se perder). A resposta final oferece a alternativa em uma frase e traz o cuidado no ponto em que ele pesa. A IA também testa a própria conclusão ("e se o contrário fosse verdade?", "e se a família recusar?") e segue uma ordem de peso das fontes (conversa, lei ou decreto, orientação técnica, leitura profissional).
 - **Segunda busca:** quando as normas lidas não cobrem a pergunta, o passo devolve `BUSCA` (2 a 6 palavras-chave, sem dado de pessoa). O Worker busca de novo e junta até 2 trechos novos às normas que a resposta final vai ler, e as fontes mostradas acompanham.
