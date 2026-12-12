@@ -1203,7 +1203,10 @@ function tabelaDeMatriz(todas) {
   let larg = 0; lin.forEach((r) => { for (let i = r.length - 1; i >= 0; i--) if (!vazio(r[i])) { larg = Math.max(larg, i + 1); break; } });
   const cell = (r, i) => (r[i] == null ? "" : String(r[i]).trim());
   const cabec = Array.from({ length: larg }, (_, i) => cell(lin[0], i) || "Coluna " + (i + 1));
-  return { cabec: cabec, linhas: lin.slice(1).map((r) => cabec.map((_, i) => cell(r, i))) };
+  let dados = lin.slice(1); const hk = cabec.map((_, i) => cell(lin[0], i)).join("|");
+  dados = dados.filter((r) => cabec.map((_, i) => cell(r, i)).join("|") !== hk);                                   // cabeçalho repetido (relatório com um bloco por unidade)
+  if (cont(lin[0]) >= 10) dados = dados.filter((r) => cont(r) > 2);                                                 // título, filtros e notas de rodapé de relatório ("UF: RR", "1) Para famílias...") não são linhas de dados
+  return { cabec: cabec, linhas: dados.map((r) => cabec.map((_, i) => cell(r, i))) };
 }
 function lerTabela(texto) {
   const linhas = String(texto || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
@@ -1444,6 +1447,128 @@ function camadasSugeridas(tab, max) {
   });
   return out.slice(0, max || 40);
 }
+// ---- Excel antigo (.xls = contêiner OLE2 + BIFF8), sem bibliotecas
+function oleFluxo(b, nomes) {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), u32 = (o) => dv.getUint32(o, true);
+  if (b.length < 512 || u32(0) !== 0xE011CFD0) throw new Error("Esse .xls não é um arquivo do Excel válido.");
+  const ss = 1 << dv.getUint16(30, true), ms = 1 << dv.getUint16(32, true), nFat = u32(44), dirIni = u32(48), corte = u32(56), mfIni = u32(60), nMf = u32(64);
+  let difIni = u32(68); const nDif = u32(72), FIM = 0xFFFFFFFE;
+  const sec = (i) => 512 + i * ss, fatSec = [];
+  for (let i = 0; i < 109 && fatSec.length < nFat; i++) { const s = u32(76 + 4 * i); if (s < 0xFFFFFFFA) fatSec.push(s); }
+  for (let d = 0, p = difIni; d < nDif && p < 0xFFFFFFFA; d++) {
+    for (let i = 0; i < ss / 4 - 1 && fatSec.length < nFat; i++) { const s = u32(sec(p) + 4 * i); if (s < 0xFFFFFFFA) fatSec.push(s); }
+    p = u32(sec(p) + ss - 4);
+  }
+  const fat = []; fatSec.forEach((s) => { for (let i = 0; i < ss / 4; i++) fat.push(u32(sec(s) + 4 * i)); });
+  const cadeia = (ini, tab) => { const r = []; for (let s = ini, n = 0; s < 0xFFFFFFFA && n <= tab.length; s = tab[s], n++) r.push(s); return r; };
+  const ler = (ini, tam) => {
+    const o = new Uint8Array(tam), ch = cadeia(ini, fat); let k = 0;
+    for (const s of ch) { if (k >= tam) break; const n = Math.min(ss, tam - k); o.set(b.subarray(sec(s), sec(s) + n), k); k += n; }
+    return o;
+  };
+  const dirB = (() => { const ch = cadeia(dirIni, fat), o = new Uint8Array(ch.length * ss); ch.forEach((s, i) => o.set(b.subarray(sec(s), sec(s) + ss), i * ss)); return o; })();
+  const dd = new DataView(dirB.buffer), ents = [];
+  for (let o = 0; o + 128 <= dirB.length; o += 128) {
+    const nl = dd.getUint16(o + 64, true); let nome = ""; for (let i = 0; i < nl / 2 - 1; i++) nome += String.fromCharCode(dd.getUint16(o + 2 * i, true));
+    ents.push({ nome: nome, tipo: dirB[o + 66], ini: dd.getUint32(o + 116, true), tam: dd.getUint32(o + 120, true) });
+  }
+  const e = nomes.map((n) => ents.find((x) => x.tipo === 2 && x.nome === n)).find(Boolean);
+  if (!e) throw new Error("Não achei a planilha dentro do .xls (arquivo protegido por senha ou de outro programa?).");
+  if (e.tam >= corte) return ler(e.ini, e.tam);
+  const raiz = ents[0], mini = ler(raiz.ini, raiz.tam), mfat = [];
+  for (const s of cadeia(mfIni, fat)) for (let i = 0; i < ss / 4; i++) mfat.push(u32(sec(s) + 4 * i));
+  const o = new Uint8Array(e.tam); let k = 0;
+  for (const s of cadeia(e.ini, mfat)) { if (k >= e.tam) break; const n = Math.min(ms, e.tam - k); o.set(mini.subarray(s * ms, s * ms + n), k); k += n; }
+  return o;
+}
+function lerXls(bytes) {
+  const w = oleFluxo(bytes, ["Workbook", "Book"]), dv = new DataView(w.buffer, w.byteOffset, w.byteLength);
+  const u16 = (o) => dv.getUint16(o, true), u32 = (o) => dv.getUint32(o, true), f64 = (o) => dv.getFloat64(o, true);
+  // registros (com os CONTINUE já emendados em "partes", porque as cadeias da SST atravessam a emenda)
+  const regs = [];
+  for (let o = 0; o + 4 <= w.length;) { const id = u16(o), n = u16(o + 2); if (o + 4 + n > w.length) break; regs.push({ id: id, o: o + 4, n: n, partes: null }); o += 4 + n; }
+  const lat1 = (o, n) => { let s = ""; for (let i = 0; i < n; i++) s += String.fromCharCode(w[o + i]); return s; };
+  const u16s = (o, n) => { let s = ""; for (let i = 0; i < n; i++) s += String.fromCharCode(u16(o + 2 * i)); return s; };
+  // BOF do livro
+  if (!regs.length || regs[0].id !== 0x809) throw new Error("Esse .xls é de uma versão muito antiga do Excel (anterior a 97): abra no Excel e salve como .xlsx.");
+  if (u16(regs[0].o) < 0x600) throw new Error("Esse .xls é de uma versão muito antiga do Excel (anterior a 97): abra no Excel e salve como .xlsx.");
+  let datemode = 0; const folhas = [], fmts = {}, xfs = [], sst = [];
+  for (let i = 0; i < regs.length; i++) {
+    const r = regs[i];
+    if (r.id === 0x22) datemode = u16(r.o);
+    else if (r.id === 0x85) { const cch = w[r.o + 6], z = w[r.o + 7] & 1; folhas.push({ off: u32(r.o), estado: w[r.o + 4], tipo: w[r.o + 5], nome: z ? u16s(r.o + 8, cch) : lat1(r.o + 8, cch) }); }
+    else if (r.id === 0x41E) { const cch = u16(r.o + 2), z = w[r.o + 4] & 1; fmts[u16(r.o)] = z ? u16s(r.o + 5, cch) : lat1(r.o + 5, cch); }
+    else if (r.id === 0xE0) xfs.push(u16(r.o + 2));
+    else if (r.id === 0xFC) {
+      const partes = [{ o: r.o, n: r.n }]; let j = i + 1; while (j < regs.length && regs[j].id === 0x3C) { partes.push({ o: regs[j].o, n: regs[j].n }); j++; }
+      const nUn = u32(r.o + 4); let pi = 0, p = r.o + 8;
+      const fimP = () => partes[pi].o + partes[pi].n;
+      const prox = () => { pi++; p = partes[pi].o; };
+      const garante = () => { if (p >= fimP() && pi + 1 < partes.length) prox(); };
+      for (let k = 0; k < nUn; k++) {
+        garante(); if (pi >= partes.length || p >= fimP()) break;
+        let cch = u16(p), fl = w[p + 2]; p += 3; let nRt = 0, ext = 0;
+        if (fl & 8) { nRt = u16(p); p += 2; } if (fl & 4) { ext = u32(p); p += 4; }
+        let s = "", falta = cch, z = fl & 1;
+        while (falta > 0) {
+          if (p >= fimP()) { if (pi + 1 >= partes.length) break; prox(); z = w[p] & 1; p++; }   // cadeia cortada pelo CONTINUE: o primeiro byte novo repete a marca de largura
+          const disp = fimP() - p, bytes = z ? 2 : 1, nc = Math.min(falta, Math.floor(disp / bytes)); if (nc <= 0) { if (disp <= 0) continue; break; }
+          s += z ? u16s(p, nc) : lat1(p, nc); p += nc * bytes; falta -= nc;
+        }
+        let pula = nRt * 4 + ext;
+        while (pula > 0) { if (p >= fimP()) { if (pi + 1 >= partes.length) break; prox(); } const n = Math.min(pula, fimP() - p); p += n; pula -= n; }
+        sst.push(s);
+      }
+    }
+    else if (r.id === 0x0A) break;
+  }
+  const FMT_DATA = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
+  const ehData = (xf) => {
+    const f = xfs[xf]; if (f == null) return false; if (FMT_DATA.has(f)) return true; if (f < 164 || fmts[f] == null) return false;
+    return /[dmyhs]/i.test(fmts[f].replace(/"[^"]*"|\[[^\]]*\]|\\./g, "").replace(/General/gi, ""));
+  };
+  const dd = (n) => (n < 10 ? "0" : "") + n;
+  const data = (v) => {
+    if (!(v >= 0)) return String(v);
+    let d = Math.floor(v), fr = v - d, seg = Math.round(fr * 86400); if (seg >= 86400) { seg -= 86400; d++; }
+    if (datemode === 0 && d < 61) d += 1;                         // o Excel conta 29/02/1900 que não existiu
+    const t = new Date(Date.UTC(datemode ? 1904 : 1899, datemode ? 0 : 11, datemode ? 1 : 30) + d * 864e5), hm = seg ? " " + dd(Math.floor(seg / 3600)) + ":" + dd(Math.floor(seg / 60) % 60) : "";
+    return d === 0 ? (seg ? dd(Math.floor(seg / 3600)) + ":" + dd(Math.floor(seg / 60) % 60) : "") : dd(t.getUTCDate()) + "/" + dd(t.getUTCMonth() + 1) + "/" + t.getUTCFullYear() + hm;
+  };
+  const num = (v, xf) => (ehData(xf) ? data(v) : Number.isInteger(v) ? String(v) : String(+v.toPrecision(15)));
+  const rk = (o) => { const x = u32(o); let v; if (x & 2) v = x >> 2; else { const t = new DataView(new ArrayBuffer(8)); t.setUint32(4, x & 0xFFFFFFFC, true); v = t.getFloat64(0, true); } return x & 1 ? v / 100 : v; };
+  const ERRO = { 0: "", 7: "", 15: "", 23: "", 29: "", 36: "", 42: "" };
+  const abas = [];
+  for (const fo of folhas) {
+    if (fo.tipo !== 0) continue;
+    const mat = []; const pos = (r, c, v) => { if (r > 65535 || c > 255) return; (mat[r] = mat[r] || [])[c] = v; };
+    let i = regs.findIndex((r) => r.o - 4 === fo.off); if (i < 0) continue;
+    let prof = 0, ultF = null;
+    for (i++; i < regs.length; i++) {
+      const r = regs[i], o = r.o;
+      if (r.id === 0x809) { prof++; continue; }
+      if (r.id === 0x0A) { if (prof === 0) break; prof--; continue; }
+      if (prof) continue;
+      if (r.id === 0xFD) pos(u16(o), u16(o + 2), sst[u32(o + 6)] || "");
+      else if (r.id === 0x203) pos(u16(o), u16(o + 2), num(f64(o + 6), u16(o + 4)));
+      else if (r.id === 0x27E) pos(u16(o), u16(o + 2), num(rk(o + 6), u16(o + 4)));
+      else if (r.id === 0xBD) { const rw = u16(o), c0 = u16(o + 2), c1 = u16(o + r.n - 2); for (let c = c0; c <= c1; c++) { const q = o + 4 + (c - c0) * 6; pos(rw, c, num(rk(q + 2), u16(q))); } }
+      else if (r.id === 0x204) { const cch = u16(o + 6), z = w[o + 8] & 1; pos(u16(o), u16(o + 2), z ? u16s(o + 9, cch) : lat1(o + 9, cch)); }
+      else if (r.id === 0x205) { pos(u16(o), u16(o + 2), w[o + 7] ? "" : w[o + 6] ? "VERDADEIRO" : "FALSO"); }
+      else if (r.id === 0x06) {
+        const rw = u16(o), c = u16(o + 2);
+        if (u16(o + 6 + 6) === 0xFFFF) {
+          const t = w[o + 6];
+          if (t === 0) ultF = [rw, c]; else if (t === 1) pos(rw, c, w[o + 8] ? "VERDADEIRO" : "FALSO"); else pos(rw, c, "");
+        } else pos(rw, c, num(f64(o + 6), u16(o + 4)));
+      }
+      else if (r.id === 0x207 && ultF) { const cch = u16(o), z = w[o + 2] & 1; pos(ultF[0], ultF[1], z ? u16s(o + 3, cch) : lat1(o + 3, cch)); ultF = null; }
+    }
+    abas.push({ nome: fo.nome || "Planilha", oculta: fo.estado !== 0, tabela: tabelaDeMatriz(Array.from(mat, (r) => (r ? Array.from(r, (x) => (x == null ? "" : x)) : []))) });
+  }
+  if (!abas.length) throw new Error("O arquivo não tem planilha.");
+  return { abas: abas };
+}
 // TABELA-PURA>>
 
 const INDICE = new Map();
@@ -1521,10 +1646,10 @@ function textoDoArquivo(buf) {                                   // CSV do Excel
 }
 async function abrirArquivo(f) {
   try {
-    if (/\.xls$/i.test(f.name)) throw new Error("Esse é o Excel antigo (.xls): salve como .xlsx ou CSV, ou copie as células e cole.");
-    const buf = await f.arrayBuffer();
-    if (/\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type)) {
-      const r = await lerXlsx(new Uint8Array(buf), inflar);
+        const buf = await f.arrayBuffer();
+    const ole = new Uint8Array(buf.slice(0, 4)).join() === "208,207,17,224";   // .xls antigo começa com a assinatura D0 CF 11 E0
+    if (ole || /\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type)) {
+      const r = ole ? lerXls(new Uint8Array(buf)) : await lerXlsx(new Uint8Array(buf), inflar);
       if (!r.abas.length) throw new Error("O arquivo não tem planilha visível.");
       TAB.pontes = construirPontes(r.abas.map((x) => x.tabela), INDICE);
       TAB.resumo = r.abas.map((x) => { if (x.tabela.erro) return { ok: 0, total: 0 }; const l = localizarTabela(x.tabela, ctxLoc(), null); return { ok: l.ok, total: l.total }; });
