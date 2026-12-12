@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pedeAnalise, lerRaciocinio, montarMensagensRaciocinio, buscaDoRaciocinio, completarAchados, conferirRaciocinio } from '../worker/raciocinar.mjs';
+import { pedeAnalise, lerRaciocinio, montarMensagensRaciocinio, buscaDoRaciocinio, completarAchados, conferirRaciocinio, fatosSemOrigem, exigirRespostaDireta, calibrarSeguranca } from '../worker/raciocinar.mjs';
 import { criarManipulador } from '../worker/handler.mjs';
 import { APPS } from '../worker/apps.mjs';
 import { montarMensagens } from '../worker/prompt.mjs';
@@ -293,4 +293,31 @@ test('pedeAnalise: pergunta informativa não dispara análise; com dilema, dispa
   assert.equal(pedeAnalise('preciso do CPF de todos da família?', 'normal'), false);
   assert.equal(pedeAnalise('posso negar um benefício eventual para uma família com renda alta?', 'normal'), true);
   assert.equal(pedeAnalise('como lidar com uma família que se recusa ao acompanhamento?', 'normal'), true);
+});
+
+test('FATOS: número que a pessoa não disse vira ATENCAO e rebaixa "alta"; número dito (inclusive por extenso) passa', () => {
+  const achados = [{ trecho: { referencia: 'art. 1', titulo: 'x', norma: 'y', texto: 'texto sem número' } }];
+  const texto = 'FATOS: mãe com 4 filhos e 35 anos, renda 1.200\nFONTE: art. 1\nCAMINHO: acolher\nSEGURANCA: alta';
+  const c = conferirRaciocinio(lerRaciocinio(texto), achados, ['tenho uma mãe com três filhos e renda de 1200 por mês']);
+  assert.deepEqual(c.fatosSem, ['4', '35']);                            // "três" é 3, não 4; ninguém falou 35
+  assert.match(c.texto, /ATENCAO: FATOS traz 4, 35/);
+  assert.equal(calibrarSeguranca(c, achados).nivel, 'media');
+  const ok = conferirRaciocinio(lerRaciocinio(texto), achados, ['mãe com quatro filhos, 35 anos, renda R$ 1.200,00']);
+  assert.deepEqual(ok.fatosSem, []);
+  assert.doesNotMatch(ok.texto, /ATENCAO/);
+  assert.deepEqual(fatosSemOrigem(lerRaciocinio('FATOS: em 2026, 1 filha e 2 netos\nCAMINHO: x'), ['sem números']), []); // ano, 1 e 2 não contam
+});
+
+test('pergunta de sim ou não: conclusão que não abre direto ganha a linha DIRETO; a que já abre, não', () => {
+  const frouxa = lerRaciocinio('FATOS: a\nFONTE: b\nCAMINHO: acolher e registrar como atendimento\nSEGURANCA: media');
+  assert.match(exigirRespostaDireta(frouxa, 'posso registrar isso como visita?').texto, /DIRETO: .*"sim", "não" ou "depende de X"/);
+  assert.doesNotMatch(exigirRespostaDireta(frouxa, 'como organizar o grupo de idosos?').texto, /DIRETO/);
+  const direta = lerRaciocinio('FATOS: a\nFONTE: b\nCAMINHO: Não, registre como acolhida\nSEGURANCA: media');
+  assert.doesNotMatch(exigirRespostaDireta(direta, 'posso registrar isso como visita?').texto, /DIRETO/);
+});
+
+test('pedeAnalise: "configura", "é recomendável", "avalie" pedem análise; definição continua sem', () => {
+  assert.equal(pedeAnalise('Esse relato de uma criança sozinha em casa configura negligência para fins de notificação?', 'normal'), true);
+  assert.equal(pedeAnalise('É recomendável manter o grupo de convivência aberto para novos usuários durante o ano?', 'normal'), true);
+  assert.equal(pedeAnalise('O que é negligência segundo o ECA?', 'normal'), false);
 });
