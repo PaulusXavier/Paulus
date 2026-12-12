@@ -248,7 +248,7 @@ const METRICAS = {
   equip:  { nome: "Equipamentos públicos", curto: "equipamentos", get: (m) => nEq(m) || null, fmt: (v) => nf(v) + (v === 1 ? " equipamento" : " equipamentos"), esc: "raiz", sem: "nenhum equipamento do diretório ligado" },
   eqkm:   { nome: "Equipamentos por km²", curto: "equipamentos por km²", get: (m) => (nEq(m) ? nEq(m) / m.areaKm2 : null), fmt: (v) => nd(v, 1) + " por km²", esc: "raiz", sem: "nenhum equipamento do diretório ligado" },
   razao:  { nome: "Meus dados por equipamento", curto: "dados por equipamento", get: (m) => (m.meus != null && nEq(m) ? m.meus / nEq(m) : null), fmt: (v) => fmtNum(v) + " por equipamento", esc: "raiz", sem: "sem valor na tabela ou sem equipamento no bairro" },
-  meus:   { nome: "Meus dados", curto: "meus dados", get: (m) => m.meus, fmt: (v) => fmtNum(v), esc: "meus", sem: "sem valor na tabela" }
+  meus:   { nome: "Meus dados", curto: "meus dados", get: (m) => m.meus, fmt: (v) => fmtNum(v) + (TAB.sufixo || ""), esc: "meus", sem: "sem valor na tabela" }
 };
 function nomeEquip() {
   const sf = EQF.cat ? " · " + EQ_NOME[EQF.cat] : "";
@@ -885,7 +885,7 @@ function htmlFicha() {
   h += '<div class="passos"><button class="btn" id="limpaSel">Ver a cidade</button></div>';
   return h;
 }
-const COR_EQ = { saude: "#fda4af", educ: "#7ab8ff", social: "#6ee7b7", seg: "#ffca6b", just: "#f0abfc", dir: "#c4b5fd", trab: "#fdba74", doc: "#5eead4", serv: "#9eb0cf" };
+const COR_EQ = { saude: "#fda4af", educ: "#7ab8ff", social: "#6ee7b7", seg: "#ffca6b", just: "#f0abfc", dir: "#c4b5fd", trab: "#bef264", doc: "#67e8f9", serv: "#9eb0cf" };
 function htmlEqBairro(m) {
   let h = "<h3>Equipamentos públicos neste bairro</h3>";
   if (!m.eq.length) return h + '<p class="nao-achados">Nenhuma unidade do diretório está ligada a este bairro. Não quer dizer que não haja serviço: o diretório não é completo e algumas unidades não trazem o bairro no endereço.</p>';
@@ -907,7 +907,7 @@ function htmlEquipChips() {
   const el = $("eqChips"); if (!el) return;
   const tot = M.reduce((s, m) => s + m.eq.length, 0);
   el.innerHTML = '<button class="btn' + (EQF.cat ? "" : " on") + '" data-cat="">Todos ' + tot + "</button>"
-    + EQ_CATS.map((c) => '<button class="btn' + (EQF.cat === c.id ? " on" : "") + '" data-cat="' + c.id + '">' + esc(c.nome) + " " + M.reduce((s, m) => s + (m.eqc[c.id] || 0), 0) + "</button>").join("");
+    + EQ_CATS.map((c) => '<button class="btn' + (EQF.cat === c.id ? " on" : "") + '" data-cat="' + c.id + '" title="' + esc(c.nome) + '"><i class="pt" style="background:' + COR_EQ[c.id] + '"></i>' + esc(c.curto || c.nome) + " " + M.reduce((s, m) => s + (m.eqc[c.id] || 0), 0) + "</button>").join("");
   el.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => { EQF.cat = b.dataset.cat; nomeEquip(); mudarMetrica(metrica === "eqkm" || metrica === "razao" ? metrica : "equip"); htmlEquipLista(); }));
 }
 function htmlEquipLista() {
@@ -923,6 +923,9 @@ function htmlEquip(c) {
     + '<details class="sem"><summary>Sem bairro no mapa (' + DADOS.eqSem.length + ")</summary>"
     + DADOS.eqSem.map((x) => '<div class="eqitem sem">' + esc(x[0]) + "<span>" + esc(EQ_NOME[x[1]]) + (x[3] ? " · " + esc(x[3]) : "") + (x[2] ? " · " + esc(x[2]) : "") + "</span></div>").join("")
     + '<p class="nao-achados">Zona rural, comunidades indígenas, conjuntos e loteamentos sem contorno próprio, e serviços que atendem a cidade toda. Ficam de fora do mapa em vez de serem postos num bairro por chute.</p></details>'
+    + ((DADOS.eqPaineis || []).length ? '<details class="sem"><summary>Painéis de atendimento (' + DADOS.eqPaineis.length + ") · não contam como equipamento</summary>"
+      + DADOS.eqPaineis.map((x) => '<div class="eqitem sem">' + esc(x[0]) + "<span>" + (x[2] ? esc(x[2]) + " · " : "") + esc(x[1]) + "</span></div>").join("")
+      + '<p class="nao-achados">É o endereço onde a pessoa é atendida no CRAS ou no CAS. A unidade em si já está contada acima, com o mesmo endereço; por isso o painel não soma de novo.</p></details>' : "")
     + '<div class="aviso">' + esc(AVISO_EQ) + "</div>";
   htmlEquipChips(); htmlEquipLista();
   $("eqQtd").addEventListener("click", () => { mudarMetrica("equip"); $("eqQtd").classList.add("on"); $("eqKm").classList.remove("on"); });
@@ -966,9 +969,17 @@ function dividirLinha(l, d) {
   r.push(c.trim()); return r;
 }
 function tabelaDeMatriz(todas) {
-  const lin = todas.filter((r) => r && r.some((c) => String(c == null ? "" : c).trim() !== ""));
+  const vazio = (x) => String(x == null ? "" : x).trim() === "";
+  let lin = todas.filter((r) => r && r.some((c) => !vazio(c)));
   if (lin.length < 2) return { erro: "Preciso de uma linha de títulos e pelo menos uma linha de dados." };
-  let larg = 0; lin.forEach((r) => { for (let i = r.length - 1; i >= 0; i--) if (String(r[i] == null ? "" : r[i]).trim() !== "") { larg = Math.max(larg, i + 1); break; } });
+  // planilhas reais começam com título, logotipo ou linha em branco: o cabeçalho é a primeira linha larga, de texto
+  const cont = (r) => r.filter((c) => !vazio(c)).length, ehNum = (c) => /^[-\d.,\s%R$]+$/.test(String(c).trim()) && /\d/.test(String(c));
+  const topo = lin.slice(0, 12), mx = Math.max.apply(null, topo.map(cont)); let ih = 0;
+  for (let i = 0; i < topo.length && i < lin.length - 1; i++) { const n = cont(topo[i]); if (n >= 0.6 * mx && topo[i].filter((c) => !vazio(c) && !ehNum(c)).length >= 0.8 * n) { ih = i; break; } }
+  const txt = (r) => r.filter((c) => !vazio(c) && !ehNum(c)).length;        // linha de totais acima do cabeçalho de verdade: se a próxima linha de texto é bem mais larga, o cabeçalho é ela
+  if (txt(topo[ih]) >= 5) for (let i = ih + 1; i < Math.min(ih + 4, topo.length - 1); i++) if (txt(topo[i]) > 1.05 * txt(topo[ih])) { ih = i; break; }
+  lin = lin.slice(ih);
+  let larg = 0; lin.forEach((r) => { for (let i = r.length - 1; i >= 0; i--) if (!vazio(r[i])) { larg = Math.max(larg, i + 1); break; } });
   const cell = (r, i) => (r[i] == null ? "" : String(r[i]).trim());
   const cabec = Array.from({ length: larg }, (_, i) => cell(lin[0], i) || "Coluna " + (i + 1));
   return { cabec: cabec, linhas: lin.slice(1).map((r) => cabec.map((_, i) => cell(r, i))) };
@@ -981,7 +992,7 @@ function lerTabela(texto) {
   return tabelaDeMatriz(linhas.map((l) => dividirLinha(l, melhor ? d : "\u0000")));
 }
 function numero(s) {
-  let t = String(s == null ? "" : s).replace(/[\s ]|R\$|%/g, "");
+  let t = String(s == null ? "" : s).replace(/[\s ]|R\$|%/g, "").replace(/(?:anos?|meses|mes)$/i, "");
   if (!/^-?[\d.,]+$/.test(t) || !/\d/.test(t)) return null;
   const v = t.indexOf(","), p = t.indexOf(".");
   if (v >= 0 && p >= 0) t = t.lastIndexOf(",") > t.lastIndexOf(".") ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
@@ -1060,7 +1071,7 @@ async function lerXlsx(b, inflar) {
   if (sx) (sx.match(/<si\b[\s\S]*?<\/si>/g) || []).forEach((si) => { ss.push(xmlTextos(si.replace(/<rPh\b[\s\S]*?<\/rPh>/g, ""))); });
   const abas = [];
   for (const tag of (wb.match(/<sheet\b[^>]*>/g) || [])) {
-    if (/hidden/i.test(xmlAttr(tag, "state"))) continue;
+    const oculta = /hidden/i.test(xmlAttr(tag, "state"));
     let t = alvo[xmlAttr(tag, "r:id")]; if (!t) continue;
     t = /^\//.test(t) ? t.slice(1) : "xl/" + t.replace(/^\.\//, "");
     const xml = await zipLer(b, z, t, inflar); if (xml == null) continue;
@@ -1070,20 +1081,157 @@ async function lerXlsx(b, inflar) {
       while ((m = re.exec(row))) {
         const ty = xmlAttr(m[1], "t"), body = m[2] || "", ci = colunaDe(xmlAttr(m[1], "r")), col = ci >= 0 ? ci : lin.length; let v = "";
         if (ty === "inlineStr") v = xmlTextos(body);
-        else { const vv = /<v>([\s\S]*?)<\/v>/.exec(body), raw = vv ? vv[1] : ""; v = ty === "s" ? (ss[+raw] || "") : ty === "b" ? (raw === "1" ? "VERDADEIRO" : "FALSO") : (ty === "str" || ty === "e") ? xmlTexto(raw) : raw === "" ? "" : numeroXlsx(raw); }
+        else { const vv = /<v>([\s\S]*?)<\/v>/.exec(body), raw = vv ? vv[1] : ""; v = ty === "s" ? (ss[+raw] || "") : ty === "b" ? (raw === "1" ? "VERDADEIRO" : "FALSO") : ty === "e" ? "" : ty === "str" ? xmlTexto(raw) : raw === "" ? "" : numeroXlsx(raw); }
         lin[col] = v;
       }
       mat[rn > 0 ? rn - 1 : mat.length] = Array.from(lin, (x) => (x == null ? "" : x));
     });
-    abas.push({ nome: xmlAttr(tag, "name") || "Planilha", tabela: tabelaDeMatriz(Array.from(mat, (r) => r || [])) });
+    abas.push({ nome: xmlAttr(tag, "name") || "Planilha", oculta: oculta, tabela: tabelaDeMatriz(Array.from(mat, (r) => r || [])) });
   }
   return { abas: abas };
+}
+
+// ---- ligar cada LINHA a um bairro, do jeito que der: coluna de bairro, bairro dentro do endereço, nome de pessoa já visto em outra aba, nome da escola/unidade
+function chaveTexto(s) { return String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+const PARADA_UNID = new Set("escola esc municipal mun estadual est ee em e m cem ceem ceep de da do dos das educacao educacional infantil inf nucleo creche creches prof profa professor professora dr dra colegio col ensino medio fundamental boa vista".split(" "));
+function tokensUnidade(s) { const t = new Set(); chaveTexto(s).split(" ").forEach((x) => { if (x && !PARADA_UNID.has(x)) t.add(x); }); return t; }
+// unidades: [{ id: bairro, nome, tk: Set }]; devolve o id do bairro da unidade que tem os mesmos nomes próprios, ou null se não houver uma só candidata clara
+function acharUnidade(valor, unidades, memo) {
+  const k = chaveTexto(valor); if (!k) return null;
+  if (memo && memo.has(k)) return memo.get(k);
+  const tv = tokensUnidade(valor); let melhor = null, mSc = 0, empate = false;
+  if (tv.size) for (const u of unidades) {
+    let it = 0; tv.forEach((x) => { if (u.tk.has(x)) it++; });
+    if (!it) continue;
+    const sc = it / (tv.size + u.tk.size - it);
+    if (sc > mSc + 1e-9) { mSc = sc; melhor = u; empate = false; } else if (Math.abs(sc - mSc) < 1e-9 && melhor && u.id !== melhor.id) empate = true;
+  }
+  let comum = 0; if (melhor) tv.forEach((x) => { if (melhor.tk.has(x)) comum++; });
+  const r = melhor && !empate && (mSc >= 0.6 && (tv.size > 1 || melhor.tk.size === 1) || mSc >= 0.5 && comum >= 2) ? melhor.id : null;   // 2+ nomes próprios iguais bastam (a grafia do sobrenome varia entre as fichas)
+  if (memo) memo.set(k, r); return r;
+}
+function achaColunaBairro(tab, indice) {
+  let melhor = null;
+  tab.cabec.forEach((h, c) => {
+    let cheias = 0, ok = 0; tab.linhas.forEach((r) => { const v = String(r[c]).trim(); if (!v) return; cheias++; if (indice.has(chaveNome(v))) ok++; });
+    const bonus = /bairro/i.test(h) ? 1 : 0;
+    if (ok >= 1 && (ok >= 0.3 * cheias || bonus)) { const sc = ok + bonus * 100000; if (!melhor || sc > melhor.sc) melhor = { col: c, ok: ok, cheias: cheias, sc: sc }; }
+  });
+  return melhor;
+}
+const RE_NOME_COL = /(^|[^a-z])(nome|respons[aá]ve(?:l|is)|dependentes?|aluno|crian[cç]a|benefici[aá]ri[oa]|pessoa|titular)([^a-z]|$)/i;
+function colunasDeNome(tab) {
+  return tab.cabec.map((h, c) => c).filter((c) => RE_NOME_COL.test(tab.cabec[c]) && tab.linhas.filter((r) => /\S+\s+\S+/.test(r[c])).length >= 0.3 * tab.linhas.length);
+}
+// pontes: nome (sem acento/maiúscula) -> bairro, tirado das abas que já têm coluna de bairro; ajuda a abas só com nomes (responsáveis, oficinas)
+function construirPontes(tabelas, indice) {
+  const pontes = new Map();
+  tabelas.forEach((tab) => {
+    if (!tab || tab.erro) return;
+    const cb = achaColunaBairro(tab, indice); if (!cb) return;
+    const cn = colunasDeNome(tab);
+    tab.linhas.forEach((r) => {
+      const id = indice.get(chaveNome(r[cb.col])); if (id == null) return;
+      cn.forEach((c) => { const k = chaveTexto(r[c]); if (k.length >= 6 && /\s/.test(k) && !pontes.has(k)) pontes.set(k, id); });
+    });
+  });
+  return pontes;
+}
+function achaColunaNome(tab, pontes) {
+  if (!pontes || !pontes.size) return -1;
+  let melhor = -1, mh = 0;
+  colunasDeNome(tab).forEach((c) => { let h = 0, ch = 0; tab.linhas.forEach((r) => { const k = chaveTexto(r[c]); if (!k) return; ch++; if (pontes.has(k)) h++; }); if (h >= Math.min(5, Math.ceil(0.5 * ch)) && h >= 0.2 * ch && h > mh) { mh = h; melhor = c; } });
+  return melhor;
+}
+function achaColunaUnidade(tab, unidades, memo) {
+  let melhor = -1, mh = 0;
+  tab.cabec.forEach((h, c) => {
+    if (!/escola|unidade|servi[cç]o|equipamento|creche|institui[cç]/i.test(h)) return;
+    let n = 0; tab.linhas.forEach((r) => { if (acharUnidade(r[c], unidades, memo) != null) n++; });
+    if (n >= 3 && n > mh) { mh = n; melhor = c; }
+  });
+  return melhor;
+}
+function bairroNoTexto(texto, chaves) {
+  const t = " " + chaveTexto(texto) + " "; if (t.length < 4) return null;
+  for (const x of chaves) if (t.indexOf(" " + x[0] + " ") >= 0) return x[1];
+  return null;
+}
+// ctx: { indice, pontes, unidades, chaves (de bairro, as mais longas primeiro, para achar no endereço), memo }
+// modo: { tipo: "auto" | "bairro" | "nome" | "unidade", col }
+function localizarTabela(tab, ctx, modo) {
+  modo = modo || { tipo: "auto", col: -1 };
+  const n = tab.linhas.length, ids = new Array(n).fill(null), rot = new Array(n).fill(""), via = new Array(n).fill("");
+  const cb = modo.tipo === "bairro" ? modo.col : modo.tipo === "auto" ? (achaColunaBairro(tab, ctx.indice) || { col: -1 }).col : -1;
+  const ce = tab.cabec.map((h, c) => c).filter((c) => /endere[cç]o|logradouro/i.test(tab.cabec[c]));
+  const cn = modo.tipo === "nome" ? modo.col : modo.tipo === "unidade" ? -1 : achaColunaNome(tab, ctx.pontes);
+  const cu = modo.tipo === "unidade" ? modo.col : modo.tipo === "auto" && cb < 0 && cn < 0 ? achaColunaUnidade(tab, ctx.unidades, ctx.memo) : -1;
+  const cont = { bairro: 0, endereco: 0, nome: 0, unidade: 0 };
+  for (let i = 0; i < n; i++) {
+    const r = tab.linhas[i];
+    if (cb >= 0) { const v = String(r[cb]).trim(); if (v) { rot[i] = v; const id = ctx.indice.get(chaveNome(v)); if (id != null) { ids[i] = id; via[i] = "bairro"; cont.bairro++; continue; } } }
+    for (const c of ce) { const id = bairroNoTexto(r[c], ctx.chaves); if (id != null) { ids[i] = id; via[i] = "endereco"; cont.endereco++; break; } }
+    if (ids[i] != null) continue;
+    if (cn >= 0) { const k = chaveTexto(r[cn]); if (k && !rot[i]) rot[i] = String(r[cn]).trim(); if (k && ctx.pontes.has(k)) { ids[i] = ctx.pontes.get(k); via[i] = "nome"; cont.nome++; continue; } }
+    if (cu >= 0) { const v = String(r[cu]).trim(); if (v && !rot[i]) rot[i] = v; const id = acharUnidade(v, ctx.unidades, ctx.memo); if (id != null) { ids[i] = id; via[i] = "unidade"; cont.unidade++; continue; } }
+  }
+  const ok = cont.bairro + cont.endereco + cont.nome + cont.unidade;
+  return { ids: ids, rot: rot, via: via, cont: cont, ok: ok, total: n, colB: cb, colN: cn, colU: cu, colE: ce };
+}
+// loc vem de localizarTabela. op: { colV, modo: soma|media|maior|menor|contar|distintos|pct, fCol, fVal, minN }
+function juntarLinhas(tab, loc, op) {
+  const acum = new Map(), nao = new Map(); let usadas = 0, ignoradas = 0, filtradas = 0;
+  const fk = op.fCol >= 0 && op.fVal !== "" && op.fVal != null ? chaveTexto(op.fVal) : null, passa = (r) => fk == null || chaveTexto(r[op.fCol]) === fk;
+  const modo = op.colV < 0 && op.modo !== "pct" ? "contar" : op.modo;
+  tab.linhas.forEach((r, i) => {
+    const id = loc.ids[i], ok = passa(r);
+    if (id == null) { if (ok) { const k = loc.rot[i] || "(sem bairro na linha)"; nao.set(k, (nao.get(k) || 0) + 1); } return; }
+    const e = acum.get(id) || { s: 0, n: 0, mx: -Infinity, mn: Infinity, set: new Set(), tot: 0, ok: 0 }; acum.set(id, e); e.tot++;
+    if (!ok) { filtradas++; return; }
+    e.ok++;
+    if (modo === "pct") { usadas++; return; }
+    if (modo === "contar") { e.s++; e.n++; usadas++; return; }
+    if (modo === "distintos") { const k = chaveTexto(r[op.colV]); if (!k) { ignoradas++; return; } e.set.add(k); e.n++; usadas++; return; }
+    const v = numero(r[op.colV]); if (v == null) { ignoradas++; return; }
+    e.s += v; e.n++; e.mx = Math.max(e.mx, v); e.mn = Math.min(e.mn, v); usadas++;
+  });
+  const valores = new Map(), minN = op.minN || 1; let escondidos = 0;
+  acum.forEach((e, id) => {
+    let v = null;
+    if (modo === "pct") v = e.tot >= minN && e.tot ? 100 * e.ok / e.tot : null;
+    else if (!e.n) v = null;
+    else if (modo === "contar" || modo === "soma") v = e.s;
+    else if (modo === "distintos") v = e.set.size;
+    else if (e.n < minN) v = null;
+    else v = modo === "media" ? e.s / e.n : modo === "maior" ? e.mx : e.mn;
+    if (v == null) { if (e.n || modo === "pct") escondidos++; } else valores.set(id, v);
+  });
+  return { valores: valores, nao: nao, usadas: usadas, ignoradas: ignoradas, filtradas: filtradas, escondidos: escondidos };
+}
+// camadas prontas: colunas com poucos valores viram "coluna = valor"; colunas numéricas viram média
+const RE_NAO_CAMADA = /carimbo|nome|respons|document|cpf|rg\b|rnm|contato|telefone|endere|condom|bairro|munic[ií]pio|data|nasc|servidor|termo|total|num_documento/i;
+function camadasSugeridas(tab, max) {
+  const out = [], nl = tab.linhas.length;
+  tab.cabec.forEach((h, c) => {
+    if (RE_NAO_CAMADA.test(h)) return;
+    const f = new Map(); let cheias = 0, nums = 0;
+    tab.linhas.forEach((r) => { const v = String(r[c]).trim(); if (!v) return; cheias++; if (numero(v) != null) nums++; f.set(v, (f.get(v) || 0) + 1); });
+    if (cheias < Math.max(5, 0.15 * nl)) return;
+    if (nums >= 0.8 * cheias && f.size > 6) { out.push({ rot: "Média de " + h, colV: c, modo: "media", fCol: -1, fVal: "" }); return; }
+    if (f.size < 2 || f.size > 25) return;
+    [...f.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).forEach((x) => { if (x[1] >= 3) out.push({ rot: h + ": " + (x[0].length > 40 ? x[0].slice(0, 38) + "…" : x[0]), colV: -1, modo: "contar", fCol: c, fVal: x[0], n: x[1] }); });
+  });
+  return out.slice(0, max || 40);
 }
 // TABELA-PURA>>
 
 const INDICE = new Map();
 M.forEach((m) => { [m.nome].concat(m.al || []).forEach((n) => { const k = chaveNome(n); if (k && !INDICE.has(k)) INDICE.set(k, m.id); }); });
-const TAB = { texto: "", origem: "", abas: null, aba: 0, tab: null, colB: 0, colV: -1, modo: "soma", escala: "linear", res: null, erro: "", ativa: false, aviso: "" };
+const TAB = { texto: "", origem: "", abas: null, aba: 0, tab: null, colB: 0, colV: -1, modo: "soma", escala: "linear", res: null, erro: "", ativa: false, aviso: "",
+  loc: null, locModo: { tipo: "auto", col: -1 }, fCol: -1, fVal: "", minN: 1, pontes: new Map(), resumo: null, camadas: [], sufixo: "" };
+const UNID = []; M.forEach((m) => m.eq.forEach((e) => UNID.push({ id: m.id, nome: e[0], tk: tokensUnidade(e[0]) })));
+const CHAVES_B = [...INDICE.entries()].filter((x) => x[0].length >= 5).sort((a, b) => b[0].length - a[0].length), MEMO = new Map();
+const ctxLoc = () => ({ indice: INDICE, pontes: TAB.pontes, unidades: UNID, chaves: CHAVES_B, memo: MEMO });
 
 function normMeus(v) {
   let mn = Infinity, mx = -Infinity;
@@ -1104,32 +1252,40 @@ function sugestao(nome) {
 }
 const RE_PESSOA = /\b(cpf|nis|rg|telefone|celular|endereco|endereço|rua|nome (?:da|do|completo)|responsavel|responsável|beneficiari[oa])\b/i;
 
+function modoEfetivo() { return TAB.modo === "pct" && !(TAB.fCol >= 0 && TAB.fVal !== "") ? "contar" : TAB.colV < 0 && TAB.modo !== "pct" ? "contar" : TAB.modo; }
+function rotuloCamada(t) {
+  const m = modoEfetivo(), col = t.cabec[TAB.colV] || "", f = TAB.fCol >= 0 && TAB.fVal !== "" ? t.cabec[TAB.fCol] + " = " + TAB.fVal : "";
+  const b = m === "contar" ? "Linhas por bairro" : m === "pct" ? "% das linhas" : m === "distintos" ? "Valores diferentes de " + col : col + { soma: " (soma)", media: " (média)", maior: " (maior)", menor: " (menor)" }[m];
+  return b + (f ? " · " + f : "");
+}
 function aplicarTabela() {
   const t = TAB.tab; if (!t) return;
-  const r = juntarTabela(t, TAB.colB, TAB.colV, TAB.modo, INDICE);
-  TAB.res = r; TAB.ativa = r.valores.size > 0;
-  M.forEach((m) => { m.meus = r.valores.has(m.id) ? r.valores.get(m.id) : null; });
-  const contar = TAB.modo === "contar" || TAB.colV < 0;
-  const rot = contar ? "Linhas por bairro" : t.cabec[TAB.colV] + { soma: " (soma)", media: " (média)", maior: " (maior)", menor: " (menor)" }[TAB.modo];
+  if (!TAB.loc) TAB.loc = localizarTabela(t, ctxLoc(), TAB.locModo);
+  const m = modoEfetivo(), r = juntarLinhas(t, TAB.loc, { colV: TAB.colV, modo: m, fCol: TAB.fCol, fVal: TAB.fVal, minN: TAB.minN });
+  TAB.res = r; TAB.ativa = r.valores.size > 0; TAB.sufixo = m === "pct" ? "%" : "";
+  M.forEach((x) => { x.meus = r.valores.has(x.id) ? r.valores.get(x.id) : null; });
+  const rot = rotuloCamada(t);
   METRICAS.meus.nome = rot; METRICAS.meus.curto = rot; nomeEquip();
   $("bMeus").hidden = !TAB.ativa; $("bRazao").hidden = !TAB.ativa;
   if (TAB.ativa) { numeros = true; $("bNum").classList.add("on"); $("bNum").setAttribute("aria-pressed", "true"); mudarMetrica("meus"); } else { if (metrica === "meus") mudarMetrica("tot"); }
   sujo = true;
 }
 function limparTabela() {
-  TAB.tab = null; TAB.res = null; TAB.ativa = false; TAB.abas = null; TAB.aba = 0;
+  TAB.tab = null; TAB.res = null; TAB.ativa = false; TAB.abas = null; TAB.aba = 0; TAB.loc = null; TAB.resumo = null; TAB.pontes = new Map(); TAB.camadas = []; TAB.sufixo = "";
   M.forEach((m) => { m.meus = null; }); $("bMeus").hidden = true; $("bRazao").hidden = true; if (metrica === "meus" || metrica === "razao") mudarMetrica("tot"); sujo = true;
 }
 function usarTabela(t, texto, origem) {
   TAB.texto = texto || ""; TAB.origem = origem || ""; TAB.erro = ""; TAB.aviso = "";
-  if (t.erro) { const ab = TAB.abas, ia = TAB.aba; limparTabela(); TAB.abas = ab; TAB.aba = ia; TAB.erro = t.erro; return; }
-  const c = detectarColunas(t, INDICE);
-  TAB.tab = t; TAB.colB = c.colB; TAB.colV = c.colV; TAB.modo = c.colV < 0 ? "contar" : "soma";
-  const pessoa = t.cabec.filter((h) => RE_PESSOA.test(h));
-  if (pessoa.length) TAB.aviso = "A tabela tem coluna que parece dado de pessoa (" + pessoa.join(", ") + "). O mapa só usa o bairro e o valor, e nada sai desta página, mas prefira totais por bairro.";
+  if (t.erro) { const ab = TAB.abas, ia = TAB.aba, rs = TAB.resumo, pt = TAB.pontes; limparTabela(); TAB.abas = ab; TAB.aba = ia; TAB.resumo = rs; TAB.pontes = pt; TAB.erro = t.erro; return; }
+  const c = detectarColunas(t, INDICE), simples = t.cabec.length <= 6 && c.colV >= 0;
+  TAB.tab = t; TAB.loc = null; TAB.locModo = { tipo: "auto", col: -1 }; TAB.fCol = -1; TAB.fVal = ""; TAB.minN = 1;
+  TAB.colV = simples ? c.colV : -1; TAB.modo = simples ? "soma" : "contar";    // tabela larga (ficha de cadastro): começa contando linhas; os valores saem das camadas prontas
+  TAB.camadas = camadasSugeridas(t, 40);
+  const pessoa = t.cabec.filter((x) => RE_PESSOA.test(x));
+  if (pessoa.length) TAB.aviso = "A tabela tem colunas com dados de pessoas (" + pessoa.slice(0, 6).join(", ") + "). Aqui elas só servem para achar o bairro: o mapa mostra totais por bairro, nunca uma pessoa ou família, e nada sai desta página. Mesmo assim, prefira não compartilhar a tela com a tabela aberta.";
   aplicarTabela();
 }
-function lerTexto(texto, origem) { TAB.abas = null; usarTabela(lerTabela(texto), texto, origem); }
+function lerTexto(texto, origem) { TAB.abas = null; TAB.resumo = null; TAB.pontes = new Map(); usarTabela(lerTabela(texto), texto, origem); }
 function escolherAba(i) { TAB.aba = i; usarTabela(TAB.abas[i].tabela, "", TAB.origem); }
 
 // ---- entrada da tabela: arquivo (.xlsx, .csv, .tsv, .txt) arrastado, aberto ou colado em qualquer lugar da página
@@ -1149,7 +1305,9 @@ async function abrirArquivo(f) {
     if (/\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type)) {
       const r = await lerXlsx(new Uint8Array(buf), inflar);
       if (!r.abas.length) throw new Error("O arquivo não tem planilha visível.");
-      let i = r.abas.findIndex((x) => !x.tabela.erro); if (i < 0) i = 0;
+      TAB.pontes = construirPontes(r.abas.map((x) => x.tabela), INDICE);
+      TAB.resumo = r.abas.map((x) => { if (x.tabela.erro) return { ok: 0, total: 0 }; const l = localizarTabela(x.tabela, ctxLoc(), null); return { ok: l.ok, total: l.total }; });
+      let i = -1; r.abas.forEach((x, k) => { if (!x.tabela.erro && (i < 0 || TAB.resumo[k].ok > TAB.resumo[i].ok)) i = k; }); if (i < 0) i = 0;   // a aba com mais linhas ligadas a bairro
       TAB.abas = r.abas; TAB.aba = i; usarTabela(r.abas[i].tabela, "", f.name);
     } else lerTexto(textoDoArquivo(buf), f.name);
   } catch (e) { limparTabela(); TAB.erro = e && e.message ? e.message : "Não consegui ler o arquivo."; TAB.origem = f.name; }
@@ -1196,19 +1354,40 @@ function opcoes(lista, atual, extra) {
 }
 function htmlDados(c) {
   const t = TAB.tab, r = TAB.res;
-  let h = "<h2>Meus dados no mapa</h2><div class=\"sub\">Solte uma tabela em cima do mapa (ou aqui) com uma coluna de bairro e uma de valores: a altura e a cor passam a mostrar o seu dado.</div>"
+  let h = "<h2>Meus dados no mapa</h2><div class=\"sub\">Solte uma planilha em cima do mapa (ou aqui). O mapa acha o bairro de cada linha sozinho: pela coluna de bairro, pelo endereço, pelo nome da pessoa em outra aba ou pelo nome da escola. A altura e a cor passam a mostrar o seu dado.</div>"
     + '<label class="zona" for="tArq">Solte o arquivo aqui ou toque para abrir<small>.xlsx, .csv, .tsv ou .txt · também dá para colar com Ctrl+V</small><input type="file" id="tArq" accept=".xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>'
     + (TAB.origem ? '<div class="sub">Tabela atual: <b>' + esc(TAB.origem) + "</b></div>" : "");
-  if (TAB.abas && TAB.abas.length > 1) h += '<label class="campo" for="tAba">Planilha (aba) do arquivo</label><select id="tAba">' + opcoes(TAB.abas.map((x) => x.nome), TAB.aba) + "</select>";
+  if (TAB.abas && TAB.abas.length > 1) h += '<label class="campo" for="tAba">Aba do arquivo (começo pela que liga mais linhas a bairros)</label><select id="tAba">' + opcoes(TAB.abas.map((x, i) => { const s = TAB.resumo && TAB.resumo[i]; return x.nome + (x.oculta ? " (oculta)" : "") + (x.tabela.erro ? " · sem tabela" : s ? " · " + nf(s.ok) + " de " + nf(s.total) + " linhas no mapa" : ""); }), TAB.aba) + "</select>";
   h += '<label class="campo" for="tTexto">Ou cole a tabela (a primeira linha são os títulos)</label><textarea id="tTexto" rows="5" spellcheck="false" placeholder="Bairro;Famílias&#10;Centro;120&#10;Asa Branca;340">' + esc(TAB.texto) + "</textarea>"
     + '<div class="passos quebra"><button class="btn on" id="tLer">Mostrar no mapa</button><button class="btn" id="tEx">Exemplo</button><button class="btn" id="tLimpa">Limpar</button></div>';
   if (TAB.erro) h += '<div class="alerta">' + esc(TAB.erro) + "</div>";
   if (t) {
-    const modos = [["soma", "Somar os valores"], ["media", "Média"], ["maior", "Maior valor"], ["menor", "Menor valor"], ["contar", "Contar as linhas"]];
-    h += '<label class="campo" for="tColB">Coluna do bairro</label><select id="tColB">' + opcoes(t.cabec, TAB.colB) + "</select>"
-      + '<label class="campo" for="tColV">Coluna do valor</label><select id="tColV">' + opcoes(t.cabec, TAB.colV, '<option value="-1"' + (TAB.colV < 0 ? " selected" : "") + ">(sem coluna: contar linhas)</option>") + "</select>"
-      + '<label class="campo" for="tModo">Bairro que aparece em várias linhas</label><select id="tModo">' + modos.map((x) => '<option value="' + x[0] + '"' + (TAB.modo === x[0] ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select>"
-      + '<label class="campo" for="tEsc">Escala da altura e da cor</label><select id="tEsc"><option value="linear"' + (TAB.escala === "linear" ? " selected" : "") + '>Linear (proporcional ao valor)</option><option value="raiz"' + (TAB.escala === "raiz" ? " selected" : "") + ">Raiz quadrada (destaca os pequenos)</option></select>";
+    const L = TAB.loc, cabs = t.cabec, mo = TAB.locModo, sel = (tp, c) => (mo.tipo === tp && mo.col === c ? " selected" : "");
+    const modos = [["soma", "Somar os valores"], ["media", "Média"], ["maior", "Maior valor"], ["menor", "Menor valor"], ["contar", "Contar as linhas"], ["distintos", "Contar valores diferentes"], ["pct", "% das linhas que atendem ao filtro"]];
+    h += '<label class="campo" for="tLoc">Como achar o bairro de cada linha</label><select id="tLoc"><option value="auto:-1"' + sel("auto", -1) + ">Automático (recomendado)</option>"
+      + '<optgroup label="A coluna é o bairro">' + cabs.map((x, i) => '<option value="bairro:' + i + '"' + sel("bairro", i) + ">" + esc(x) + "</option>").join("") + "</optgroup>"
+      + '<optgroup label="A coluna é o nome da pessoa (uso o bairro dela em outra aba)">' + cabs.map((x, i) => '<option value="nome:' + i + '"' + sel("nome", i) + ">" + esc(x) + "</option>").join("") + "</optgroup>"
+      + '<optgroup label="A coluna é a escola ou unidade (uso o bairro da unidade)">' + cabs.map((x, i) => '<option value="unidade:' + i + '"' + sel("unidade", i) + ">" + esc(x) + "</option>").join("") + "</optgroup></select>";
+    if (L) {
+      const pct = L.total ? Math.round(100 * L.ok / L.total) : 0, via = [];
+      if (L.cont.bairro) via.push(nf(L.cont.bairro) + " pela coluna de bairro (" + esc(cabs[L.colB] || "") + ")");
+      if (L.cont.endereco) via.push(nf(L.cont.endereco) + " pelo bairro escrito no endereço");
+      if (L.cont.nome) via.push(nf(L.cont.nome) + " pelo nome (" + esc(cabs[L.colN] || "") + "), usando o bairro dessa pessoa em outra aba");
+      if (L.cont.unidade) via.push(nf(L.cont.unidade) + " pela unidade (" + esc(cabs[L.colU] || "") + "): é o <b>local da unidade</b>, não a moradia");
+      h += '<div class="grade" style="margin-top:8px">' + dado("Linhas no mapa", nf(L.ok) + " de " + nf(L.total) + " (" + pct + "%)", false) + dado("Bairros com valor", (r ? r.valores.size : 0) + " de " + M.length, false) + "</div>"
+        + (via.length ? '<div class="nao-achados">' + via.join("; ") + ".</div>" : "");
+    }
+    h += '<label class="campo" for="tColV">O que mostrar</label><select id="tColV">' + opcoes(cabs, TAB.colV, '<option value="-1"' + (TAB.colV < 0 ? " selected" : "") + ">(nenhuma coluna: contar linhas)</option>") + "</select>"
+      + '<label class="campo" for="tModo">Como juntar as linhas de um mesmo bairro</label><select id="tModo">' + modos.map((x) => '<option value="' + x[0] + '"' + (TAB.modo === x[0] ? " selected" : "") + ">" + x[1] + "</option>").join("") + "</select>"
+      + '<label class="campo" for="tFCol">Só as linhas em que (filtro, opcional)</label><div class="passos"><select id="tFCol"><option value="-1">(todas as linhas)</option>' + cabs.map((x, i) => '<option value="' + i + '"' + (TAB.fCol === i ? " selected" : "") + ">" + esc(x) + "</option>").join("") + "</select>";
+    if (TAB.fCol >= 0) {
+      const f = new Map(); t.linhas.forEach((x) => { const v = String(x[TAB.fCol]).trim(); if (v) f.set(v, (f.get(v) || 0) + 1); });
+      h += '<select id="tFVal"><option value="">escolha o valor…</option>' + [...f.entries()].sort((a, b) => b[1] - a[1]).slice(0, 80).map((x) => '<option value="' + esc(x[0]) + '"' + (TAB.fVal === x[0] ? " selected" : "") + ">" + esc(x[0].length > 45 ? x[0].slice(0, 43) + "…" : x[0]) + " (" + nf(x[1]) + ")</option>").join("") + "</select>";
+    }
+    h += "</div>";
+    if (["media", "maior", "menor", "pct"].includes(TAB.modo)) h += '<label class="campo" for="tMin">Esconder bairros com poucas linhas (média e % com 1 ou 2 linhas enganam)</label><select id="tMin">' + [1, 3, 5, 10].map((n) => '<option value="' + n + '"' + (TAB.minN === n ? " selected" : "") + ">" + (n === 1 ? "mostrar todos" : "menos de " + n + " linhas") + "</option>").join("") + "</select>";
+    h += '<label class="campo" for="tEsc">Escala da altura e da cor</label><select id="tEsc"><option value="linear"' + (TAB.escala === "linear" ? " selected" : "") + '>Linear (proporcional ao valor)</option><option value="raiz"' + (TAB.escala === "raiz" ? " selected" : "") + ">Raiz quadrada (destaca os pequenos)</option></select>";
+    if (TAB.camadas.length) h += '<h3>Camadas prontas (um clique)</h3><div class="passos quebra" style="max-height:200px;overflow:auto">' + TAB.camadas.map((x, i) => '<button class="btn" data-cam="' + i + '">' + esc(x.rot) + "</button>").join("") + "</div>";
   }
   if (r) {
     h += '<div class="grade" style="margin-top:10px">' + dado("Bairros com valor", r.valores.size + " de " + M.length) + dado("Linhas usadas", nf(r.usadas) + " de " + nf(t.linhas.length), false) + "</div>";
@@ -1219,11 +1398,13 @@ function htmlDados(c) {
         + "<h3>Maiores valores</h3>" + par.slice(0, 5).map((x) => '<button class="eqitem" data-b="' + x.m.id + '">' + esc(x.m.nome) + "<span>" + esc(fmtNum(x.v)) + (x.m.eq.length ? " · " + nf(x.m.eq.length) + " equipamentos no diretório" : "") + "</span></button>").join("");
     }
     if (!r.valores.size) h += '<div class="alerta">Nenhuma linha casou com um bairro do mapa. Confira se a coluna do bairro é a certa e a grafia dos nomes.</div>';
-    if (r.ignoradas) h += '<div class="nao-achados">' + nf(r.ignoradas) + " linha(s) ignorada(s): bairro vazio ou valor que não é número.</div>";
+    if (r.ignoradas) h += '<div class="nao-achados">' + nf(r.ignoradas) + " linha(s) ignorada(s): valor vazio ou que não é número.</div>";
+    if (r.escondidos) h += '<div class="nao-achados">' + nf(r.escondidos) + " bairro(s) escondido(s) por terem poucas linhas.</div>";
+    if (TAB.fCol >= 0 && TAB.fVal !== "") h += '<div class="nao-achados">Filtro ligado: ' + nf(r.usadas) + " linha(s) entraram na conta; " + nf(r.filtradas) + " linha(s) no mapa ficaram de fora do filtro.</div>";
     if (r.nao.size) {
       const lista = [...r.nao.entries()].sort((a, b) => b[1] - a[1]), mostra = lista.slice(0, 12);
-      h += '<div class="nao-achados"><b>Não achei no mapa (' + lista.length + "):</b> " + mostra.map((x) => { const s = sugestao(x[0]); return esc(x[0]) + (x[1] > 1 ? " (" + x[1] + " linhas)" : "") + (s ? " — será " + esc(s.nome) + "?" : ""); }).join("; ") + (lista.length > mostra.length ? " e mais " + (lista.length - mostra.length) : "")
-        + ". Loteamentos, conjuntos e zona rural sem contorno próprio não aparecem; corrija a grafia na tabela se for erro de digitação. Só ligo pelo nome inteiro do bairro.</div>";
+      h += '<div class="nao-achados"><b>Linhas sem bairro no mapa (' + lista.length + "):</b> " + mostra.map((x) => { const s = sugestao(x[0]); return esc(x[0]) + (x[1] > 1 ? " (" + x[1] + " linhas)" : "") + (s ? " — será " + esc(s.nome) + "?" : ""); }).join("; ") + (lista.length > mostra.length ? " e mais " + (lista.length - mostra.length) : "")
+        + ". Loteamentos, conjuntos e zona rural sem contorno próprio não aparecem; corrija a grafia na tabela se for erro de digitação. Só ligo pelo nome inteiro do bairro (ou do nome da pessoa e da escola, quando bate com outra aba ou com o diretório).</div>";
     }
     h += '<h3>Prévia da tabela</h3><div class="tabmini"><table><thead><tr>' + t.cabec.map((x) => "<th>" + esc(x) + "</th>").join("") + "</tr></thead><tbody>"
       + t.linhas.slice(0, 5).map((l) => "<tr>" + l.map((x) => "<td>" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>"
@@ -1242,8 +1423,12 @@ function htmlDados(c) {
   $("bBaixaB").addEventListener("click", baixarBairros); $("bBaixaE").addEventListener("click", baixarEquipamentos);
   if (TAB.abas && TAB.abas.length > 1) $("tAba").addEventListener("change", (e) => { escolherAba(+e.target.value); htmlDados(c); });
   if (t) {
-    const muda = () => { TAB.colB = +$("tColB").value; TAB.colV = +$("tColV").value; TAB.modo = $("tModo").value; TAB.escala = $("tEsc").value; if (TAB.colV < 0) TAB.modo = "contar"; aplicarTabela(); htmlDados(c); };
-    ["tColB", "tColV", "tModo", "tEsc"].forEach((id) => $(id).addEventListener("change", muda));
+    const muda = () => { TAB.colV = +$("tColV").value; TAB.modo = $("tModo").value; TAB.escala = $("tEsc").value; if (TAB.colV < 0 && TAB.modo !== "pct") TAB.modo = "contar"; if ($("tMin")) TAB.minN = +$("tMin").value; aplicarTabela(); htmlDados(c); };
+    ["tColV", "tModo", "tEsc"].forEach((id) => $(id).addEventListener("change", muda)); if ($("tMin")) $("tMin").addEventListener("change", muda);
+    $("tLoc").addEventListener("change", (e) => { const p = e.target.value.split(":"); TAB.locModo = { tipo: p[0], col: +p[1] }; TAB.loc = null; aplicarTabela(); htmlDados(c); });
+    $("tFCol").addEventListener("change", (e) => { TAB.fCol = +e.target.value; TAB.fVal = ""; if (TAB.fCol < 0 && TAB.modo === "pct") TAB.modo = "contar"; aplicarTabela(); htmlDados(c); });
+    if ($("tFVal")) $("tFVal").addEventListener("change", (e) => { TAB.fVal = e.target.value; aplicarTabela(); htmlDados(c); });
+    c.querySelectorAll("[data-cam]").forEach((b) => b.addEventListener("click", () => { const x = TAB.camadas[+b.dataset.cam]; TAB.colV = x.colV; TAB.modo = x.modo; TAB.fCol = x.fCol; TAB.fVal = x.fVal; aplicarTabela(); htmlDados(c); }));
   }
 }
 

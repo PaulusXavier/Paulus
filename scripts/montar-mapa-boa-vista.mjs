@@ -17,7 +17,11 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { MAPA_BAIRROS_GEO } from '../shared/mapa-bairros-geo.mjs';
 import { MAPA_BAIRROS } from '../shared/mapa-bairros.mjs';
-import { DIRETORIO_BOA_VISTA } from '../shared/diretorio-boa-vista.mjs';
+import { DIRETORIO_BOA_VISTA as DIRETORIO_COMPLETO } from '../shared/diretorio-boa-vista.mjs';
+import { ehPainelDeAtendimento } from '../shared/resposta-local.mjs';
+// painel de atendimento (Atendimento CRAS / CAS) não é equipamento: sai da contagem e do mapa e é listado à parte
+const DIRETORIO_BOA_VISTA = DIRETORIO_COMPLETO.filter((e) => !ehPainelDeAtendimento(e));
+export const PAINEIS_ATENDIMENTO = DIRETORIO_COMPLETO.filter(ehPainelDeAtendimento);
 import { pontoDeRotulo, simplificar } from './montar-mapa-roraima.mjs';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
@@ -55,10 +59,10 @@ function areaPlana(anel) { // shoelace em unidades planas
 // Unidades e serviços (nome, tipo, endereço da UNIDADE; nunca residência), ligados ao bairro do contorno pelo nome do bairro que o diretório
 // traz ou, na falta dele, pelo bairro escrito no endereço. Só liga por nome inteiro; o que não casar vai para uma lista à parte, sem chute.
 export const EQ_CATS = [
-  { id: 'saude', nome: 'Saúde' }, { id: 'educ', nome: 'Educação' }, { id: 'social', nome: 'Assistência social' },
-  { id: 'seg', nome: 'Segurança pública e defesa civil' }, { id: 'just', nome: 'Justiça e defensoria' },
-  { id: 'dir', nome: 'Direitos, proteção e migração' }, { id: 'trab', nome: 'Trabalho, renda e qualificação' },
-  { id: 'doc', nome: 'Documentos e previdência' }, { id: 'serv', nome: 'Habitação, transporte, abastecimento e finanças' }
+  { id: 'saude', nome: 'Saúde' }, { id: 'educ', nome: 'Educação' }, { id: 'social', nome: 'Assistência social', curto: 'Assist. social' },
+  { id: 'seg', nome: 'Segurança pública e defesa civil', curto: 'Segurança' }, { id: 'just', nome: 'Justiça e defensoria', curto: 'Justiça' },
+  { id: 'dir', nome: 'Direitos, proteção e migração', curto: 'Direitos e proteção' }, { id: 'trab', nome: 'Trabalho, renda e qualificação', curto: 'Trabalho e renda' },
+  { id: 'doc', nome: 'Documentos e previdência', curto: 'Documentos' }, { id: 'serv', nome: 'Habitação, transporte, abastecimento e finanças', curto: 'Habitação e transporte' }
 ];
 const sa = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 // um grupo do diretório → uma área. Cada área responde a "que tipo de necessidade esse lugar atende?"
@@ -181,7 +185,7 @@ export function montarDados(base) {
   return {
     v: 1, fonte: base.fonte, dataLugares: MAPA_BAIRROS.data, cidade: base.cidade, categorias: Object.keys(MAPA_BAIRROS.categorias), totalLugares: MAPA_BAIRROS.total,
     ligados, soltos, semContorno: semContorno.sort((a, b) => b.t - a.t), foraDoQuadro: fora,
-    eqCats: EQ_CATS, eqTotal: DIRETORIO_BOA_VISTA.length, eqLigados: eq.reduce((n, l) => n + l.length, 0), eqSem, bairros
+    eqCats: EQ_CATS, eqPaineis: PAINEIS_ATENDIMENTO.map((e) => [e.nome, enderecoCurto(e), String(e.bairro || '').trim()]), eqTotal: DIRETORIO_BOA_VISTA.length, eqLigados: eq.reduce((n, l) => n + l.length, 0), eqSem, bairros
   };
 }
 
