@@ -9,13 +9,15 @@
 //   scripts/modelos/mapa-boa-vista.modelo.html gabarito (marcador /*__DADOS__*/null)
 // O bairro é ligado aos lugares SÓ pelo nome (sem acento, caixa, "Doutor"/"Dr.", número por extenso) e pelas grafias que o próprio
 // contorno traz; "Jardim X" nunca vira "X". O que não achar (loteamentos, conjuntos, zona rural) fica contado à parte, nunca inventado.
-// Só contagem por bairro; nada de pessoa, família ou endereço de residência.
+//   shared/diretorio-boa-vista.mjs  unidades e serviços públicos (nome, tipo, endereço da unidade), ligados ao bairro pelo nome
+// Só unidades públicas e contagem por bairro; nada de pessoa, família ou endereço de residência.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { MAPA_BAIRROS_GEO } from '../shared/mapa-bairros-geo.mjs';
 import { MAPA_BAIRROS } from '../shared/mapa-bairros.mjs';
+import { DIRETORIO_BOA_VISTA } from '../shared/diretorio-boa-vista.mjs';
 import { pontoDeRotulo, simplificar } from './montar-mapa-roraima.mjs';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
@@ -48,6 +50,82 @@ function areaPlana(anel) { // shoelace em unidades planas
   return Math.abs(s) / 2;
 }
 
+
+// ------------------------------------------------------------------ equipamentos do diretório público do Paulus
+// Unidades e serviços (nome, tipo, endereço da UNIDADE; nunca residência), ligados ao bairro do contorno pelo nome do bairro que o diretório
+// traz ou, na falta dele, pelo bairro escrito no endereço. Só liga por nome inteiro; o que não casar vai para uma lista à parte, sem chute.
+export const EQ_CATS = [
+  { id: 'saude', nome: 'Saúde' }, { id: 'educ', nome: 'Educação' }, { id: 'social', nome: 'Assistência social' },
+  { id: 'seg', nome: 'Segurança e justiça' }, { id: 'dir', nome: 'Direitos e proteção' }, { id: 'serv', nome: 'Documentos, trabalho e outros serviços' }
+];
+const sa = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const GRUPO_CAT = {
+  'abrigos de gestao estadual (setrabes/dpse)': 'social', 'acolhimento institucional': 'social', 'atencao a pessoa idosa': 'social',
+  'atencao basica': 'saude', 'atendimento e beneficios eventuais': 'social', 'autismo (tea) e neurodesenvolvimento': 'saude', 'bancos': 'serv',
+  'beneficios assistenciais e previdenciarios (inss)': 'serv', 'caps (boa vista)': 'saude', 'cas': 'social', 'clinicas-escola de psicologia': 'saude',
+  'conselhos': 'dir', 'conselhos municipais de direitos': 'dir', 'corpo de bombeiros militar de roraima': 'seg', 'cras': 'social', 'cras (boa vista)': 'social',
+  'creas (boa vista)': 'social', 'defesa civil': 'seg', 'delegacias e unidades federais': 'seg', 'delegacias especializadas': 'seg', 'distritos policiais': 'seg',
+  'documentacao': 'serv', 'documentacao e direitos da pessoa com deficiencia': 'dir', 'ensino superior': 'educ', 'gestao e coordenacao': 'social',
+  'gestao e secretarias': 'educ', 'gestao e vigilancia em saude': 'saude', 'guarda civil municipal': 'seg', 'habitacao': 'serv', 'hospitais': 'saude',
+  'juridico e defensoria': 'seg', 'migracao e refugio': 'dir', 'mobilidade e transporte': 'serv', 'outros equipamentos socioassistenciais': 'social',
+  'policia militar de roraima': 'seg', 'previdencia e inss': 'serv', 'producao, abastecimento e doacao de alimentos': 'serv', 'programas para pessoa idosa': 'social',
+  'programas socioeducativos (criancas e adolescentes)': 'social', 'rede de protecao a crianca e ao adolescente': 'dir', 'rede de protecao a mulher': 'dir',
+  'rede estadual': 'educ', 'rede municipal - creches e proinfancia': 'educ', 'rede municipal - escolas': 'educ', 'restaurante cidadao (setrabes)': 'social',
+  'saude indigena (dsei)': 'saude', 'saude, reabilitacao e medicamentos': 'saude', 'tarifas sociais e utilidades domesticas': 'serv',
+  'trabalho, emprego e renda': 'serv', 'ubs (boa vista)': 'saude', 'urgencia e atencao hospitalar': 'saude'
+};
+export function categoriaDoGrupo(grupo) {
+  const g = sa(grupo);
+  if (GRUPO_CAT[g]) return GRUPO_CAT[g];
+  if (/conselho|protecao|migracao|refugio/.test(g)) return 'dir';                                                                  // grupo novo no diretório: melhor palpite pelo nome
+  if (/delegacia|distrito pol|policia|bombeiro|defesa civil|guarda|jurid|defensoria/.test(g)) return 'seg';
+  if (/clinica|ubs|atencao basica|caps|hospita|urgencia|saude|autismo/.test(g)) return 'saude';
+  if (/escola|creche|ensino|rede estadual|secretarias/.test(g)) return 'educ';
+  if (/cras|creas|abrigo|acolhimento|restaurante cidadao|beneficios eventuais|socioeduc|idos|socioassist/.test(g)) return 'social';
+  return 'serv';
+}
+const ABREV = [[/^sen\.? /i, 'Senador '], [/^gov\.? /i, 'Governador '], [/^dr\.? /i, 'Doutor '], [/^profa?\.? /i, 'Professora ']];
+// grafias do diretório que são o mesmo bairro do contorno (nunca "Jardim X" → "X")
+const SINONIMO = { 'santa teresa': 'Santa Tereza', 'governador aquilino mota duarte': 'Distrito Industrial' };
+const soBairro = (e) => { if (String(e.bairro || '').trim()) return ''; const t = String(e.endereco || '').replace(/,?\s*Boa Vista\s*-?\s*RR\s*$/i, '').trim(); return /\d|,/.test(t) ? '' : t; };
+// pedaços do endereço que podem ser o bairro (de trás para frente), sem CEP, número, cidade ou observação entre parênteses
+function pedacos(end) {
+  return String(end || '').replace(/\([^)]*\)/g, ' ').split(/\s+[-–]\s+|,|;/).map((x) => x.trim()).filter((x) => x && !/\d|^boa vista|^rr$|^cep/i.test(x)).reverse();
+}
+// idx: Map(chave do nome -> posição do bairro no contorno). Devolve a posição ou null.
+export function bairroDoEquipamento(e, idx) {
+  const tenta = (nome) => {
+    let t = String(nome || '').trim(); if (!t) return null;
+    if (idx.has(chave(t))) return idx.get(chave(t));
+    for (const [re, por] of ABREV) if (re.test(t)) { const u = t.replace(re, por); if (idx.has(chave(u))) return idx.get(chave(u)); t = u; }
+    const sin = SINONIMO[chave(t)]; if (sin && idx.has(chave(sin))) return idx.get(chave(sin));
+    return null;
+  };
+  const direto = tenta(e.bairro); if (direto != null) return direto;
+  const so = soBairro(e); if (so) { const r = tenta(so); if (r != null) return r; }
+  for (const pd of pedacos(e.endereco)) { const r = tenta(pd); if (r != null) return r; }   // bairro vazio ou com erro (CEP no lugar): procura o nome inteiro de um bairro entre os pedaços do endereço
+  return null;
+}
+// endereço curto da unidade para a ficha (sem cidade, CEP nem observações)
+export function enderecoCurto(e) {
+  if (soBairro(e)) return '';
+  let t = String(e.endereco || '').replace(/\([^)]*\)/g, '').replace(/^.*?\s-\s(?=(?:Av|R|Rua|Avenida|Travessa|Praça|Rod|BR|Via|Vicinal)\b)/i, '')
+    .replace(/,?\s*Boa Vista\s*-?\s*RR.*$/i, '').replace(/,?\s*CEP.*$/i, '').replace(/,?\s*\d{5}-?\d{0,3}\s*$/, '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/\s*[-–,]\s*$/, '').replace(/\s+de$/i, '');
+  if (/confirmar|^diversas/i.test(t)) return '';
+  return t.length > 70 ? t.slice(0, 67).replace(/[\s,;-]+\S*$/, '') + '…' : t;
+}
+export function ligarEquipamentos(geo, idx) {
+  const eq = geo.map(() => []), sem = [];
+  DIRETORIO_BOA_VISTA.forEach((e) => {
+    const cat = categoriaDoGrupo(e.grupo), reg = [e.nome, cat, enderecoCurto(e)], i = bairroDoEquipamento(e, idx);
+    if (i == null) { const b = String(e.bairro || soBairro(e) || '').trim(); sem.push([e.nome, cat, reg[2], b.length > 40 || /confirmar/i.test(b) ? '' : b]); } else eq[i].push(reg);
+  });
+  const ordem = EQ_CATS.map((c) => c.id);
+  eq.forEach((l) => l.sort((a, b) => ordem.indexOf(a[1]) - ordem.indexOf(b[1]) || a[0].localeCompare(b[0], 'pt-BR')));
+  return { eq, sem };
+}
+
 export function montarDados(base) {
   const geo = MAPA_BAIRROS_GEO.bairros.filter((b) => !b.f);
   const fora = MAPA_BAIRROS_GEO.bairros.filter((b) => b.f).map((b) => b.n);
@@ -55,6 +133,7 @@ export function montarDados(base) {
   // índice nome -> bairro do contorno
   const idx = new Map();
   geo.forEach((b, i) => { [b.n].concat(b.a || []).forEach((n) => { const k = chave(n); if (k && !idx.has(k)) idx.set(k, i); }); });
+  const { eq, sem: eqSem } = ligarEquipamentos(geo, idx);
   const lugares = new Array(geo.length).fill(null), semContorno = [];
   let ligados = 0, soltos = 0;
   Object.entries(MAPA_BAIRROS.bairros).forEach(([nome, v]) => {
@@ -73,6 +152,7 @@ export function montarDados(base) {
     const maior = partes.reduce((a, p) => (areaPlana(p) > areaPlana(a) ? p : a), partes[0]);
     const o = { id: slug(b.n), nome: b.n, partes, rotulo: pontoDeRotulo(maior.concat([maior[0]])).map((v) => +v.toFixed(3)), areaKm2: +area.toFixed(2), n: lugares[i] };
     if (CURTO[b.n]) o.rot = CURTO[b.n];
+    if (eq[i].length) o.eq = eq[i];                           // equipamentos do diretório público ligados a este bairro
     if (b.a && b.a.length) o.al = b.a;                      // outras grafias, para ligar a tabela do usuário pelo nome
     const nota = base.notas[b.n]; if (nota) o.nota = nota;
     return o;
@@ -82,7 +162,8 @@ export function montarDados(base) {
   for (const n of Object.keys(base.notas)) if (!bairros.some((b) => b.nome === n)) throw new Error('nota para bairro que não existe no contorno: ' + n);
   return {
     v: 1, fonte: base.fonte, dataLugares: MAPA_BAIRROS.data, cidade: base.cidade, categorias: Object.keys(MAPA_BAIRROS.categorias), totalLugares: MAPA_BAIRROS.total,
-    ligados, soltos, semContorno: semContorno.sort((a, b) => b.t - a.t), foraDoQuadro: fora, bairros
+    ligados, soltos, semContorno: semContorno.sort((a, b) => b.t - a.t), foraDoQuadro: fora,
+    eqCats: EQ_CATS, eqTotal: DIRETORIO_BOA_VISTA.length, eqLigados: eq.reduce((n, l) => n + l.length, 0), eqSem, bairros
   };
 }
 
