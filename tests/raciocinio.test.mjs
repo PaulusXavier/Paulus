@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pedeAnalise, lerRaciocinio, montarMensagensRaciocinio, buscaDoRaciocinio, completarAchados, conferirRaciocinio, fatosSemOrigem, exigirRespostaDireta, calibrarSeguranca } from '../worker/raciocinar.mjs';
+import { pedeAnalise, lerRaciocinio, montarMensagensRaciocinio, buscaDoRaciocinio, completarAchados, conferirRaciocinio, fatosSemOrigem, exigirRespostaDireta, calibrarSeguranca, revisarRaciocinio } from '../worker/raciocinar.mjs';
 import { criarManipulador } from '../worker/handler.mjs';
 import { APPS } from '../worker/apps.mjs';
 import { montarMensagens } from '../worker/prompt.mjs';
@@ -320,4 +320,39 @@ test('pedeAnalise: "configura", "é recomendável", "avalie" pedem análise; def
   assert.equal(pedeAnalise('Esse relato de uma criança sozinha em casa configura negligência para fins de notificação?', 'normal'), true);
   assert.equal(pedeAnalise('É recomendável manter o grupo de convivência aberto para novos usuários durante o ano?', 'normal'), true);
   assert.equal(pedeAnalise('O que é negligência segundo o ECA?', 'normal'), false);
+});
+
+test('revisarRaciocinio: fonte vazia sem admitir leitura ganha LEITURA; se o caminho já admite, não', () => {
+  const r = lerRaciocinio('FATOS: a\nFONTE: nada nas fontes\nFALTA: nada que mude\nCAMINHO: acolher e registrar como atendimento\nSEGURANCA: media');
+  assert.match(revisarRaciocinio(r).texto, /LEITURA: .*boa prática profissional, não norma/);
+  const ok = lerRaciocinio('FATOS: a\nFONTE: nada nas fontes\nFALTA: nada que mude\nCAMINHO: como boa prática, acolher e registrar\nSEGURANCA: baixa');
+  assert.doesNotMatch(revisarRaciocinio(ok).texto, /LEITURA/);
+  const comFonte = lerRaciocinio('FATOS: a\nFONTE: LOAS art. 20 diz isso\nCAMINHO: acolher\nSEGURANCA: alta');
+  assert.equal(revisarRaciocinio(comFonte), comFonte);
+});
+
+test('revisarRaciocinio: FALTA real sem PERGUNTA vira pergunta; sem "se" no caminho pede conclusão para cada lado', () => {
+  const r = lerRaciocinio('FATOS: a\nFONTE: b\nFALTA: Qual a renda per capita da família.\nCAMINHO: acolher e orientar\nSEGURANCA: media');
+  const v = revisarRaciocinio(r);
+  assert.match(v.texto, /PERGUNTA: pode me dizer qual a renda per capita da família\?/);
+  assert.match(v.texto, /CONDICIONAL: .*"se X, ...; se Y, ..."/);
+  assert.deepEqual(v.revisao, ['PERGUNTA', 'CONDICIONAL']);
+  // já tem PERGUNTA e o caminho é condicional: nada a acrescentar
+  const bom = lerRaciocinio('FATOS: a\nFONTE: b\nFALTA: a renda\nCAMINHO: se a renda passar de meio salário, orientar o CadÚnico; se não, acolher\nPERGUNTA: qual a renda?\nSEGURANCA: media');
+  assert.equal(revisarRaciocinio(bom), bom);
+  // segurança alta não força pergunta
+  const alta = lerRaciocinio('FATOS: a\nFONTE: b\nFALTA: a data\nCAMINHO: depende da data\nSEGURANCA: alta');
+  assert.doesNotMatch(revisarRaciocinio(alta).texto, /PERGUNTA/);
+});
+
+test('revisarRaciocinio: caminho que condiciona benefício a comparecer ou que diagnostica ganha ATENCAO', () => {
+  const a = lerRaciocinio('FATOS: a\nFONTE: b\nCAMINHO: condicionar o benefício eventual à participação no grupo do PAIF\nSEGURANCA: media');
+  assert.match(revisarRaciocinio(a).texto, /ATENCAO: participação em serviço .* é voluntária/);
+  const b = lerRaciocinio('FATOS: a\nFONTE: b\nCAMINHO: fechar o diagnóstico de depressão e registrar\nSEGURANCA: media');
+  assert.match(revisarRaciocinio(b).texto, /ATENCAO: o CRAS não diagnostica/);
+  const neg = lerRaciocinio('FATOS: a\nFONTE: b\nCAMINHO: registrar fatos, sem diagnóstico, e encaminhar ao CAPS\nSEGURANCA: media');
+  assert.doesNotMatch(revisarRaciocinio(neg).texto, /ATENCAO/);
+  const conv = lerRaciocinio('FATOS: a\nFONTE: b\nCAMINHO: convidar a família para o grupo; a participação é voluntária e o benefício segue\nSEGURANCA: media');
+  assert.doesNotMatch(revisarRaciocinio(conv).texto, /ATENCAO/);
+  assert.equal(revisarRaciocinio(null), null);
 });

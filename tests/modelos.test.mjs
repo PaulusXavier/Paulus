@@ -371,3 +371,14 @@ test('mapa 3D de Boa Vista: a aba Dados abre planilha .xlsx (abas, texto, númer
   assert.equal(tabelaDeMatriz([['Bairro', '', 'V'], ['Centro', '', '3']]).cabec.join('|'), 'Bairro|Coluna 2|V');
   assert.equal(xmlTexto('a &amp; b &lt;c&gt; &#233;'), 'a & b <c> é');
 });
+
+test('modelos: formas curtas do mapa de Boa Vista ("mapa 3d bv", "mapa 3d bairros") levam ao mapa da cidade; Roraima e outra cidade não', async () => {
+  const { lerPedidoDeModelo } = await import('../shared/modelos.mjs');
+  for (const t of ['mapa 3d boa vista', 'Mapa 3D Boa Vista', 'mapa3d bv', 'mapa 3d bv', 'boa vista 3d', 'bv 3d', 'mapa 3d bairros', 'mapa 3d dos bairros']) {
+    assert.equal(lerPedidoDeModelo(t)?.modelo.id, 'mapa-boa-vista', t);
+  }
+  assert.equal(lerPedidoDeModelo('mapa 3d roraima')?.modelo.id, 'mapa-roraima');
+  assert.equal(lerPedidoDeModelo('mapa 3d')?.modelo.id, 'mapa-roraima');
+  assert.notEqual(lerPedidoDeModelo('mapa 3d dos bairros de Manaus')?.modelo.id, 'mapa-boa-vista');
+  assert.equal(lerPedidoDeModelo('mapa boa vista'), null);          // sem 3D pode ser mapa de ruas ou rota: não abre o modelo
+});
