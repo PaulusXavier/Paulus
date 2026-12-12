@@ -1,4 +1,4 @@
-# Modelos 3D didáticos (v0.20.0; mapa de Roraima em v0.21.0; mapa de Boa Vista em v0.68.0)
+# Modelos 3D didáticos (v0.20.0; mapa de Roraima em v0.21.0; mapa de Boa Vista em v0.68.0; motor WebGL2 em v0.71.0)
 
 > **Uso individual, sem fins comerciais.** O Paulus é um projeto pessoal de Paulo Xavier e **só ele o usa**. Não é um serviço oferecido ao público nem vendido; o repositório é público apenas por conveniência de publicação. Veja [USO-INDIVIDUAL.md](../USO-INDIVIDUAL.md).
 
@@ -19,8 +19,8 @@ O gabarito é `scripts/modelos/mapa-roraima.modelo.html` (marcador `/*__DADOS__*
 
 **Pedido.** "Mapa 3D de Roraima", "maquete 3D dos municípios", "faça um mapa 3D de Roraima como o do sistema solar" entregam o mapa. Mapa 3D de outro lugar entrega o mapa como base e explica o que trocar. Perguntas de ajuda ("como fazer um mapa 3D", "dados do mapa 3D") vão para a IA com a habilidade `modelo-3d-mapa-roraima`.
 
-## Mapa 3D de Boa Vista (v0.68.0)
-`modelos/mapa-boa-vista-3d-didatico-v1.html`: Boa Vista 3D · Edição Didática, no mesmo estilo (arquivo único, canvas, sem biblioteca e sem rede). Mostra os bairros com contorno em relevo; a **altura e a cor** seguem lugares mapeados, saúde, escolas e creches, assistência social, área ou lugares por km². Traz ficha de cada bairro (o que está mapeado, área, nota), ranking, sete lições guiadas, perguntas e um jogo de achar o bairro. Grade de 2 km no chão.
+## Mapa 3D de Boa Vista (v0.68.0; motor WebGL2 em v0.71.0)
+`modelos/mapa-boa-vista-3d-didatico-v1.html`: Boa Vista 3D · Edição Didática, no mesmo estilo (arquivo único, motor 3D próprio em WebGL2, sem biblioteca e sem rede; câmera orbital com vista inclinada, de cima ou plano, sombreamento, modo Focar, anéis dourados de 1 em 1 km a partir do Centro até 10 km, métrica Distância ao Centro, e rótulos que somem quando o bairro fica atrás de outro mais alto). Mostra os bairros com contorno em relevo; a **altura e a cor** seguem lugares mapeados, saúde, escolas e creches, assistência social, área ou lugares por km². Traz ficha de cada bairro (o que está mapeado, área, nota), ranking, sete lições guiadas, perguntas e um jogo de achar o bairro. Grade de 2 km no chão.
 
 **Origem dos dados.** Nada é baixado: contornos de `shared/mapa-bairros-geo.mjs` e lugares de `shared/mapa-bairros.mjs` (OpenStreetMap, ODbL, 14/11/2026; colaborativo, incompleto, não oficial). O bairro é ligado aos lugares **só pelo nome** (sem acento, "Doutor"/"Dr.", número por extenso e as grafias do contorno); loteamentos, conjuntos e zona rural sem contorno próprio ficam de fora e o mapa mostra quantos lugares são (hoje 242 de 747). Bairro sem lugar fica cinza ("sem registro", não é zero). Colina Park fica longe do quadro e não é desenhado. Fatos da cidade e notas de bairro (Censo 2022, plano de 1944, crescimento) estão em `scripts/modelos/mapa-boa-vista.dados.json`, tirados da base de conhecimento (`boa-vista-geografia-mapa`).
 
