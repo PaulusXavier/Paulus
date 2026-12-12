@@ -112,7 +112,8 @@ function ehSistemaSolar(norm, tema) {
 }
 
 export function lerPedidoDeModelo(texto) {
-  const norm = normalizar(texto);
+  // atalhos: "mapa3d", "bv" (Boa Vista), "mapa 3d da cidade/capital" = o mapa de Boa Vista
+  const norm = normalizar(texto).replace(/\bmapa ?3 ?d\b/g, 'mapa 3d').replace(/\bbv\b/g, 'boa vista').replace(/\b(da|na|de) (cidade|capital)\b/g, 'de boa vista');
   if (!norm || norm.length > 400) return null;
   // "faça um mapa 3d de roraima COMO o do sistema solar" compara; "COMO adaptar o modelo" pede ajuda. Só a comparação de quem pede algo escapa de RE_AJUDA.
   const semComparacao = RE_ENVIO.test(norm) ? norm.replace(/\bcomo (?=(?:o|a|os|as|no|na|nos|nas|tem|em|esse|essa|este|esta|aquele|aquela)\b)/g, '') : norm;
