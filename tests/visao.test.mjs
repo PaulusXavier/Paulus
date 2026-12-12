@@ -122,7 +122,8 @@ test('Worker: pergunta com foto → visão lê, linhas pessoais saem, o Paulus r
   for (const c of texto) {
     const tudo = JSON.stringify(c.params);
     assert.ok(!/data:image/.test(tudo) && !c.params.image);
-    assert.ok(!/Maria|99123|Souza/.test(tudo));
+    // o prompt de sistema pode citar "Maria" em exemplos (rede/sociograma); o que não pode chegar é a linha pessoal LIDA da foto
+    assert.ok(!/Maria Souza|Souza Lima|99123/.test(tudo));
   }
   const ultima = texto[texto.length - 1].params.messages;
   assert.match(ultima[ultima.length - 1].content, /<imagem_anexada>[\s\S]*horário de atendimento[\s\S]*<\/imagem_anexada>/);
