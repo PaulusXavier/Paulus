@@ -103,7 +103,7 @@ const NAV_DICAS = {
   // Modelos 3D (abrem a página do modelo em outra aba)
   'modelo-sistema-solar': { d: ['sistema solar', 'planetas', 'planeta', 'sol e planetas', 'orbitas', 'astronomia'], f: [] },
   'modelo-mapa-roraima': { d: ['mapa 3d de roraima', 'roraima 3d', 'roraima em 3d', 'mapa de roraima em 3d', 'municipios de roraima 3d', 'estado de roraima 3d'], f: [] },
-  'modelo-mapa-boa-vista': { d: ['mapa 3d de boa vista', 'boa vista 3d', 'boa vista em 3d', 'bairros em 3d', 'mapa de boa vista em 3d', 'cidade em 3d'], f: [] },
+  'modelo-mapa-boa-vista': { d: ['mapa 3d de boa vista', 'mapa 3d boa vista', 'mapa 3d bv', 'boa vista 3d', 'boa vista em 3d', 'bairros em 3d', 'mapa de boa vista em 3d', 'cidade em 3d'], f: [] },
   // Etapas (abas internas) de Relatórios locais
   'rel-comparar': { d: ['comparar meses', 'comparar mes anterior', 'mes anterior e atual', 'etapa 1 relatorios', 'comparar planilhas de bolsa familia'], f: [] },
   'rel-dividir': { d: ['dividir por tecnico', 'divisao por tecnico', 'territorio volante', 'etapa 2 relatorios', 'distribuir familias', 'dividir familias'], f: [] },

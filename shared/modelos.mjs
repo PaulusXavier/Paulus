@@ -94,7 +94,7 @@ const MODELO_MAPA = () => MODELOS_3D.find((m) => m.id === 'mapa-roraima');
 const MODELO_MAPA_BV = () => MODELOS_3D.find((m) => m.id === 'mapa-boa-vista');
 // "mapa 3d de boa vista" e "maquete 3d dos bairros" são a cidade; "mapa 3d de roraima" (ou dos municípios) segue sendo o estado
 // ("mapa 3d dos bairros" sem outra cidade também é Boa Vista; "bairros de Manaus" não)
-function ehBoaVista(norm, tema) { return (/\bboa vista\b/.test(norm) && !/\b(roraima|municipio|municipios)\b/.test(norm)) || /^(?:(?:os|as)\s+)?bairros?$/.test(tema); }
+function ehBoaVista(norm, tema) { return (/\bboa vista\b/.test(norm) && !/\b(roraima|municipio|municipios)\b/.test(norm)) || /^(?:(?:os|as)\s+)?bairros?$/.test(tema) || (/\bbairros?\b/.test(norm) && !/\b(roraima|municipio|municipios)\b/.test(norm) && !/\bbairros? (?:de|do|da|dos|das) /.test(norm)); }
 
 // "mapa 3d de roraima" -> 'roraima'; "modelo 3d do mapa de roraima" -> 'roraima'; "mapa 3d" -> ''
 function temaDoMapa(norm, tema) {
