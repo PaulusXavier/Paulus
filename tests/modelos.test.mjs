@@ -335,7 +335,8 @@ test('mapa 3D de Boa Vista: equipamentos do diretório ligados ao bairro só pel
   assert.equal(nos, d.eqLigados); assert.equal(d.eqLigados + d.eqSem.length, d.eqTotal, 'toda unidade ou está num bairro ou está na lista sem bairro');
   assert.ok(d.eqLigados > 280, 'quase todo o diretório tem bairro');
   assert.deepEqual(d.eqCats.map((c) => c.id), ['saude', 'educ', 'social', 'seg', 'just', 'dir', 'trab', 'doc', 'serv']);
-  for (const b of d.bairros) for (const e of b.eq || []) { assert.equal(e.length, 3); assert.ok(d.eqCats.some((c) => c.id === e[1]), e[0]); }
+  for (const b of d.bairros) for (const e of b.eq || []) { assert.equal(e.length, 4); assert.ok(d.eqCats.some((c) => c.id === e[1]), e[0]); assert.ok(d.eqGrupos[e[3]], 'o 4º campo é o número do grupo do diretório: ' + e[0]); }
+  for (const e of d.eqSem) { assert.equal(e.length, 5); assert.ok(d.eqGrupos[e[4]], e[0]); }
   const por = (n) => d.bairros.find((b) => b.nome === n);
   assert.ok(por('Centro').eq.some((e) => e[0] === 'Hospital Coronel Mota' && e[1] === 'saude'));
   assert.ok(por('13 de Setembro').eq.some((e) => e[0] === 'UBS 13 de Setembro'), '"Treze de Setembro" e "13 de Setembro" são o mesmo bairro');
@@ -411,4 +412,54 @@ test('mapa 3D de Boa Vista: planilha real (título antes do cabeçalho, bairro s
   const grande = { cabec: dep.cabec, linhas: [].concat(dep.linhas, dep.linhas, dep.linhas) };
   assert.ok(F.camadasSugeridas(grande, 10).some((x) => x.fCol === 2 && x.fVal === 'MASCULINO' || x.fVal === 'FEMININO'), 'camadas prontas por valor de coluna');
   assert.ok(!/localStorage|sessionStorage|indexedDB/.test(src));
+});
+
+test('mapa 3D de Boa Vista: "Destacar no mapa" entende CRAS, CREAS e abrigos digitados e liga cada unidade ao bairro', () => {
+  const src = bvHtml(), a = src.indexOf('// <<DESTAQUE-PURA'), b = src.indexOf('// DESTAQUE-PURA>>');
+  assert.ok(a > 0 && b > a, 'marcadores da parte pura');
+  const ctx = {}; vm.runInNewContext(src.slice(a, b) + '\nthis.f = { dtNorm, dtTermos, dtCalcular };', ctx);
+  const { dtTermos, dtCalcular } = ctx.f, rots = (t) => Array.from(dtTermos(t), (x) => x.rot);
+  assert.deepEqual(rots('CRAS, CREAS e abrigos'), ['CRAS', 'CREAS', 'Abrigos e acolhimento']);
+  assert.deepEqual(rots('cras creas abrigos'), ['CRAS', 'CREAS', 'Abrigos e acolhimento'], 'espaço separa quando cada palavra é um tipo conhecido');
+  assert.deepEqual(rots('CRAS/CREAS'), ['CRAS', 'CREAS']);
+  assert.deepEqual(rots('casa de passagem'), ['Abrigos e acolhimento'], 'frase conhecida não é partida');
+  assert.deepEqual(rots('abrigo, Abrigos'), ['Abrigos e acolhimento'], 'sem repetir');
+  assert.equal(rots('conselho tutelar').length, 1);
+  assert.deepEqual(rots(''), []); assert.deepEqual(rots('a'), [], 'uma letra só não busca nada');
+  assert.equal(rots('aa, bb, cc, dd, ee, ff, gg, hh').length, 6, 'no máximo 6 tipos de uma vez');
+
+  const d = dadosDoBV(), calc = (q) => dtCalcular(d.bairros, d.eqSem, d.eqGrupos, q);
+  const nomes = (r) => [...r.por.values()].flatMap((x) => x.itens.map((i) => i.e[0]));
+  const doGrupo = (re) => DIRETORIO_BOA_VISTA.filter((e) => re.test(e.grupo)).length;
+
+  const cras = calc('cras');
+  assert.equal(cras.cont[0].u + cras.cont[0].s, doGrupo(/^CRAS \(Boa Vista\)$/), 'todo CRAS do diretório entra, com bairro ou na lista sem bairro');
+  assert.ok(nomes(cras).includes('CRAS Cristiana Vicente Nunes') && nomes(cras).includes('CRAS Cauamé'));
+  assert.ok(cras.por.get('centenario').itens.some((i) => i.e[0] === 'CRAS Cristiana Vicente Nunes'));
+  assert.ok(!nomes(cras).some((n) => /^Atendimento CRAS$/.test(n)), 'o painel de atendimento não é unidade');
+  assert.ok(!nomes(cras).some((n) => /CREAS/.test(n)), 'CRAS não puxa CREAS');
+
+  const creas = calc('creas');
+  assert.equal(creas.cont[0].u + creas.cont[0].s, doGrupo(/^CREAS/));
+  assert.ok(creas.por.has('centro') && creas.por.has('centenario'));
+
+  const abr = calc('abrigos');
+  assert.equal(abr.cont[0].u + abr.cont[0].s, doGrupo(/^Abrigos de Gestão/) + doGrupo(/^Acolhimento Institucional$/) + 1, 'abrigos estaduais + acolhimento institucional + a Rede de Abrigos da Operação Acolhida');
+  assert.ok(nomes(abr).includes('Abrigo Infantil Pedra Pintada') && nomes(abr).includes('Casa de Passagem'));
+  assert.ok(abr.sem.some((x) => /Rede de Abrigos/.test(x.e[0])), 'sem bairro no endereço: vai para a lista à parte, sem chute');
+
+  const varios = calc('CRAS, CREAS');
+  assert.equal([...varios.por.get('centenario').ts].sort().join(), '0,1', 'o bairro com os dois tipos sabe quais são');
+  assert.equal(varios.total, [...varios.por.values()].reduce((n, x) => n + x.n, 0));
+  assert.equal(varios.max, Math.max(...[...varios.por.values()].map((x) => x.n)));
+
+  const saude = calc('saúde');
+  assert.equal(saude.total, d.bairros.reduce((n, b) => n + (b.eq || []).filter((e) => e[1] === 'saude').length, 0), 'área inteira (Saúde) usa a categoria do equipamento');
+  assert.ok(calc('escolas').por.size > 20 && nomes(calc('escolas')).some((n) => /Carlo Casadio/.test(n)), 'escola estadual "E.E." entra');
+  assert.ok(calc('cauame').por.size >= 1, 'texto livre acha pelo nome da unidade');
+  assert.equal(calc('zzzzzz').total, 0); assert.equal(calc('').termos.length, 0);
+
+  // ligação com a tela
+  assert.ok(/id="destQ"/.test(src) && /id="destChips"/.test(src) && /new URLSearchParams\(location\.search\)\.get\("destacar"\)/.test(src), 'caixa, atalhos e ?destacar= na página');
+  assert.ok(!/(fetch|XMLHttpRequest)\(/.test(src.slice(a, b)), 'a busca roda só no aparelho');
 });
