@@ -332,7 +332,7 @@ test('mapa 3D de Boa Vista: equipamentos do diretório ligados ao bairro só pel
   const nos = d.bairros.reduce((n, b) => n + (b.eq || []).length, 0);
   assert.equal(nos, d.eqLigados); assert.equal(d.eqLigados + d.eqSem.length, d.eqTotal, 'toda unidade ou está num bairro ou está na lista sem bairro');
   assert.ok(d.eqLigados > 280, 'quase todo o diretório tem bairro');
-  assert.deepEqual(d.eqCats.map((c) => c.id), ['saude', 'educ', 'social', 'seg', 'dir', 'serv']);
+  assert.deepEqual(d.eqCats.map((c) => c.id), ['saude', 'educ', 'social', 'seg', 'just', 'dir', 'trab', 'doc', 'serv']);
   for (const b of d.bairros) for (const e of b.eq || []) { assert.equal(e.length, 3); assert.ok(d.eqCats.some((c) => c.id === e[1]), e[0]); }
   const por = (n) => d.bairros.find((b) => b.nome === n);
   assert.ok(por('Centro').eq.some((e) => e[0] === 'Hospital Coronel Mota' && e[1] === 'saude'));
@@ -344,6 +344,8 @@ test('mapa 3D de Boa Vista: equipamentos do diretório ligados ao bairro só pel
   assert.ok(!/\(\d{2}\)\s?\d{4,5}-?\d{4}/.test(JSON.stringify(d.eqSem) + JSON.stringify(d.bairros.map((b) => b.eq))), 'sem telefone');
   assert.equal(categoriaDoGrupoBV('Clínicas-Escola de Psicologia'), 'saude'); assert.equal(categoriaDoGrupoBV('Rede Municipal - Escolas'), 'educ');
   assert.equal(categoriaDoGrupoBV('Distritos Policiais'), 'seg'); assert.equal(categoriaDoGrupoBV('grupo novo qualquer'), 'serv');
+  assert.equal(categoriaDoGrupoBV('Jurídico e defensoria'), 'just'); assert.equal(categoriaDoGrupoBV('Trabalho, emprego e renda'), 'trab'); assert.equal(categoriaDoGrupoBV('INSS'), 'doc');
+  assert.equal(categoriaDoGrupoBV('Restaurante Cidadão (SETRABES)'), 'social'); assert.equal(categoriaDoGrupoBV('Bancos'), 'serv'); assert.equal(categoriaDoGrupoBV('Migração e refúgio'), 'dir');
   const t = bvHtml();
   for (const f of ['id="bRazao"', 'id="bImg"', 'id="bFocar"', 'function salvarImagem(', 'function focarEm(', 'rkBusca', 'id="bEquip"', 'id="aba-equip"', 'id="solte"', 'function htmlEquip(', 'function htmlEqBairro(', 'function abrirArquivo(']) assert.ok(t.includes(f), f);
 });
