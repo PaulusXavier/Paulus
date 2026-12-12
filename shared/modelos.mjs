@@ -58,6 +58,7 @@ export const MODELOS_3D = [
       'mapa 3D dos bairros com arraste, giro e zoom (mouse, toque e teclado)',
       'altura e cor por lugares mapeados, saúde, escolas e creches, assistência social, área ou lugares por km²',
       'ficha de cada bairro (o que está mapeado, área, notas sobre a cidade)',
+      'caixa Destacar no mapa: digite CRAS, CREAS ou abrigos (ou CAPS, UBS, escolas...) e os bairros com essas unidades sobem e acendem, cada tipo com uma cor',
       'aba Dados: cole uma tabela (ou abra um .csv) e os seus números aparecem em altura e cor nos bairros',
       'ranking ordenável pelo mesmo critério',
       'lições guiadas (plano em leque de 1944, Centro, crescimento da cidade, uso no serviço)',
