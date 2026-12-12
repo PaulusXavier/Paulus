@@ -23,7 +23,7 @@ test('contagem: sinônimo de bairro (13 de setembro) e lista de UBS', () => {
 test('contagem: bairro desconhecido não vira zero; ranking e cidade toda respondem', () => {
   assert.match(respostaDeContagem('quantas escolas tem no bairro Xyzabc?').texto, /Não encontrei o bairro/);
   assert.match(respostaDeContagem('qual bairro tem mais escolas?').texto, /Bairros com mais escolas/);
-  assert.match(respostaDeContagem('quantos CRAS tem em Boa Vista?').texto, /\*\*9\*\* CRAS/);
+  assert.match(respostaDeContagem('quantos CRAS tem em Boa Vista?').texto, /\*\*8\*\* CRAS/);
 });
 
 test('contagem: gente, outro lugar e tema sensível vão para a IA', () => {

@@ -328,7 +328,9 @@ test('mapa 3D de Boa Vista: a aba Dados lê tabela colada (separador, aspas, nú
 
 test('mapa 3D de Boa Vista: equipamentos do diretório ligados ao bairro só pelo nome inteiro, com o resto contado à parte', () => {
   const d = dadosDoBV();
-  assert.equal(d.eqTotal, DIRETORIO_BOA_VISTA.length);
+  assert.equal(d.eqTotal, DIRETORIO_BOA_VISTA.length - 2, 'Atendimento CRAS e Atendimento CAS são painéis de atendimento, não equipamentos');
+  assert.deepEqual(d.eqPaineis.map((x) => x[0]).sort(), ['Atendimento CAS', 'Atendimento CRAS']);
+  assert.ok(![...d.bairros.flatMap((b) => b.eq || []), ...d.eqSem].some((e) => /^Atendimento (CRAS|CAS)$/.test(e[0])));
   const nos = d.bairros.reduce((n, b) => n + (b.eq || []).length, 0);
   assert.equal(nos, d.eqLigados); assert.equal(d.eqLigados + d.eqSem.length, d.eqTotal, 'toda unidade ou está num bairro ou está na lista sem bairro');
   assert.ok(d.eqLigados > 280, 'quase todo o diretório tem bairro');
@@ -383,4 +385,30 @@ test('modelos: formas curtas do mapa de Boa Vista ("mapa 3d bv", "mapa 3d bairro
   assert.equal(lerPedidoDeModelo('mapa 3d')?.modelo.id, 'mapa-roraima');
   assert.notEqual(lerPedidoDeModelo('mapa 3d dos bairros de Manaus')?.modelo.id, 'mapa-boa-vista');
   assert.equal(lerPedidoDeModelo('mapa boa vista'), null);          // sem 3D pode ser mapa de ruas ou rota: não abre o modelo
+});
+
+test('mapa 3D de Boa Vista: planilha real (título antes do cabeçalho, bairro só em outra aba, escola, filtro e porcentagem)', () => {
+  const src = bvHtml(), a = src.indexOf('// <<TABELA-PURA'), b = src.indexOf('// TABELA-PURA>>');
+  const ctx = {}; vm.runInNewContext(src.slice(a, b) + '\nthis.f = { chaveNome, tabelaDeMatriz, numero, construirPontes, localizarTabela, juntarLinhas, tokensUnidade, camadasSugeridas };', ctx);
+  const F = ctx.f, d = dadosDoBV(), indice = new Map();
+  d.bairros.forEach((x) => [x.nome].concat(x.al || []).forEach((n) => { const k = F.chaveNome(n); if (k && !indice.has(k)) indice.set(k, x.id); }));
+  assert.equal(F.numero('37 ANOS'), 37); assert.equal(F.numero('06 ANOS '), 6);
+  const dep = F.tabelaDeMatriz([['CADASTRO DE DEPENDENTE', '', '', ''], ['', '', 'ALESSANDRA FERREIRA', ''], ['responsavel', 'dependente', 'genero', 'Bairro'],
+    ['ANA PAULA SOUZA', 'JOAO PEDRO SOUZA', 'MASCULINO', 'Centro'], ['ANA PAULA SOUZA', 'MARIA SOUZA', 'FEMININO', 'CENTRO '], ['LUCIA MENDES', 'CARLOS MENDES', 'MASCULINO', 'Asa Branca'], ['LUCIA MENDES', 'BIA MENDES', 'FEMININO', 'Loteamento Que Nao Existe']]);
+  assert.equal(dep.cabec.join('|'), 'responsavel|dependente|genero|Bairro', 'pula título e linha solta até o cabeçalho de verdade');
+  const resp = F.tabelaDeMatriz([['responsaveis', 'renda'], ['ana paula souza', 'baixa'], ['Lucia Mendes', 'alta'], ['Ninguem Sabido Aqui', 'alta']]);
+  const pontes = F.construirPontes([dep, resp], indice), c = { indice, pontes, unidades: [], chaves: [], memo: new Map() };
+  const l1 = F.localizarTabela(dep, c); assert.equal(l1.ok, 4, 'bairro que não existe no mapa: usa o bairro do responsável'); assert.equal(l1.cont.bairro, 3); assert.equal(l1.cont.nome, 1);
+  const l2 = F.localizarTabela(resp, c); assert.equal(l2.ok, 2, 'responsável sem bairro herda o bairro dos dependentes'); assert.equal(l2.cont.nome, 2);
+  assert.equal(F.juntarLinhas(dep, l1, { colV: -1, modo: 'contar', fCol: -1, fVal: '' }).valores.get('centro'), 2);
+  assert.equal(F.juntarLinhas(dep, l1, { colV: -1, modo: 'contar', fCol: 2, fVal: 'feminino' }).valores.get('centro'), 1, 'filtro ignora maiúscula e acento');
+  const pct = F.juntarLinhas(dep, l1, { colV: -1, modo: 'pct', fCol: 2, fVal: 'FEMININO', minN: 1 }); assert.equal(pct.valores.get('centro'), 50); assert.equal(pct.valores.get('asa-branca'), 50);
+  assert.equal(F.juntarLinhas(dep, l1, { colV: -1, modo: 'pct', fCol: 2, fVal: 'FEMININO', minN: 3 }).valores.size, 0, 'bairro com poucas linhas some');
+  assert.equal(F.juntarLinhas(dep, l1, { colV: 0, modo: 'distintos', fCol: -1, fVal: '' }).valores.get('centro'), 1, 'um responsável, dois dependentes');
+  const un = [{ id: 'centro', nome: 'E.M. Prof. Glemiria Gonzaga Dias', tk: F.tokensUnidade('E.M. Prof. Glemiria Gonzaga Dias') }, { id: 'caimbe', nome: 'CRAS Caimbé', tk: F.tokensUnidade('CRAS Caimbé') }];
+  const esc = F.tabelaDeMatriz([['nome_escola'], ['ESCOLA MUNICIPAL PROFESSORA GLEMIRIA GONZAGA ANDRADE'], ['Cras Caimbe'], ['ESCOLA CRISTA PENIEL'], ['ESCOLA MUNICIPAL PROFESSORA GLEMIRIA GONZAGA ANDRADE']]);
+  const l3 = F.localizarTabela(esc, { indice, pontes: new Map(), unidades: un, chaves: [], memo: new Map() }); assert.equal(l3.ok, 3); assert.equal(l3.cont.unidade, 3);
+  const grande = { cabec: dep.cabec, linhas: [].concat(dep.linhas, dep.linhas, dep.linhas) };
+  assert.ok(F.camadasSugeridas(grande, 10).some((x) => x.fCol === 2 && x.fVal === 'MASCULINO' || x.fVal === 'FEMININO'), 'camadas prontas por valor de coluna');
+  assert.ok(!/localStorage|sessionStorage|indexedDB/.test(src));
 });
