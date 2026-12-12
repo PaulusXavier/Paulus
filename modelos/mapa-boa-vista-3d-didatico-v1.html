@@ -24,6 +24,12 @@
   body { background: radial-gradient(ellipse at 40% 35%, #0d1830 0%, #050913 60%, #02040a 100%); }
   canvas#mapa { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: grab; touch-action: none; outline: none; }
   canvas#mapa:active { cursor: grabbing; }
+  canvas#rot { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; pointer-events: none; z-index: 1; }
+  #semgl { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); max-width: 440px; z-index: 5; display: none; padding: 16px 18px; font-size: .85rem; line-height: 1.5; text-align: center; }
+  .controles label.alt { display: inline-flex; align-items: center; gap: 5px; font-size: .68rem; color: var(--muted); }
+  .controles input[type=range] { width: 72px; accent-color: #7ab8ff; height: 18px; }
+  .legenda details.dica summary { cursor: pointer; color: #cfe0ff; }
+  .legenda details.dica[open] summary { margin-bottom: 3px; }
   .glass { background: var(--panel); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
     border: 1px solid var(--panel-border); border-radius: var(--radius); box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); }
   .topbar { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; pointer-events: none; z-index: 20; }
@@ -141,7 +147,9 @@
 </style>
 </head>
 <body>
-<canvas id="mapa" tabindex="0" role="img" aria-label="Mapa 3D dos bairros de Boa Vista. Arraste para girar, use as setas do teclado para girar e + e - para o zoom. A lista de bairros na aba Ranking permite escolher sem o mouse."></canvas>
+<canvas id="mapa" tabindex="0" role="img" aria-label="Mapa 3D dos bairros de Boa Vista. Arraste para girar, use as setas do teclado para girar e inclinar, W A S D para mover e + e - para o zoom. A lista de bairros na aba Ranking permite escolher sem o mouse."></canvas>
+<canvas id="rot" aria-hidden="true"></canvas>
+<div class="glass" id="semgl" role="status"></div>
 
 <div class="topbar">
   <div class="brand glass"><i></i><div><h1>Boa Vista 3D · Edição Didática</h1><small>bairros · OpenStreetMap</small></div></div>
@@ -153,6 +161,7 @@
     <button class="btn" data-metrica="social" aria-pressed="false">Assist. social</button>
     <button class="btn" data-metrica="area" aria-pressed="false">Área</button>
     <button class="btn" data-metrica="dens" aria-pressed="false">Densidade</button>
+    <button class="btn" data-metrica="dcentro" aria-pressed="false" title="Distância em linha reta do Centro, medida no desenho (≈)">Dist. Centro</button>
     <button class="btn" data-metrica="equip" id="bEquip" aria-pressed="false" title="Unidades e serviços do diretório público do Paulus, por bairro">Equipamentos</button>
     <button class="btn" data-metrica="meus" id="bMeus" aria-pressed="false" hidden>Meus dados</button>
     <button class="btn" data-metrica="razao" id="bRazao" aria-pressed="false" hidden title="Seus dados divididos pelo número de equipamentos do bairro">Dados por equip.</button>
@@ -160,6 +169,9 @@
     <button class="btn" id="bNum" aria-pressed="false" title="Mostra o valor de cada bairro ao lado do nome">Números</button>
     <button class="btn" id="bGirar" aria-pressed="false">Girar</button>
     <button class="btn" id="bPlano" aria-pressed="false">Plano</button>
+    <button class="btn" id="bAneis" aria-pressed="false" title="Anéis de 1 em 1 km em linha reta a partir do Centro">Anéis</button>
+    <button class="btn" id="bVista" title="Troca o ângulo da câmera: inclinada, de cima ou de lado">Vista: inclinada</button>
+    <label class="alt" title="Quanto a altura é exagerada. Em 0 o mapa fica plano.">Altura <input type="range" id="rAltura" min="0" max="150" value="100" aria-label="Exagero da altura"></label>
     <button class="btn on" id="bFocar" aria-pressed="true" title="Ao escolher um bairro, aproxima a câmera nele">Focar</button>
     <button class="btn" id="bRedef">Redefinir</button>
     <button class="btn" id="bImg" title="Salva o mapa como imagem PNG, com título e fonte">Salvar imagem</button>
@@ -194,18 +206,16 @@ const nd = (v, c) => v.toLocaleString("pt-BR", { minimumFractionDigits: c == nul
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const $ = (id) => document.getElementById(id);
 
-// escala: o quadro da cidade (km) cabe em ~6,2 unidades de cena
-let ext = 0; M.forEach((m) => m.partes.forEach((p) => p.forEach((q) => { ext = Math.max(ext, Math.abs(q[0]), Math.abs(q[1])); })));
-const ESC = 3.1 / ext;
+// geometria em km (x para leste, y para o norte): o motor 3D usa essas medidas direto
 M.forEach((m) => {
   m.nomeCurto = m.rot || m.nome;
   m.partesP = m.partes.map((pts) => {
-    let r = pts.map((q) => [q[0] * ESC, q[1] * ESC]);
+    const r = pts.map((q) => [q[0], q[1]]);
     let s = 0; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length]; s += a[0] * b[1] - b[0] * a[1]; }
     if (s < 0) r.reverse();                                   // sentido anti-horário
     return r;
   });
-  m.rx = m.rotulo[0] * ESC; m.ry = m.rotulo[1] * ESC;
+  m.rx = m.rotulo[0]; m.ry = m.rotulo[1];
   m.tot = m.n ? m.n.t : null;
   const c = (k) => (m.n ? (m.n.c[k] || 0) : null);
   m.saude = c("saúde");
@@ -214,8 +224,10 @@ M.forEach((m) => {
   m.dens = m.n ? m.n.t / m.areaKm2 : null;
   m.meus = null;
   m.eq = m.eq || []; m.eqc = {}; m.eq.forEach((e) => { m.eqc[e[1]] = (m.eqc[e[1]] || 0) + 1; });
-  m.h = 0.05; m.ht = 0.05;
+  m.h = 0.05; m.ht = 0.05; m.lift = 0; m.glow = 0; m.dim = 1; m.cor = [0.29, 0.32, 0.38]; m.corAlvo = m.cor.slice();
 });
+const CENTRO = M.find((m) => m.id === "centro") || M[0];
+M.forEach((m) => { m.dcentro = Math.hypot(m.rx - CENTRO.rx, m.ry - CENTRO.ry); });   // linha reta entre os pontos de rótulo do desenho (≈)
 const TOTAL_LIG = M.reduce((s, m) => s + (m.tot || 0), 0);
 const RANK_TOT = M.filter((m) => m.tot != null).sort((a, b) => b.tot - a.tot);
 RANK_TOT.forEach((m, i) => { m.posTot = i + 1; });
@@ -231,6 +243,7 @@ const METRICAS = {
   educ:   { nome: "Escolas e creches (mapeadas)", curto: "escolas e creches", get: (m) => m.educ, fmt: (v) => nf(v) + (v === 1 ? " lugar" : " lugares"), esc: "raiz" },
   social: { nome: "Assistência social (mapeados)", curto: "lugares de assistência social", get: (m) => m.social, fmt: (v) => nf(v) + (v === 1 ? " lugar" : " lugares"), esc: "raiz" },
   area:   { nome: "Área do contorno", curto: "km²", get: (m) => m.areaKm2, fmt: (v) => nd(v, 1) + " km²", esc: "raiz" },
+  dcentro:{ nome: "Distância do Centro (linha reta)", curto: "km do Centro", get: (m) => m.dcentro, fmt: (v) => nd(v, 1) + " km", esc: "raiz" },
   dens:   { nome: "Lugares por km²", curto: "lugares por km²", get: (m) => m.dens, fmt: (v) => nd(v, 1) + " por km²", esc: "raiz" },
   equip:  { nome: "Equipamentos públicos", curto: "equipamentos", get: (m) => nEq(m) || null, fmt: (v) => nf(v) + (v === 1 ? " equipamento" : " equipamentos"), esc: "raiz", sem: "nenhum equipamento do diretório ligado" },
   eqkm:   { nome: "Equipamentos por km²", curto: "equipamentos por km²", get: (m) => (nEq(m) ? nEq(m) / m.areaKm2 : null), fmt: (v) => nd(v, 1) + " por km²", esc: "raiz", sem: "nenhum equipamento do diretório ligado" },
@@ -263,183 +276,452 @@ function corDe(t) {
 }
 const rgb = (c, k, a) => "rgba(" + Math.min(255, Math.round(c[0] * k)) + "," + Math.min(255, Math.round(c[1] * k)) + "," + Math.min(255, Math.round(c[2] * k)) + "," + (a == null ? 1 : a) + ")";
 
-// ------------------------------------------------------------------ câmera e projeção
-const cv = $("mapa"), ctx = cv.getContext("2d");
-const reduzir = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const CAM0 = { yaw: 0.0, pitch: 0.98, zoom: 1, px: 0, py: 0 };
-const cam = Object.assign({}, CAM0);
-let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, S = 60;
-const DIST = 22, HMAX = 0.9, HMIN = 0.04;
-let plano = false, girar = false, rotulos = true, numeros = false, selecionado = null, sobre = null, sujo = true;
+// ------------------------------------------------------------------ câmera (órbita), janela e estado
+// Motor 3D em WebGL (um arquivo só, sem biblioteca): profundidade real, luz presa à câmera, sombra suave no chão,
+// seleção por cor (exata, mesmo com bairros de pé um na frente do outro) e câmera com inércia e voo suave.
+// Medidas em km: x para leste, y para o norte, z para cima (a altura é exagerada para comparar, não é relevo).
+const cv = $("mapa"), cvR = $("rot"), cr = cvR.getContext("2d");
+const reduzir = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const FOV = 0.62, TANV = Math.tan(FOV / 2), HMAX = 2.8, HMIN = 0.05, PITCH0 = 0.96;
+const cam = { yaw: 0, pitch: PITCH0, dist: 40, tx: 0, ty: 0 };
+let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, LW = 0, LH = 0, distAjuste = 40, mexeu = false, TOPO = 70;
+let plano = false, girar = false, rotulos = true, numeros = false, aneis = false, exagero = 1, vista = 0;
+let selecionado = null, sobre = null, sujo = true, alvoCam = null, focar = true, ultimo = 0;
+let VP = new Float32Array(16), EYE = [0, 0, 1], BAS = null, pxKm = 0.03, LUZ3 = [0, 0, 1];
+let velYaw = 0, velPitch = 0, arrastando = false, movido = 0, pinca = null;
+const dedos = new Map(), ptr = { x: 0, y: 0, pend: false, dentro: false };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+function mmul(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; }
+  return o;
+}
+function atualizaCamera() {
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cyw = Math.cos(cam.yaw), syw = Math.sin(cam.yaw);
+  const ex = cam.tx + cam.dist * syw * cp, ey = cam.ty - cam.dist * cyw * cp, ez = cam.dist * sp;
+  const f = [-syw * cp, cyw * cp, -sp], r = [cyw, syw, 0];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  EYE = [ex, ey, ez]; BAS = { f: f, r: r, u: u };
+  const V = new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0,
+    -(r[0] * ex + r[1] * ey + r[2] * ez), -(u[0] * ex + u[1] * ey + u[2] * ez), f[0] * ex + f[1] * ey + f[2] * ez, 1]);
+  const n = Math.max(0.05, cam.dist * 0.02), fa = cam.dist * 8 + 60, a = W / H, t = 1 / TANV;
+  const sx = (CX - W / 2) / (W / 2), sy = -(CY - H / 2) / (H / 2);               // a cidade fica no meio da área livre (fora do painel)
+  const P = new Float32Array([t / a, 0, 0, 0, 0, t, 0, 0, -sx, -sy, -(fa + n) / (fa - n), -1, 0, 0, -2 * fa * n / (fa - n), 0]);
+  VP = mmul(P, V);
+  pxKm = 2 * cam.dist * TANV / H;                                                  // km por pixel de tela, no alvo
+  // luz presa à câmera: vem da frente, da esquerda e de cima
+  const fh = [-syw, cyw], ln = Math.hypot(0.45 + 0.0, 0.55, 0.78);
+  LUZ3 = [(-0.45 * fh[0] - 0.55 * r[0]) / ln, (-0.45 * fh[1] - 0.55 * r[1]) / ln, 0.78 / ln];
+}
+function proj(x, y, z) {
+  const m = VP, w = m[3] * x + m[7] * y + m[11] * z + m[15];
+  const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+  return [(cx / w * 0.5 + 0.5) * W, (1 - (cy / w * 0.5 + 0.5)) * H, w];
+}
+function chaoEm(px, py) {                                                          // ponto do chão (z = 0) sob um pixel
+  if (!BAS) return null;
+  const sx = (CX - W / 2) / (W / 2), sy = -(CY - H / 2) / (H / 2);
+  const xv = (px / W * 2 - 1 - sx) * TANV * (W / H), yv = (1 - py / H * 2 - sy) * TANV;
+  const dz = BAS.r[2] * xv + BAS.u[2] * yv + BAS.f[2];
+  if (dz > -1e-4) return null;
+  const t = -EYE[2] / dz;
+  return [EYE[0] + (BAS.r[0] * xv + BAS.u[0] * yv + BAS.f[0]) * t, EYE[1] + (BAS.r[1] * xv + BAS.u[1] * yv + BAS.f[1]) * t];
+}
+function limitaCam() {
+  cam.pitch = clamp(cam.pitch, 0.12, 1.5); cam.dist = clamp(cam.dist, 1.5, distAjuste * 1.6);
+  cam.tx = clamp(cam.tx, -14, 14); cam.ty = clamp(cam.ty, -12, 12);
+}
+
+// ------------------------------------------------------------------ geometria: topo (triangulado), paredes e fita do contorno
+function triangular(pts) {                                                         // anel anti-horário -> triângulos (orelhas)
+  const idx = pts.map((_, i) => i), out = [];
+  const cruz = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const dentro = (p, a, b, c) => cruz(a, b, p) > -1e-12 && cruz(b, c, p) > -1e-12 && cruz(c, a, p) > -1e-12;
+  let guarda = 0;
+  while (idx.length > 3 && guarda++ < 20000) {
+    let achou = false;
+    for (let i = 0; i < idx.length; i++) {
+      const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length];
+      const a = pts[ia], b = pts[ib], c = pts[ic];
+      if (cruz(a, b, c) <= 1e-12) continue;
+      let ok = true;
+      for (let k = 0; k < idx.length; k++) { const q = idx[k]; if (q === ia || q === ib || q === ic) continue; if (dentro(pts[q], a, b, c)) { ok = false; break; } }
+      if (!ok) continue;
+      out.push(ia, ib, ic); idx.splice(i, 1); achou = true; break;
+    }
+    if (!achou) { out.push(idx[0], idx[1], idx[2]); idx.splice(1, 1); }             // contorno que toca a si mesmo: corta em leque
+  }
+  if (idx.length === 3) out.push(idx[0], idx[1], idx[2]);
+  return out;
+}
+function geometria(m) {
+  const V = [], T = [], Wl = [], R = [], RI = [];
+  m.partesP.forEach((p0) => {
+    const pts = p0.filter((p, i) => { const q = p0[(i + p0.length - 1) % p0.length]; return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) > 1e-6; });
+    const n = pts.length; if (n < 3) return;
+    const base = V.length / 6;
+    pts.forEach((p) => V.push(p[0], p[1], 1, 0, 0, 1));
+    triangular(pts).forEach((k) => T.push(base + k));
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, a = pts[i], b = pts[j], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+      const nx = dy / L, ny = -dx / L, tx = dx / L, ty = dy / L, k0 = V.length / 6, r0 = R.length / 7;
+      V.push(a[0], a[1], 0, nx, ny, 0, b[0], b[1], 0, nx, ny, 0, b[0], b[1], 1, nx, ny, 0, a[0], a[1], 1, nx, ny, 0);
+      Wl.push(k0, k0 + 1, k0 + 2, k0, k0 + 2, k0 + 3);
+      R.push(a[0], a[1], 1, -nx, -ny, -tx, -ty, b[0], b[1], 1, -nx, -ny, tx, ty, b[0], b[1], 1, nx, ny, tx, ty, a[0], a[1], 1, nx, ny, -tx, -ty);
+      RI.push(r0, r0 + 1, r0 + 2, r0, r0 + 2, r0 + 3);
+    }
+  });
+  return { v: new Float32Array(V), i: new Uint16Array(T.concat(Wl)), nTop: T.length, nTot: T.length + Wl.length, r: new Float32Array(R), ri: new Uint16Array(RI) };
+}
+M.forEach((m) => { m.g = geometria(m); });
+
+// ------------------------------------------------------------------ WebGL: programas e buffers
+let gl = null, GLOK = false, PG = {}, FB = null, GQ = null;
+const VS_CORPO = "attribute vec3 a_p; attribute vec3 a_n; uniform mat4 u_vp; uniform float u_h; uniform float u_bias; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
+  + "void main() { float z = a_p.z * u_h + a_p.z * u_bias; v_w = vec3(a_p.xy, z); v_n = a_n; v_z = a_p.z; gl_Position = u_vp * vec4(v_w, 1.0); }";
+const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; uniform float u_dim; uniform float u_glow; uniform float u_modo; uniform vec3 u_idc; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
+  + "void main() {\n"
+  + "  if (u_modo > 0.5) { gl_FragColor = vec4(u_idc, 1.0); return; }\n"
+  + "  vec3 N = normalize(v_n), V = normalize(u_eye - v_w);\n"
+  + "  float lam = max(dot(N, u_L), 0.0), hemi = 0.5 + 0.5 * N.z, topo = step(0.5, N.z);\n"
+  + "  float base = mix(0.52 + 0.48 * smoothstep(0.0, 1.0, v_z), 1.0, topo);\n"
+  + "  vec3 c = u_col * (0.30 + 0.60 * lam + 0.16 * hemi) * base;\n"
+  + "  vec3 Hh = normalize(u_L + V);\n"
+  + "  float spec = pow(max(dot(N, Hh), 0.0), 40.0) * (0.05 + 0.10 * topo);\n"
+  + "  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);\n"
+  + "  c += vec3(0.55, 0.75, 1.0) * fres * 0.10 + spec + u_glow * vec3(1.0, 0.78, 0.40) * 0.20;\n"
+  + "  gl_FragColor = vec4(c * u_dim, 1.0);\n"
+  + "}";
+const VS_CHAO = "attribute vec3 a_p; uniform mat4 u_vp; varying vec2 v_xy; void main() { v_xy = a_p.xy; gl_Position = u_vp * vec4(a_p.xy, -0.012, 1.0); }";
+const FS_CHAO = "uniform vec2 u_c; uniform float u_px; uniform float u_aneis; uniform vec3 u_eye; uniform float u_dist; varying vec2 v_xy;\n"
+  + "void main() {\n"
+  + "  float r = length(v_xy);\n"
+  + "  vec3 col = mix(vec3(0.080, 0.122, 0.215), vec3(0.036, 0.056, 0.112), smoothstep(0.0, 17.0, r));\n"
+  + "  float alfa = 1.0 - smoothstep(14.0, 26.0, r);\n"
+  + "  float de = length(u_eye - vec3(v_xy, 0.0));\n"
+  + "  float fadeL = 1.0 - smoothstep(1.5 * u_dist, 2.8 * u_dist, de);\n"
+  + "  vec2 g = abs(fract(v_xy / 2.0 + 0.5) - 0.5) * 2.0;\n"
+  + "  float w = u_px * 0.75, linha = 1.0 - smoothstep(w, w * 2.3, min(g.x, g.y));\n"
+  + "  col += vec3(0.28, 0.45, 0.75) * linha * 0.15 * fadeL;\n"
+  + "  float rc = length(v_xy - u_c), rr = abs(rc - floor(rc + 0.5));\n"
+  + "  float anel = (1.0 - smoothstep(w * 0.9, w * 2.4, rr)) * step(0.75, rc) * step(rc, 10.5) * u_aneis * fadeL;\n"
+  + "  col = mix(col, vec3(1.0, 0.79, 0.42), anel * 0.50);\n"
+  + "  alfa *= 1.0 - smoothstep(2.6 * u_dist, 4.5 * u_dist, de);\n"
+  + "  gl_FragColor = vec4(col * alfa, alfa);\n"
+  + "}";
+const VS_SOMBRA = "attribute vec3 a_p; uniform mat4 u_vp; uniform vec2 u_off; void main() { gl_Position = u_vp * vec4(a_p.xy + u_off, 0.004, 1.0); }";
+const FS_SOMBRA = "void main() { gl_FragColor = vec4(0.0, 0.006, 0.026, 0.30); }";
+const VS_FITA = "attribute vec3 a_p; attribute vec4 a_o; uniform mat4 u_vp; uniform float u_h; uniform float u_w; uniform float u_bias;\n"
+  + "void main() { vec2 xy = a_p.xy + (a_o.xy + a_o.zw * 0.5) * u_w; gl_Position = u_vp * vec4(xy, u_h + u_bias, 1.0); }";
+const FS_FITA = "uniform vec4 u_c; void main() { gl_FragColor = vec4(u_c.rgb * u_c.a, u_c.a); }";
+
+function compila(tipo, src) {
+  const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || "shader");
+  return s;
+}
+function programa(vs, fs, attrs, unifs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compila(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compila(gl.FRAGMENT_SHADER, "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n" + fs));
+  attrs.forEach((a, i) => gl.bindAttribLocation(p, i, a));
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || "programa");
+  const o = { p: p, u: {} }; unifs.forEach((n) => { o.u[n] = gl.getUniformLocation(p, n); }); return o;
+}
+function buf(alvo, dados) { const b = gl.createBuffer(); gl.bindBuffer(alvo, b); gl.bufferData(alvo, dados, gl.STATIC_DRAW); return b; }
+function iniciaGL() {
+  try {
+    const op = { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, powerPreference: "high-performance" };
+    gl = cv.getContext("webgl", op) || cv.getContext("experimental-webgl", op);
+    if (!gl) throw new Error("sem WebGL");
+    PG.corpo = programa(VS_CORPO, FS_CORPO, ["a_p", "a_n"], ["u_vp", "u_h", "u_bias", "u_col", "u_L", "u_eye", "u_dim", "u_glow", "u_modo", "u_idc"]);
+    PG.chao = programa(VS_CHAO, FS_CHAO, ["a_p"], ["u_vp", "u_c", "u_px", "u_aneis", "u_eye", "u_dist"]);
+    PG.sombra = programa(VS_SOMBRA, FS_SOMBRA, ["a_p"], ["u_vp", "u_off"]);
+    PG.fita = programa(VS_FITA, FS_FITA, ["a_p", "a_o"], ["u_vp", "u_h", "u_w", "u_bias", "u_c"]);
+    M.forEach((m) => { m.g.vb = buf(gl.ARRAY_BUFFER, m.g.v); m.g.ib = buf(gl.ELEMENT_ARRAY_BUFFER, m.g.i); m.g.rb = buf(gl.ARRAY_BUFFER, m.g.r); m.g.rib = buf(gl.ELEMENT_ARRAY_BUFFER, m.g.ri); });
+    const Q = 90; GQ = buf(gl.ARRAY_BUFFER, new Float32Array([-Q, -Q, 0, Q, -Q, 0, Q, Q, 0, -Q, -Q, 0, Q, Q, 0, -Q, Q, 0]));
+    gl.enableVertexAttribArray(0);
+    GLOK = true; $("semgl").style.display = "none";
+  } catch (e) {
+    GLOK = false; gl = null; $("semgl").style.display = "block";
+    $("semgl").textContent = "Este aparelho ou navegador não abriu o 3D (WebGL). A ficha, o ranking, as lições e o desafio continuam funcionando. Tente o Chrome, o Edge ou o Firefox atualizados.";
+  }
+}
+function novoFB(w, h) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const d = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d);
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return ok ? { f: f, t: t, d: d, w: w, h: h } : null;
+}
+function soltaFB(o) { if (o) { gl.deleteFramebuffer(o.f); gl.deleteTexture(o.t); gl.deleteRenderbuffer(o.d); } }
+let VM = null, vmBuf = null;                                                       // mapa de visibilidade (30% do tamanho): qual bairro aparece em cada ponto
+function fazFB() {
+  if (!GLOK) return;
+  soltaFB(FB); soltaFB(VM);
+  FB = novoFB(cv.width, cv.height);
+  const w = Math.max(48, Math.round(W * 0.3)), h = Math.max(48, Math.round(H * 0.3)); VM = novoFB(w, h); vmBuf = new Uint8Array(w * h * 4);
+}
+
+// ------------------------------------------------------------------ janela
 function ajustar() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   W = window.innerWidth; H = window.innerHeight;
-  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-  const topo = document.querySelector(".topbar").getBoundingClientRect().bottom + 6;
+  cv.width = cvR.width = Math.round(W * DPR); cv.height = cvR.height = Math.round(H * DPR);
+  TOPO = document.querySelector(".topbar").getBoundingClientRect().bottom + 6;
   if (W <= 820) {
     $("painel").style.top = "";
-    const fundo = H * 0.56 - 6, livreH = Math.max(140, fundo - topo);
-    CX = W / 2; CY = topo + livreH / 2; S = Math.min(W / 7.2, livreH / 5.6);
+    const fundo = H * 0.56 - 6; LH = Math.max(140, fundo - TOPO); LW = W; CX = W / 2; CY = TOPO + LH / 2;
   } else {
-    $("painel").style.top = topo + "px";
-    const livreW = W - 348 - 24, livreH = H - topo - 12;
-    CX = livreW / 2 + 6; CY = topo + livreH / 2; S = Math.min(livreW / 7.4, livreH / 5.8);
+    $("painel").style.top = TOPO + "px";
+    LW = W - 348 - 24; LH = H - TOPO - 12; CX = LW / 2 + 6; CY = TOPO + LH / 2;
   }
-  sujo = true;
-}
-function proj(x, y, z) {
-  const c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-  const x1 = x * c - y * s, y1 = x * s + y * c;
-  const up = y1 * sp + z * cp, perto = -y1 * cp + z * sp;
-  const f = DIST / (DIST - perto), k = S * cam.zoom * f;
-  return [CX + cam.px + x1 * k, CY + cam.py - up * k, perto];
+  const dw = 22.8 * H / (2 * TANV * LW), dh = 16.2 * H / (2 * TANV * LH);          // a cidade (≈ 21 km por 16 km) cabe na área livre
+  const antes = distAjuste; distAjuste = Math.max(dw, dh) * 1.1;
+  if (!mexeu) cam.dist = distAjuste; else cam.dist *= distAjuste / antes;
+  fazFB(); atualizaCamera(); sujo = true;
 }
 
-// ------------------------------------------------------------------ alturas
+// ------------------------------------------------------------------ alturas e cores
 function definirAlturas(imediato) {
   M.forEach((m) => {
     const t = norm(metrica, METRICAS[metrica].get(m));
-    m.ht = plano ? HMIN : HMIN + (HMAX - HMIN) * (t == null ? 0 : t);
-    if (imediato || reduzir) m.h = m.ht;
+    m.ht = plano ? HMIN : HMIN + (HMAX - HMIN) * exagero * (t == null ? 0 : t);
+    const c = corDe(t); m.corAlvo = [c[0] / 255, c[1] / 255, c[2] / 255];
+    if (imediato || reduzir) { m.h = m.ht; m.cor = m.corAlvo.slice(); }
   });
   sujo = true;
 }
 
 // ------------------------------------------------------------------ desenho
-const LUZ = (() => { const x = -0.55, y = 0.6, n = Math.hypot(x, y); return [x / n, y / n]; })();
-let ordem = M.slice(), rotBoxes = [];
-
-function desenhaChao() {                                       // grade de 2 km
-  ctx.lineWidth = 1; ctx.strokeStyle = "rgba(122,184,255,0.10)";
-  const L = 12 * ESC, passo = 2 * ESC;
-  for (let g = -L; g <= L + 1e-6; g += passo) {
-    let a = proj(g, -L, 0), b = proj(g, L, 0); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-    a = proj(-L, g, 0); b = proj(L, g, 0); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-  }
+function estadoCorpo(modoId) {
+  const u = PG.corpo.u;
+  gl.useProgram(PG.corpo.p); gl.enableVertexAttribArray(1);
+  gl.uniformMatrix4fv(u.u_vp, false, VP); gl.uniform3fv(u.u_L, LUZ3); gl.uniform3fv(u.u_eye, EYE); gl.uniform1f(u.u_modo, modoId ? 1 : 0);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
 }
-
-function desenhaBairro(m) {
-  const base = corDe(norm(metrica, METRICAS[metrica].get(m)));
-  const foco = m === selecionado, sob = m === sobre;
-  m._walls = []; m._tops = [];
-  m.partesP.forEach((pts) => {
-    const n = pts.length, bot = new Array(n), top = new Array(n);
-    for (let i = 0; i < n; i++) { bot[i] = proj(pts[i][0], pts[i][1], 0); top[i] = proj(pts[i][0], pts[i][1], m.h); }
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n, q = [bot[i], bot[j], top[j], top[i]];
-      let a = 0; for (let k = 0; k < 4; k++) { const p = q[k], r = q[(k + 1) % 4]; a += p[0] * r[1] - r[0] * p[1]; }
-      if (a >= 0) continue;                               // parede de costas para a câmera
-      const dx = pts[j][0] - pts[i][0], dy = pts[j][1] - pts[i][1], L = Math.hypot(dx, dy) || 1;
-      const luz = Math.max(0, (dy / L) * LUZ[0] + (-dx / L) * LUZ[1]);
-      const k = 0.42 + 0.42 * luz + (sob ? 0.12 : 0);
-      ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[1][0], q[1][1]); ctx.lineTo(q[2][0], q[2][1]); ctx.lineTo(q[3][0], q[3][1]); ctx.closePath();
-      ctx.fillStyle = rgb(base, k); ctx.fill();
-      ctx.strokeStyle = rgb(base, k); ctx.lineWidth = 0.8; ctx.stroke();
-      m._walls.push(q);
-    }
-    ctx.beginPath(); top.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();
-    ctx.fillStyle = rgb(base, (foco ? 1.18 : sob ? 1.12 : 1.0)); ctx.fill();
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = foco ? "rgba(255,202,107,1)" : "rgba(255,255,255,0.38)"; ctx.lineWidth = foco ? 2.6 : 0.9; ctx.stroke();
-    m._tops.push(top);
+function desenhaCorpos(modoId) {
+  estadoCorpo(modoId); gl.disable(gl.BLEND);
+  const u = PG.corpo.u;
+  M.forEach((m, i) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.g.vb); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.g.ib);
+    gl.uniform1f(u.u_h, m.h + m.lift); gl.uniform1f(u.u_bias, i * 0.000012 * cam.dist);
+    if (modoId) gl.uniform3f(u.u_idc, (i + 1) / 255, 0, 0);
+    else { gl.uniform3fv(u.u_col, m.cor); gl.uniform1f(u.u_dim, m.dim); gl.uniform1f(u.u_glow, m.glow); }
+    gl.drawElements(gl.TRIANGLES, m.g.nTot, gl.UNSIGNED_SHORT, 0);
   });
+}
+function desenhaChaoGL() {
+  const u = PG.chao.u;
+  gl.useProgram(PG.chao.p); gl.disableVertexAttribArray(1); gl.uniformMatrix4fv(u.u_vp, false, VP); gl.uniform2f(u.u_c, CENTRO.rx, CENTRO.ry); gl.uniform1f(u.u_px, pxKm);
+  gl.uniform1f(u.u_aneis, aneis ? 1 : 0); gl.uniform3fv(u.u_eye, EYE); gl.uniform1f(u.u_dist, cam.dist);
+  gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.bindBuffer(gl.ARRAY_BUFFER, GQ); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+}
+function desenhaSombras() {                                                         // sombra suave: o topo "varrido" até o chão, sem somar camadas (stencil)
+  if (!gl.getContextAttributes().stencil) return;
+  const u = PG.sombra.u, ps = 5, s = 0.62, ox = -LUZ3[0] / LUZ3[2] * s, oy = -LUZ3[1] / LUZ3[2] * s;
+  gl.useProgram(PG.sombra.p); gl.disableVertexAttribArray(1); gl.uniformMatrix4fv(u.u_vp, false, VP);
+  gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+  M.forEach((m) => {
+    const h = m.h + m.lift; if (h < 0.15) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.g.vb); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.g.ib);
+    for (let k = 1; k <= ps; k++) { gl.uniform2f(u.u_off, ox * h * k / ps, oy * h * k / ps); gl.drawElements(gl.TRIANGLES, m.g.nTop, gl.UNSIGNED_SHORT, 0); }
+  });
+  gl.disable(gl.STENCIL_TEST); gl.depthMask(true);
+}
+function desenhaFitas() {                                                           // contorno do topo: espessura constante na tela
+  const u = PG.fita.u;
+  gl.useProgram(PG.fita.p); gl.enableVertexAttribArray(1); gl.uniformMatrix4fv(u.u_vp, false, VP);
+  gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
+  const fita = (m, i, larg, c) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.g.rb); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.g.rib);
+    gl.uniform1f(u.u_h, m.h + m.lift); gl.uniform1f(u.u_w, pxKm * larg); gl.uniform1f(u.u_bias, 0.0004 * cam.dist + i * 0.000012 * cam.dist); gl.uniform4fv(u.u_c, c);
+    gl.drawElements(gl.TRIANGLES, m.g.ri.length, gl.UNSIGNED_SHORT, 0);
+  };
+  M.forEach((m, i) => { if (m !== selecionado && m !== sobre) fita(m, i, 0.55, [1, 1, 1, 0.34]); });
+  if (sobre && sobre !== selecionado) fita(sobre, M.indexOf(sobre), 1.1, [1, 1, 1, 0.95]);
+  if (selecionado) fita(selecionado, M.indexOf(selecionado), 1.7, [1, 0.79, 0.42, 1]);
+  gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true);
+}
+function desenhaGL() {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.disable(gl.SCISSOR_TEST);
+  gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clearStencil(0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+  desenhaChaoGL(); desenhaSombras(); desenhaCorpos(false); desenhaFitas();
 }
 
 const valorCurto = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? nf(v) : nd(v, Math.abs(v) < 10 ? 2 : 1));
+let rotBoxes = [];
+function pillTexto(txt, x, y, fonte, cor, fundo) {
+  const w = cr.measureText(txt).width + 9, h = fonte + 7, bx = x - w / 2, by = y - h / 2;
+  cr.fillStyle = fundo; cr.beginPath();
+  if (cr.roundRect) cr.roundRect(bx, by, w, h, 6); else cr.rect(bx, by, w, h);
+  cr.fill(); cr.fillStyle = cor; cr.fillText(txt, x, y + 0.5);
+  return [bx, by, w, h];
+}
+function atualizaVisivel() {                                                        // desenha só os códigos de cor em 30% do tamanho e lê tudo de uma vez
+  if (!GLOK || !VM) return false;
+  atualizaCamera();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, VM.f); gl.viewport(0, 0, VM.w, VM.h); gl.disable(gl.SCISSOR_TEST);
+  gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  desenhaCorpos(true);
+  gl.readPixels(0, 0, VM.w, VM.h, gl.RGBA, gl.UNSIGNED_BYTE, vmBuf);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
+  return true;
+}
+function aparece(m, px, py) {                                                       // o bairro está à vista nesse ponto? (não escondido atrás de outro mais alto)
+  const ix = Math.floor(px * VM.w / W), iy = Math.floor((H - py) * VM.h / H), id = M.indexOf(m) + 1;
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const x = ix + dx, y = iy + dy; if (x < 0 || y < 0 || x >= VM.w || y >= VM.h) continue;
+    if (vmBuf[(y * VM.w + x) * 4] === id) return true;
+  }
+  return false;
+}
 function desenhaRotulos() {
-  rotBoxes = [];
+  rotBoxes = [[10, (W <= 820 ? 126 : 146) - 36, 74, 72]];                         // reserva o lugar da bússola
   if (!rotulos) return;
-  const fonte = Math.max(9, Math.min(14, 10 * Math.sqrt(cam.zoom)));
-  ctx.font = "600 " + fonte + "px Inter, -apple-system, Segoe UI, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  const lista = M.slice().sort((a, b) => (b === selecionado) - (a === selecionado) || (METRICAS[metrica].get(b) == null ? -1 : METRICAS[metrica].get(b)) - (METRICAS[metrica].get(a) == null ? -1 : METRICAS[metrica].get(a)) || b.areaKm2 - a.areaKm2);
-  lista.forEach((m) => {
+  const temVis = atualizaVisivel();
+  const z = distAjuste / cam.dist, fonte = clamp(10 * Math.sqrt(z), 9, 14.5), xmax = W > 820 ? W - 348 - 16 : W, ymax = W > 820 ? H : H * 0.56 - 4;
+  cr.font = "600 " + fonte + "px Inter, -apple-system, Segoe UI, sans-serif"; cr.textAlign = "center"; cr.textBaseline = "middle";
+  const val = (m) => { const v = METRICAS[metrica].get(m); return v == null ? -1 : v; };
+  M.slice().sort((a, b) => (b === selecionado) - (a === selecionado) || (b === sobre) - (a === sobre) || val(b) - val(a) || b.areaKm2 - a.areaKm2).forEach((m) => {
     const v = numeros ? METRICAS[metrica].get(m) : null, txt = v == null ? m.nomeCurto : m.nomeCurto + " · " + valorCurto(v);
-    const p = proj(m.rx, m.ry, m.h + 0.02), w = ctx.measureText(txt).width + 8, h = fonte + 6;
-    const box = [p[0] - w / 2, p[1] - h / 2, w, h];
-    if (rotBoxes.some((b) => box[0] < b[0] + b[2] && box[0] + box[2] > b[0] && box[1] < b[1] + b[3] && box[1] + box[3] > b[1])) return;
-    rotBoxes.push(box);
-    ctx.fillStyle = "rgba(3,6,13,0.55)"; ctx.fillRect(box[0], box[1], box[2], box[3]);
-    ctx.fillStyle = m === selecionado ? "#ffca6b" : "#f6f8fd"; ctx.fillText(txt, p[0], p[1] + 0.5);
+    const p = proj(m.rx, m.ry, m.h + m.lift + 0.03); if (p[2] <= 0 || p[0] < 8 || p[0] > xmax || p[1] < TOPO - 4 || p[1] > ymax) return;
+    if (temVis && !aparece(m, p[0], p[1])) return;
+    const w = cr.measureText(txt).width + 9, h = fonte + 7, box = [p[0] - w / 2, p[1] - h / 2, w, h];
+    if (rotBoxes.some((b) => box[0] < b[0] + b[2] + 2 && box[0] + box[2] > b[0] - 2 && box[1] < b[1] + b[3] + 1 && box[1] + box[3] > b[1] - 1)) return;
+    rotBoxes.push(pillTexto(txt, p[0], p[1], fonte, m === selecionado ? "#ffca6b" : "#f6f8fd", m === selecionado ? "rgba(3,6,13,0.82)" : "rgba(3,6,13,0.58)"));
   });
 }
-
+function desenhaAneisRotulos() {
+  if (!aneis) return;
+  cr.font = "600 10px Inter, -apple-system, Segoe UI, sans-serif"; cr.textAlign = "center"; cr.textBaseline = "middle";
+  for (let k = 2; k <= 10; k += (cam.dist > 45 ? 2 : 1)) {
+    const p = proj(CENTRO.rx, CENTRO.ry - k, 0.02); if (p[2] <= 0 || p[0] < 8 || p[0] > W - 8 || p[1] < TOPO || p[1] > H - 8) continue;
+    pillTexto(k + " km", p[0], p[1], 10, "#ffca6b", "rgba(3,6,13,0.55)");
+  }
+}
 function desenhaBussola() {
-  const x = 46, y = (W <= 820 ? 120 : 140), c = Math.cos(cam.yaw), s = Math.sin(cam.yaw), sp = Math.sin(cam.pitch);
-  const nx = -s, ny = c * sp;
-  ctx.save(); ctx.translate(x, y);
-  ctx.beginPath(); ctx.arc(0, 0, 20, 0, 7); ctx.fillStyle = "rgba(10,15,27,0.7)"; ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,0.2)"; ctx.lineWidth = 1; ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(nx * 15, -ny * 15); ctx.strokeStyle = "#ffca6b"; ctx.lineWidth = 2.5; ctx.stroke();
-  ctx.fillStyle = "#ffca6b"; ctx.font = "700 10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("N", nx * 25, -ny * 25);
-  ctx.restore();
+  const x = 46, y = (W <= 820 ? 126 : 146), a = proj(cam.tx, cam.ty, 0), b = proj(cam.tx, cam.ty + 1.5, 0);
+  let dx = b[0] - a[0], dy = b[1] - a[1]; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+  cr.save(); cr.translate(x, y);
+  cr.beginPath(); cr.arc(0, 0, 21, 0, 7); cr.fillStyle = "rgba(10,15,27,0.72)"; cr.fill(); cr.strokeStyle = "rgba(255,255,255,0.22)"; cr.lineWidth = 1; cr.stroke();
+  cr.beginPath(); cr.moveTo(-dx * 8, -dy * 8); cr.lineTo(dx * 15, dy * 15); cr.strokeStyle = "#ffca6b"; cr.lineWidth = 2.6; cr.lineCap = "round"; cr.stroke();
+  cr.fillStyle = "#ffca6b"; cr.font = "700 10px sans-serif"; cr.textAlign = "center"; cr.textBaseline = "middle"; cr.fillText("N", dx * 28, dy * 28);
+  cr.restore();
+}
+function desenhaEscala() {
+  const km = [0.5, 1, 2, 5, 10].find((k) => k / pxKm >= 70) || 10, len = km / pxKm;
+  const x1 = CX + LW / 2 - 16, y = CY + LH / 2 - 8, x0 = x1 - len;
+  cr.save(); cr.strokeStyle = "rgba(246,248,253,0.85)"; cr.lineWidth = 2; cr.beginPath(); cr.moveTo(x0, y - 5); cr.lineTo(x0, y); cr.lineTo(x1, y); cr.lineTo(x1, y - 5); cr.stroke();
+  cr.font = "600 10px Inter, -apple-system, Segoe UI, sans-serif"; cr.textAlign = "center"; cr.textBaseline = "bottom"; cr.lineWidth = 3; cr.strokeStyle = "rgba(3,6,13,0.8)";
+  const t = (km < 1 ? nd(km, 1) : nf(km)) + " km (no centro da tela)"; cr.strokeText(t, (x0 + x1) / 2, y - 6); cr.fillStyle = "#f6f8fd"; cr.fillText(t, (x0 + x1) / 2, y - 6);
+  cr.restore();
+}
+function desenha() {
+  atualizaCamera();
+  cr.setTransform(DPR, 0, 0, DPR, 0, 0); cr.clearRect(0, 0, W, H);
+  if (!GLOK) return;
+  desenhaGL(); desenhaAneisRotulos(); desenhaRotulos(); desenhaBussola(); desenhaEscala();
 }
 
-function desenha() {
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-  desenhaChao();
-  M.forEach((m) => { const p = proj(m.rx, m.ry, 0); m._perto = p[2]; });
-  ordem = M.slice().sort((a, b) => a._perto - b._perto);
-  ordem.forEach(desenhaBairro);
-  desenhaRotulos();
-  desenhaBussola();
+// ------------------------------------------------------------------ escolher bairro por cor (exato, mesmo com um bairro na frente do outro)
+const lido = new Uint8Array(4);
+function achar(px, py) {
+  if (!GLOK || !FB) return null;
+  const x = Math.floor(px * DPR), y = Math.floor((H - py) * DPR);
+  if (x < 0 || y < 0 || x >= cv.width || y >= cv.height) return null;
+  atualizaCamera();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, FB.f); gl.viewport(0, 0, cv.width, cv.height);
+  gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, 1, 1); gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  desenhaCorpos(true);
+  gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, lido);
+  gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return lido[0] > 0 && lido[0] <= M.length ? M[lido[0] - 1] : null;
 }
 
 // ------------------------------------------------------------------ laço de animação (só desenha quando precisa)
-let ultimo = 0, alvoCam = null, focar = true;
+const difAng = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
 function laco(t) {
   const dt = Math.min(0.05, (t - ultimo) / 1000 || 0.016); ultimo = t;
-  if (girar && !reduzir && !arrastando) { cam.yaw += dt * 0.35; sujo = true; }
+  let anda = false;
+  if (girar && !reduzir && !arrastando) { cam.yaw += dt * 0.22; anda = true; }
+  if (!arrastando && !reduzir && (Math.abs(velYaw) > 0.002 || Math.abs(velPitch) > 0.002)) {
+    cam.yaw += velYaw * dt; cam.pitch += velPitch * dt; const k = Math.exp(-dt * 4.2); velYaw *= k; velPitch *= k; limitaCam(); anda = true;
+  } else if (!arrastando) { velYaw = 0; velPitch = 0; }
   if (alvoCam) {
-    const k = reduzir ? 1 : Math.min(1, dt * 7);
-    cam.px += (alvoCam.px - cam.px) * k; cam.py += (alvoCam.py - cam.py) * k; cam.zoom += (alvoCam.zoom - cam.zoom) * k; sujo = true;
-    if (Math.abs(alvoCam.px - cam.px) < 0.4 && Math.abs(alvoCam.py - cam.py) < 0.4 && Math.abs(alvoCam.zoom - cam.zoom) < 0.004) { Object.assign(cam, alvoCam); alvoCam = null; }
+    const k = reduzir ? 1 : 1 - Math.exp(-dt * 6.5);
+    cam.tx += (alvoCam.tx - cam.tx) * k; cam.ty += (alvoCam.ty - cam.ty) * k; cam.dist += (alvoCam.dist - cam.dist) * k;
+    if (alvoCam.yaw != null) cam.yaw += difAng(cam.yaw, alvoCam.yaw) * k;
+    if (alvoCam.pitch != null) cam.pitch += (alvoCam.pitch - cam.pitch) * k;
+    anda = true;
+    if (Math.abs(alvoCam.tx - cam.tx) < 0.004 && Math.abs(alvoCam.ty - cam.ty) < 0.004 && Math.abs(alvoCam.dist - cam.dist) < 0.01 * cam.dist
+      && (alvoCam.yaw == null || Math.abs(difAng(cam.yaw, alvoCam.yaw)) < 0.003) && (alvoCam.pitch == null || Math.abs(alvoCam.pitch - cam.pitch) < 0.003)) { Object.assign(cam, alvoCam); alvoCam = null; }
   }
-  M.forEach((m) => { const d = m.ht - m.h; if (Math.abs(d) > 0.002) { m.h += d * Math.min(1, dt * 9); sujo = true; } else if (d) { m.h = m.ht; sujo = true; } });
+  if (ptr.pend && !arrastando) {
+    ptr.pend = false; const m = ptr.dentro ? achar(ptr.x, ptr.y) : null;
+    if (m !== sobre) { sobre = m; cv.style.cursor = m ? "pointer" : "grab"; anda = true; }
+    mostrarDica(m);
+  }
+  const kh = reduzir ? 1 : Math.min(1, dt * 9), kc = reduzir ? 1 : Math.min(1, dt * 6), kl = reduzir ? 1 : Math.min(1, dt * 12);
+  M.forEach((m) => {
+    const alvoLift = m === sobre ? 0.07 : m === selecionado ? 0.04 : 0;
+    const alvoGlow = m === selecionado ? 1 : m === sobre ? 0.55 : 0;
+    const alvoDim = selecionado && m !== selecionado && m !== sobre ? 0.68 : 1;
+    const dh = m.ht - m.h; if (Math.abs(dh) > 0.0008) { m.h += dh * kh; anda = true; } else if (dh) { m.h = m.ht; anda = true; }
+    [["lift", alvoLift, kl], ["glow", alvoGlow, kl], ["dim", alvoDim, kc]].forEach((q) => { const d = q[1] - m[q[0]]; if (Math.abs(d) > 0.002) { m[q[0]] += d * q[2]; anda = true; } else if (d) { m[q[0]] = q[1]; anda = true; } });
+    for (let i = 0; i < 3; i++) { const d = m.corAlvo[i] - m.cor[i]; if (Math.abs(d) > 0.002) { m.cor[i] += d * kc; anda = true; } else if (d) { m.cor[i] = m.corAlvo[i]; anda = true; } }
+  });
+  if (anda) sujo = true;
   if (sujo) { sujo = false; desenha(); }
   requestAnimationFrame(laco);
 }
 
-// ------------------------------------------------------------------ escolher bairro (clique e passar o mouse)
-function dentroPoli(px, py, pts) {
-  let c = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
-    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) c = !c;
-  }
-  return c;
-}
-function achar(px, py) {
-  for (let i = ordem.length - 1; i >= 0; i--) {
-    const m = ordem[i];
-    if (m._tops && m._tops.some((t) => dentroPoli(px, py, t))) return m;
-    if (m._walls && m._walls.some((q) => dentroPoli(px, py, q))) return m;
-  }
-  return null;
-}
-
 // ------------------------------------------------------------------ gestos
-const dedos = new Map();
-let arrastando = false, movido = 0, pinca = null;
+function zoomEm(fator, px, py) {
+  atualizaCamera(); const g0 = chaoEm(px, py);
+  cam.dist = clamp(cam.dist / fator, 1.5, distAjuste * 1.6); atualizaCamera();
+  const g1 = chaoEm(px, py); if (g0 && g1) { cam.tx += g0[0] - g1[0]; cam.ty += g0[1] - g1[1]; }
+  limitaCam(); alvoCam = null; mexeu = true; sujo = true;
+}
+function arrastarChao(x0, y0, x1, y1) {
+  atualizaCamera(); const a = chaoEm(x0, y0), b = chaoEm(x1, y1);
+  if (a && b) { cam.tx += a[0] - b[0]; cam.ty += a[1] - b[1]; limitaCam(); }
+}
 cv.addEventListener("pointerdown", (e) => {
-  alvoCam = null;                                                // o gesto da pessoa vale mais que o zoom automático
+  alvoCam = null; velYaw = 0; velPitch = 0; mexeu = true;                                    // o gesto da pessoa vale mais que o voo automático
   cv.setPointerCapture(e.pointerId); dedos.set(e.pointerId, { x: e.clientX, y: e.clientY, b: e.button });
   arrastando = true; movido = 0;
-  if (dedos.size === 2) { const [a, b] = [...dedos.values()]; pinca = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoom, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; }
+  if (dedos.size === 2) { const [a, b] = [...dedos.values()]; pinca = { d: dist2(a, b), ang: Math.atan2(b.y - a.y, b.x - a.x), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; }
   cv.focus({ preventScroll: true });
 });
 cv.addEventListener("pointermove", (e) => {
   const d = dedos.get(e.pointerId);
-  if (!d) { passar(e); return; }
-  const dx = e.clientX - d.x, dy = e.clientY - d.y;
+  if (!d) { if (e.pointerType !== "touch") { ptr.x = e.clientX; ptr.y = e.clientY; ptr.pend = true; ptr.dentro = true; } return; }
+  const dx = e.clientX - d.x, dy = e.clientY - d.y, ox = d.x, oy = d.y;
   d.x = e.clientX; d.y = e.clientY; movido += Math.abs(dx) + Math.abs(dy);
   if (dedos.size === 2 && pinca) {
-    const [a, b] = [...dedos.values()], dist = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-    cam.zoom = Math.max(0.6, Math.min(6, pinca.z * dist / pinca.d));
-    cam.px += cx - pinca.cx; cam.py += cy - pinca.cy; pinca.cx = cx; pinca.cy = cy;
+    const [a, b] = [...dedos.values()], dd = dist2(a, b), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x);
+    if (pinca.d > 8 && dd > 8) zoomEm(dd / pinca.d, cx, cy);
+    arrastarChao(pinca.cx, pinca.cy, cx, cy);
+    cam.yaw -= difAng(pinca.ang, ang) * 0.9;                                                  // girar com dois dedos
+    pinca.d = dd; pinca.cx = cx; pinca.cy = cy; pinca.ang = ang;
   } else if (dedos.size === 1) {
-    if (d.b === 2 || e.shiftKey) { cam.px += dx; cam.py += dy; }
-    else { cam.yaw -= dx * 0.008; cam.pitch = Math.max(0.2, Math.min(1.5, cam.pitch + dy * 0.006)); }
+    if (d.b === 2 || d.b === 1 || e.shiftKey) arrastarChao(ox, oy, d.x, d.y);
+    else { const dy2 = dy * 0.006, dx2 = dx * 0.006; cam.yaw -= dx2; cam.pitch += dy2; velYaw = -dx2 * 60; velPitch = dy2 * 60; limitaCam(); }
   }
   esconderDica(); sujo = true;
 });
@@ -450,31 +732,32 @@ function soltar(e) {
 }
 cv.addEventListener("pointerup", soltar); cv.addEventListener("pointercancel", soltar);
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
-cv.addEventListener("wheel", (e) => { e.preventDefault(); alvoCam = null; cam.zoom = Math.max(0.6, Math.min(6, cam.zoom * Math.exp(-e.deltaY * 0.0012))); sujo = true; }, { passive: false });
+cv.addEventListener("wheel", (e) => { e.preventDefault(); zoomEm(Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)), e.clientX, e.clientY); }, { passive: false });
+cv.addEventListener("dblclick", (e) => { const m = achar(e.clientX, e.clientY); if (m) { selecionar(m, true); if (!focar) focarEm(m, true); } else redefinir(); });
 cv.addEventListener("keydown", (e) => {
   const k = e.key; let usei = true;
   if (k === "ArrowLeft") cam.yaw += 0.1; else if (k === "ArrowRight") cam.yaw -= 0.1;
-  else if (k === "ArrowUp") cam.pitch = Math.min(1.5, cam.pitch + 0.06); else if (k === "ArrowDown") cam.pitch = Math.max(0.2, cam.pitch - 0.06);
-  else if (k === "+" || k === "=") cam.zoom = Math.min(6, cam.zoom * 1.15); else if (k === "-") cam.zoom = Math.max(0.6, cam.zoom / 1.15);
-  else if (k === "0") redefinir(); else if (k === "Escape" && selecionado) selecionar(null); else usei = false;
-  if (usei) { e.preventDefault(); sujo = true; }
+  else if (k === "ArrowUp") cam.pitch += 0.06; else if (k === "ArrowDown") cam.pitch -= 0.06;
+  else if (k === "+" || k === "=") zoomEm(1.15, CX, CY); else if (k === "-" || k === "_") zoomEm(1 / 1.15, CX, CY);
+  else if (/^[wasdWASD]$/.test(k)) { const p = cam.dist * 0.04, s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), l = k.toLowerCase(); alvoCam = null;
+    if (l === "w") { cam.tx -= s * -p; cam.ty += c * p; } else if (l === "s") { cam.tx += s * -p; cam.ty -= c * p; } else if (l === "a") { cam.tx -= c * p; cam.ty -= s * p; } else { cam.tx += c * p; cam.ty += s * p; } }
+  else if (k === "0" || k === "Home") redefinir(); else if (k === "Escape" && selecionado) selecionar(null); else usei = false;
+  if (usei) { e.preventDefault(); limitaCam(); mexeu = true; sujo = true; }
 });
+cv.addEventListener("pointerleave", () => { ptr.dentro = false; ptr.pend = true; esconderDica(); });
+cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); GLOK = false; });
+cv.addEventListener("webglcontextrestored", () => { iniciaGL(); fazFB(); sujo = true; });
 
 const dica = $("dica");
 function esconderDica() { dica.style.display = "none"; }
-function passar(e) {
-  if (e.pointerType === "touch") return;
-  const m = achar(e.clientX, e.clientY);
-  if (m !== sobre) { sobre = m; sujo = true; cv.style.cursor = m ? "pointer" : "grab"; }
+function mostrarDica(m) {
   if (!m || jogoMapa) { esconderDica(); return; }
   const v = METRICAS[metrica].get(m);
   dica.innerHTML = "<b>" + esc(m.nome) + "</b>" + (v == null ? (METRICAS[metrica].sem || "sem lugar mapeado") : esc(METRICAS[metrica].nome) + ": " + esc(METRICAS[metrica].fmt(v)))
     + (metrica !== "equip" && metrica !== "eqkm" && m.eq.length ? "<br>" + nf(m.eq.length) + (m.eq.length === 1 ? " equipamento" : " equipamentos") + " no diretório" : "");
   dica.style.display = "block";
-  dica.style.left = Math.min(W - 240, e.clientX + 14) + "px"; dica.style.top = (e.clientY + 14) + "px";
+  dica.style.left = Math.min(W - 240, ptr.x + 14) + "px"; dica.style.top = (ptr.y + 14) + "px";
 }
-cv.addEventListener("pointerleave", () => { sobre = null; esconderDica(); sujo = true; });
-
 function clicou(x, y) {
   const m = achar(x, y);
   if (jogoMapa) { responderMapa(m); return; }
@@ -493,30 +776,39 @@ ligar("bRotulos", (b) => { rotulos = !rotulos; b.classList.toggle("on", rotulos)
 ligar("bNum", (b) => { numeros = !numeros; b.classList.toggle("on", numeros); b.setAttribute("aria-pressed", numeros); sujo = true; });
 ligar("bGirar", (b) => { girar = !girar; b.classList.toggle("on", girar); b.setAttribute("aria-pressed", girar); });
 ligar("bPlano", (b) => { plano = !plano; b.classList.toggle("on", plano); b.setAttribute("aria-pressed", plano); definirAlturas(); });
+ligar("bAneis", (b) => { aneis = !aneis; b.classList.toggle("on", aneis); b.setAttribute("aria-pressed", aneis); sujo = true; legenda(); });
+const VISTAS = [{ nome: "inclinada", pitch: PITCH0 }, { nome: "de cima", pitch: 1.5 }, { nome: "de lado", pitch: 0.3 }];
+ligar("bVista", (b) => { vista = (vista + 1) % VISTAS.length; b.textContent = "Vista: " + VISTAS[vista].nome; mexeu = true; alvoCam = { tx: cam.tx, ty: cam.ty, dist: cam.dist, pitch: VISTAS[vista].pitch }; });
 ligar("bRedef", () => redefinir());
 ligar("bFocar", (b) => { focar = !focar; b.classList.toggle("on", focar); b.setAttribute("aria-pressed", focar); if (!focar) alvoCam = null; else if (selecionado) focarEm(selecionado); });
 ligar("bImg", () => salvarImagem());
+$("rAltura").addEventListener("input", (e) => { exagero = +e.target.value / 100; definirAlturas(); });
 // imagem PNG do mapa (só a área do desenho), com título, faixa de valores e fonte
 function salvarImagem() {
+  if (!GLOK) return;
+  desenha();                                                    // quadro novo, no mesmo instante da cópia
   const mobile = W <= 820, sw = Math.round((mobile ? W : W - 348 - 12) * DPR), sh = Math.round((mobile ? H * 0.56 : H) * DPR);
   const topo = Math.round(52 * DPR), rod = Math.round(46 * DPR), o = document.createElement("canvas"); o.width = sw; o.height = sh + topo + rod;
   const c = o.getContext("2d"), k = METRICAS[metrica], mn = minMetrica(metrica), mx = maxMetrica(metrica);
-  c.fillStyle = "#03060d"; c.fillRect(0, 0, o.width, o.height); c.drawImage(cv, 0, 0, sw, sh, 0, topo, sw, sh);
+  c.fillStyle = "#050913"; c.fillRect(0, 0, o.width, o.height); c.drawImage(cv, 0, 0, sw, sh, 0, topo, sw, sh); c.drawImage(cvR, 0, 0, sw, sh, 0, topo, sw, sh);
   c.textBaseline = "middle"; c.textAlign = "left";
   c.fillStyle = "#f6f8fd"; c.font = "700 " + Math.round(17 * DPR) + "px Inter, Segoe UI, sans-serif"; c.fillText("Boa Vista 3D · " + k.nome + (selecionado ? " · " + selecionado.nome : ""), 16 * DPR, topo / 2);
   c.fillStyle = "#9eb0cf"; c.font = Math.round(10.5 * DPR) + "px Inter, Segoe UI, sans-serif";
   c.fillText("Altura e cor: " + k.fmt(mn) + " (menor) a " + k.fmt(mx) + " (maior). Altura exagerada para comparar; não é relevo. Cinza: sem valor, não é zero.", 16 * DPR, topo + sh + rod * 0.32);
   c.fillText("Contornos: OpenStreetMap (ODbL), simplificados, não são o limite oficial. Equipamentos: diretório público do Paulus (incompleto). Só totais por bairro.", 16 * DPR, topo + sh + rod * 0.7);
-  o.toBlob((b) => { if (!b) return; const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "boa-vista-3d-" + metrica + ".png"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }, "image/png");
+  o.toBlob((b) => { if (!b) return; const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "boa-vista-3d-" + metrica + ".png"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }, "image/png");
 }
-function redefinir() { alvoCam = null; Object.assign(cam, CAM0); definirAlturas(); sujo = true; }
+function redefinir() {
+  vista = 0; $("bVista").textContent = "Vista: " + VISTAS[0].nome; mexeu = false; velYaw = 0; velPitch = 0;
+  alvoCam = { tx: 0, ty: 0, dist: distAjuste, yaw: 0, pitch: PITCH0 }; definirAlturas(); sujo = true;
+}
 
 function legenda() {
   const k = METRICAS[metrica], mn = minMetrica(metrica), mx = maxMetrica(metrica), temNulo = M.some((m) => k.get(m) == null);
   $("legenda").innerHTML = '<div class="tit">' + esc(k.nome) + " (altura e cor)</div><div class=\"gr\"></div>"
     + '<div class="fx"><span>' + esc(k.fmt(mn)) + "</span><span>" + esc(k.fmt(mx)) + "</span></div>"
     + (temNulo ? '<div class="sd"><i></i> ' + (metrica === "meus" || metrica === "razao" ? "sem valor na tabela (ou sem equipamento no bairro)" : metrica === "equip" || metrica === "eqkm" ? "nenhum equipamento do diretório ligado (o diretório não é completo)" : "sem lugar mapeado (não é zero de serviço)") + "</div>" : "")
-    + '<div class="dica">Altura exagerada para comparar: não é relevo. Quadrados do chão: 2 km. Arraste para girar; role ou use dois dedos para o zoom; Shift + arrastar move o mapa.</div>';
+    + '<div class="dica">Altura exagerada para comparar: não é relevo. Quadrados do chão: 2 km.</div><details class="dica"><summary>Como mexer no mapa</summary>Arraste para girar e inclinar; role ou pince para o zoom (vai para onde você aponta); Shift ou botão direito + arrastar move o mapa; dois cliques abrem o bairro; teclas: setas, W A S D, + e -, 0.</details>' + (aneis ? '<div class="dica">Anéis dourados: de 1 em 1 km em linha reta a partir do Centro (≈).</div>' : '');
 }
 
 // ------------------------------------------------------------------ painel
@@ -537,13 +829,11 @@ function renderAba() {
   else if (aba === "dados") htmlDados(c);
   else htmlDesafio(c);
 }
-function focarEm(m) {
-  if (!focar || jogoMapa) return;
-  if (!m) { alvoCam = { px: CAM0.px, py: CAM0.py, zoom: CAM0.zoom }; return; }
-  const z = m.areaKm2 > 8 ? 1.5 : m.areaKm2 > 2.5 ? 2.2 : 3, sv = { px: cam.px, py: cam.py, zoom: cam.zoom };
-  cam.px = 0; cam.py = 0; cam.zoom = z;
-  const p = proj(m.rx, m.ry, m.ht); Object.assign(cam, sv);
-  alvoCam = { px: -(p[0] - CX), py: -(p[1] - CY), zoom: z };
+function focarEm(m, forcar) {
+  if ((!focar && !forcar) || jogoMapa) return;
+  mexeu = true;
+  if (!m) { alvoCam = { tx: 0, ty: 0, dist: distAjuste }; return; }
+  alvoCam = { tx: m.rx, ty: m.ry, dist: clamp(5 + 4.2 * Math.sqrt(m.areaKm2), 6, distAjuste) };
 }
 function selecionar(m, abrirFicha) {
   const mudou = m !== selecionado; selecionado = m; sujo = true; if (mudou) focarEm(m);
@@ -1062,8 +1352,8 @@ function responderMapa(m) {
 
 // ------------------------------------------------------------------ início
 window.addEventListener("resize", ajustar);
-ajustar(); definirAlturas(true); legenda(); renderAba();
-if (!reduzir) { M.forEach((m) => { m.h = 0.04; }); }
+iniciaGL(); ajustar(); definirAlturas(true); legenda(); renderAba();
+if (!reduzir) { M.forEach((m) => { m.h = 0.04; }); cam.yaw = -0.5; cam.dist = distAjuste * 1.3; cam.pitch = 0.6; alvoCam = { tx: 0, ty: 0, dist: distAjuste, yaw: 0, pitch: PITCH0 }; }
 requestAnimationFrame(laco);
 </script>
 </body>
