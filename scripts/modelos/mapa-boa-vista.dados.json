@@ -1,171 +1,351 @@
 {
-  "fonte": "Contornos dos bairros e lugares com nome: OpenStreetMap (© colaboradores, ODbL), simplificados, lidos em 14/11/2026; não são o limite oficial da Prefeitura nem cadastro oficial. Fatos da cidade: IBGE (Censo 2022), Prefeitura de Boa Vista (Plano Diretor) e reportagens citadas na base de conhecimento do Paulus.",
-  "cidade": {
-    "nome": "Boa Vista",
-    "uf": "Roraima",
-    "pop": 413486,
-    "domicilios": 133020,
-    "areaKm2": 5687.037,
-    "perimetroUrbanoPct": 9,
-    "pop1980": 52614,
-    "pop1991": 120157,
-    "pop2000": 197098,
-    "pop2007": 246444,
-    "rio": "rio Branco",
-    "plano": "plano urbanístico de 1944, do engenheiro Darcy Aleixo Derenusson (projeto elaborado entre 1944 e 1946)",
+ "fonte": "Contornos dos bairros e lugares com nome: OpenStreetMap (© colaboradores, ODbL), simplificados, lidos em 14/11/2026; não são o limite oficial da Prefeitura nem cadastro oficial. Fatos da cidade: IBGE (Censo 2022), Prefeitura de Boa Vista (Plano Diretor) e reportagens citadas na base de conhecimento do Paulus.",
+ "cidade": {
+  "nome": "Boa Vista",
+  "uf": "Roraima",
+  "pop": 413486,
+  "domicilios": 133020,
+  "areaKm2": 5687.037,
+  "perimetroUrbanoPct": 9,
+  "pop1980": 52614,
+  "pop1991": 120157,
+  "pop2000": 197098,
+  "pop2007": 246444,
+  "rio": "rio Branco",
+  "plano": "plano urbanístico de 1944, do engenheiro Darcy Aleixo Derenusson (projeto elaborado entre 1944 e 1946)",
+  "fatos": [
+   [
+    "Domicílios ocupados e vagos (2022)",
+    "119.011 ocupados e 9.461 vagos (de 133.020)"
+   ],
+   [
+    "Moradores por domicílio",
+    "3,39 em 2022 (era 3,10 em 2010)"
+   ],
+   [
+    "Crescimento 2010 a 2022",
+    "45,53%, cerca de 3,17% ao ano"
+   ],
+   [
+    "Estimativa do IBGE para 2025",
+    "485.477 habitantes"
+   ],
+   [
+    "Indígenas no município (Censo 2022)",
+    "20.410, o maior número absoluto de Roraima"
+   ],
+   [
+    "Mulheres e homens (setores urbanos, malha preliminar)",
+    "201.182 e 192.936"
+   ],
+   [
+    "Uso do território do município",
+    "urbano ~9%; terras indígenas 24,77%; rural e rios 45,08%; assentamentos 11,00%"
+   ],
+   [
+    "Imóveis no cadastro do IPTU (2023)",
+    "119.616, dos quais 40.906 territoriais (cerca de 34%)"
+   ],
+   [
+    "Vetores de expansão (Plano Diretor)",
+    "oeste (principal), leste (além do Cauamé) e norte (Said Salomão, Monte Cristo, Pedra Pintada)"
+   ]
+  ],
+  "grupos": [
+   {
+    "t": "Cadastro Único, Bolsa Família e BPC",
+    "fonte": "Diagnóstico socioterritorial dos setores censitários de Boa Vista (Cadastro Único, IVCAD, Bolsa Família e BPC), referência 12/12/2025 (CadÚnico, BPC, IVCAD) e 01/01/2026 (Bolsa Família). É dado da cidade toda: este mapa não traz esse recorte por bairro.",
     "fatos": [
-      [
-        "Domicílios ocupados e vagos (2022)",
-        "119.011 ocupados e 9.461 vagos (de 133.020)"
-      ],
-      [
-        "Moradores por domicílio",
-        "3,39 em 2022 (era 3,10 em 2010)"
-      ],
-      [
-        "Crescimento 2010 a 2022",
-        "45,53%, cerca de 3,17% ao ano"
-      ],
-      [
-        "Estimativa do IBGE para 2025",
-        "485.477 habitantes"
-      ],
-      [
-        "Indígenas no município (Censo 2022)",
-        "20.410, o maior número absoluto de Roraima"
-      ],
-      [
-        "Mulheres e homens (setores urbanos, malha preliminar)",
-        "201.182 e 192.936"
-      ],
-      [
-        "Uso do território do município",
-        "urbano ~9%; terras indígenas 24,77%; rural e rios 45,08%; assentamentos 11,00%"
-      ],
-      [
-        "Imóveis no cadastro do IPTU (2023)",
-        "119.616, dos quais 40.906 territoriais (cerca de 34%)"
-      ],
-      [
-        "Vetores de expansão (Plano Diretor)",
-        "oeste (principal), leste (além do Cauamé) e norte (Said Salomão, Monte Cristo, Pedra Pintada)"
-      ]
+     [
+      "Cadastro Único (dez/2025)",
+      "73.913 famílias e 194.614 pessoas; 16.762 famílias unipessoais e 5.803 de grupos populacionais tradicionais e específicos"
+     ],
+     [
+      "CadÚnico: atualização do cadastro",
+      "65.177 famílias com cadastro atualizado (até 2 anos) e 8.736 desatualizadas"
+     ],
+     [
+      "CadÚnico: renda por pessoa",
+      "25.784 famílias até R$ 218; 24.320 de R$ 218,01 a meio salário mínimo; 23.809 acima de meio salário mínimo"
+     ],
+     [
+      "CadÚnico: cor ou raça das pessoas",
+      "parda 149.684; branca 24.405; indígena 11.447; preta 7.713; amarela 1.356"
+     ],
+     [
+      "CadÚnico: sexo",
+      "112.754 mulheres e 81.860 homens"
+     ],
+     [
+      "Bolsa Família (jan/2026)",
+      "30.658 famílias e 97.728 pessoas (58.585 mulheres e 39.143 homens); 3.063 famílias de grupos tradicionais e específicos e 2.548 unipessoais"
+     ],
+     [
+      "Bolsa Família: atualização do cadastro",
+      "28.060 famílias com cadastro atualizado e 2.598 desatualizadas"
+     ],
+     [
+      "BPC no Cadastro Único (dez/2025)",
+      "15.102 beneficiários: 7.838 pessoas com deficiência e 7.264 idosos"
+     ],
+     [
+      "IVCAD (índice de vulnerabilidade das famílias do CadÚnico)",
+      "0,281 em 51.108 famílias (de 0 a 1; quanto mais perto de 1, maior a vulnerabilidade)"
+     ],
+     [
+      "IVCAD por dimensão",
+      "Trabalho e qualificação de adultos 0,547 (a maior); necessidade de cuidados 0,449; disponibilidade de recursos 0,313; condições habitacionais 0,180; primeira infância 0,136; crianças e adolescentes 0,061"
+     ],
+     [
+      "IVCAD: pobreza e o peso dos benefícios",
+      "indicador de pobreza 0,558 sem contar o Bolsa Família e 0,050 contando os benefícios (de 0 a 1)"
+     ],
+     [
+      "IVCAD: habitação",
+      "sem esgotamento sanitário adequado 0,313; mais de 3 moradores por dormitório 0,253; aluguel acima de 30% da renda 0,371 (indicadores de 0 a 1)"
+     ]
     ]
-  },
-  "notas": {
-    "Centro": "É o coração do plano em leque: dele se irradiam as avenidas. Reúne, em volta do Centro Cívico, o Palácio do Governo, a Assembleia Legislativa e o Tribunal de Justiça. Foi um dos cinco primeiros bairros da cidade.",
-    "São Francisco": "Um dos cinco primeiros bairros da cidade (com Centro, Porto da Olaria, São Pedro e Caimbé), segundo reportagem citada na base do Paulus.",
-    "São Pedro": "Um dos cinco primeiros bairros. A Av. Major Williams termina perto do rio, em São Pedro, e separa o núcleo central de São Francisco e São Pedro.",
-    "Caimbé": "Nasceu como conjunto habitacional entre 1988 e 1990, na expansão para o oeste.",
-    "Asa Branca": "Nasceu em 1982, na expansão da cidade para o oeste.",
-    "Santa Tereza": "Nasceu em 1989, em terrenos doados pelo Estado a famílias carentes.",
-    "Aeroporto": "O diagnóstico do Plano Diretor põe na região norte os grandes equipamentos, como o aeroporto, o campus da UFRR e o Parque Anauá.",
-    "Distrito Industrial": "A região sul é descrita no diagnóstico do Plano Diretor como zona industrial. O igarapé Bacabal passa por aqui.",
-    "13 de Setembro": "Fica perto da rodoviária, no lado oeste da Av. Ville Roy, perto da BR-174.",
-    "São Vicente": "Fica perto da rodoviária, no lado oeste da Av. Ville Roy, perto da BR-174.",
-    "Caçari": "A Av. Ville Roy passa por aqui a caminho do shopping, no lado leste da cidade.",
-    "Canarinho": "A Av. Ville Roy passa por aqui, no lado leste da cidade.",
-    "Mecejana": "O igarapé Jararaca passa por aqui.",
-    "Nova Cidade": "O igarapé Waizinho passa por aqui.",
-    "Pricumã": "Tem um parque linear no igarapé Pricumã.",
-    "Caranã": "O nome vem do igarapé Caranã (\"falso buriti\", em macuxi).",
-    "Said Salomão": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte.",
-    "Monte Cristo": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte.",
-    "Pedra Pintada": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte.",
-    "Estados": "Fica sob a zona de ruído do aeroporto: a Lei 1.232/2010 limita a altura dos prédios no bairro (a regra vale também para Aeroporto, Jardim Floresta, Paraviana e parte do Caçari).",
-    "Paraviana": "Fica sob a zona de ruído do aeroporto: a Lei 1.232/2010 limita a altura dos prédios no bairro (a regra vale também para Aeroporto, Estados, Jardim Floresta e parte do Caçari).",
-    "Jardim Floresta": "Fica sob a zona de ruído do aeroporto: a Lei 1.232/2010 limita a altura dos prédios no bairro (a regra vale também para Aeroporto, Estados, Paraviana e parte do Caçari).",
-    "Liberdade": "Começou a se formar depois de 1990, já na fase em que a cidade avançava para o oeste."
-  },
-  "fontefatos": "Fatos da cidade: IBGE (Censo 2022), Prefeitura de Boa Vista (diagnóstico do Plano Diretor) e o diagnóstico socioterritorial por setor censitário (13/10/2026), tirados da base de conhecimento do Paulus.",
-  "zonas": [
-    {
-      "nome": "Centro",
-      "info": "4.858 moradores em 2000, tratado à parte pelo Plano Diretor de 1991",
-      "bairros": [
-        "Centro"
-      ]
-    },
-    {
-      "nome": "Zona Norte",
-      "info": "6 bairros e 21.305 moradores em 2000",
-      "bairros": [
-        "31 de Março",
-        "Aeroporto",
-        "Aparecida",
-        "Estados",
-        "Paraviana",
-        "São Francisco"
-      ]
-    },
-    {
-      "nome": "Zona Sul",
-      "info": "5 bairros e 13.033 moradores em 2000",
-      "bairros": [
-        "13 de Setembro",
-        "Calungá",
-        "Distrito Industrial",
-        "Marechal Rondon",
-        "São Vicente"
-      ]
-    },
-    {
-      "nome": "Zona Leste",
-      "info": "4.641 moradores em 2000 (o 5 de Outubro entra depois); o Caçari tinha a maior renda média da cidade",
-      "bairros": [
-        "Caçari",
-        "Canarinho",
-        "São Pedro"
-      ]
-    },
-    {
-      "nome": "Zona Oeste",
-      "info": "33 bairros e 152.062 moradores em 2000; Mecejana e Pricumã tinham as maiores rendas da zona",
-      "bairros": [
-        "Asa Branca",
-        "Alvorada",
-        "Professora Araceli Souto Maior",
-        "Bela Vista",
-        "Buritis",
-        "Caimbé",
-        "Cambará",
-        "Caranã",
-        "Cauamé",
-        "Centenário",
-        "Cinturão Verde",
-        "Equatorial",
-        "Senador Hélio Campos",
-        "Jardim Caranã",
-        "Jardim Primavera",
-        "Jardim Floresta",
-        "Jardim Tropical",
-        "Jóquei Clube",
-        "Liberdade",
-        "Mecejana",
-        "Nova Canaã",
-        "Nova Cidade",
-        "Operário",
-        "Pintolândia",
-        "Piscicultura",
-        "Pricumã",
-        "Raiar do Sol",
-        "Sílvio Botelho",
-        "Silvio Leite",
-        "Santa Luzia",
-        "Santa Tereza",
-        "Tancredo Neves",
-        "União"
-      ]
-    },
-    {
-      "nome": "Bairro novo (fora da tabela do Censo 2000)",
-      "info": "bairros mais novos, que a tabela do Censo 2000 não traz",
-      "bairros": [
-        "Doutor Airton Rocha",
-        "Laura Moreira",
-        "Murilo Teixeira Cidade",
-        "Cidade Satélite"
-      ]
-    }
+   },
+   {
+    "t": "Censo 2022 nos setores da cidade",
+    "fonte": "Censo Demográfico 2022 (IBGE), malha preliminar de setores, como aparece no diagnóstico socioterritorial. A soma por sexo e por cor ou raça é menor que o total porque a malha é preliminar.",
+    "fatos": [
+     [
+      "Pessoas e domicílios nos setores",
+      "402.935 pessoas e 129.285 domicílios (129.138 particulares e 147 coletivos)"
+     ],
+     [
+      "Cor ou raça",
+      "parda 248.448; branca 99.438; preta 33.399; indígena 12.223; amarela 365"
+     ],
+     [
+      "Idade",
+      "0 a 4 anos, 34.911; 5 a 9, 34.986; 10 a 14, 32.448; 15 a 19, 33.659; 20 a 24, 38.354; 25 a 29, 37.323; 30 a 39, 66.347; 40 a 49, 52.461; 50 a 59, 33.080; 60 a 69, 19.174; 70 ou mais, 11.356"
+     ],
+     [
+      "Domicílios unipessoais e responsáveis",
+      "17.017 domicílios unipessoais; responsável mulher em 61.477 domicílios e homem em 55.043"
+     ],
+     [
+      "Domicílios com morador indígena",
+      "6.027"
+     ],
+     [
+      "Não sabem ler e escrever (15 anos ou mais)",
+      "9.703 pessoas"
+     ]
+    ]
+   },
+   {
+    "t": "Economia, transporte e gestão",
+    "fonte": "Economia: IBGE (PIB dos municípios; setores de 2021, use como ordem de grandeza). Transporte: Decreto nº 36E/2025 e imprensa local (tarifas de 2025). Saúde e gestão: posição de novembro de 2026, conferir com a Prefeitura.",
+    "fatos": [
+     [
+      "PIB da capital",
+      "R$ 15,21 bilhões em 2022 (72,12% do PIB de Roraima) e R$ 18,23 bilhões em 2023"
+     ],
+     [
+      "PIB per capita (2023)",
+      "cerca de R$ 44 mil, o terceiro do estado, atrás de Bonfim (R$ 55,5 mil) e São João da Baliza (R$ 48 mil)"
+     ],
+     [
+      "Setores da economia (2021)",
+      "serviços 47,2%; administração pública 40,2%; indústria 11,0%; agropecuária 1,6%"
+     ],
+     [
+      "Ônibus (tarifa de 2025)",
+      "R$ 5,50 a integral e R$ 2,75 a meia de estudante (Decreto nº 36E/2025); duas empresas, Viação Cidade Boa Vista e Cidade de Boa Vista Transportes, sob a Emhur"
+     ],
+     [
+      "Táxi-lotação (2025)",
+      "R$ 6,50, com reajuste em discussão no Conselho Municipal"
+     ],
+     [
+      "Sede da Prefeitura",
+      "Palácio 9 de Julho, Rua General Penha Brasil, 1011, bairro São Francisco"
+     ],
+     [
+      "Saúde municipal em obras (previsão)",
+      "primeira UPA da cidade, no bairro União, e um Centro Especializado em Reabilitação (CER) para TEA, previstos para 2026; não foi confirmado que já abriram"
+     ]
+    ]
+   },
+   {
+    "t": "Saúde: vigilância estadual (2025)",
+    "fonte": "Painel ASIS, Dados e Indicadores Selecionados, 3º quadrimestre de 2025 (Vigilância em Saúde de Roraima). Os números são de um quadrimestre (4 meses), não do ano; a própria fonte mistura rótulos de 2º e 3º quadrimestre em algumas tabelas, então confira no PDF antes de citar. Dado da cidade toda.",
+    "fatos": [
+     [
+      "Nascidos vivos no quadrimestre",
+      "2.482"
+     ],
+     [
+      "Óbitos no quadrimestre",
+      "739 no total, dos quais 27 de menores de 1 ano"
+     ],
+     [
+      "Mães de 10 a 19 anos",
+      "14,0% dos nascidos vivos"
+     ],
+     [
+      "Pré-natal",
+      "78,0% das mães fizeram 6 ou mais consultas"
+     ],
+     [
+      "Dengue",
+      "71 casos prováveis"
+     ],
+     [
+      "Tuberculose",
+      "100 casos novos, 89,5% na forma pulmonar"
+     ],
+     [
+      "Sífilis",
+      "253 casos adquiridos, 94 em gestantes e 42 congênitas (2º quadrimestre, segundo a fonte)"
+     ]
+    ]
+   },
+   {
+    "t": "História em datas",
+    "fonte": "Base de conhecimento do Paulus (boa-vista-historia-fundacao). As fontes divergem em alguns anos; use as datas abaixo como a versão mais citada.",
+    "fatos": [
+     [
+      "Forte São Joaquim",
+      "erguido entre 1775 e 1778, onde os rios Tacutu e Uraricoera formam o rio Branco; não ficava onde hoje é Boa Vista"
+     ],
+     [
+      "Fazenda Boa Vista",
+      "por volta de 1830, na margem do rio Branco, onde hoje é o Centro Histórico, perto da Orla Taumanan"
+     ],
+     [
+      "Município",
+      "9 de julho de 1890 (Decreto nº 49), separado da Vila de Moura; o dia 9 de julho é o Dia do Município (Lei municipal nº 227/1990)"
+     ],
+     [
+      "Capital do estado",
+      "Roraima virou estado em 5 de outubro de 1988 e Boa Vista é a capital"
+     ],
+     [
+      "Migração",
+      "nordestinos desde a seca de 1877, garimpo e colonização no século XX e, desde 2015, venezuelanos"
+     ]
+    ]
+   }
   ]
+ },
+ "notas": {
+  "Centro": "É o coração do plano em leque: dele se irradiam as avenidas. Reúne, em volta do Centro Cívico, o Palácio do Governo, a Assembleia Legislativa e o Tribunal de Justiça. Foi um dos cinco primeiros bairros da cidade.",
+  "São Francisco": "Um dos cinco primeiros bairros da cidade (com Centro, Porto da Olaria, São Pedro e Caimbé), segundo reportagem citada na base do Paulus.",
+  "São Pedro": "Um dos cinco primeiros bairros. A Av. Major Williams termina perto do rio, em São Pedro, e separa o núcleo central de São Francisco e São Pedro.",
+  "Caimbé": "Nasceu como conjunto habitacional entre 1988 e 1990, na expansão para o oeste.",
+  "Asa Branca": "Nasceu em 1982, na expansão da cidade para o oeste.",
+  "Santa Tereza": "Nasceu em 1989, em terrenos doados pelo Estado a famílias carentes.",
+  "Aeroporto": "O diagnóstico do Plano Diretor põe na região norte os grandes equipamentos, como o aeroporto, o campus da UFRR e o Parque Anauá.",
+  "Distrito Industrial": "A região sul é descrita no diagnóstico do Plano Diretor como zona industrial. O igarapé Bacabal passa por aqui.",
+  "13 de Setembro": "Fica perto da rodoviária, no lado oeste da Av. Ville Roy, perto da BR-174.",
+  "São Vicente": "Fica perto da rodoviária, no lado oeste da Av. Ville Roy, perto da BR-174.",
+  "Caçari": "A Av. Ville Roy passa por aqui a caminho do shopping, no lado leste da cidade.",
+  "Canarinho": "A Av. Ville Roy passa por aqui, no lado leste da cidade.",
+  "Mecejana": "O igarapé Jararaca passa por aqui.",
+  "Nova Cidade": "O igarapé Waizinho passa por aqui.",
+  "Pricumã": "Tem um parque linear no igarapé Pricumã.",
+  "Caranã": "O nome vem do igarapé Caranã (\"falso buriti\", em macuxi).",
+  "Said Salomão": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte.",
+  "Monte Cristo": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte.",
+  "Pedra Pintada": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte.",
+  "Estados": "Fica sob a zona de ruído do aeroporto: a Lei 1.232/2010 limita a altura dos prédios no bairro (a regra vale também para Aeroporto, Jardim Floresta, Paraviana e parte do Caçari).",
+  "Paraviana": "Fica sob a zona de ruído do aeroporto: a Lei 1.232/2010 limita a altura dos prédios no bairro (a regra vale também para Aeroporto, Estados, Jardim Floresta e parte do Caçari).",
+  "Jardim Floresta": "Fica sob a zona de ruído do aeroporto: a Lei 1.232/2010 limita a altura dos prédios no bairro (a regra vale também para Aeroporto, Estados, Paraviana e parte do Caçari).",
+  "Liberdade": "Começou a se formar depois de 1990, já na fase em que a cidade avançava para o oeste."
+ },
+ "fontefatos": "Fatos da cidade: IBGE (Censo 2022), Prefeitura de Boa Vista (diagnóstico do Plano Diretor) e o diagnóstico socioterritorial por setor censitário (13/10/2026), tirados da base de conhecimento do Paulus.",
+ "zonas": [
+  {
+   "nome": "Centro",
+   "info": "4.858 moradores em 2000, tratado à parte pelo Plano Diretor de 1991",
+   "bairros": [
+    "Centro"
+   ]
+  },
+  {
+   "nome": "Zona Norte",
+   "info": "6 bairros e 21.305 moradores em 2000",
+   "bairros": [
+    "31 de Março",
+    "Aeroporto",
+    "Aparecida",
+    "Estados",
+    "Paraviana",
+    "São Francisco"
+   ]
+  },
+  {
+   "nome": "Zona Sul",
+   "info": "5 bairros e 13.033 moradores em 2000",
+   "bairros": [
+    "13 de Setembro",
+    "Calungá",
+    "Distrito Industrial",
+    "Marechal Rondon",
+    "São Vicente"
+   ]
+  },
+  {
+   "nome": "Zona Leste",
+   "info": "4.641 moradores em 2000 (o 5 de Outubro entra depois); o Caçari tinha a maior renda média da cidade",
+   "bairros": [
+    "Caçari",
+    "Canarinho",
+    "São Pedro"
+   ]
+  },
+  {
+   "nome": "Zona Oeste",
+   "info": "33 bairros e 152.062 moradores em 2000; Mecejana e Pricumã tinham as maiores rendas da zona",
+   "bairros": [
+    "Asa Branca",
+    "Alvorada",
+    "Professora Araceli Souto Maior",
+    "Bela Vista",
+    "Buritis",
+    "Caimbé",
+    "Cambará",
+    "Caranã",
+    "Cauamé",
+    "Centenário",
+    "Cinturão Verde",
+    "Equatorial",
+    "Senador Hélio Campos",
+    "Jardim Caranã",
+    "Jardim Primavera",
+    "Jardim Floresta",
+    "Jardim Tropical",
+    "Jóquei Clube",
+    "Liberdade",
+    "Mecejana",
+    "Nova Canaã",
+    "Nova Cidade",
+    "Operário",
+    "Pintolândia",
+    "Piscicultura",
+    "Pricumã",
+    "Raiar do Sol",
+    "Sílvio Botelho",
+    "Silvio Leite",
+    "Santa Luzia",
+    "Santa Tereza",
+    "Tancredo Neves",
+    "União"
+   ]
+  },
+  {
+   "nome": "Bairro novo (fora da tabela do Censo 2000)",
+   "info": "bairros mais novos, que a tabela do Censo 2000 não traz",
+   "bairros": [
+    "Doutor Airton Rocha",
+    "Laura Moreira",
+    "Murilo Teixeira Cidade",
+    "Cidade Satélite"
+   ]
+  }
+ ]
 }

@@ -20,6 +20,7 @@
   function ranking(a) {
     if (DEST.ativo) return "Com um destaque ligado, o ranking é a lista de bairros do destaque (aba Equip.). Limpe o destaque para ordenar por uma camada.";
     const f = METRICAS[metrica];
+    if (ehCat(metrica)) return "Esta camada é um território (" + f.curto + "), não uma quantidade: não há maior nem menor. Toque numa unidade da legenda para isolá-la ou num bairro para ver a ficha.";
     const L = M.map((m) => ({ m: m, v: f.get(m) })).filter((x) => x.v != null && isFinite(x.v));
     if (!L.length) return "Sem dados nesta camada (" + f.curto + ").";
     L.sort((p, q) => (a.dir === "menor" ? p.v - q.v : q.v - p.v) || p.m.nome.localeCompare(q.m.nome, "pt-BR"));
@@ -32,7 +33,7 @@
   const ADITIVAS = new Set(["pop", "tot", "saude", "educ", "social", "dom", "ocup", "indig", "equip", "area"]);
   const valoresDe = (k) => { const f = METRICAS[k]; return M.map((m) => ({ m: m, v: f.get(m) })).filter((x) => typeof x.v === "number" && isFinite(x.v)); };
   function resumoMapa() {                                                           // dado agregado e público (IBGE e diretório); a tabela do usuário (meus/razao) nunca entra
-    const ids = Object.keys(METRICAS).filter((k) => k !== "meus" && k !== "razao" && k !== "zona");
+    const ids = Object.keys(METRICAS).filter((k) => k !== "meus" && k !== "razao" && !ehCat(k));
     const r2 = (v) => Math.round(v * 100) / 100;
     const camadas = ids.map((k) => {
       const f = METRICAS[k], L = valoresDe(k).sort((p, q) => q.v - p.v); if (!L.length) return null;
@@ -57,6 +58,7 @@
       sug.push("limpe o destaque", "mostre a população", "modo holograma");
     } else {
       const f = METRICAS[metrica], L = valoresDe(metrica).sort((p, q) => q.v - p.v);
+      if (ehCat(metrica)) { const c = terrDe(metrica); const cont = c ? c.itens.map((z) => z.nome + ": " + z.bairros.length + " bairros").join("; ") : ""; return f.nome + (cont ? " — " + cont + "." : ".") + " Toque numa unidade da legenda para isolar o território dela. Experimente: “mostre o conselho tutelar”; “mostre a macroárea de saúde”; “destaque os CRAS”."; }
       if (!L.length) return "Esta camada (" + f.curto + ") não tem valores para comentar. Tente “mostre a população”.";
       const med = L[Math.floor(L.length / 2)].v, top = L.slice(0, 3), bai = L.slice(-3).reverse();
       t = f.nome + ": " + L.length + " de " + M.length + " bairros têm valor. Maiores: " + top.map((x) => x.m.nome + " (" + f.fmt(x.v) + ")").join(", ") + ". Menores: " + bai.map((x) => x.m.nome + " (" + f.fmt(x.v) + ")").join(", ") + ". Mediana: " + f.fmt(med) + ".";

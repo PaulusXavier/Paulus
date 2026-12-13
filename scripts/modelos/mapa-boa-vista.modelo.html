@@ -379,6 +379,10 @@
         <button class="btn opcao" data-metrica="area" aria-pressed="false"><b>Área do bairro</b><span>Tamanho do contorno, em km²</span></button>
         <button class="btn opcao" data-metrica="dcentro" aria-pressed="false"><b>Distância do Centro</b><span>Em linha reta, medida no desenho (≈)</span></button>
         <button class="btn opcao" data-metrica="zona" aria-pressed="false"><b>Zonas de Boa Vista</b><span>Centro, Norte, Sul, Leste e Oeste (divisão histórica)</span></button></div>
+      <div class="cgrupo"><h3>Territórios de atendimento <span>· listas do diretório do Argo SUAS</span></h3>
+        <button class="btn opcao" data-metrica="ct" aria-pressed="false"><b>Conselho Tutelar</b><span>Território de cada um dos 3 Conselhos</span></button>
+        <button class="btn opcao" data-metrica="dp" aria-pressed="false"><b>Distrito Policial</b><span>Circunscrição dos 5 distritos</span></button>
+        <button class="btn opcao" data-metrica="macro" aria-pressed="false"><b>Macroárea de saúde</b><span>8 macroáreas, com CAPS e UBS de referência</span></button></div>
       <div class="cgrupo seus"><h3>Seus dados <span>· tabela que você colou</span></h3>
         <button class="btn opcao" data-metrica="meus" id="bMeus" aria-pressed="false" hidden><b>Meus dados</b><span>O valor da sua tabela, por bairro</span></button>
         <button class="btn opcao" data-metrica="razao" id="bRazao" aria-pressed="false" hidden><b>Meus dados por equipamento</b><span>Seus dados divididos pelo número de equipamentos do bairro</span></button></div>
@@ -434,6 +438,13 @@ const ZONAS = DADOS.zonas || [], ZONA_NOME = ZONAS.map((z) => z.nome);          
 const ZONA_COR = [[255, 224, 102], [74, 163, 255], [255, 122, 138], [123, 217, 87], [180, 140, 255], [54, 199, 208]];   // Centro, Norte, Sul, Leste, Oeste, bairro novo
 let ZONA_SEL = 0;                                                                        // zona isolada na camada Zonas (0 = todas)
 M.forEach((m) => { m.zonaI = m.zona ? ZONA_NOME.indexOf(m.zona) + 1 || null : null; });
+// territórios de atendimento (v0.78.0): Conselho Tutelar, Distrito Policial e macroárea de saúde. Camadas categóricas como a das zonas: cor = território, altura igual.
+const TERR = DADOS.territorios || [], TERR_IDS = TERR.map((c) => c.id);
+const TERR_COR = [[255, 224, 102], [74, 163, 255], [255, 122, 138], [123, 217, 87], [180, 140, 255], [54, 199, 208], [255, 160, 64], [240, 120, 220]];
+const TERR_SEL = {}; TERR.forEach((c) => { TERR_SEL[c.id] = 0; });                      // unidade isolada em cada camada (0 = todas)
+const terrDe = (id) => TERR.find((c) => c.id === id);
+const ehCat = (k) => k === "zona" || TERR_IDS.includes(k);                              // camada categórica: o valor é o número do grupo, não uma quantidade
+const infoCat = (k, v) => (k === "zona" ? (ZONAS[v - 1] || {}).info : ((terrDe(k) || { itens: [] }).itens[v - 1] || {}).info) || "";
 const nf = (v) => Math.round(v).toLocaleString("pt-BR");
 const nd = (v, c) => v.toLocaleString("pt-BR", { minimumFractionDigits: c == null ? 1 : c, maximumFractionDigits: c == null ? 1 : c });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -515,6 +526,7 @@ const METRICAS = {
   razao:  { nome: "Meus dados por equipamento", curto: "dados por equipamento", get: (m) => (m.meus != null && nEq(m) ? m.meus / nEq(m) : null), fmt: (v) => fmtNum(v) + " por equipamento", esc: "raiz", sem: "sem valor na tabela ou sem equipamento no bairro" },
   meus:   { nome: "Meus dados", curto: "meus dados", get: (m) => m.meus, fmt: (v) => fmtNum(v) + (TAB.sufixo || ""), esc: "meus", sem: "sem valor na tabela" }
 };
+TERR.forEach((c) => { METRICAS[c.id] = { nome: c.nome + " (território de atendimento)", curto: c.curto.toLowerCase(), get: (m) => (m.terr && m.terr[c.id]) || null, fmt: (v) => (c.itens[v - 1] || {}).nome || "", esc: "raiz", sem: "sem território na lista do diretório do Argo (bairro novo, loteamento ou fora da lista)" }; });
 function nomeEquip() {
   const sf = EQF.cat ? " · " + EQ_NOME[EQF.cat] : "";
   METRICAS.equip.nome = "Equipamentos" + (EQF.cat ? sf : " públicos"); METRICAS.equip.curto = METRICAS.equip.nome.toLowerCase();
@@ -802,6 +814,7 @@ function definirAlturas(imediato) {
     let t, c;
     if (DEST.ativo) { const d = DEST.por.get(m.id); t = d ? 0.2 + 0.4 * Math.sqrt(d.n / DEST.max) : 0; c = d ? corDest(d) : CINZA_DEST; }   // destaque: sobem e acendem os bairros com a unidade buscada; o resto fica baixo e apagado
     else if (metrica === "zona") { const on = !ZONA_SEL || m.zonaI === ZONA_SEL; t = m.zonaI ? (on ? 0.6 : 0.1) : 0; c = m.zonaI ? (on ? ZONA_COR[m.zonaI - 1] : CINZA_DEST) : SEM_DADO; }   // zona isolada: as outras ficam baixas e apagadas   // camada categórica: cor = zona, altura igual
+    else if (TERR_IDS.includes(metrica)) { const sel = TERR_SEL[metrica], v = METRICAS[metrica].get(m), on = !sel || v === sel; t = v ? (on ? 0.6 : 0.1) : 0; c = v ? (on ? TERR_COR[(v - 1) % TERR_COR.length] : CINZA_DEST) : SEM_DADO; }   // território isolado: os outros ficam baixos e apagados
     else if (FOCO_TAB() && METRICAS[metrica].get(m) == null) { t = 0; c = CINZA_DEST; }   // tabela do usuário: o bairro sem valor fica baixo e apagado, para os dados dela chamarem a atenção
     else { t = norm(metrica, METRICAS[metrica].get(m)); c = corDe(t); }
     const th = t == null ? 0 : (!DEST.ativo && ESC_MIN.has(metrica) ? 0.08 + 0.92 * t : t);   // taxa em faixa estreita: o menor ainda tem um pouco de altura
@@ -930,7 +943,7 @@ function desenhaRotulos() {
   M.slice().sort((a, b) => (b === selecionado) - (a === selecionado) || (b === sobre) - (a === sobre) || dd(b) - dd(a) || val(b) - val(a) || b.areaKm2 - a.areaKm2).forEach((m) => {
     const dst = DEST.ativo ? DEST.por.get(m.id) : null;
     if (FOCO_TAB() && METRICAS[metrica].get(m) == null && m !== selecionado && m !== sobre) return;   // com tabela, nome e número só nos bairros que têm dado
-    const v = numeros && !DEST.ativo && metrica !== "zona" ? METRICAS[metrica].get(m) : null, txt = dst ? m.nomeCurto : v == null ? m.nomeCurto : m.nomeCurto + " · " + valorCurto(v);
+    const v = numeros && !DEST.ativo && !ehCat(metrica) ? METRICAS[metrica].get(m) : null, txt = dst ? m.nomeCurto : v == null ? m.nomeCurto : m.nomeCurto + " · " + valorCurto(v);
     const p = proj(m.rx, m.ry, m.h + m.lift + 0.03); if (p[2] <= 0 || p[0] < 8 || p[0] > xmax || p[1] < TOPO - 4 || p[1] > ymax) return;
     if (temVis && !aparece(m, p[0], p[1])) return;
     const w = cr.measureText(txt).width + 13, h = fonte + 9, box = [p[0] - w / 2, p[1] - h / 2, w, h];
@@ -1187,9 +1200,9 @@ function salvarImagem() {
   c.textBaseline = "middle"; c.textAlign = "left";
   c.fillStyle = "#f3f6f0"; c.font = "700 " + Math.round(17 * DPR) + "px " + FONTE_CV; c.fillText("Boa Vista 3D · " + (DEST.ativo ? "Destaque: " + DEST.termos.map((t) => t.rot).join(", ") : k.nome) + (selecionado ? " · " + selecionado.nome : ""), 16 * DPR, topo / 2);
   c.fillStyle = "#b1c3b8"; c.font = Math.round(10.5 * DPR) + "px " + FONTE_CV;
-  c.fillText(DEST.ativo ? "Bairros acesos têm ao menos uma unidade do tipo buscado (cor = tipo; altura = quantidade). Cinza: nenhuma unidade ligada, o diretório não é completo." : metrica === "zona" ? "Cor = zona histórica (Plano Diretor de 1991, tabela do Censo 2000); a altura é igual em todos os bairros." : "Altura e cor: " + k.fmt(mn) + " (menor) a " + k.fmt(mx) + " (maior). Altura exagerada para comparar; não é relevo. Cinza: sem valor, não é zero.", 16 * DPR, topo + sh + rod * 0.32);
+  c.fillText(DEST.ativo ? "Bairros acesos têm ao menos uma unidade do tipo buscado (cor = tipo; altura = quantidade). Cinza: nenhuma unidade ligada, o diretório não é completo." : TERR_IDS.includes(metrica) ? "Cor = " + terrDe(metrica).nome.toLowerCase() + " (lista do diretório do Argo SUAS; confirme com o órgão); a altura é igual em todos os bairros." : metrica === "zona" ? "Cor = zona histórica (Plano Diretor de 1991, tabela do Censo 2000); a altura é igual em todos os bairros." : "Altura e cor: " + k.fmt(mn) + " (menor) a " + k.fmt(mx) + " (maior). Altura exagerada para comparar; não é relevo. Cinza: sem valor, não é zero.", 16 * DPR, topo + sh + rod * 0.32);
   c.fillText("Contornos: OpenStreetMap (ODbL), simplificados, não são o limite oficial. População: Censo 2022 (IBGE). Equipamentos: diretório público do Paulus (incompleto). Só totais por bairro.", 16 * DPR, topo + sh + rod * 0.7);
-  if (!DEST.ativo && metrica !== "zona" && o.width > 640 * DPR) {                                      // barra de cor na imagem, com os extremos
+  if (!DEST.ativo && !ehCat(metrica) && o.width > 640 * DPR) {                                      // barra de cor na imagem, com os extremos
     const d = dominioEscala(metrica), gw = 190 * DPR, gx = o.width - gw - 16 * DPR, gy = topo / 2 - 9 * DPR, g = c.createLinearGradient(gx, 0, gx + gw, 0);
     PALETA.forEach((p, i) => g.addColorStop(i / (PALETA.length - 1), "rgb(" + p.join(",") + ")")); c.fillStyle = g; c.fillRect(gx, gy, gw, 9 * DPR);
     c.fillStyle = "#f3f6f0"; c.font = "600 " + Math.round(10.5 * DPR) + "px " + FONTE_CV; c.textBaseline = "top";
@@ -1250,6 +1263,18 @@ function legenda() {
       + '<div class="sd"><i class="cor" style="background:' + rgb(DEST_PAL[0], 1) + ';border-radius:50% 50% 50% 0;transform:rotate(-45deg)"></i> pino: número de unidades do tipo buscado no bairro</div>'
       + '<div class="sd"><i class="cor" style="background:' + rgb(CINZA_DEST, 1) + '"></i> sem unidade ligada (o diretório não é completo)</div></div>'
       + '<div class="c3"><div class="dica">Altura exagerada para comparar: não é relevo. Quadrados do chão: 2 km.</div>' + (aneis ? '<div class="dica">Anéis dourados: de 1 em 1 km em linha reta a partir do Centro (≈).</div>' : "") + COMO_MEXER + "</div>";
+    reposLegenda(); return;
+  }
+  if (TERR_IDS.includes(metrica)) {
+    const c = terrDe(metrica), sel = TERR_SEL[metrica], it = sel ? c.itens[sel - 1] : null;
+    const pz = (i) => { const ms = M.filter((m) => m.terr && m.terr[c.id] === i + 1 && m.pop != null); return [ms.length, ms.reduce((a, m) => a + m.pop, 0)]; };
+    const ps = it ? pz(sel - 1) : null;
+    $("legenda").innerHTML = '<div class="c1"><div class="tit">' + esc(it ? it.nome : c.nome + ": territórios") + '</div><div class="ler">' + (it
+        ? esc(it.info) + ". No mapa: " + nf(it.bairros.length) + " bairros" + (ps[0] ? "; os " + nf(ps[0]) + " com dado do IBGE somam " + nf(ps[1]) + " moradores (Censo 2022)." : ".")
+        : "A cor é o território; a altura é igual em todos os bairros. Toque numa unidade da lista para isolá-la (endereço e telefone na ficha). Lista do diretório do Argo SUAS.") + "</div></div>"
+      + '<div class="c2">' + c.itens.map((z, i) => { const p = pz(i); return '<button class="sd zsel" data-z="' + (i + 1) + '" aria-pressed="' + (sel === i + 1) + '"><i class="cor" style="background:' + rgb(TERR_COR[i % TERR_COR.length], 1) + '"></i> ' + esc(z.nome) + " · " + z.bairros.length + " bairros" + (p[0] ? " · " + nf(p[1]) + " moradores (2022)" : "") + "</button>"; }).join("") + "</div>"
+      + '<div class="c3"><div class="sd"><i></i> sem território na lista do Argo (bairro novo, loteamento ou fora da lista)</div>' + (aneis ? '<div class="dica">Anéis dourados: de 1 em 1 km em linha reta a partir do Centro (≈).</div>' : "") + COMO_MEXER + "</div>";
+    $("legenda").querySelectorAll("button.zsel").forEach((b) => b.addEventListener("click", () => { const z = +b.dataset.z; TERR_SEL[c.id] = TERR_SEL[c.id] === z ? 0 : z; definirAlturas(); legenda(); if (aba === "ficha" && !selecionado) renderAba(); }));
     reposLegenda(); return;
   }
   if (metrica === "zona") {
@@ -1356,10 +1381,21 @@ const AVISO_EQ = "Equipamentos: unidades e serviços do diretório público do P
 const AVISO_IBGE = "População, domicílios e cor ou raça (autodeclaração): Censo Demográfico 2022 (IBGE), agregados por bairro, ligados ao contorno pelo nome. Renda: rendimento nominal mensal das pessoas responsáveis por domicílios com rendimento (Censo 2022, IBGE, agregados por bairros, renda do responsável). Os contornos do mapa vêm do OpenStreetMap e diferem dos limites do IBGE em alguns bairros, por isso os habitantes por km² usam a área do IBGE.";
 const AVISO_OSM = "Os lugares vêm do OpenStreetMap (colaborativo): é incompleto, pode estar desatualizado e não é cadastro oficial. Mais lugares mapeados não quer dizer mais serviço.";
 function dado(rot, val, larga) { return '<div class="dado' + (larga ? " larga" : "") + '"><b>' + val + "</b><span>" + rot + "</span></div>"; }
+function htmlTerrIsolado() {                                                            // com um território isolado na legenda e nenhum bairro escolhido, a ficha da cidade mostra a unidade
+  if (!TERR_IDS.includes(metrica) || !TERR_SEL[metrica]) return "";
+  const c = terrDe(metrica), z = c.itens[TERR_SEL[metrica] - 1];
+  return "<h3>" + esc(z.nome) + '</h3><div class="nota">' + z.det.map(esc).join("<br>") + "<br><b>Bairros no mapa:</b> " + esc(z.bairros.join(", ")) + (z.semContorno.length ? ".<br><b>Sem contorno aqui:</b> " + esc(z.semContorno.join("; ")) : "") + ".</div>";
+}
+function htmlTerrBairro(m) {                                                            // Conselho Tutelar, Distrito Policial e macroárea do bairro, com endereço e telefone da unidade
+  const l = TERR.filter((c) => m.terr && m.terr[c.id]);
+  if (!l.length) return '<div class="nota">Este bairro não consta nas listas de Conselho Tutelar, Distrito Policial e macroárea de saúde do diretório do Argo (bairro novo, loteamento ou fora da lista). Confirme com cada órgão; não deduza pelo bairro vizinho.</div>';
+  return "<h3>Territórios deste bairro</h3>" + l.map((c) => { const z = c.itens[m.terr[c.id] - 1]; return '<div class="nota"><b>' + esc(c.nome) + ": " + esc(z.nome) + "</b><br>" + z.det.map(esc).join("<br>") + "</div>"; }).join("")
+    + '<div class="nota">Listas do diretório do Argo SUAS, ligadas ao bairro pelo nome. Confirme com o Conselho Tutelar, a Polícia Civil (emergência: 190) e a Secretaria de Saúde, principalmente para endereço na divisa entre bairros. A UBS e o CAPS listados são os de referência com psicologia no cadastro: ligue antes de encaminhar.</div>';
+}
 function htmlFicha() {
   const m = selecionado;
   if (!m) {
-    return "<h2>" + esc(CIDADE.nome) + ", " + esc(CIDADE.uf) + '</h2><div class="sub">Capital · ' + M.length + " bairros com contorno neste mapa</div>"
+    return "<h2>" + esc(CIDADE.nome) + ", " + esc(CIDADE.uf) + '</h2><div class="sub">Capital · ' + M.length + " bairros com contorno neste mapa</div>" + htmlTerrIsolado()
       + '<div class="grade">'
       + dado("População (Censo 2022)", nf(CIDADE.pop)) + dado("Domicílios (2022)", nf(CIDADE.domicilios))
       + dado("Município (área)", nf(CIDADE.areaKm2) + " km²") + dado("Perímetro urbano", "cerca de " + CIDADE.perimetroUrbanoPct + "% do município")
@@ -1367,7 +1403,9 @@ function htmlFicha() {
       + dado("Lugares ligados a um bairro com contorno", nf(DADOS.ligados) + " de " + nf(DADOS.totalLugares), true)
       + dado("Equipamentos do diretório ligados a um bairro", nf(DADOS.eqLigados) + " de " + nf(DADOS.eqTotal), true) + "</div>"
       + (CIDADE.fatos ? "<h3>Boa Vista em números</h3><div class=\"grade\">" + CIDADE.fatos.map((f) => dado(esc(f[0]), esc(f[1]), true)).join("") + '</div><div class="nota">' + esc(DADOS.fontefatos || "") + "</div>" : "")
+      + (CIDADE.grupos || []).map((g) => "<h3>" + esc(g.t) + '</h3><div class="grade">' + g.fatos.map((f) => dado(esc(f[0]), esc(f[1]), true)).join("") + '</div><div class="nota">' + esc(g.fonte || "") + "</div>").join("")
       + (DADOS.zonas && DADOS.zonas.length ? "<h3>Zonas históricas</h3>" + DADOS.zonas.map((z) => '<div class="nota"><b>' + esc(z.nome) + "</b>: " + esc(z.info) + ". No mapa: " + esc(z.bairros.join(", ")) + (z.semContorno && z.semContorno.length ? ". Sem contorno aqui: " + esc(z.semContorno.join(", ")) : "") + ".</div>").join("") + '<div class="nota">Divisão do Plano Diretor de 1991; o número de moradores é de 2000, sem valor atual. O diagnóstico recente do Plano Diretor usa outro critério (cinco regiões).</div>' : "")
+      + (TERR.length ? "<h3>Territórios de atendimento</h3>" + TERR.map((c) => '<details class="dica"><summary>' + esc(c.nome) + " (" + c.itens.length + ")</summary>" + c.itens.map((z) => '<div class="nota"><b>' + esc(z.nome) + "</b>: " + esc(z.info) + ". No mapa: " + esc(z.bairros.join(", ")) + (z.semContorno && z.semContorno.length ? ". Sem contorno aqui: " + esc(z.semContorno.join("; ")) : "") + ".</div>").join("") + '<div class="nota">' + esc(c.fonte) + "</div></details>").join("") : "")
       + '<div class="nota">O mapa mostra só a parte urbana que tem contorno no OpenStreetMap. ' + nf(DADOS.soltos) + " lugares estão em loteamentos, conjuntos ou na zona rural, sem contorno próprio, e por isso não aparecem em nenhum bairro. Fora do quadro, não desenhado: " + esc(DADOS.foraDoQuadro.join(", ")) + ".</div>"
       + '<h3>Como usar</h3><p>Toque ou clique num bairro para abrir a ficha. Na caixa <b>Destacar no mapa</b> (ou na tecla <b>/</b>) digite <b>CRAS</b>, <b>CREAS</b> ou <b>abrigos</b>: os bairros que têm essas unidades sobem e acendem. Troque o que a altura e a cor mostram em <b>Mostrar no mapa</b>, no alto. Em <b>Equipamentos públicos</b> (nessa lista ou na aba <b>Equip.</b>) a altura mostra as unidades de cada bairro, e a lista traz nome e endereço. Na aba <b>Dados</b> você pode <b>soltar uma tabela</b> (.xlsx ou .csv) em cima do mapa e ver os valores por bairro. Na aba <b>Lições</b> há um roteiro guiado e, em <b>Desafio</b>, perguntas e um jogo de achar o bairro no mapa.</p>'
       + '<div class="aviso">' + esc(DADOS.fonte) + " " + esc(AVISO_OSM) + " " + esc(AVISO_IBGE) + " Só contagem por bairro: não há dado de pessoa, família nem endereço de residência.</div>";
@@ -1381,10 +1419,11 @@ function htmlFicha() {
     + (m.raca ? dado("Cor ou raça (autodeclaração): branca · preta · amarela · parda · indígena", m.raca.map((x) => nd(100 * x / m.raca.reduce((a, b) => a + b, 0), 1) + "%").join(" · "), true) + dado("Pessoas indígenas", nf(m.indig)) + dado("Pretas e pardas", nf(m.raca[1] + m.raca[3])) : "")
     + (m.pop != null ? dado("Moradores (Censo 2022)", nf(m.pop)) + dado("Domicílios", nf(m.dom)) + dado("Habitantes por km²", nf(m.dpop)) + (m.ocup != null ? dado("Domicílios ocupados", nf(m.ocup)) : "") + (m.ind ? dado("Crianças (0 a 14 anos)", nd(m.c14, 1) + "%") + dado("60 anos ou mais", nd(m.i60, 1) + "%") + dado("Alfabetizados (15+)", nd(m.alf, 1) + "%") + dado("Água da rede geral", nd(m.agua, 1) + "%") + dado("Esgoto ligado à rede", nd(m.esg, 1) + "%") + dado("Lixo coletado", nd(m.lixo, 1) + "%") : "") + dado("Moradores por domicílio ocupado", nd(m.mpd != null ? m.mpd : m.pop / m.dom, 1)) + (m.eq.length ? dado("Habitantes por equipamento", nf(m.pop / m.eq.length), true) : "") : dado("Censo 2022 (IBGE)", "sem dado para este contorno", true));
   h += (m.vagos != null ? dado("Domicílios sem moradores fixos", nd(m.vagos, 1) + "%") : "") + (m.env != null ? dado("Idosos por 100 crianças", nd(m.env, 0)) : "")
-    + (m.rdep != null ? dado("Dependentes (0 a 14 e 60+) por 100 de 15 a 59", nd(m.rdep, 0), true) : "") + (m.zona ? dado("Zona (divisão histórica, Censo 2000)", esc(m.zona), true) : "");
+    + (m.rdep != null ? dado("Dependentes (0 a 14 e 60+) por 100 de 15 a 59", nd(m.rdep, 0), true) : "") + (m.zona ? dado("Zona (divisão histórica, Censo 2000)", esc(m.zona), true) : "")
+    + TERR.map((c) => dado(esc(c.nome), m.terr && m.terr[c.id] ? esc(c.itens[m.terr[c.id] - 1].nome) : "não consta na lista", true)).join("");
   h += (m.renda != null ? dado("Renda média do responsável (Censo 2022)", fmtRs(m.renda) + " · ≈ " + nd(m.renda / SM_2022, 1) + " SM") + dado("Renda mediana do responsável", fmtRs(m.rendaMed) + " · ≈ " + nd(m.rendaMed / SM_2022, 1) + " SM") + dado("Responsáveis com rendimento", nf(m.respRenda)) : dado("Renda do responsável (Censo 2022)", "sem dado para este contorno", true));
   h += "</div>";
-  if (v != null && !["meus", "razao", "zona"].includes(metrica)) { const vs = M.map((x) => k.get(x)).filter((x) => x != null), pos = vs.filter((x) => x > v).length + 1; h += '<div class="nota">' + pos + "º de " + vs.length + " bairros com valor em «" + esc(k.curto) + "» (1º = maior).</div>"; }
+  if (v != null && !ehCat(metrica) && !["meus", "razao"].includes(metrica)) { const vs = M.map((x) => k.get(x)).filter((x) => x != null), pos = vs.filter((x) => x > v).length + 1; h += '<div class="nota">' + pos + "º de " + vs.length + " bairros com valor em «" + esc(k.curto) + "» (1º = maior).</div>"; }
   if (m.areaIbge != null) { const q = m.areaKm2 / m.areaIbge; if (q < 0.8 || q > 1.25) h += '<div class="nota">Atenção: o contorno deste mapa (OpenStreetMap) tem ' + nd(m.areaKm2, 1) + " km², e o bairro do IBGE tem " + nd(m.areaIbge, 1) + " km². Os contornos não coincidem, então a altura no mapa e o desenho podem não representar o limite oficial. Os moradores são os do bairro do IBGE, e os habitantes por km² usam a área do IBGE.</div>"; }
   if (m.pop != null && m.raca) {                                                  // confere o IBGE embutido: moradores x soma por cor ou raça
     const rs = m.raca.reduce((a, b) => a + b, 0);
@@ -1396,7 +1435,7 @@ function htmlFicha() {
     const it = [["pop", "moradores"], ["dpop", "habitantes por km²"], ["c14", "crianças (%)"], ["i60", "idosos (%)"], ["vagos", "sem moradores fixos (%)"], ["alf", "alfabetizados (%)"], ["esg", "esgoto na rede (%)"], ["renda", "renda média do responsável"], ["rendaMed", "renda mediana do responsável"]].map(([k, r]) => { const p = pos(k); return p ? r + ": " + p[0] + "º de " + p[1] : null; }).filter(Boolean);
     if (it.length) h += "<h3>Posição entre os bairros</h3><div class=\"nota\">" + esc(it.join(" · ")) + " (1º = maior valor).</div>";
   }
-  h += htmlDestBairro(m) + htmlEqBairro(m);
+  h += htmlTerrBairro(m) + htmlDestBairro(m) + htmlEqBairro(m);
   if (m.n) {
     const cats = Object.entries(m.n.c).sort((a, b) => b[1] - a[1]);
     h += "<h3>O que está mapeado</h3>";
@@ -1411,7 +1450,7 @@ function htmlFicha() {
   }
   h += "<h3>" + esc(k.nome) + "</h3>";
   h += v == null ? "<p>Sem registro nesse bairro. Sem registro não quer dizer zero.</p>"
-    : '<div class="dado larga"><b>' + esc(k.fmt(v)) + '</b><span>' + (metrica === "zona" ? esc((ZONAS[v - 1] || {}).info || "") : "maior da cidade: " + esc(k.fmt(maxMetrica(metrica)))) + '</span>' + (metrica === "zona" ? "" : '<div class="barra"><i style="width:' + Math.max(2, Math.round(100 * v / (maxMetrica(metrica) || 1))) + '%"></i></div>') + '</div>';
+    : '<div class="dado larga"><b>' + esc(k.fmt(v)) + '</b><span>' + (ehCat(metrica) ? esc(infoCat(metrica, v)) : "maior da cidade: " + esc(k.fmt(maxMetrica(metrica)))) + '</span>' + (ehCat(metrica) ? "" : '<div class="barra"><i style="width:' + Math.max(2, Math.round(100 * v / (maxMetrica(metrica) || 1))) + '%"></i></div>') + '</div>';
   if (m.nota) h += '<div class="nota">' + esc(m.nota) + "</div>";
   h += '<div class="aviso">' + esc(AVISO_OSM) + " " + esc(AVISO_IBGE) + " O contorno é simplificado e não é o limite oficial da Prefeitura; a área pode diferir da oficial.</div>";
   h += '<div class="passos"><button class="btn" id="limpaSel">Ver a cidade</button></div>';
@@ -1652,12 +1691,12 @@ function ligaBuscaRank(c) {
   const i = $("rkBusca"); if (!i) return; i.addEventListener("input", (e) => { rankQ = e.target.value; f(); }); f();
 }
 function htmlRank() {
-  const k = METRICAS[metrica], lista = M.slice().sort((a, b) => { const x = k.get(a), y = k.get(b); return (y == null ? -1 : y) - (x == null ? -1 : x); });
+  const k = METRICAS[metrica], cat = TERR_IDS.includes(metrica), lista = M.slice().sort((a, b) => { const x = k.get(a), y = k.get(b); return cat ? (x == null ? 99 : x) - (y == null ? 99 : y) || a.nome.localeCompare(b.nome, "pt-BR") : (y == null ? -1 : y) - (x == null ? -1 : x); });   // território: agrupado pela unidade, não por valor
   const mx = maxMetrica(metrica) || 1;
   let h = "<h2>Ranking</h2><div class=\"sub\">" + esc(k.nome) + " · troque em «Mostrar no mapa»</div><input type=\"search\" id=\"rkBusca\" placeholder=\"Achar bairro\" aria-label=\"Achar bairro no ranking\" value=\"" + esc(rankQ) + "\">";
   lista.forEach((m, i) => {
     const v = k.get(m);
-    h += '<button class="linha' + (m === selecionado ? " sel" : "") + '" data-id="' + m.id + '"><span class="n">' + (v == null ? "–" : i + 1) + '</span><span class="nome">' + esc(m.nome) + '</span><span class="val">' + (v == null ? "sem registro" : esc(k.fmt(v))) + '</span><div class="barra"><i style="width:' + (v == null ? 0 : Math.max(2, Math.round(100 * v / mx))) + '%"></i></div></button>';
+    h += '<button class="linha' + (m === selecionado ? " sel" : "") + '" data-id="' + m.id + '"><span class="n">' + (v == null ? "–" : cat ? "•" : i + 1) + '</span><span class="nome">' + esc(m.nome) + '</span><span class="val">' + (v == null ? "sem registro" : esc(k.fmt(v))) + '</span><div class="barra"><i style="width:' + (v == null || cat ? 0 : Math.max(2, Math.round(100 * v / mx))) + '%"></i></div></button>';
   });
   return h + '<div class="aviso">Barras proporcionais ao valor (a altura no mapa usa raiz quadrada para os pequenos aparecerem). ' + esc(AVISO_OSM) + "</div>";
 }
@@ -2308,6 +2347,8 @@ const LICOES = [
   { t: "Renda por bairro", m: "renda", s: null, x: () => { const e = M.filter((m) => m.renda != null).sort((a, b) => b.renda - a.renda), a = e[0], z = e[e.length - 1]; return "Nos " + e.length + " bairros com dado do Censo 2022, a renda média de quem responde pelo domicílio vai de " + fmtRs(z.renda) + " (" + z.nome + ") a " + fmtRs(a.renda) + " (" + a.nome + "): " + nd(a.renda / z.renda, 1) + " vezes. Compare com a renda mediana: onde a média é bem maior que a mediana, poucos rendimentos altos puxam a média. É a renda só do responsável pelo domicílio (não de todos os moradores), e bairros pequenos têm poucos domicílios, então o valor oscila mais. Veja também Equipamentos e Assist. social: bairro de renda menor e poucas unidades por perto merece atenção." } },
   { t: "Onde estão as unidades", m: "equip", s: null, x: () => { const e = maiorPor((m) => m.eq.length || null), k = maiorPor((m) => (m.eq.length ? m.eq.length / m.areaKm2 : null)); return "O diretório público do Paulus tem " + nf(DADOS.eqTotal) + " unidades e serviços; " + nf(DADOS.eqLigados) + " estão ligados a um bairro do mapa. " + e.nome + " reúne mais (" + nf(e.eq.length) + ")" + (k === e ? ", e também lidera por km² (" + nd(k.eq.length / k.areaKm2, 1) + ")" : ", mas por km² o destaque é " + k.nome + " (" + nd(k.eq.length / k.areaKm2, 1) + ")") + ". Na aba Equip. escolha um tipo, como Saúde ou Assistência social, e compare. Bairro cinza não quer dizer bairro sem serviço: o diretório não é completo."; } },
   { t: "Onde estão CRAS e CREAS", m: "equip", s: null, d: "CRAS, CREAS", x: () => { const r = dtCalcular(M, DADOS.eqSem, DADOS.eqGrupos, "CRAS, CREAS"), a = r.cont[0], b = r.cont[1]; return "No diretório, os CRAS (porta de entrada da proteção social básica) são " + nf(a.u) + ", em " + nf(a.b) + " bairros; os CREAS (proteção social especial) são " + nf(b.u) + ", em " + nf(b.b) + ". No mapa, cada tipo tem uma cor e o bairro com os dois fica em branco-lilás. Digite outro tipo na caixa Destacar, como abrigos, CAPS ou UBS, e compare. Atenção: a unidade do bairro vizinho pode atender você; quem pertence a qual CRAS é definido pelo território oficial de cada unidade, que este mapa não traz."; } },
+  { t: "Quem atende onde", m: "ct", s: null, x: () => { const c = terrDe("ct"), d = terrDe("dp"); return "Cada bairro tem um Conselho Tutelar e um Distrito Policial de referência. " + c.itens.map((z) => z.nome + " (" + z.bairros.length + " bairros no mapa)").join("; ") + ". Os distritos policiais são " + d.itens.length + ": " + d.itens.map((z) => z.nome + " (" + z.bairros.length + ")").join("; ") + ". Toque numa unidade da legenda para isolar o território dela e, no bairro, veja endereço e telefone. A lista vem do diretório do Argo SUAS: bairro novo ou loteamento pode não constar, e na divisa entre dois territórios vale confirmar com o órgão."; } },
+  { t: "Saúde mental por macroárea", m: "macro", s: null, x: () => { const c = terrDe("macro"), sem = c.itens.filter((z) => /nenhuma UBS/.test(z.info)).map((z) => z.nome); return "A rede de saúde divide a cidade em " + c.itens.length + " macroáreas. Cada uma tem CAPS de referência (CAPS II, CAPS III e o CAPS AD III, que atende todas) e, onde há, UBS com atendimento psicológico no cadastro do Argo." + (sem.length ? " Sem UBS com psicologia no cadastro: " + sem.join(", ") + " (isso não quer dizer sem atenção básica)." : "") + " Toque numa macroárea na legenda para isolá-la e ver os CAPS e UBS na ficha. A lista não confirma agenda: ligue antes de encaminhar."; } },
   { t: "Para o serviço", m: "social", s: null, x: () => "O diagnóstico do Plano Diretor descreve a região oeste como a de urbanização mais extensa, com conjuntos habitacionais e maior concentração de famílias de baixa renda. Veja o botão Assist. social: só " + nf(M.reduce((s, m) => s + (m.social || 0), 0)) + " lugares aparecem no mapa. Para endereço e telefone de unidades, use o diretório do Argo; este mapa é só ponto de partida." }
 ];
 let licao = 0;
