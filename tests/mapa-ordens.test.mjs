@@ -52,6 +52,21 @@ test('só devolve ações da lista fechada', () => {
   const OK = new Set(['camada', 'destaque', 'limpar_destaque', 'bairro', 'aba', 'alternar', 'vista', 'zoom', 'giro', 'panorama', 'altura', 'reiniciar', 'imagem', 'ranking', 'apresentar', 'cena', 'roteiro_auto', 'erro']);
   ['<script>alert(1)</script>', 'mostre a população; reinicie; salve a imagem', 'apresente', 'próxima cena'].forEach((t) => interpretarOrdem(t, ctx).acoes.forEach((x) => assert.ok(OK.has(x.a), t)));
 });
+test('ordens de cenas e apresentação', () => {
+  assert.deepEqual(acoes('apresente'), [{ a: 'apresentar', estado: true }]);
+  assert.deepEqual(acoes('saia da apresentação'), [{ a: 'apresentar', estado: false }]);
+  assert.deepEqual(acoes('próxima cena'), [{ a: 'cena', passo: 1 }]);
+  assert.deepEqual(acoes('cena anterior'), [{ a: 'cena', passo: -1 }]);
+  assert.deepEqual(acoes('vá para a cena 3'), [{ a: 'cena', ir: 3 }]);
+  assert.deepEqual(acoes('salve esta cena'), [{ a: 'cena_salvar' }]);
+  assert.deepEqual(acoes('monte o roteiro automático'), [{ a: 'roteiro_auto' }]);
+  ['salve esta cena', 'monte o roteiro automático', 'vá para a cena 2'].forEach((t) => assert.equal(pareceOrdemDoMapa(t), true, t));
+});
+test('o mapa montado traz as cenas, a apresentação e a aba Cenas', () => {
+  const h = readFileSync(new URL('../modelos/mapa-boa-vista-3d-didatico-v1.html', import.meta.url), 'utf8');
+  ['id="aba-cenas"', 'id="apres"', 'id="bApres"', 'id="apProx"', 'id="apAnt"', 'id="apSai"', 'window.cenasMapa', 'function htmlCenas', 'else if (aba === "cenas") htmlCenas(c);'].forEach((t) => assert.ok(h.includes(t), t));
+  assert.ok(!h.includes('/*__CENAS__*/\n') && !/^\/\*__ORDENS__\*\/$/m.test(h), 'marcador sem trocar');
+});
 test('o mapa montado traz o interpretador e a caixa Ordem', () => {
   const h = readFileSync(new URL('../modelos/mapa-boa-vista-3d-didatico-v1.html', import.meta.url), 'utf8');
   assert.ok(h.includes('id="ordemQ"') && h.includes('function interpretarOrdem') && h.includes('window.ordemMapa'));
