@@ -2599,7 +2599,7 @@ document.addEventListener("keydown", (e) => {
 window.cenasMapa = { passo: cnPasso, ir: (n) => cnIr(n - 1), apresentar: cnApresentar, auto: () => { const n = cnAuto(); return n ? "Roteiro automático: " + n + " cenas na aba Cenas." : "Não há dados para montar cenas."; }, salvar: () => { if (CENAS.lista.length >= CN_MAX) return "Limite de " + CN_MAX + " cenas."; CENAS.lista.push(cnFoto()); CENAS.atual = CENAS.lista.length - 1; if (aba === "cenas") renderAba(); return "Cena " + CENAS.lista.length + " salva."; } };
 
 // ---------- ordens em português: interpretador (shared/mapa-ordens.mjs) e execução (scripts/modelos/mapa-ordens-exec.js) ----------
-const { interpretarOrdem, EXEMPLOS_ORDENS } = (() => {
+const { interpretarOrdem, sanearAcoes, EXEMPLOS_ORDENS } = (() => {
 // Ordens em português para o mapa 3D de Boa Vista ("mostre a população", "destaque as escolas", "vá para o Centro", "gire para a direita").
 //
 //   interpretarOrdem(texto, ctx) -> { entendeu, acoes: [...], sobrou: [frases que não entendi] }
@@ -2614,7 +2614,7 @@ const { interpretarOrdem, EXEMPLOS_ORDENS } = (() => {
 //
 // Ações: camada {id} · destaque {q} · limpar_destaque · bairro {id|null, aprox?} · aba {id} · alternar {que, estado: true|false|null}
 //        vista {nome} · zoom {fator} · giro {graus|norte} · panorama · altura {pct|delta} · reiniciar · imagem
-//        ranking {n, dir} · apresentar {estado} · cena {passo|ir} · cena_salvar · roteiro_auto · erro {msg}
+//        comentar (o mapa comenta o que está na tela e sugere ordens) · ranking {n, dir} · apresentar {estado} · cena {passo|ir} · cena_salvar · roteiro_auto · erro {msg}
 
 const semAcento = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const norm = (t) => semAcento(t).replace(/[^a-z0-9%]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -2737,6 +2737,9 @@ function frase(bruta, ind, ctx) {
   const A = [];
   s = s.replace(/\b(?:no|do|ao) mapa\b/g, ' ').replace(/\bmapa\b/g, ' ').replace(/\s+/g, ' ').trim();
 
+  // comentário e sugestão feitos pelo próprio mapa, sem IA ("o que você vê?", "comente o mapa", "me dê ideias")
+  if (/\b(?:comente|comentar|comentario|analise|analisar|interprete|insights?|curiosidades?|resum\w+ (?:d[oa] )?(?:isso|tela|visao)|explique (?:o que )?(?:isso|esta?|a tela|o que aparece)|o que (?:voce )?(?:ve|esta vendo|mostra|esta mostrando|aparece|da para (?:ver|concluir))|sugira|sugestoes?|ideias|o que (?:eu )?(?:posso|devo) (?:ver|olhar|fazer|pedir))\b/.test(s)) return [{ a: 'comentar' }];
+
   // perguntas de conhecimento ("como funciona o CRAS?", "telefone do CRAS Centro") são do Paulus, não do mapa
   if ((/^(?:como|por que|porque|o que|oque|explique|me explique|quando|quem)\b|\b(?:telefone|endereco|contato|horario de funcionamento)\b/.test(s)) && !/\b(?:mostre|destaque|ligue|desligue|gire|aproxime|afaste)\b/.test(s)) return [];
 
@@ -2835,7 +2838,7 @@ function frase(bruta, ind, ctx) {
 // ------------------------------------------------------------------ frase inteira
 function partir(texto) {
   const bruto = semAcento(String(texto || '').slice(0, 600));
-  return bruto.split(new RegExp('[;.!?]+|\\s+e depois\\s+|\\s+depois\\s+|\\s+em seguida\\s+|,\\s*(?=(?:' + VERBOS + ')\\b)|\\s+e\\s+(?=(?:' + VERBOS + ')\\b)')).map((p) => p.trim()).filter(Boolean);
+  return bruto.split(new RegExp('[;.!?]+|\\s+e depois\\s+|\\s+depois\\s+|\\s+em seguida\\s+|,\\s*(?=(?:' + VERBOS + ')\\b)|\\s+e\\s+(?=(?:' + VERBOS + '|comente|analise|sugira|o que (?:voce )?ve)\\b)')).map((p) => p.trim()).filter(Boolean);
 }
 
 function interpretarOrdem(texto, ctx) {
@@ -2845,13 +2848,55 @@ function interpretarOrdem(texto, ctx) {
   return { entendeu: acoes.length > 0, acoes: acoes, sobrou: sobrou };
 }
 
+// Ações propostas por fora (a IA do Paulus): só passa o que estiver na lista fechada, com valores dentro de limites e ids que o mapa realmente tem.
+// opcoes.ia = true tira as ações com efeito colateral (salvar imagem, salvar cena, reiniciar tudo). Texto livre nunca vira código.
+const SO_USUARIO = new Set(['imagem', 'cena_salvar', 'roteiro_auto', 'reiniciar', 'erro']);
+function sanearAcoes(lista, ctx, opcoes) {
+  const ia = !!(opcoes && opcoes.ia), saida = [];
+  if (!Array.isArray(lista)) return saida;
+  const bairros = new Set(((ctx && ctx.bairros) || []).map((b) => String(b.id))), camadas = new Set(((ctx && ctx.camadas) || []).map((c) => String(c.id)));
+  const abas = new Set(ABAS.map((x) => x[0])), togs = new Set(TOGGLES.map((x) => x[0]));
+  const num = (v, min, max) => { const n = Number(v); return isFinite(n) ? Math.min(max, Math.max(min, n)) : null; };
+  for (const x of lista.slice(0, 12)) {
+    if (!x || typeof x !== 'object' || typeof x.a !== 'string') continue;
+    if (ia && SO_USUARIO.has(x.a)) continue;
+    switch (x.a) {
+      case 'camada': if (camadas.has(String(x.id)) && x.id !== 'meus' && x.id !== 'razao') saida.push({ a: 'camada', id: String(x.id) }); break;
+      case 'destaque': { const q = String(x.q == null ? '' : x.q).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); if (q) saida.push({ a: 'destaque', q: q }); break; }
+      case 'limpar_destaque': case 'panorama': case 'comentar': case 'cena_salvar': case 'roteiro_auto': case 'reiniciar': case 'imagem': saida.push({ a: x.a }); break;
+      case 'bairro': if (x.id == null) saida.push({ a: 'bairro', id: null }); else if (bairros.has(String(x.id))) saida.push({ a: 'bairro', id: x.id }); break;
+      case 'aba': if (abas.has(x.id)) saida.push({ a: 'aba', id: x.id }); break;
+      case 'alternar': if (togs.has(x.que)) saida.push({ a: 'alternar', que: x.que, estado: typeof x.estado === 'boolean' ? x.estado : null }); break;
+      case 'vista': if (['inclinada', 'de cima', 'de lado'].includes(x.nome)) saida.push({ a: 'vista', nome: x.nome }); break;
+      case 'zoom': { const f = num(x.fator, 0.3, 3); if (f != null) saida.push({ a: 'zoom', fator: f }); break; }
+      case 'giro': if (x.norte === true) saida.push({ a: 'giro', norte: true }); else { const g = num(x.graus, -360, 360); if (g != null) saida.push({ a: 'giro', graus: Math.round(g) }); } break;
+      case 'altura': { const p = x.pct != null ? num(x.pct, 0, 150) : null, d = x.delta != null ? num(x.delta, -150, 150) : null; if (p != null) saida.push({ a: 'altura', pct: Math.round(p) }); else if (d != null) saida.push({ a: 'altura', delta: Math.round(d) }); break; }
+      case 'ranking': { const n = num(x.n, 1, 10); if (n != null) saida.push({ a: 'ranking', n: Math.round(n), dir: x.dir === 'menor' ? 'menor' : 'maior' }); break; }
+      case 'apresentar': saida.push({ a: 'apresentar', estado: x.estado !== false }); break;
+      case 'cena': { const i = x.ir != null ? num(x.ir, 1, 50) : null, ps = x.passo != null ? num(x.passo, -1, 1) : null; if (i != null) saida.push({ a: 'cena', ir: Math.round(i) }); else if (ps) saida.push({ a: 'cena', passo: ps > 0 ? 1 : -1 }); break; }
+      case 'erro': saida.push({ a: 'erro', msg: String(x.msg || '').slice(0, 200) }); break;
+      default: break;
+    }
+  }
+  return saida;
+}
+
 // Decisão rápida (sem o contexto do mapa) de quem só precisa saber se vale mandar a frase para o mapa aberto.
 const RE_PARECE = new RegExp('^(?:' + VERBOS + '|proxima|proximo|anterior|cena|slide|top|ranking)\\b');
 const RE_ASSUNTO = /\b(?:camada|bairros?|mapa|populacao|moradores|habitantes|idos[oa]s?|criancas?|densidade|domicilios|escolas?|creches?|cras|creas|caps|ubs|hospitais|abrigos?|delegacias?|destaque|rotulos?|numeros|aneis|plano|vista|zoom|cena|roteiro|apresent\w*|ranking|esgoto|agua|lixo|alfabetiz\w*|indigenas?|centro|panorama|tabela|planilha|norte|direita|esquerda|altura)\b/;
 function pareceOrdemDoMapa(texto) {
   const s = norm(String(texto || '').slice(0, 400)); if (!s || s.split(' ').length > 40) return false;
   if (/\b(?:como|por que|porque|o que e|o que significa|explique|me explique|quando|quem|onde fica o cras de|telefone|endereco)\b/.test(s) && !/\b(?:mostre|destaque|ligue|desligue)\b/.test(s)) return false;
+  if (/\b(?:comente|comentar|analise|interprete|sugira|sugestoes|insights?)\b.*\bmapa\b|\bo que (?:voce )?ve\b.*\bmapa\b/.test(s)) return true;
   return RE_PARECE.test(s) && RE_ASSUNTO.test(s);
+}
+
+// Com o mapa aberto, conversa livre sobre ele ("onde faltam creches?", "qual bairro tem mais crianças?") também vai ao mapa, onde a IA do Paulus ajuda.
+// Perguntas de conhecimento (norma, telefone, "o que é...") continuam com o Paulus.
+function pareceConversaDoMapa(texto) {
+  const s = norm(String(texto || '').slice(0, 400)); if (!s || s.split(' ').length > 40) return false;
+  if (/\b(?:telefone|endereco|horario|contato|como funciona|o que e|o que significa|por que|porque|quem|norma|lei|portaria|decreto)\b/.test(s)) return false;
+  return RE_ASSUNTO.test(s) || /\bmapa\b/.test(s);
 }
 
 const EXEMPLOS_ORDENS = [
@@ -2859,7 +2904,7 @@ const EXEMPLOS_ORDENS = [
   'ligue os números e esconda os nomes', 'gire para a direita', 'aproxime', 'mostre minha tabela', 'salve a imagem', 'apresente', 'modo holograma'
 ];
 
-return { interpretarOrdem, EXEMPLOS_ORDENS };
+return { interpretarOrdem, sanearAcoes, EXEMPLOS_ORDENS };
 })();
 // Execução das ordens dentro do mapa. Este arquivo é embutido no mapa (marcador /*__ORDENS__*/) junto com shared/mapa-ordens.mjs,
 // que traz interpretarOrdem e EXEMPLOS_ORDENS. Roda no mesmo script do mapa, então enxerga metrica, M, cam, DEST, TAB...
@@ -2890,6 +2935,53 @@ return { interpretarOrdem, EXEMPLOS_ORDENS };
     if (a.n === 1) selecionar(top[0].m, true); else irParaAba("rank");
     return (a.dir === "menor" ? "Menores" : "Maiores") + " em " + f.curto + ": " + top.map((x, i) => (i + 1) + ") " + x.m.nome + " (" + f.fmt(x.v) + ")").join("; ") + ".";
   }
+
+  // ------------------------------------------------------------------ inteligência do mapa (tudo no aparelho; a IA do Paulus só recebe este resumo)
+  const ADITIVAS = new Set(["pop", "tot", "saude", "educ", "social", "dom", "ocup", "indig", "equip", "area"]);
+  const valoresDe = (k) => { const f = METRICAS[k]; return M.map((m) => ({ m: m, v: f.get(m) })).filter((x) => typeof x.v === "number" && isFinite(x.v)); };
+  function resumoMapa() {                                                           // dado agregado e público (IBGE e diretório); a tabela do usuário (meus/razao) nunca entra
+    const ids = Object.keys(METRICAS).filter((k) => k !== "meus" && k !== "razao" && k !== "zona");
+    const r2 = (v) => Math.round(v * 100) / 100;
+    const camadas = ids.map((k) => {
+      const f = METRICAS[k], L = valoresDe(k).sort((p, q) => q.v - p.v); if (!L.length) return null;
+      const par = (x) => [x.m.nome, r2(x.v)], o = { id: k, nome: f.nome, curto: f.curto, n: L.length, maiores: L.slice(0, 8).map(par), menores: L.slice(-8).reverse().map(par), mediana: r2(L[Math.floor(L.length / 2)].v) };
+      if (ADITIVAS.has(k)) o.total = r2(L.reduce((s, x) => s + x.v, 0));
+      if (k === metrica) { o.valores = {}; L.forEach((x) => { o.valores[x.m.id] = r2(x.v); }); }
+      return o;
+    }).filter(Boolean);
+    const dest = DEST.ativo ? { q: DEST.q, rotulos: DEST.termos.map((t) => t.rot), unidades: DEST.total, bairros: DEST.nBairros, por_bairro: Array.from(DEST.por.entries()).map((e) => { const m = porId(e[0]); return m ? [m.nome, e[1].n] : null; }).filter(Boolean).slice(0, 40) } : null;
+    return { estado: { camada: metrica, bairro: selecionado ? selecionado.id : null, holograma: !!holo, plano: !!plano, girando: !!girar, numeros: !!numeros, nomes: !!rotulos, aneis: !!aneis }, destaque: dest, total_bairros: M.length, tipos_de_unidade: EQ_CATS.map((c) => c.nome), camadas: camadas };
+  }
+  function comentarioLocal() {
+    const sug = [], fmtN = (v) => nf(Math.round(v));
+    let t;
+    if (DEST.ativo) {
+      const L = Array.from(DEST.por.entries()).map((e) => ({ m: porId(e[0]), n: e[1].n })).filter((x) => x.m).sort((p, q) => q.n - p.n);
+      const rot = DEST.termos.map((x) => x.rot).join(", ");
+      t = "Destaque " + rot + ": " + nf(DEST.total) + (DEST.total === 1 ? " unidade" : " unidades") + " em " + nf(DEST.nBairros) + " de " + M.length + " bairros (" + Math.round(DEST.nBairros / M.length * 100) + "%).";
+      if (L.length) t += " Mais unidades: " + L.slice(0, 3).map((x) => x.m.nome + " (" + x.n + ")").join(", ") + ".";
+      const sem = M.filter((m) => !DEST.por.has(m.id) && m.pop).sort((p, q) => q.pop - p.pop).slice(0, 3);
+      if (sem.length) t += " Entre os mais populosos, sem essa unidade ligada: " + sem.map((m) => m.nome + " (" + fmtN(m.pop) + " moradores)").join(", ") + " (o diretório pode estar incompleto).";
+      sug.push("limpe o destaque", "mostre a população", "modo holograma");
+    } else {
+      const f = METRICAS[metrica], L = valoresDe(metrica).sort((p, q) => q.v - p.v);
+      if (!L.length) return "Esta camada (" + f.curto + ") não tem valores para comentar. Tente “mostre a população”.";
+      const med = L[Math.floor(L.length / 2)].v, top = L.slice(0, 3), bai = L.slice(-3).reverse();
+      t = f.nome + ": " + L.length + " de " + M.length + " bairros têm valor. Maiores: " + top.map((x) => x.m.nome + " (" + f.fmt(x.v) + ")").join(", ") + ". Menores: " + bai.map((x) => x.m.nome + " (" + f.fmt(x.v) + ")").join(", ") + ". Mediana: " + f.fmt(med) + ".";
+      if (ADITIVAS.has(metrica)) { const tot = L.reduce((s, x) => s + x.v, 0), c5 = L.slice(0, 5).reduce((s, x) => s + x.v, 0); if (tot > 0) t += " Os 5 maiores concentram " + Math.round(c5 / tot * 100) + "% do total.";}
+      const mn = L[L.length - 1].v; if (mn > 0 && L[0].v / mn >= 5) t += " O maior valor é " + (L[0].v / mn >= 10 ? nf(Math.round(L[0].v / mn)) : nd(L[0].v / mn, 1)) + " vezes o menor.";
+      if (selecionado) { const i = L.findIndex((x) => x.m === selecionado); if (i >= 0) t += " " + selecionado.nome + " é o " + (i + 1) + "º de " + L.length + "."; }
+      sug.push("quais os 5 bairros com menos " + (metrica === "pop" ? "moradores" : f.curto), "destaque os CRAS", "modo holograma");
+    }
+    return t + " Experimente: “" + sug.join("”; “") + "”.";
+  }
+  function executarAcoes(lista) {                                                    // ações que vieram da IA do Paulus: passam pela lista fechada antes de rodar
+    const ok = sanearAcoes(lista, ctxOrdem(), { ia: true }), falas = [];
+    ok.forEach((a) => { try { const t = executarAcao(a); if (t) falas.push(t); } catch (e) { falas.push("Não consegui executar uma das ações."); } });
+    sujo = true;
+    return { entendeu: ok.length > 0, texto: falas.join(" ") };
+  }
+  window.acoesMapa = executarAcoes; window.resumoMapa = resumoMapa;
 
   function executarAcao(a) {
     switch (a.a) {
@@ -2940,6 +3032,7 @@ return { interpretarOrdem, EXEMPLOS_ORDENS };
       case "cena": if (!temCenas()) return SEM_CENAS; return a.ir ? window.cenasMapa.ir(a.ir) : window.cenasMapa.passo(a.passo);
       case "cena_salvar": if (!temCenas()) return SEM_CENAS; return window.cenasMapa.salvar();
       case "roteiro_auto": { if (!temCenas()) return SEM_CENAS; const t = window.cenasMapa.auto(); irParaAba("cenas"); return t; }
+      case "comentar": return comentarioLocal();
       case "erro": return a.msg || "";
       default: return "";
     }
@@ -2950,7 +3043,7 @@ return { interpretarOrdem, EXEMPLOS_ORDENS };
     r.acoes.forEach((a) => { try { const t = executarAcao(a); if (t) falas.push(t); } catch (e) { falas.push("Não consegui executar uma das ordens."); } });
     if (r.sobrou.length) falas.push("Não entendi: “" + r.sobrou.join("”, “") + "”.");
     sujo = true;
-    return { entendeu: r.entendeu, texto: falas.join(" ") };
+    return { entendeu: r.entendeu, texto: falas.join(" "), sobrou: r.sobrou };
   }
   window.ordemMapa = executarOrdem;                                                  // para testes e para quem abrir o mapa por dentro de outra página
 
@@ -2976,7 +3069,9 @@ return { interpretarOrdem, EXEMPLOS_ORDENS };
       canal.onmessage = (e) => {
         const d = e.data || {};
         if (d.t === "ping") canal.postMessage({ t: "oi" });
-        else if (d.t === "ordem" && typeof d.texto === "string") { const r = executarOrdem(d.texto.slice(0, 600)); dizer(r.texto); canal.postMessage({ t: "resp", id: d.id, entendeu: r.entendeu, texto: r.texto }); }
+        else if (d.t === "ordem" && typeof d.texto === "string") { const r = executarOrdem(d.texto.slice(0, 600)); dizer(r.texto); canal.postMessage({ t: "resp", id: d.id, entendeu: r.entendeu, sobrou: r.sobrou, texto: r.texto }); }
+        else if (d.t === "estado") canal.postMessage({ t: "estado", id: d.id, bairros: ctxOrdem().bairros, camadas: ctxOrdem().camadas, resumo: resumoMapa() });
+        else if (d.t === "acoes" && Array.isArray(d.acoes)) { const r = executarAcoes(d.acoes); dizer(r.texto); canal.postMessage({ t: "resp", id: d.id, entendeu: r.entendeu, texto: r.texto }); }
       };
       canal.postMessage({ t: "oi" });
       window.addEventListener("pagehide", () => { try { canal.postMessage({ t: "tchau" }); } catch (_) { /* aba já fechando */ } });
