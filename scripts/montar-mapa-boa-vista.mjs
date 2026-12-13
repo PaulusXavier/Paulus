@@ -235,7 +235,7 @@ function codigoOrdens() {
   const exec = readFileSync(join(AQUI, 'modelos', 'mapa-ordens-exec.js'), 'utf8');
   // o interpretador vai dentro de uma função para os nomes dele (norm, distancia...) não esbarrarem nos do mapa
   return '// ---------- ordens em português: interpretador (shared/mapa-ordens.mjs) e execução (scripts/modelos/mapa-ordens-exec.js) ----------\n' +
-    'const { interpretarOrdem, EXEMPLOS_ORDENS } = (() => {\n' + modulo + '\nreturn { interpretarOrdem, EXEMPLOS_ORDENS };\n})();\n' + exec;
+    'const { interpretarOrdem, sanearAcoes, EXEMPLOS_ORDENS } = (() => {\n' + modulo + '\nreturn { interpretarOrdem, sanearAcoes, EXEMPLOS_ORDENS };\n})();\n' + exec;
 }
 
 export function montarHtml(base, gabarito) {
