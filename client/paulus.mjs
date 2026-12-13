@@ -2148,7 +2148,20 @@ async function consultarNormas(texto, opcoes) {
   return achados.length ? respostaDasNormas(achados, t) : null;
 }
 
+// IA do mapa 3D (worker/mapa-ia.mjs): devolve { acoes, resposta, sugestoes } ou null. Nada é executado aqui: o mapa valida as ações antes de rodar.
+// Texto com dado pessoal ou sinal de crise nunca sai por este caminho.
+async function consultarMapa(pergunta, mapa, historico, sinal) {
+  const t = String(pergunta || '').trim().slice(0, 600);
+  if (!t || !cfg.endpoint || !iaLigada() || iaPausada() || temDadoPessoal(t) || detectarCrise(t)) return null;
+  const hist = (Array.isArray(historico) ? historico : []).slice(-8).filter(function (h) { return h && h.texto && !temDadoPessoal(String(h.texto)); })
+    .map(function (h) { return { papel: h.papel, texto: String(h.texto).slice(0, 300) }; });
+  const r = await pedidoAuxiliar('', { modo: 'mapa', app: cfg.app || 'paulus', pergunta: t, historico: hist, mapa: mapa }, { signal: sinal });
+  const j = await r.json();
+  return j && j.mapa && Array.isArray(j.mapa.acoes) ? j.mapa : null;
+}
+
 const Paulus = { init, perguntar, vigenciaTexto,
+  mapa: { consultar: consultarMapa },
   // Cota da IA (v0.25.0): estado() -> { pausada, renova, renovaEm } para o app mostrar "IA em pausa até 20:00"; retomar() força testar a IA de novo (ex.: botão "tentar agora").
   ia: { estado: estadoDaIA, retomar: retomarIA, aoMudar: aoMudarIA, pendentes: pendentesIA, refazerPendentes: refazerPendentes },
   rota: { ler: lerPedidoDeRota, responder: respostaDeRota },
