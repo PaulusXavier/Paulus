@@ -12,14 +12,14 @@
 //
 // Ações: camada {id} · destaque {q} · limpar_destaque · bairro {id|null, aprox?} · aba {id} · alternar {que, estado: true|false|null}
 //        vista {nome} · zoom {fator} · giro {graus|norte} · panorama · altura {pct|delta} · reiniciar · imagem
-//        ranking {n, dir} · apresentar {estado} · cena {passo} · roteiro_auto · erro {msg}
+//        ranking {n, dir} · apresentar {estado} · cena {passo|ir} · cena_salvar · roteiro_auto · erro {msg}
 
 const semAcento = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const norm = (t) => semAcento(t).replace(/[^a-z0-9%]+/g, ' ').replace(/\s+/g, ' ').trim();
 // igual ao nome-chave dos bairros no gerador do mapa ("Trinta e Um de Março" = "31 de março"; "Doutor Silvio Leite" = "Silvio Leite")
 const chaveBairro = (t) => norm(t).replace(/\btrinta e um\b/g, '31').replace(/\btreze\b/g, '13').replace(/^bairro (?:d[aeo]s? )?/, '').replace(/^(?:doutor|dr) /, '').trim();
 
-const VERBOS = 'mostre|mostrar|mostra|exiba|exibir|destaque|destacar|realce|realcar|marque|ilumine|pinte|va|ir|leve|selecione|escolha|abra|abrir|ligue|ligar|desligue|desligar|ative|ativar|desative|desativar|esconda|esconder|oculte|ocultar|gire|girar|rotacione|vire|aproxime|aproximar|afaste|afastar|amplie|volte|reinicie|redefina|salve|salvar|baixe|exporte|apresente|apresentar|inicie|comece|avance|troque|mude|coloque|ponha|limpe|tire|remova|deixe|quero|ache|encontre|procure|busque|localize|defina|ajuste|aumente|diminua|reduza|pare|saia|encerre|incline|olhe|veja|ver|compare|liste|quais|qual|quantos|quantas|quanto';
+const VERBOS = 'mostre|mostrar|mostra|exiba|exibir|destaque|destacar|realce|realcar|marque|ilumine|pinte|va|ir|leve|selecione|escolha|abra|abrir|ligue|ligar|desligue|desligar|ative|ativar|desative|desativar|esconda|esconder|oculte|ocultar|gire|girar|rotacione|vire|aproxime|aproximar|afaste|afastar|amplie|volte|reinicie|redefina|salve|salvar|baixe|exporte|apresente|apresentar|inicie|comece|avance|troque|mude|coloque|ponha|limpe|tire|remova|deixe|quero|ache|encontre|procure|busque|localize|defina|ajuste|aumente|diminua|reduza|pare|saia|encerre|incline|olhe|veja|ver|compare|liste|quais|qual|quantos|quantas|quanto|adicione|guarde|grave|crie|monte|gere|pule';
 
 const NUMEROS = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
 const numeroDe = (s) => { const m = /\b(\d{1,3}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\b/.exec(s); return m ? (NUMEROS[m[1]] || +m[1]) : null; };
@@ -136,6 +136,9 @@ function frase(bruta, ind, ctx) {
 
   // apresentação e cenas (só se acendem se o mapa tiver a aba Cenas)
   if (/\b(?:pare|saia|sair|encerre|termine|feche|finalize)\b.*\bapresenta\w*/.test(s)) return [{ a: 'apresentar', estado: false }];
+  if (/\b(?:salve|salvar|adicione|adicionar|guarde|grave|crie|criar)\b.*\bcena\b/.test(s) && !/\broteiro\b/.test(s)) return [{ a: 'cena_salvar' }];
+  const irCena = /\b(?:va|ir|volte|pule|mostre|abra|abrir|leve)\b.*\b(?:cena|slide)\s*(?:numero\s*)?(\d{1,2}|um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez)\b/.exec(s);
+  if (irCena) return [{ a: 'cena', ir: numeroDe(irCena[1]) }];
   if (/\b(?:proxima|proximo|seguinte|avance|avancar)\b/.test(s) && /\b(?:cena|slide|pagina|apresentacao|avance)\b/.test(s)) return [{ a: 'cena', passo: 1 }];
   if (/\b(?:cena|slide) anterior\b|\bvolte (?:uma )?(?:cena|slide)\b|\bretroceda\b/.test(s)) return [{ a: 'cena', passo: -1 }];
   if (/\broteiro automatico\b|\b(?:monte|gere|crie) (?:o |um )?roteiro\b/.test(s)) return [{ a: 'roteiro_auto' }];
@@ -234,7 +237,7 @@ export function interpretarOrdem(texto, ctx) {
 
 // Decisão rápida (sem o contexto do mapa) de quem só precisa saber se vale mandar a frase para o mapa aberto.
 const RE_PARECE = new RegExp('^(?:' + VERBOS + '|proxima|proximo|anterior|cena|slide|top|ranking)\\b');
-const RE_ASSUNTO = /\b(?:camada|bairros?|mapa|populacao|moradores|habitantes|idos[oa]s?|criancas?|densidade|domicilios|escolas?|creches?|cras|creas|caps|ubs|hospitais|abrigos?|delegacias?|destaque|rotulos?|numeros|aneis|plano|vista|zoom|cena|apresent\w*|ranking|esgoto|agua|lixo|alfabetiz\w*|indigenas?|centro|panorama|tabela|planilha|norte|direita|esquerda|altura)\b/;
+const RE_ASSUNTO = /\b(?:camada|bairros?|mapa|populacao|moradores|habitantes|idos[oa]s?|criancas?|densidade|domicilios|escolas?|creches?|cras|creas|caps|ubs|hospitais|abrigos?|delegacias?|destaque|rotulos?|numeros|aneis|plano|vista|zoom|cena|roteiro|apresent\w*|ranking|esgoto|agua|lixo|alfabetiz\w*|indigenas?|centro|panorama|tabela|planilha|norte|direita|esquerda|altura)\b/;
 export function pareceOrdemDoMapa(texto) {
   const s = norm(String(texto || '').slice(0, 400)); if (!s || s.split(' ').length > 40) return false;
   if (/\b(?:como|por que|porque|o que e|o que significa|explique|me explique|quando|quem|onde fica o cras de|telefone|endereco)\b/.test(s) && !/\b(?:mostre|destaque|ligue|desligue)\b/.test(s)) return false;
