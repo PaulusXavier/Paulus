@@ -159,6 +159,13 @@ export function montarDados(base) {
   const idx = new Map();
   geo.forEach((b, i) => { [b.n].concat(b.a || []).forEach((n) => { const k = chave(n); if (k && !idx.has(k)) idx.set(k, i); }); });
   const { eq, sem: eqSem } = ligarEquipamentos(geo, idx);
+  // zona histórica (divisão do Plano Diretor de 1991, tabela do Censo 2000): liga SÓ pelo nome inteiro; o que não casa fica em semContorno, nunca é chutado
+  const zonaDe = new Array(geo.length).fill(null), zonas = [];
+  for (const z of base.zonas || []) {
+    const nomes = [], sem = [];
+    for (const n of z.bairros) { const i = idx.get(chave(n)); if (i == null) sem.push(n); else { zonaDe[i] = z.nome; nomes.push(geo[i].n); } }
+    zonas.push({ nome: z.nome, info: z.info, bairros: nomes, semContorno: sem });
+  }
   const lugares = new Array(geo.length).fill(null), semContorno = [];
   let ligados = 0, soltos = 0;
   Object.entries(MAPA_BAIRROS.bairros).forEach(([nome, v]) => {
@@ -180,6 +187,7 @@ export function montarDados(base) {
     if (eq[i].length) o.eq = eq[i];                           // equipamentos do diretório público ligados a este bairro
     if (b.a && b.a.length) o.al = b.a;                      // outras grafias, para ligar a tabela do usuário pelo nome
     const nota = base.notas[b.n]; if (nota) o.nota = nota;
+    if (zonaDe[i]) o.zona = zonaDe[i];
     return o;
   });
   const ids = new Set(bairros.map((b) => b.id));
@@ -188,7 +196,7 @@ export function montarDados(base) {
   return {
     v: 1, fonte: base.fonte, dataLugares: MAPA_BAIRROS.data, cidade: base.cidade, categorias: Object.keys(MAPA_BAIRROS.categorias), totalLugares: MAPA_BAIRROS.total,
     ligados, soltos, semContorno: semContorno.sort((a, b) => b.t - a.t), foraDoQuadro: fora,
-    eqCats: EQ_CATS, eqGrupos: EQ_GRUPOS, eqPaineis: PAINEIS_ATENDIMENTO.map((e) => [e.nome, enderecoCurto(e), String(e.bairro || '').trim()]), eqTotal: DIRETORIO_BOA_VISTA.length, eqLigados: eq.reduce((n, l) => n + l.length, 0), eqSem, bairros
+    eqCats: EQ_CATS, eqGrupos: EQ_GRUPOS, eqPaineis: PAINEIS_ATENDIMENTO.map((e) => [e.nome, enderecoCurto(e), String(e.bairro || '').trim()]), eqTotal: DIRETORIO_BOA_VISTA.length, eqLigados: eq.reduce((n, l) => n + l.length, 0), eqSem, zonas, bairros
   };
 }
 
