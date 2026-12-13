@@ -92,8 +92,10 @@ test('resumo da manhã: o push agenda o resumo das 07:00 de cada um dos próximo
   T.prefs().extras = false;
   const so = T.pushItens().find((x) => x.i === 'resumo|' + amanha);
   assert.ok(!/Parcela|Contas/.test(so.b)); assert.equal(so.cl, undefined);
-  // dia sem nada e sem extras não gera aviso
-  assert.equal(T.pushItens().filter((x) => x.i === 'resumo|' + chave(diaMais(5))).length, 0);
+  // dia sem nada e sem extras não gera aviso. O dia vazio é achado pela própria agenda (e não fixo em +5): o resumo também lista
+  // os feriados dos 7 dias seguintes, então um dia "vazio" depende da data em que o teste roda (ex.: o Natal entra no "Próximos" de 18/12).
+  const vazio = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].find((n) => T.dailyText(chave(diaMais(n))).empty);
+  if (vazio != null) assert.equal(T.pushItens().filter((x) => x.i === 'resumo|' + chave(diaMais(vazio))).length, 0);
 });
 
 test('resumo da manhã: o resumo de amanhã (noite) também vale para os próximos 14 dias', () => {
