@@ -107,6 +107,7 @@ export function construir() {
   // tela de login (carrega o console.js só depois de entrar) e o próprio console.js, se existir
   for (const f of ['login.js', 'console.js', 'advanced.js', 'ortografia.js', 'confirmar.js', 'lembretes.js', 'notas.js', 'apartamento.js', 'apartamento3d-mob.js', 'apartamento3d.js', 'apartamento3d-gl.js', 'despesas.js', 'clima.js', 'musica.js', 'videos.js', 'agenda.js', 'agenda-datas.js', 'agenda-busca.js', 'agenda-mds.js', 'docs.js', 'ferramentas.js', 'ferramentas.css', 'jarvis.css', 'relatorios-ui.mjs', 'relatorio-individual-pdf.mjs', 'abrigos-ui.mjs', 'conferencia-nucleo.mjs', 'conferencia-ui.mjs', 'rota-visita-ui.mjs', 'planilhas-mds-ui.mjs', 'agenda-pdf.mjs', 'mapa-rotas.css', 'tema-v5.css', 'mapa-util.js', 'mapa-foco.js', 'mapa-offline.js', 'mapa-folhas.js', 'mapa-nuvem.js', 'mapa-rotas.js', 'mapa-ui.js', 'relatorios-nav.js']) { const o = join(RAIZ, 'console', f); if (existsSync(o)) copyFileSync(o, join(saida, f)); }
   copyFileSync(join(RAIZ, 'shared', 'relatorios-bf.mjs'), join(saida, 'relatorios-bf.mjs'));
+  copyFileSync(join(RAIZ, 'shared', 'mapa-ordens.mjs'), join(saida, 'mapa-ordens.mjs')); // ordens do console para o mapa 3D
   copyFileSync(join(RAIZ, 'shared', 'relatorios-abrigos.mjs'), join(saida, 'relatorios-abrigos.mjs'));
   copyFileSync(join(RAIZ, 'shared', 'rota-folhas.mjs'), join(saida, 'rota-folhas.mjs'));
   copyFileSync(join(RAIZ, 'shared', 'planilhas-mds.mjs'), join(saida, 'planilhas-mds.mjs'));

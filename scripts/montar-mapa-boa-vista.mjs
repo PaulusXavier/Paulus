@@ -192,15 +192,60 @@ export function montarDados(base) {
   };
 }
 
+// ------------------------------------------------------------------ ordens em português (caixa "Ordem" e IA do Paulus)
+// O interpretador (shared/mapa-ordens.mjs) e a execução (scripts/modelos/mapa-ordens-exec.js) entram no mapa no marcador /*__ORDENS__*/.
+// O gabarito só precisa do marcador, da caixa na barra de cima e do CSS; "--instalar-ordens" coloca os três (sem duplicar)
+// em qualquer versão do gabarito, para o caso de ele ser trocado por uma versão mais nova do mapa.
+export const ORDENS_MARCA = '/*__ORDENS__*/';
+const ORDENS_CSS = `  /* ---------- ordens em português ---------- */
+  .ordem { position: relative; display: flex; align-items: center; gap: 6px; flex: 1 1 230px; max-width: 400px; min-height: 52px; padding: 6px 8px 6px 14px; border-radius: var(--radius); }
+  .ordem input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--text); font: inherit; font-size: .9375rem; padding: 8px 2px; -webkit-user-select: text; user-select: text; }
+  .ordem input::placeholder { color: var(--muted); }
+  .ordem:focus-within { box-shadow: 0 0 0 3px var(--accent); }
+  .ordem .btn { min-height: 38px; padding: 2px 14px; }
+  .ordem-msg { position: absolute; left: 0; right: 0; top: calc(100% + 6px); padding: 10px 14px; font-size: .9375rem; line-height: 1.4; color: var(--text); border-radius: var(--radius); z-index: 30; -webkit-user-select: text; user-select: text; }
+  .ordem-msg[hidden] { display: none; }
+`;
+const ORDENS_FORM = '<form class="ordem glass" id="ordem" role="search" autocomplete="off"><input id="ordemQ" type="text" enterkeyhint="send" maxlength="300" placeholder="Dê uma ordem: destaque as escolas" aria-label="Dar uma ordem ao mapa, por exemplo: destaque as escolas, mostre a população, vá para o Centro"><button class="btn" type="submit">Ir</button><div class="ordem-msg glass" id="ordemMsg" role="status" aria-live="polite" hidden></div></form>';
+
+export function instalarOrdensNoGabarito(g) {
+  if (g.includes(ORDENS_MARCA)) return g;
+  const antes = (t, ancora, novo, ultimo) => {
+    const i = ultimo ? t.lastIndexOf(ancora) : t.indexOf(ancora);
+    if (i < 0) throw new Error('gabarito sem o ponto de encaixe: ' + ancora);
+    return t.slice(0, i) + novo + t.slice(i);
+  };
+  let h = antes(g, '</style>', ORDENS_CSS);
+  h = antes(h, '<button class="topbtn so-cel" id="bDestAbrir"', ORDENS_FORM + '\n  ');
+  const fim = h.lastIndexOf('requestAnimationFrame(laco);\n</script>');
+  return fim >= 0 ? h.slice(0, fim) + ORDENS_MARCA + '\n' + h.slice(fim) : antes(h, '</script>', ORDENS_MARCA + '\n', true);
+}
+
+function codigoOrdens() {
+  const modulo = readFileSync(join(AQUI, '..', 'shared', 'mapa-ordens.mjs'), 'utf8').replace(/^export /gm, '');
+  const exec = readFileSync(join(AQUI, 'modelos', 'mapa-ordens-exec.js'), 'utf8');
+  // o interpretador vai dentro de uma função para os nomes dele (norm, distancia...) não esbarrarem nos do mapa
+  return '// ---------- ordens em português: interpretador (shared/mapa-ordens.mjs) e execução (scripts/modelos/mapa-ordens-exec.js) ----------\n' +
+    'const { interpretarOrdem, EXEMPLOS_ORDENS } = (() => {\n' + modulo + '\nreturn { interpretarOrdem, EXEMPLOS_ORDENS };\n})();\n' + exec;
+}
+
 export function montarHtml(base, gabarito) {
   if (!gabarito.includes('/*__DADOS__*/null')) throw new Error('gabarito sem o marcador /*__DADOS__*/null');
-  return gabarito.replace('/*__DADOS__*/null', () => JSON.stringify(montarDados(base)));
+  const h = gabarito.replace('/*__DADOS__*/null', () => JSON.stringify(montarDados(base)));
+  return h.includes(ORDENS_MARCA) ? h.replace(ORDENS_MARCA, () => codigoOrdens()) : h;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const base = JSON.parse(readFileSync(join(AQUI, 'modelos', 'mapa-boa-vista.dados.json'), 'utf8'));
-  const gab = readFileSync(join(AQUI, 'modelos', 'mapa-boa-vista.modelo.html'), 'utf8');
-  const destino = process.argv[2] || join(AQUI, '..', 'modelos', 'mapa-boa-vista-3d-didatico-v1.html');
+  const caminhoGab = join(AQUI, 'modelos', 'mapa-boa-vista.modelo.html');
+  if (process.argv.includes('--instalar-ordens')) {
+    const g0 = readFileSync(caminhoGab, 'utf8'), g1 = instalarOrdensNoGabarito(g0);
+    if (g1 !== g0) writeFileSync(caminhoGab, g1);
+    console.log(g1 !== g0 ? 'Ordens instaladas no gabarito (marcador, caixa na barra e CSS).' : 'O gabarito já tem as ordens.');
+    process.exit(0);
+  }
+  const gab = readFileSync(caminhoGab, 'utf8');
+  const destino = process.argv.slice(2).find((x) => !x.startsWith('--')) || join(AQUI, '..', 'modelos', 'mapa-boa-vista-3d-didatico-v1.html');
   const html = montarHtml(base, gab), d = montarDados(base);
   writeFileSync(destino, html);
   console.log('Gerado ' + destino + ' (' + Math.round(html.length / 1024) + ' KB): ' + d.bairros.length + ' bairros, ' + d.bairros.reduce((s, b) => s + b.partes.reduce((a, p) => a + p.length, 0), 0) + ' pontos.');
