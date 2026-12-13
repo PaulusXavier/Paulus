@@ -1,0 +1,247 @@
+// Ordens em português para o mapa 3D de Boa Vista ("mostre a população", "destaque as escolas", "vá para o Centro", "gire para a direita").
+//
+//   interpretarOrdem(texto, ctx) -> { entendeu, acoes: [...], sobrou: [frases que não entendi] }
+//   pareceOrdemDoMapa(texto)     -> true se a frase tem cara de ordem para o mapa (para o console decidir sem o contexto do mapa)
+//   EXEMPLOS_ORDENS              -> frases de exemplo (ajuda no mapa e no console)
+//
+// Puro: não mexe em tela nem em rede, e nada é executado aqui. Quem executa é o próprio mapa (modelos/mapa-boa-vista-3d-didatico-v1.html),
+// que só aceita as ações listadas abaixo; texto livre nunca vira código. O mapa embute este arquivo (scripts/montar-mapa-boa-vista.mjs),
+// então ele não pode importar nada nem usar recurso do navegador.
+//
+// ctx = { bairros: [{ id, nome }], camadas: [{ id, nome, curto }] }  (o mapa passa o que ele tem; sem ctx só não acha bairro por nome)
+//
+// Ações: camada {id} · destaque {q} · limpar_destaque · bairro {id|null, aprox?} · aba {id} · alternar {que, estado: true|false|null}
+//        vista {nome} · zoom {fator} · giro {graus|norte} · panorama · altura {pct|delta} · reiniciar · imagem
+//        ranking {n, dir} · apresentar {estado} · cena {passo} · roteiro_auto · erro {msg}
+
+const semAcento = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const norm = (t) => semAcento(t).replace(/[^a-z0-9%]+/g, ' ').replace(/\s+/g, ' ').trim();
+// igual ao nome-chave dos bairros no gerador do mapa ("Trinta e Um de Março" = "31 de março"; "Doutor Silvio Leite" = "Silvio Leite")
+const chaveBairro = (t) => norm(t).replace(/\btrinta e um\b/g, '31').replace(/\btreze\b/g, '13').replace(/^bairro (?:d[aeo]s? )?/, '').replace(/^(?:doutor|dr) /, '').trim();
+
+const VERBOS = 'mostre|mostrar|mostra|exiba|exibir|destaque|destacar|realce|realcar|marque|ilumine|pinte|va|ir|leve|selecione|escolha|abra|abrir|ligue|ligar|desligue|desligar|ative|ativar|desative|desativar|esconda|esconder|oculte|ocultar|gire|girar|rotacione|vire|aproxime|aproximar|afaste|afastar|amplie|volte|reinicie|redefina|salve|salvar|baixe|exporte|apresente|apresentar|inicie|comece|avance|troque|mude|coloque|ponha|limpe|tire|remova|deixe|quero|ache|encontre|procure|busque|localize|defina|ajuste|aumente|diminua|reduza|pare|saia|encerre|incline|olhe|veja|ver|compare|liste|quais|qual|quantos|quantas|quanto';
+
+const NUMEROS = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
+const numeroDe = (s) => { const m = /\b(\d{1,3}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\b/.exec(s); return m ? (NUMEROS[m[1]] || +m[1]) : null; };
+
+// ------------------------------------------------------------------ vocabulário
+// camada = o que pinta e levanta os bairros (os ids são os de METRICAS no mapa). Do mais específico para o mais geral.
+const CAMADAS = [
+  ['razao', /\b(?:meus dados|minha tabela|minha planilha|tabela|planilha)\b.*\bpor (?:equipamento|unidade)s?\b/],
+  ['meus', /\b(?:meus dados|minha tabela|minha planilha|minha camada|a tabela|a planilha|tabela colada|dados da tabela)\b/],
+  ['dens', /\blugares por km\b|\bdensidade de lugares\b/],
+  ['haeq', /\bhabitantes por equipamentos?\b/],
+  ['eqkm', /\bequipamentos? por km\b/],
+  ['mpd', /\bmoradores por domicilio\b|\bpessoas por (?:casa|domicilio)\b/],
+  ['dpop', /\bdensidade (?:demografica|populacional)\b|\bhabitantes por km\b|\bhab km\b|\bmoradores por km\b|\bdensidade\b/],
+  ['pindig', /\b(?:percentual|porcentagem|proporcao) (?:de |da )?(?:pessoas )?indigenas?\b|\bindigenas? (?:em )?(?:porcentagem|percentual)\b|% (?:de )?indigenas?\b/],
+  ['indig', /\bindigenas?\b/],
+  ['ppp', /\bpretas? e pardas?\b|\bpretos e pardos\b/],
+  ['ocup', /\bdomicilios ocupados\b/],
+  ['dom', /\b(?:domicilios|casas|moradias|residencias)\b/],
+  ['dcentro', /\bdistancia (?:do|ao|ate o) centro\b|\bkm do centro\b|\blonge do centro\b|\bperto do centro\b/],
+  ['pop', /\b(?:populacao|moradores|habitantes|gente|demografia)\b/],
+  ['c14', /\bcriancas?\b|\b0 a 14\b/],
+  ['i60', /\bidos[oa]s?\b|\b60 anos\b|\bterceira idade\b/],
+  ['rsex', /\bhomens por 100\b|\brazao de sexo\b/],
+  ['alf', /\balfabetiz\w*|\banalfabet\w*/],
+  ['agua', /\bagua\b/],
+  ['esg', /\besgoto\b/],
+  ['lixo', /\blixo\b/],
+  ['obit', /\bobitos?\b|\bmortes?\b|\bmortalidade\b/],
+  ['equip', /\bequipamentos?\b/],
+  ['area', /\b(?:area|tamanho|extensao|km2)\b/],
+  ['saude', /\bsaude\b/],
+  ['educ', /\beducacao\b|\bescolas e creches\b/],
+  ['social', /\bassistencia social\b/],
+  ['tot', /\blugares(?: mapeados)?\b|\btotal de lugares\b/]
+];
+// tipos de unidade: por padrão viram DESTAQUE (onde ficam); com "ranking/mais/menos/quantidade" viram a camada de contagem
+const EQUIP = /\b(?:cras|creas|abrigos?|caps|ubs|upa|hospitais|hospital|escolas?|creches?|delegacias?|postos? de saude|unidades? de saude|centros? pop|conselho tutelar|cad ?unico|policia|bombeiros)\b/;
+const EQUIP_PARA_CAMADA = [[/\b(?:escolas?|creches?)\b/, 'educ'], [/\b(?:ubs|upa|hospitais|hospital|postos? de saude|unidades? de saude|caps)\b/, 'saude'], [/\b(?:cras|creas|abrigos?|centros? pop|conselho tutelar)\b/, 'social']];
+
+const TOGGLES = [
+  ['rotulos', /\b(?:rotulos?|nomes? dos bairros|nomes)\b/],
+  ['numeros', /\b(?:numeros|valores)\b/],
+  ['aneis', /\baneis\b/],
+  ['plano', /\b(?:plano|achat\w+)\b/],
+  ['girar', /\b(?:girar|gire|giro|rotacao|rotacionar)\b(?!.*\b(?:direita|esquerda|graus|norte)\b)/]
+];
+const ABAS = [['ficha', /\bficha\b/], ['rank', /\branking\b|\bclassificacao\b/], ['licoes', /\blicoes?\b/], ['desafio', /\bdesafio\b/], ['dados', /\bdados\b/], ['equip', /\bequip\b|\baba (?:de )?equipamentos\b/]];
+
+// ------------------------------------------------------------------ bairros
+function distancia(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  let ant = []; for (let j = 0; j <= b.length; j++) ant[j] = j;
+  for (let i = 1; i <= a.length; i++) { const at = [i]; for (let j = 1; j <= b.length; j++) at[j] = Math.min(ant[j] + 1, at[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); ant = at; }
+  return ant[b.length];
+}
+const PREFIXOS = /^(?:jardim|conjunto|residencial|parque|vila|loteamento|setor) /;
+function indiceBairros(bairros) {
+  const lista = [], conta = new Map();
+  (bairros || []).forEach((b) => {
+    const k = chaveBairro(b.nome); if (!k) return;
+    lista.push({ id: b.id, nome: b.nome, k: k });
+    const curto = k.replace(PREFIXOS, ''); if (curto !== k && curto.length >= 6) conta.set(curto, (conta.get(curto) || 0) + 1);
+  });
+  const chaves = [];
+  lista.forEach((b) => {
+    chaves.push({ k: b.k, b: b });
+    const curto = b.k.replace(PREFIXOS, ''); if (curto !== b.k && curto.length >= 6 && conta.get(curto) === 1 && !lista.some((x) => x.k === curto)) chaves.push({ k: curto, b: b });
+  });
+  chaves.sort((a, b) => b.k.length - a.k.length);
+  return { lista: lista, chaves: chaves };
+}
+function acharBairro(s, ind) {
+  const sn = ' ' + s.replace(/\btrinta e um\b/g, '31').replace(/\btreze\b/g, '13') + ' ';
+  for (const c of ind.chaves) { if (sn.indexOf(' ' + c.k + ' ') >= 0) return { b: c.b, k: c.k }; }
+  return null;
+}
+function bairroAproximado(s, ind) {
+  const m = /\b(?:para|pro|ao|no|na|do|da|de|bairro|ficha)\s+(?:o |a )?(?:bairro )?(?:d[aeo]s? )?([a-z0-9][a-z0-9 ]{3,40})$/.exec(s);
+  if (!m) return null;
+  const cand = m[1].replace(/^(?:o|a|os|as|bairro|ficha|do|da|de) /, '').trim();
+  if (cand.length < 5) return { nome: cand, b: null };
+  let melhor = null, md = 3;
+  ind.chaves.forEach((c) => { const d = distancia(cand, c.k); if (d < md) { md = d; melhor = c.b; } });
+  return { nome: cand, b: melhor };
+}
+
+// ------------------------------------------------------------------ uma frase = uma ou mais ações
+function camadaDe(s, ctx) {
+  for (const c of CAMADAS) if (c[1].test(s)) return c[0];
+  for (const c of (ctx && ctx.camadas) || []) {                       // camadas que esta versão do mapa tiver e esta lista não conhecer
+    const n = norm(c.curto || c.nome); if (n.length >= 6 && s.indexOf(n) >= 0) return c.id;
+  }
+  return null;
+}
+function estadoDe(s) {
+  if (/\b(?:desligu\w*|desativ\w*|escond\w*|ocult\w*|tire|retire|remov\w*|sem|apague|pare de|desabilit\w*|nao mostr\w*)\b/.test(s)) return false;
+  if (/\b(?:ligu\w*|ativ\w*|mostr\w*|exib\w*|coloqu\w*|ponha|habilit\w*|quero|com|inclua|deixe|mantenha)\b/.test(s)) return true;
+  return null;
+}
+
+function frase(bruta, ind, ctx) {
+  let s = norm(bruta).replace(/\b(?:por favor|pf|pfv|paulus|ei|ola|oi|agora|ai|ali|entao)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s) return [];
+  const A = [];
+  s = s.replace(/\b(?:no|do|ao) mapa\b/g, ' ').replace(/\bmapa\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+  // perguntas de conhecimento ("como funciona o CRAS?", "telefone do CRAS Centro") são do Paulus, não do mapa
+  if ((/^(?:como|por que|porque|o que|oque|explique|me explique|quando|quem)\b|\b(?:telefone|endereco|contato|horario de funcionamento)\b/.test(s)) && !/\b(?:mostre|destaque|ligue|desligue|gire|aproxime|afaste)\b/.test(s)) return [];
+
+  // reiniciar / imagem
+  if (/\b(?:reinici\w*|redefin\w*|resete\w*|zere\w*|limpe tudo|volte ao (?:inicio|comeco|padrao)|tela inicial|do zero)\b/.test(s)) return [{ a: 'reiniciar' }];
+  if (/\b(?:salv\w*|baix\w*|export\w*|gere|tire|faca)\b.*\b(?:imagem|png|foto|print|figura)\b|\b(?:imagem|png) do mapa\b/.test(s)) return [{ a: 'imagem' }];
+
+  // apresentação e cenas (só se acendem se o mapa tiver a aba Cenas)
+  if (/\b(?:pare|saia|sair|encerre|termine|feche|finalize)\b.*\bapresenta\w*/.test(s)) return [{ a: 'apresentar', estado: false }];
+  if (/\b(?:proxima|proximo|seguinte|avance|avancar)\b/.test(s) && /\b(?:cena|slide|pagina|apresentacao|avance)\b/.test(s)) return [{ a: 'cena', passo: 1 }];
+  if (/\b(?:cena|slide) anterior\b|\bvolte (?:uma )?(?:cena|slide)\b|\bretroceda\b/.test(s)) return [{ a: 'cena', passo: -1 }];
+  if (/\broteiro automatico\b|\b(?:monte|gere|crie) (?:o |um )?roteiro\b/.test(s)) return [{ a: 'roteiro_auto' }];
+  if (/\b(?:apresent\w+|modo apresentacao)\b/.test(s) && /\b(?:apresente|apresentar|inicie|comece|abra|entre|ative|quero|vamos|modo apresentacao|apresentacao)\b/.test(s)) return [{ a: 'apresentar', estado: true }];
+
+  // destaque
+  // limpar não encerra a frase: "limpe o destaque e vista de cima" ainda manda a vista
+  const RE_LIMPA_DEST = /\b(?:limpe|remova|tire|apague|desfaca|cancele|desligue)\b.*?\b(?:destaque|realce|marcacao)\b(?:\s+(?:d[aeo]s?|em|n[oa]s?)\s+[a-z0-9]+)?|\bsem destaque\b/, RE_SOLTA = /\b(?:desselecione|limpe a selecao|solte o bairro|tire a selecao|nenhum bairro|feche a ficha)\b/;
+  if (RE_LIMPA_DEST.test(s)) { A.push({ a: 'limpar_destaque' }); s = s.replace(RE_LIMPA_DEST, ' ').replace(/\s+/g, ' ').trim(); }
+  if (RE_SOLTA.test(s)) { A.push({ a: 'bairro', id: null }); s = s.replace(RE_SOLTA, ' ').replace(/\s+/g, ' ').trim(); }
+  if (!s && A.length) return A;
+
+  // câmera
+  const vistaM = /\b(?:de cima|aerea|aereo|superior)\b/.test(s) ? 'de cima' : /\b(?:de lado|lateral|de perfil)\b/.test(s) ? 'de lado' : /\b(?:inclinada|inclinado|obliqua|diagonal|perspectiva)\b/.test(s) ? 'inclinada' : null;
+  if (vistaM && /\b(?:vista|visao|camera|angulo|ver|olhar|olhe|mostre|coloque|mude|troque|ponha|deixe|de)\b/.test(s)) A.push({ a: 'vista', nome: vistaM });
+  if (/\b(?:cidade inteira|toda a cidade|visao geral|panorama|ver tudo|mapa inteiro|enquadre a cidade)\b/.test(s)) A.push({ a: 'panorama' });
+  else if (/\b(?:aproxim\w*|amplie|ampliar|zoom(?: in| mais)?|mais perto|chegue mais perto)\b/.test(s)) A.push({ a: 'zoom', fator: /\bmuito\b/.test(s) ? 2.2 : /\bum pouco|\bpouco\b/.test(s) ? 1.25 : 1.5 });
+  else if (/\b(?:afast\w*|zoom out|zoom menos|mais longe|reduza o zoom|diminua o zoom)\b/.test(s)) A.push({ a: 'zoom', fator: /\bmuito\b/.test(s) ? 1 / 2.2 : /\bum pouco|\bpouco\b/.test(s) ? 1 / 1.25 : 1 / 1.5 });
+  const gir = /\b(?:gir\w+|rotacion\w+|vire|olhe)\b.*\b(?:direita|esquerda)\b|\b(?:direita|esquerda)\b.*\b(?:gir\w+|rotacion\w+)\b/.exec(s);
+  if (gir) { const g = /\b(\d{1,3}) graus\b/.exec(s), meia = /\bmeia volta\b/.test(s); A.push({ a: 'giro', graus: (meia ? 180 : g ? +g[1] : 45) * (/\bdireita\b/.test(s) ? 1 : -1) }); }
+  else if (/\b(?:norte para cima|alinhe ao norte|norte no topo|volte ao norte)\b/.test(s)) A.push({ a: 'giro', norte: true });
+  const alt = /\b(?:altura|exagero|relevo)\b.*?\b(\d{1,3})\s*%?/.exec(s);
+  if (alt) A.push({ a: 'altura', pct: Math.min(150, +alt[1]) });
+  else if (/\b(?:aumente|suba|eleve|mais)\b.*\b(?:altura|exagero)\b|\bmais alto\b/.test(s)) A.push({ a: 'altura', delta: 25 });
+  else if (/\b(?:diminua|reduza|baixe|menos)\b.*\b(?:altura|exagero)\b|\bmenos alto\b/.test(s)) A.push({ a: 'altura', delta: -25 });
+
+  if (!alt && !A.some((x) => x.a === 'altura') && /\b(?:volte|devolva|restaur\w*|desfaca|de|dê)\b.*\b(?:altura|3 ?d|relevo)\b/.test(s)) A.push({ a: 'alternar', que: 'plano', estado: false });
+
+  // chaves liga/desliga (a palavra "números" etc. só conta aqui, antes de procurar camada e bairro)
+  let resto = s;
+  TOGGLES.forEach((t) => {
+    if (!t[1].test(resto)) return;
+    if (t[0] === 'plano' && /\b(?:volte|devolva|restaur\w*|desfaca|de|tire|sem)\b.*\b(?:altura|3 ?d|relevo)\b|\bcom altura\b/.test(resto)) { A.push({ a: 'alternar', que: 'plano', estado: false }); resto = resto.replace(t[1], ' '); return; }
+    if (A.some((x) => x.a === 'altura') && t[0] === 'plano') return;
+    A.push({ a: 'alternar', que: t[0], estado: t[0] === 'plano' && /\b(?:deixe|ponha|coloque|fique)\b/.test(resto) && estadoDe(resto) !== false ? true : estadoDe(resto) });
+    resto = resto.replace(t[1], ' ').replace(/\b(?:com|sem|os|as)\b/g, ' ');
+  });
+  resto = resto.replace(/\s+/g, ' ').trim();
+
+  // bairro (antes de tirar "distância do centro" da frase, para o Centro não virar o bairro por engano)
+  const restoSemDist = resto.replace(/\bdistancia (?:do|ao|ate o) centro\b|\bkm do centro\b|\blonge do centro\b|\bperto do centro\b/g, ' ');
+  const ba = ind.chaves.length ? acharBairro(restoSemDist, ind) : null;
+  let semBairro = restoSemDist; if (ba) semBairro = (' ' + semBairro + ' ').replace(' ' + ba.k + ' ', ' ').replace(/\b(?:no|na|do|da|de|em|ao|bairro)\s*$/, ' ').replace(/\s+/g, ' ').trim();
+
+  // aba
+  const abaCita = /\b(?:aba|painel|guia)\b/.test(resto), abrir = /\b(?:abra|abrir|va para|ir para|troque para|mude para)\b/.test(resto);
+  for (const ab of ABAS) {
+    if (!ab[1].test(resto)) continue;
+    if (ab[0] === 'rank' || ((abaCita || abrir) && !(ab[0] === 'dados' && /\bmeus dados\b/.test(resto)))) { if (!(ab[0] === 'dados' && !abaCita && !abrir)) { A.push({ a: 'aba', id: ab[0] }); break; } }
+  }
+
+  // camada
+  const paraCamada = ba ? (' ' + resto + ' ').replace(' ' + ba.k + ' ', ' ').replace(/\s+/g, ' ').trim() : resto;
+  let cam = camadaDe(paraCamada, ctx);
+  const comEquip = EQUIP.test(semBairro);
+  const querRanking = /\b(?:maior|maiores|menor|menores|mais|menos|top|ranking|primeiros?|principais|quais bairros|qual bairro|pior|piores|melhor|melhores)\b/.test(semBairro) && /\bbairros?\b|\bqual\b|\bquais\b|\btop\b/.test(semBairro);
+  const camadaExplicita = /\b(?:camada|quantidade|quantos|quantas|contagem|mapa de calor)\b/.test(semBairro);
+
+  if (comEquip && !cam && !querRanking && !camadaExplicita) {
+    // "destaque as escolas", "onde ficam os CRAS", "mostre os CAPS": vira destaque (termo limpo para o buscador do mapa)
+    let q = semBairro.replace(/\b(?:destaque|destacar|realce|realcar|marque|ilumine|pinte|onde fica|onde ficam|onde esta|onde estao|localize|ache|encontre|procure|busque|mostre|mostrar|exiba|exibir|veja|ver|quero|quais|todos|todas|os|as|o|a|unidades?|de|da|do|dos|das|em|nos|nas|no|na|e)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    const orig = norm(bruta).replace(/\b(?:no|do|ao) mapa\b/g, ' ');
+    // se sobrou algo além do tipo (ex.: nome de uma unidade), usa o texto limpo; senão a própria palavra do tipo
+    if (!q) { const m = EQUIP.exec(orig); q = m ? m[0] : ''; }
+    if (q) { A.push({ a: 'destaque', q: q }); if (ba) A.push({ a: 'bairro', id: ba.b.id }); return A; }
+  }
+  if (!cam && comEquip && (querRanking || camadaExplicita)) { for (const e of EQUIP_PARA_CAMADA) if (e[0].test(semBairro)) { cam = e[1]; break; } if (!cam) cam = 'equip'; }
+  if (cam) A.push({ a: 'camada', id: cam });
+
+  if (querRanking && !A.some((x) => x.a === 'bairro')) {
+    const plural = /\b(?:maiores|menores|piores|melhores|quais|principais|primeiros|top)\b/.test(semBairro);
+    A.push({ a: 'ranking', n: Math.min(10, numeroDe(semBairro.replace(/\b0 a 14\b|\b60 anos\b|\b100\b/g, ' ')) || (plural ? 5 : 1)), dir: /\b(?:menor|menores|menos|pior|piores|minimo)\b/.test(semBairro) ? 'menor' : 'maior' });
+  }
+
+  if (ba) A.push({ a: 'bairro', id: ba.b.id });
+  else if (!A.length && /\b(?:va para|ir para|leve|selecione|escolha|ficha d[aeo]|abra o bairro|mostre o bairro|bairro)\b/.test(semBairro)) {
+    const ap = bairroAproximado(semBairro, ind);
+    if (ap && ap.b) A.push({ a: 'bairro', id: ap.b.id, aprox: true });
+    else if (ap) A.push({ a: 'erro', msg: 'Não achei o bairro "' + ap.nome + '".' });
+  }
+  return A;
+}
+
+// ------------------------------------------------------------------ frase inteira
+function partir(texto) {
+  const bruto = semAcento(String(texto || '').slice(0, 600));
+  return bruto.split(new RegExp('[;.!?]+|\\s+e depois\\s+|\\s+depois\\s+|\\s+em seguida\\s+|,\\s*(?=(?:' + VERBOS + ')\\b)|\\s+e\\s+(?=(?:' + VERBOS + ')\\b)')).map((p) => p.trim()).filter(Boolean);
+}
+
+export function interpretarOrdem(texto, ctx) {
+  const ind = indiceBairros(ctx && ctx.bairros), acoes = [], sobrou = [];
+  const partes = partir(texto);
+  partes.forEach((p) => { const a = frase(p, ind, ctx); if (a.length) a.forEach((x) => acoes.push(x)); else sobrou.push(p); });
+  return { entendeu: acoes.length > 0, acoes: acoes, sobrou: sobrou };
+}
+
+// Decisão rápida (sem o contexto do mapa) de quem só precisa saber se vale mandar a frase para o mapa aberto.
+const RE_PARECE = new RegExp('^(?:' + VERBOS + '|proxima|proximo|anterior|cena|slide|top|ranking)\\b');
+const RE_ASSUNTO = /\b(?:camada|bairros?|mapa|populacao|moradores|habitantes|idos[oa]s?|criancas?|densidade|domicilios|escolas?|creches?|cras|creas|caps|ubs|hospitais|abrigos?|delegacias?|destaque|rotulos?|numeros|aneis|plano|vista|zoom|cena|apresent\w*|ranking|esgoto|agua|lixo|alfabetiz\w*|indigenas?|centro|panorama|tabela|planilha|norte|direita|esquerda|altura)\b/;
+export function pareceOrdemDoMapa(texto) {
+  const s = norm(String(texto || '').slice(0, 400)); if (!s || s.split(' ').length > 40) return false;
+  if (/\b(?:como|por que|porque|o que e|o que significa|explique|me explique|quando|quem|onde fica o cras de|telefone|endereco)\b/.test(s) && !/\b(?:mostre|destaque|ligue|desligue)\b/.test(s)) return false;
+  return RE_PARECE.test(s) && RE_ASSUNTO.test(s);
+}
+
+export const EXEMPLOS_ORDENS = [
+  'mostre a população', 'quais os 5 bairros com mais idosos', 'destaque as escolas', 'vá para o Centro', 'vista de cima',
+  'ligue os números e esconda os nomes', 'gire para a direita', 'aproxime', 'mostre minha tabela', 'salve a imagem', 'apresente'
+];
