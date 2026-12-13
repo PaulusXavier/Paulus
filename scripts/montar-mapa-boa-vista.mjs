@@ -197,6 +197,7 @@ export function montarDados(base) {
 // O gabarito só precisa do marcador, da caixa na barra de cima e do CSS; "--instalar-ordens" coloca os três (sem duplicar)
 // em qualquer versão do gabarito, para o caso de ele ser trocado por uma versão mais nova do mapa.
 export const ORDENS_MARCA = '/*__ORDENS__*/';
+export const CENAS_MARCA = '/*__CENAS__*/';
 const ORDENS_CSS = `  /* ---------- ordens em português ---------- */
   .ordem { position: relative; display: flex; align-items: center; gap: 6px; flex: 1 1 230px; max-width: 400px; min-height: 52px; padding: 6px 8px 6px 14px; border-radius: var(--radius); }
   .ordem input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--text); font: inherit; font-size: .9375rem; padding: 8px 2px; -webkit-user-select: text; user-select: text; }
@@ -232,7 +233,8 @@ function codigoOrdens() {
 export function montarHtml(base, gabarito) {
   if (!gabarito.includes('/*__DADOS__*/null')) throw new Error('gabarito sem o marcador /*__DADOS__*/null');
   const h = gabarito.replace('/*__DADOS__*/null', () => JSON.stringify(montarDados(base)));
-  return h.includes(ORDENS_MARCA) ? h.replace(ORDENS_MARCA, () => codigoOrdens()) : h;
+  const comCenas = h.includes(CENAS_MARCA) ? h.replace(CENAS_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-cenas.js'), 'utf8')) : h;   // cenas e apresentação (scripts/modelos/mapa-cenas.js)
+  return comCenas.includes(ORDENS_MARCA) ? comCenas.replace(ORDENS_MARCA, () => codigoOrdens()) : comCenas;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
