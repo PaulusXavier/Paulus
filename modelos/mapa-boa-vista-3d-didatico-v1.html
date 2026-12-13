@@ -275,6 +275,27 @@
     #dest .dtit { display: none; }
     #dest:not(:focus-within):has(.dres:empty) .dchips { display: none; }
   }
+  /* ---------- cenas e apresentação ---------- */
+  .cena { background: var(--campo); border: 1px solid var(--linha); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+  .cena.atual { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255,154,98,.35); }
+  .cena-topo { display: flex; align-items: center; gap: 8px; }
+  .cena-topo b { flex: none; min-width: 26px; height: 26px; border-radius: 50%; background: var(--papel); color: var(--tinta); display: inline-flex; align-items: center; justify-content: center; font-size: .875rem; }
+  .cena-t { flex: 1; min-width: 0; font: inherit; font-size: .9375rem; font-weight: 700; color: var(--text); background: transparent; border: 0; border-bottom: 1px solid var(--linha); padding: 6px 2px; }
+  .cena-n { margin-top: 8px; min-height: 64px; font-family: var(--fonte); font-size: .9375rem; }
+  .cena-t:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .cena-info { font-size: .8125rem; color: var(--muted); margin: 6px 0 0; }
+  .cena .passos { margin: 8px 0 0; }
+  .apres { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100vw - 20px)); z-index: 25; padding: 14px 18px 12px; border-radius: var(--radius); }
+  .apres[hidden] { display: none; }
+  .apres h2 { font-size: 1.5rem; line-height: 1.2; font-weight: 750; margin: 0 0 4px; }
+  .apres p { font-size: 1.125rem; line-height: 1.45; color: var(--text); margin: 0 0 10px; max-width: none; }
+  .apres .ap-nav { display: flex; align-items: center; gap: 8px; }
+  .apres .ap-nav .btn { min-height: 44px; padding: 0 16px; }
+  .apres #apPos { flex: 1; text-align: center; font-size: .9375rem; color: var(--muted); }
+  .apres .btn:disabled { opacity: .4; cursor: default; }
+  body.apresentando .topbar, body.apresentando .painel, body.apresentando #dest, body.apresentando #camadas, body.apresentando #ferr { display: none !important; }
+  body.apresentando .legenda { right: 10px; }
+  @media (max-width: 820px) { .apres h2 { font-size: 1.1875rem; } .apres p { font-size: 1rem; } body.apresentando .legenda { bottom: 8px; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   button.topbtn { display: inline-flex; align-items: center; justify-content: center; background: var(--panel); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid var(--panel-border); border-radius: var(--radius); font-weight: 700; padding: 0 14px; cursor: pointer; min-height: 50px; color: var(--text); font-size: .9375rem; box-shadow: 0 14px 36px rgba(0,0,0,.5); }
   button.topbtn.on, button.topbtn[aria-expanded="true"] { background: var(--papel); color: var(--tinta); border-color: var(--papel); }
@@ -304,7 +325,7 @@
     <div class="seg"><button class="btn on" id="bRotulos" aria-pressed="true" title="Mostra ou esconde os nomes dos bairros">Nomes</button><button class="btn" id="bNum" aria-pressed="false" title="Mostra o valor de cada bairro ao lado do nome">Números</button></div>
     <div class="seg"><button class="btn" id="bPlano" aria-pressed="false" title="Achata o mapa: todos os bairros na mesma altura">Plano</button><button class="btn" id="bVista" title="Troca o ângulo da câmera: inclinada, de cima ou de lado">Vista: inclinada</button><label class="alt" title="Quanto a altura é exagerada. Em 0 o mapa fica plano.">Altura <input type="range" id="rAltura" min="0" max="150" value="100" aria-label="Exagero da altura"></label></div>
     <div class="seg"><button class="btn" id="bAneis" aria-pressed="false" title="Anéis de 1 em 1 km em linha reta a partir do Centro">Anéis</button><button class="btn" id="bGirar" aria-pressed="false" title="Gira o mapa sozinho">Girar</button><button class="btn on" id="bFocar" aria-pressed="true" title="Ao escolher um bairro, aproxima a câmera nele">Focar</button></div>
-    <div class="seg"><button class="btn" id="bRedef" title="Volta a câmera para a cidade inteira">Redefinir</button><button class="btn" id="bImg" title="Salva o mapa como imagem PNG, com título e fonte">Salvar imagem</button></div>
+    <div class="seg"><button class="btn" id="bRedef" title="Volta a câmera para a cidade inteira">Redefinir</button><button class="btn" id="bApres" title="Passa as cenas salvas em tela cheia (setas do teclado; Esc sai)">Apresentar</button><button class="btn" id="bImg" title="Salva o mapa como imagem PNG, com título e fonte">Salvar imagem</button></div>
   </div>
 </header>
 
@@ -356,12 +377,18 @@
   <div class="dnav" id="destNav" hidden role="group" aria-label="Percorrer os bairros destacados"><button class="btn" id="destAnt" aria-label="Bairro anterior">‹</button><span id="destPos" aria-live="polite"></span><button class="btn" id="destProx" aria-label="Próximo bairro">›</button><button class="btn" id="destTodos" title="Mostra todos os bairros destacados de uma vez">Ver todos</button></div>
 </div>
 
+<section class="apres glass" id="apres" role="region" aria-label="Apresentação" aria-live="polite" hidden>
+  <h2 id="apT"></h2><p id="apTx"></p>
+  <div class="ap-nav"><button class="btn" id="apAnt">‹ Anterior</button><span id="apPos"></span><button class="btn" id="apProx">Próxima ›</button><button class="btn" id="apSai">Sair</button></div>
+</section>
+
 <aside class="painel glass" id="painel" aria-label="Painel de estudo">
   <button class="grip" id="grip" aria-expanded="true" aria-controls="corpo"><span id="gripTxt">Toque para ampliar o painel</span></button>
   <div class="abas" role="tablist">
     <button class="aba" role="tab" id="aba-ficha" data-aba="ficha" aria-selected="true">Ficha</button>
     <button class="aba" role="tab" id="aba-equip" data-aba="equip" aria-selected="false" title="Equipamentos: unidades e serviços por bairro">Equip.</button>
     <button class="aba" role="tab" id="aba-rank" data-aba="rank" aria-selected="false">Ranking</button>
+    <button class="aba" role="tab" id="aba-cenas" data-aba="cenas" aria-selected="false" title="Cenas e apresentação">Cenas</button>
     <button class="aba" role="tab" id="aba-licoes" data-aba="licoes" aria-selected="false">Lições</button>
     <button class="aba" role="tab" id="aba-desafio" data-aba="desafio" aria-selected="false">Desafio</button>
     <button class="aba" role="tab" id="aba-dados" data-aba="dados" aria-selected="false">Dados</button>
@@ -693,11 +720,12 @@ function ajustar() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   W = window.innerWidth; H = window.innerHeight;
   cv.width = cvR.width = Math.round(W * DPR); cv.height = cvR.height = Math.round(H * DPR);
-  TOPO = document.querySelector(".topbar").getBoundingClientRect().bottom + 6;
+  const apr = document.body.classList.contains("apresentando"), PW = apr ? 0 : 348;               // na apresentação o painel e a barra de cima somem e o cartão da cena ocupa o topo
+  TOPO = (apr ? $("apres").getBoundingClientRect().bottom : document.querySelector(".topbar").getBoundingClientRect().bottom) + 6;
   $("dest").style.top = TOPO + "px";
   if (W <= 820) {                                                                  // celular: o painel vira uma gaveta embaixo e a legenda fica logo acima dela
     $("painel").style.top = "";
-    const pt = $("painel").getBoundingClientRect().top, leg = $("legenda");
+    const pt = apr ? H - 8 : $("painel").getBoundingClientRect().top, leg = $("legenda");
     leg.style.bottom = Math.round(H - pt + 6) + "px"; LEG_H = leg.offsetHeight || 60;
     const fundo = pt - 6 - LEG_H - 6;
     YMAX = fundo; XMAX = W; IMG_W = W; IMG_H = Math.round(pt - 2);
@@ -705,8 +733,8 @@ function ajustar() {
   } else {
     $("painel").style.top = TOPO + "px"; $("legenda").style.bottom = "";
     LEG_H = $("legenda").offsetHeight || 92;                                      // a legenda é uma faixa embaixo do mapa
-    XMAX = W - 348 - 16; YMAX = H - LEG_H - 22; IMG_W = W - 348 - 12; IMG_H = H;
-    LW = W - 348 - 24; LH = H - TOPO - 12 - LEG_H - 8; CX = LW / 2 + 6; CY = TOPO + LH / 2;
+    XMAX = W - PW - 16; YMAX = H - LEG_H - 22; IMG_W = W - PW - 12; IMG_H = H;
+    LW = W - PW - 24; LH = H - TOPO - 12 - LEG_H - 8; CX = LW / 2 + 6; CY = TOPO + LH / 2;
   }
   const dw = 22.8 * H / (2 * TANV * LW), dh = 16.2 * H / (2 * TANV * LH);          // a cidade (≈ 21 km por 16 km) cabe na área livre
   const antes = distAjuste; distAjuste = Math.max(dw, dh) * 1.1;
@@ -1165,6 +1193,7 @@ function renderAba() {
   if (aba === "ficha") { c.innerHTML = htmlFicha(); const l = $("limpaSel"); if (l) l.addEventListener("click", () => selecionar(null)); }
   else if (aba === "rank") { c.innerHTML = htmlRank(); ligaBuscaRank(c); c.querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", () => selecionar(porId(b.dataset.id), true))); }
   else if (aba === "equip") htmlEquip(c);
+  else if (aba === "cenas") htmlCenas(c);
   else if (aba === "licoes") htmlLicoes(c);
   else if (aba === "dados") htmlDados(c);
   else htmlDesafio(c);
@@ -2254,6 +2283,187 @@ if (DEST.ativo && DEST.ordem.length) {                             // aberto com
   const yaw0 = cam.yaw, intro = alvoCam; cam.yaw = 0; enquadrar(DEST.ordem); cam.yaw = yaw0;
   if (intro) alvoCam = Object.assign({}, intro, { tx: alvoCam.tx, ty: alvoCam.ty, dist: alvoCam.dist });
 }
+// Cenas e apresentação do mapa 3D de Boa Vista. Embutido no mapa pelo gerador (scripts/montar-mapa-boa-vista.mjs) e executado no mesmo
+// script, então enxerga metrica, M, cam, DEST, TAB, selecionar, aplicarDestaque... Nada aqui usa rede.
+// Cena = foto do que está na tela (camada, destaque, bairro, câmera, chaves) + título + uma frase. A apresentação passa as cenas em
+// tela cheia (setas do teclado, Esc sai). As cenas ficam só na aba aberta (o mapa não guarda nada no navegador); para levar para outro dia, "Baixar roteiro" e "Abrir roteiro" (arquivo .json). A distância da câmera é guardada em proporção da cidade inteira (dr), para servir em qualquer tamanho de tela. O "roteiro automático" monta cenas só com números que o próprio mapa já tem; nada é inventado.
+const CENAS = { lista: [], atual: -1, apres: false };
+const CN_MAX = 30;
+const CN_CHAVES = [["rotulos", "bRotulos", () => rotulos], ["numeros", "bNum", () => numeros], ["aneis", "bAneis", () => aneis], ["plano", "bPlano", () => plano]];
+
+function cnValida(c) {
+  if (!c || typeof c !== "object" || !c.cam) return null;
+  const n = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
+  return { t: String(c.t || "").slice(0, 80), n: String(c.n || "").slice(0, 400), auto: !!c.auto, metrica: METRICAS[c.metrica] ? c.metrica : "tot", dest: String(c.dest || "").slice(0, 120), sel: c.sel != null && porId(c.sel) ? c.sel : null,
+    rotulos: !!c.rotulos, numeros: !!c.numeros, aneis: !!c.aneis, plano: !!c.plano, exagero: clamp(n(c.exagero, 1), 0, 1.5), vista: clamp(Math.round(n(c.vista, 0)), 0, 2),
+    cam: { tx: n(c.cam.tx, 0), ty: n(c.cam.ty, 0), dr: clamp(n(c.cam.dr, n(c.cam.dist, distAjuste) / distAjuste), 0.02, 1.6), yaw: n(c.cam.yaw, 0), pitch: n(c.cam.pitch, PITCH0) } };
+}
+
+function cnFoto(t, n) {
+  const c = Object.assign({ tx: cam.tx, ty: cam.ty, dist: cam.dist, yaw: cam.yaw, pitch: cam.pitch }, alvoCam || {});
+  return cnValida({ t: t || "Cena " + (CENAS.lista.length + 1), n: n || "", metrica: metrica, dest: DEST.ativo ? DEST.q : "", sel: selecionado ? selecionado.id : null,
+    rotulos: rotulos, numeros: numeros, aneis: aneis, plano: plano, exagero: exagero, vista: vista, cam: c });
+}
+function cnAplicar(c) {
+  mudarMetrica(c.metrica === "meus" || c.metrica === "razao" ? (TAB.ativa ? c.metrica : "tot") : c.metrica);
+  if (c.dest) { $("destQ").value = c.dest; aplicarDestaque(c.dest, false); }
+  CN_CHAVES.forEach((k) => { if (k[2]() !== c[k[0]]) $(k[1]).click(); });
+  if (girar) $("bGirar").click();
+  const r = $("rAltura"); r.value = String(clamp(Math.round(c.exagero * 100), +r.min, +r.max)); r.dispatchEvent(new Event("input", { bubbles: true }));
+  vista = c.vista; $("bVista").textContent = "Vista: " + VISTAS[vista].nome;
+  const m = c.sel != null ? porId(c.sel) || null : null;
+  if (m !== selecionado) selecionar(m); else if (aba === "ficha") renderAba();
+  mexeu = true; alvoCam = { tx: c.cam.tx, ty: c.cam.ty, dist: clamp(c.cam.dr * distAjuste, 1.5, distAjuste * 1.6), yaw: c.cam.yaw, pitch: c.cam.pitch }; sujo = true;
+}
+function cnDescricao(c) {
+  const m = c.sel != null ? porId(c.sel) : null;
+  return (c.dest ? "Destaque: " + c.dest : METRICAS[c.metrica].nome) + (m ? " · " + m.nome : "");
+}
+
+function cnBarra() {
+  const n = CENAS.lista.length, c = CENAS.lista[CENAS.atual];
+  $("apT").textContent = c ? c.t : ""; $("apTx").textContent = c ? c.n : ""; $("apPos").textContent = c ? "Cena " + (CENAS.atual + 1) + " de " + n : "";
+  $("apAnt").disabled = CENAS.atual <= 0; $("apProx").disabled = CENAS.atual >= n - 1;
+  document.querySelectorAll(".cena").forEach((el) => el.classList.toggle("atual", +el.dataset.i === CENAS.atual));
+}
+let cnAltBarra = 0;
+function cnAjuste() {                                                              // o cartão muda de altura de uma cena para outra: o mapa se reenquadra na área que sobra
+  if (!CENAS.apres) return;
+  const h = $("apres").getBoundingClientRect().height; if (Math.abs(h - cnAltBarra) > 4) { cnAltBarra = h; ajustar(); }
+}
+function cnIr(i) {
+  const n = CENAS.lista.length; if (!n) return "Ainda não há cenas. Salve uma na aba Cenas ou peça o roteiro automático.";
+  CENAS.atual = clamp(i, 0, n - 1); cnBarra(); cnAjuste(); cnAplicar(CENAS.lista[CENAS.atual]);
+  return "Cena " + (CENAS.atual + 1) + " de " + n + ": " + CENAS.lista[CENAS.atual].t + ".";
+}
+function cnPasso(p) {
+  const n = CENAS.lista.length; if (!n) return cnIr(0);
+  const i = CENAS.atual < 0 ? 0 : CENAS.atual + p;
+  if (i < 0 || i >= n) return i < 0 ? "Já está na primeira cena." : "Já está na última cena.";
+  return cnIr(i);
+}
+function cnApresentar(on) {
+  if (!on) {
+    if (!CENAS.apres) return "A apresentação não estava aberta.";
+    CENAS.apres = false; document.body.classList.remove("apresentando"); $("apres").hidden = true; ajustar(); sujo = true; if (aba === "cenas") renderAba();
+    return "Apresentação encerrada.";
+  }
+  if (!CENAS.lista.length) cnAuto();
+  if (!CENAS.lista.length) return "Não há dados para montar cenas. Salve uma cena na aba Cenas.";
+  CENAS.apres = true; cnAltBarra = 0; document.body.classList.add("apresentando"); $("apres").hidden = false;
+  return "Apresentação iniciada. " + cnIr(CENAS.atual < 0 ? 0 : CENAS.atual) + " Setas do teclado passam as cenas; Esc sai.";
+}
+
+// ---------------------------------------------------------------- roteiro automático (só com números do próprio mapa)
+function cnTop(k, n, dir) {
+  const f = METRICAS[k];
+  return M.map((m) => ({ m: m, v: f.get(m) })).filter((x) => x.v != null && isFinite(x.v))
+    .sort((a, b) => (dir === "menor" ? a.v - b.v : b.v - a.v) || a.m.nome.localeCompare(b.m.nome, "pt-BR")).slice(0, n);
+}
+const cnLista = (L, k) => L.map((x) => x.m.nome + " (" + METRICAS[k].fmt(x.v) + ")").join(", ");
+const cnGeral = () => ({ tx: 0, ty: 0, dist: distAjuste, yaw: 0, pitch: PITCH0 });
+const cnDeBairro = (m) => ({ tx: m.rx, ty: m.ry, dist: clamp(5 + 4.2 * Math.sqrt(m.areaKm2), 6, distAjuste), yaw: 0, pitch: PITCH0 });
+function cnAuto() {
+  CENAS.lista = CENAS.lista.filter((c) => !c.auto);                                   // refazer troca só o que já era automático
+  const novas = [], base = { rotulos: true, numeros: false, aneis: false, plano: false, exagero: 1, vista: 0, auto: true };
+  const add = (t, n, o) => { try { const c = cnValida(Object.assign({ t: t, n: n }, base, o)); if (c) novas.push(c); } catch (e) { /* cena sem dado: pula */ } };
+  const pop = cnTop("pop", 3);
+  if (pop.length) {
+    const total = M.reduce((s, m) => s + (m.pop || 0), 0);
+    add("Quem mora onde", "A altura e a cor mostram os moradores do Censo 2022 em cada bairro. Mais populosos: " + cnLista(pop, "pop") + ". Soma dos contornos do mapa: " + nf(total) + " moradores.", { metrica: "pop", cam: cnGeral() });
+    add("O bairro mais populoso", pop[0].m.nome + " tem " + METRICAS.pop.fmt(pop[0].v) + " no Censo 2022. Fora da apresentação, a ficha do bairro traz os outros números.", { metrica: "pop", sel: pop[0].m.id, cam: cnDeBairro(pop[0].m) });
+  }
+  const den = cnTop("dpop", 3);
+  if (den.length) add("Onde é mais adensado", "Habitantes por km² (Censo 2022). Mais adensados: " + cnLista(den, "dpop") + ". Bairro grande nem sempre é bairro cheio.", { metrica: "dpop", cam: cnGeral() });
+  const ido = cnTop("i60", 3), idoMenor = cnTop("i60", 1, "menor");
+  if (ido.length) add("Onde há mais idosos", "Proporção de pessoas com 60 anos ou mais. Maiores: " + cnLista(ido, "i60") + (idoMenor.length ? ". Menor: " + cnLista(idoMenor, "i60") : "") + ".", { metrica: "i60", cam: cnGeral() });
+  const cri = cnTop("c14", 3);
+  if (cri.length) add("Onde há mais crianças", "Proporção de pessoas de 0 a 14 anos. Maiores: " + cnLista(cri, "c14") + ".", { metrica: "c14", cam: cnGeral() });
+  const eq = cnTop("equip", 3), totEq = M.reduce((s, m) => s + (m.eq ? m.eq.length : 0), 0);
+  if (eq.length) add("Equipamentos públicos", "Unidades e serviços do diretório do Paulus, por bairro: " + cnLista(eq, "equip") + ". Total ligado a bairros do mapa: " + nf(totEq) + ". O diretório não é um cadastro completo.", { metrica: "equip", cam: cnGeral() });
+  [["CRAS", "cras"], ["Escolas", "escolas"]].forEach((p) => {
+    const r = dtCalcular(M, DADOS.eqSem, DADOS.eqGrupos, p[1]);
+    if (r.termos.length && r.total) add("Onde ficam: " + p[0], nf(r.total) + (r.total === 1 ? " unidade" : " unidades") + " em " + nf(r.nBairros) + (r.nBairros === 1 ? " bairro" : " bairros") + " do mapa. Bairros em cinza não têm unidade ligada no diretório.", { metrica: "tot", dest: p[1], cam: cnGeral() });
+  });
+  add("De onde vêm os dados", "Moradores e domicílios: Censo 2022 (IBGE). Lugares: OpenStreetMap. Unidades públicas: diretório do Paulus. Os contornos dos bairros vêm do OpenStreetMap e não são o limite oficial da Prefeitura.", { metrica: "tot", cam: cnGeral() });
+  CENAS.lista = CENAS.lista.concat(novas).slice(0, CN_MAX); CENAS.atual = -1;
+  if (aba === "cenas") renderAba();
+  return novas.length;
+}
+
+// ---------------------------------------------------------------- baixar e abrir o roteiro (arquivo .json; nada fica no navegador)
+function cnBaixar() {
+  const blob = new Blob([JSON.stringify({ paulus: "cenas-mapa-boa-vista", versao: 1, cenas: CENAS.lista }, null, 1)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "cenas-mapa-boa-vista.json";
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+function cnAbrir(arq) {
+  if (!arq) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(String(r.result)), L = (Array.isArray(d) ? d : d && d.cenas || []).map(cnValida).filter(Boolean).slice(0, CN_MAX);
+      if (!L.length) throw new Error("vazio");
+      CENAS.lista = L; CENAS.atual = -1; CENAS.aviso = "Abri " + L.length + (L.length === 1 ? " cena" : " cenas") + " de " + arq.name + ".";
+    } catch (e) { CENAS.aviso = "Não consegui ler esse arquivo de cenas."; }
+    if (aba === "cenas") renderAba();
+  };
+  r.readAsText(arq.size > 2e6 ? arq.slice(0, 2e6) : arq);
+}
+
+// ---------------------------------------------------------------- aba Cenas
+function htmlCenas(c) {
+  let h = '<h2>Cenas e apresentação</h2><div class="sub">Guarde o que está na tela (camada, destaque, bairro e câmera) como uma cena, escreva uma frase para ela e apresente em sequência. Setas do teclado passam as cenas; Esc sai.</div>'
+    + '<div class="passos quebra"><button class="btn on" id="cSalvar">Salvar a tela como cena</button><button class="btn" id="apAuto" title="Monta cenas com os números do próprio mapa">Roteiro automático</button><button class="btn" id="cApres">Apresentar</button></div>'
+    + (CENAS.aviso ? '<div class="nota">' + esc(CENAS.aviso) + "</div>" : "");
+  if (!CENAS.lista.length) h += '<div class="nota">Ainda não há cenas. Arrume o mapa do jeito que quer mostrar e toque em “Salvar a tela como cena”, ou peça o roteiro automático.</div>';
+  CENAS.lista.forEach((s, i) => {
+    h += '<div class="cena' + (i === CENAS.atual ? " atual" : "") + '" data-i="' + i + '"><div class="cena-topo"><b>' + (i + 1) + '</b><input type="text" class="cena-t" maxlength="80" value="' + esc(s.t) + '" aria-label="Título da cena ' + (i + 1) + '"></div>'
+      + '<textarea class="cena-n" maxlength="400" rows="3" aria-label="Frase da cena ' + (i + 1) + '" placeholder="Uma frase para dizer nesta cena">' + esc(s.n) + "</textarea>"
+      + '<div class="cena-info">' + esc(cnDescricao(s)) + '</div><div class="passos quebra"><button class="btn" data-ac="ver">Ver</button><button class="btn" data-ac="sobe" aria-label="Subir a cena ' + (i + 1) + '">↑</button><button class="btn" data-ac="desce" aria-label="Descer a cena ' + (i + 1) + '">↓</button>'
+      + '<button class="btn" data-ac="atualiza" title="Troca esta cena pelo que está na tela agora">Usar a tela</button><button class="btn" data-ac="exclui">Excluir</button></div></div>';
+  });
+  h += '<div class="passos quebra">' + (CENAS.lista.length ? '<button class="btn" id="cBaixa" title="Salva as cenas num arquivo para abrir em outro dia">Baixar roteiro</button>' : "") + '<label class="btn" for="cArq" title="Abre um roteiro baixado antes">Abrir roteiro<input type="file" id="cArq" accept=".json,application/json"></label>' + (CENAS.lista.length ? '<button class="btn" id="cLimpa">Apagar todas</button>' : "") + "</div>"
+    + '<div class="sub">As cenas ficam só nesta aba do navegador. Para guardar, baixe o roteiro.</div>';
+  CENAS.aviso = "";
+  c.innerHTML = h;
+  $("cSalvar").addEventListener("click", () => { if (CENAS.lista.length >= CN_MAX) return; CENAS.lista.push(cnFoto()); CENAS.atual = CENAS.lista.length - 1; renderAba(); });
+  $("apAuto").addEventListener("click", () => { cnAuto(); });
+  $("cApres").addEventListener("click", () => { cnApresentar(true); });
+  const l = $("cLimpa"); if (l) l.addEventListener("click", () => { CENAS.lista = []; CENAS.atual = -1; renderAba(); });
+  const bx = $("cBaixa"); if (bx) bx.addEventListener("click", cnBaixar);
+  $("cArq").addEventListener("change", (e) => { cnAbrir(e.target.files[0]); e.target.value = ""; });
+  c.querySelectorAll(".cena").forEach((el) => {
+    const i = +el.dataset.i, s = CENAS.lista[i];
+    el.querySelector(".cena-t").addEventListener("change", (e) => { s.t = e.target.value.slice(0, 80); s.auto = false; });
+    el.querySelector(".cena-n").addEventListener("change", (e) => { s.n = e.target.value.slice(0, 400); s.auto = false; });
+    el.querySelectorAll("[data-ac]").forEach((b) => b.addEventListener("click", () => {
+      const ac = b.dataset.ac, L = CENAS.lista;
+      if (ac === "ver") { cnIr(i); return; }
+      if (ac === "sobe" && i > 0) { [L[i - 1], L[i]] = [L[i], L[i - 1]]; if (CENAS.atual === i) CENAS.atual--; else if (CENAS.atual === i - 1) CENAS.atual++; }
+      else if (ac === "desce" && i < L.length - 1) { [L[i + 1], L[i]] = [L[i], L[i + 1]]; if (CENAS.atual === i) CENAS.atual++; else if (CENAS.atual === i + 1) CENAS.atual--; }
+      else if (ac === "atualiza") { const f = cnFoto(s.t, s.n); f.auto = false; L[i] = f; }
+      else if (ac === "exclui") { L.splice(i, 1); if (CENAS.atual >= L.length) CENAS.atual = L.length - 1; }
+      renderAba();
+    }));
+  });
+}
+
+// ---------------------------------------------------------------- barra da apresentação e atalhos
+$("bApres").addEventListener("click", () => { cnApresentar(!CENAS.apres); });
+$("apAnt").addEventListener("click", () => { cnPasso(-1); });
+$("apProx").addEventListener("click", () => { cnPasso(1); });
+$("apSai").addEventListener("click", () => { cnApresentar(false); });
+document.addEventListener("keydown", (e) => {
+  if (!CENAS.apres || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key, f = k === "ArrowRight" || k === "PageDown" || k === " " || k === "Enter" ? 1 : k === "ArrowLeft" || k === "PageUp" ? -1 : k === "Escape" ? 0 : null;
+  if (f === null || (e.target && e.target.matches && e.target.matches("input,textarea,select") && k !== "Escape")) return;
+  if (e.target && e.target.matches && e.target.matches("button") && (k === " " || k === "Enter")) return;      // o botão focado faz a própria ação
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (f === 0) cnApresentar(false); else cnPasso(f);
+}, true);
+window.cenasMapa = { passo: cnPasso, ir: (n) => cnIr(n - 1), apresentar: cnApresentar, auto: () => { const n = cnAuto(); return n ? "Roteiro automático: " + n + " cenas na aba Cenas." : "Não há dados para montar cenas."; }, salvar: () => { if (CENAS.lista.length >= CN_MAX) return "Limite de " + CN_MAX + " cenas."; CENAS.lista.push(cnFoto()); CENAS.atual = CENAS.lista.length - 1; if (aba === "cenas") renderAba(); return "Cena " + CENAS.lista.length + " salva."; } };
+
 // ---------- ordens em português: interpretador (shared/mapa-ordens.mjs) e execução (scripts/modelos/mapa-ordens-exec.js) ----------
 const { interpretarOrdem, EXEMPLOS_ORDENS } = (() => {
 // Ordens em português para o mapa 3D de Boa Vista ("mostre a população", "destaque as escolas", "vá para o Centro", "gire para a direita").
@@ -2270,14 +2480,14 @@ const { interpretarOrdem, EXEMPLOS_ORDENS } = (() => {
 //
 // Ações: camada {id} · destaque {q} · limpar_destaque · bairro {id|null, aprox?} · aba {id} · alternar {que, estado: true|false|null}
 //        vista {nome} · zoom {fator} · giro {graus|norte} · panorama · altura {pct|delta} · reiniciar · imagem
-//        ranking {n, dir} · apresentar {estado} · cena {passo} · roteiro_auto · erro {msg}
+//        ranking {n, dir} · apresentar {estado} · cena {passo|ir} · cena_salvar · roteiro_auto · erro {msg}
 
 const semAcento = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const norm = (t) => semAcento(t).replace(/[^a-z0-9%]+/g, ' ').replace(/\s+/g, ' ').trim();
 // igual ao nome-chave dos bairros no gerador do mapa ("Trinta e Um de Março" = "31 de março"; "Doutor Silvio Leite" = "Silvio Leite")
 const chaveBairro = (t) => norm(t).replace(/\btrinta e um\b/g, '31').replace(/\btreze\b/g, '13').replace(/^bairro (?:d[aeo]s? )?/, '').replace(/^(?:doutor|dr) /, '').trim();
 
-const VERBOS = 'mostre|mostrar|mostra|exiba|exibir|destaque|destacar|realce|realcar|marque|ilumine|pinte|va|ir|leve|selecione|escolha|abra|abrir|ligue|ligar|desligue|desligar|ative|ativar|desative|desativar|esconda|esconder|oculte|ocultar|gire|girar|rotacione|vire|aproxime|aproximar|afaste|afastar|amplie|volte|reinicie|redefina|salve|salvar|baixe|exporte|apresente|apresentar|inicie|comece|avance|troque|mude|coloque|ponha|limpe|tire|remova|deixe|quero|ache|encontre|procure|busque|localize|defina|ajuste|aumente|diminua|reduza|pare|saia|encerre|incline|olhe|veja|ver|compare|liste|quais|qual|quantos|quantas|quanto';
+const VERBOS = 'mostre|mostrar|mostra|exiba|exibir|destaque|destacar|realce|realcar|marque|ilumine|pinte|va|ir|leve|selecione|escolha|abra|abrir|ligue|ligar|desligue|desligar|ative|ativar|desative|desativar|esconda|esconder|oculte|ocultar|gire|girar|rotacione|vire|aproxime|aproximar|afaste|afastar|amplie|volte|reinicie|redefina|salve|salvar|baixe|exporte|apresente|apresentar|inicie|comece|avance|troque|mude|coloque|ponha|limpe|tire|remova|deixe|quero|ache|encontre|procure|busque|localize|defina|ajuste|aumente|diminua|reduza|pare|saia|encerre|incline|olhe|veja|ver|compare|liste|quais|qual|quantos|quantas|quanto|adicione|guarde|grave|crie|monte|gere|pule';
 
 const NUMEROS = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10 };
 const numeroDe = (s) => { const m = /\b(\d{1,3}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\b/.exec(s); return m ? (NUMEROS[m[1]] || +m[1]) : null; };
@@ -2394,6 +2604,9 @@ function frase(bruta, ind, ctx) {
 
   // apresentação e cenas (só se acendem se o mapa tiver a aba Cenas)
   if (/\b(?:pare|saia|sair|encerre|termine|feche|finalize)\b.*\bapresenta\w*/.test(s)) return [{ a: 'apresentar', estado: false }];
+  if (/\b(?:salve|salvar|adicione|adicionar|guarde|grave|crie|criar)\b.*\bcena\b/.test(s) && !/\broteiro\b/.test(s)) return [{ a: 'cena_salvar' }];
+  const irCena = /\b(?:va|ir|volte|pule|mostre|abra|abrir|leve)\b.*\b(?:cena|slide)\s*(?:numero\s*)?(\d{1,2}|um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez)\b/.exec(s);
+  if (irCena) return [{ a: 'cena', ir: numeroDe(irCena[1]) }];
   if (/\b(?:proxima|proximo|seguinte|avance|avancar)\b/.test(s) && /\b(?:cena|slide|pagina|apresentacao|avance)\b/.test(s)) return [{ a: 'cena', passo: 1 }];
   if (/\b(?:cena|slide) anterior\b|\bvolte (?:uma )?(?:cena|slide)\b|\bretroceda\b/.test(s)) return [{ a: 'cena', passo: -1 }];
   if (/\broteiro automatico\b|\b(?:monte|gere|crie) (?:o |um )?roteiro\b/.test(s)) return [{ a: 'roteiro_auto' }];
@@ -2492,7 +2705,7 @@ function interpretarOrdem(texto, ctx) {
 
 // Decisão rápida (sem o contexto do mapa) de quem só precisa saber se vale mandar a frase para o mapa aberto.
 const RE_PARECE = new RegExp('^(?:' + VERBOS + '|proxima|proximo|anterior|cena|slide|top|ranking)\\b');
-const RE_ASSUNTO = /\b(?:camada|bairros?|mapa|populacao|moradores|habitantes|idos[oa]s?|criancas?|densidade|domicilios|escolas?|creches?|cras|creas|caps|ubs|hospitais|abrigos?|delegacias?|destaque|rotulos?|numeros|aneis|plano|vista|zoom|cena|apresent\w*|ranking|esgoto|agua|lixo|alfabetiz\w*|indigenas?|centro|panorama|tabela|planilha|norte|direita|esquerda|altura)\b/;
+const RE_ASSUNTO = /\b(?:camada|bairros?|mapa|populacao|moradores|habitantes|idos[oa]s?|criancas?|densidade|domicilios|escolas?|creches?|cras|creas|caps|ubs|hospitais|abrigos?|delegacias?|destaque|rotulos?|numeros|aneis|plano|vista|zoom|cena|roteiro|apresent\w*|ranking|esgoto|agua|lixo|alfabetiz\w*|indigenas?|centro|panorama|tabela|planilha|norte|direita|esquerda|altura)\b/;
 function pareceOrdemDoMapa(texto) {
   const s = norm(String(texto || '').slice(0, 400)); if (!s || s.split(' ').length > 40) return false;
   if (/\b(?:como|por que|porque|o que e|o que significa|explique|me explique|quando|quem|onde fica o cras de|telefone|endereco)\b/.test(s) && !/\b(?:mostre|destaque|ligue|desligue)\b/.test(s)) return false;
@@ -2512,7 +2725,7 @@ return { interpretarOrdem, EXEMPLOS_ORDENS };
 // Entradas: a caixa "Ordem" da barra de cima, o canal "paulus-mapa-bv" (console do Paulus em outra aba), mensagem do console quando o mapa
 // está dentro de uma página (iframe) e ?ordem= / #ordem= na URL (o console abre o mapa já com a ordem).
 (() => {
-  const temCenas = () => !!document.getElementById("bApres");
+  const temCenas = () => !!window.cenasMapa;                                         // vem de scripts/modelos/mapa-cenas.js
   const SEM_CENAS = "Esta versão do mapa ainda não tem cenas e apresentação.";
   const ctxOrdem = () => ({ bairros: M.map((m) => ({ id: m.id, nome: m.nome })), camadas: Object.keys(METRICAS).map((k) => ({ id: k, nome: METRICAS[k].nome, curto: METRICAS[k].curto })) });
   const TG = { rotulos: [() => rotulos, "bRotulos", "Nomes dos bairros"], numeros: [() => numeros, "bNum", "Números"], girar: [() => girar, "bGirar", "Giro automático"], plano: [() => plano, "bPlano", "Modo plano"], aneis: [() => aneis, "bAneis", "Anéis de distância"] };
@@ -2581,10 +2794,10 @@ return { interpretarOrdem, EXEMPLOS_ORDENS };
       case "ranking": return ranking(a);
       case "apresentar":
         if (!temCenas()) return SEM_CENAS;
-        if (a.estado) { clicar("bApres"); return "Apresentação iniciada."; }
-        clicar("apSai"); return "Apresentação encerrada.";
-      case "cena": if (!temCenas()) return SEM_CENAS; clicar(a.passo > 0 ? "apProx" : "apAnt"); return a.passo > 0 ? "Próxima cena." : "Cena anterior.";
-      case "roteiro_auto": if (!temCenas()) return SEM_CENAS; irParaAba("cenas"); return clicar("apAuto") ? "Roteiro automático montado na aba Cenas." : "Abri a aba Cenas.";
+        return window.cenasMapa.apresentar(!!a.estado);
+      case "cena": if (!temCenas()) return SEM_CENAS; return a.ir ? window.cenasMapa.ir(a.ir) : window.cenasMapa.passo(a.passo);
+      case "cena_salvar": if (!temCenas()) return SEM_CENAS; return window.cenasMapa.salvar();
+      case "roteiro_auto": { if (!temCenas()) return SEM_CENAS; const t = window.cenasMapa.auto(); irParaAba("cenas"); return t; }
       case "erro": return a.msg || "";
       default: return "";
     }
