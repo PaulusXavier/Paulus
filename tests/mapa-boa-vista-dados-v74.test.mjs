@@ -32,3 +32,33 @@ test('mapa de Boa Vista v0.74: novas camadas no arquivo montado e nas ordens em 
 test('mapa de Boa Vista v0.76: legenda de zonas isola uma zona (botões, sem rede)', () => {
   assert.ok(html.includes('button class="sd zsel"') && html.includes('ZONA_SEL'));
 });
+
+test('mapa de Boa Vista v0.77: renda do responsável por bairro (Censo 2022) no arquivo montado e nas ordens', () => {
+  for (const k of ['renda', 'rendaMed']) {
+    assert.ok(html.includes('data-metrica="' + k + '"'), k + ' sem botão');
+    assert.ok(html.includes('  ' + k + ':'), k + ' sem definição');
+  }
+  const R = JSON.parse(html.match(/const IBGE_RENDA = (\{.*?\});/)[1]);
+  assert.equal(Object.keys(R).length, 53);
+  assert.deepEqual(R['centro'], [1382, 4869, 3000]);             // IBGE: V06001, V06004, V06006
+  assert.deepEqual(R['sao-bento'], [3288, 1490, 1200]);
+  assert.deepEqual(R['distrito-industrial'], [238, 1746, 1212]);  // "Governador Aquilino Mota Duarte" do IBGE
+  assert.equal(R['5-de-outubro'], undefined);                     // sem contorno no mapa: não é chutado
+  for (const [frase, camada] of [['mostre a renda', 'renda'], ['renda média por bairro', 'renda'], ['mostre a renda mediana', 'rendaMed'], ['mostre o rendimento dos moradores', 'renda']]) {
+    const r = interpretarOrdem(frase, { bairros: [{ nome: 'Centro', id: 'centro' }], camadas: [{ id: 'renda' }, { id: 'rendaMed' }] }).acoes;
+    assert.ok(JSON.stringify(r).includes('"' + camada + '"'), frase + ' -> ' + JSON.stringify(r));
+  }
+});
+
+test('mapa de Boa Vista v0.77: ao soltar uma tabela a apresentação foca nos dados dela (câmera, apagado, rótulos)', () => {
+  assert.ok(html.includes('function focarNaTabela') && html.includes('enquadrar(L)'), 'câmera não enquadra os bairros da tabela');
+  assert.ok(html.includes('FOCO_TAB() && METRICAS[metrica].get(m) == null'), 'bairro sem valor não fica apagado');
+  assert.ok(html.includes('function desfocarTabela'), 'ao limpar a tabela a câmera não volta');
+});
+
+test('mapa de Boa Vista v0.77: qualquer tabela vira foco (NIS/CPF não é somado; bairros nos títulos viram linhas)', () => {
+  assert.ok(html.includes('function colunaIdentificador') && html.includes('colunaIdentificador(tab, c)'), 'coluna de NIS/CPF ainda pode ser somada');
+  assert.ok(html.includes('function transporSeBairrosNoCabecalho') && html.includes('t = transporSeBairrosNoCabecalho(t, INDICE)'), 'tabela com bairros nas colunas não é virada');
+  const ini = html.indexOf('// <<TABELA-PURA'), fim = html.indexOf('// TABELA-PURA>>');
+  assert.ok(html.indexOf('function colunaIdentificador') > ini && html.indexOf('function colunaIdentificador') < fim, 'helpers fora da parte pura testável');
+});
