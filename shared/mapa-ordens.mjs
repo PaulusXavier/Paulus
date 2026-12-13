@@ -39,6 +39,8 @@ const CAMADAS = [
   ['rdep', /\bdependencia\b|\bdependentes\b/],
   ['vagos', /\bvagos?\b|\bsem moradores\b|\bdesocupad[oa]s?\b|\bimoveis vazios\b/],
   ['pbranca', /\b(?:pessoas )?(?:brancas?|brancos)\b/],
+  ['rendaMed', /\b(?:renda|rendimento)s? mediana\b|\bmediana (?:de |da )?(?:renda|rendimento)s?\b/],
+  ['renda', /\brendas?\b|\brendimentos?\b|\bsalarios? minimos?\b|\bsalarios?\b/],
   ['pindig', /\b(?:percentual|porcentagem|proporcao) (?:de |da )?(?:pessoas )?indigenas?\b|\bindigenas? (?:em )?(?:porcentagem|percentual)\b|% (?:de )?indigenas?\b/],
   ['indig', /\bindigenas?\b/],
   ['ppp', /\bpretas? e pardas?\b|\bpretos e pardos\b/],
