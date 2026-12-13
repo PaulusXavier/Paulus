@@ -71,6 +71,7 @@ const TOGGLES = [
   ['rotulos', /\b(?:rotulos?|nomes? dos bairros|nomes)\b/],
   ['numeros', /\b(?:numeros|valores)\b/],
   ['aneis', /\baneis\b/],
+  ['holo', /\b(?:holograma|hologram\w*|holografic\w*|prometheus|scanner)\b/],
   ['plano', /\b(?:plano|achat\w+)\b/],
   ['girar', /\b(?:girar|gire|giro|rotacao|rotacionar)\b(?!.*\b(?:direita|esquerda|graus|norte)\b)/]
 ];
@@ -253,5 +254,5 @@ export function pareceOrdemDoMapa(texto) {
 
 export const EXEMPLOS_ORDENS = [
   'mostre a população', 'quais os 5 bairros com mais idosos', 'destaque as escolas', 'vá para o Centro', 'vista de cima',
-  'ligue os números e esconda os nomes', 'gire para a direita', 'aproxime', 'mostre minha tabela', 'salve a imagem', 'apresente'
+  'ligue os números e esconda os nomes', 'gire para a direita', 'aproxime', 'mostre minha tabela', 'salve a imagem', 'apresente', 'modo holograma'
 ];
