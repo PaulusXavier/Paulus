@@ -951,13 +951,15 @@
       canalMapa.onmessage = function (e) {
         var d = e.data || {};
         if (d.t === 'oi') mapaAberto = true; else if (d.t === 'tchau') mapaAberto = false;
-        else if (d.t === 'resp' && esperaMapa[d.id]) { var f = esperaMapa[d.id]; delete esperaMapa[d.id]; f(d); }
+        else if ((d.t === 'resp' || d.t === 'estado') && esperaMapa[d.id]) { var f = esperaMapa[d.id]; delete esperaMapa[d.id]; f(d); }
       };
       canalMapa.postMessage({ t: 'ping' });
     }
   } catch (e) { canalMapa = null; }
   function mapaOrdemEnviar(texto) {
-    if (!MO || !MO.pareceOrdemDoMapa || !MO.pareceOrdemDoMapa(texto)) return false;
+    if (!MO || !MO.pareceOrdemDoMapa) return false;
+    var livre = !!(mapaAberto && canalMapa && MO.pareceConversaDoMapa && MO.pareceConversaDoMapa(texto));   // com o mapa aberto, conversa livre sobre ele também vale
+    if (!livre && !MO.pareceOrdemDoMapa(texto)) return false;
     var falaMapa = /\b(mapa|3d)\b/i.test(texto);
     if (!falaMapa && /\b(roraima|brasil|amazonas|manaus|estado|pais|mundo|municipio|cidade de)\b/i.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return false;   // pergunta sobre outro lugar não é ordem do mapa de Boa Vista
     if (!(mapaAberto && canalMapa) && !falaMapa) return false;   // sem o mapa aberto, só abre se a pessoa falou em "mapa"
@@ -967,7 +969,12 @@
     var fim = function (t) { x.corpo.textContent = t; transcricao.push({ papel: 'Paulus', texto: t }); rolar(true); };
     if (mapaAberto && canalMapa) {
       var id = ++idMapa, tm = setTimeout(function () { delete esperaMapa[id]; mapaAberto = false; fim('O mapa 3D não respondeu (a aba foi fechada?). Abra o mapa e peça de novo.'); }, 2500);
-      esperaMapa[id] = function (d) { clearTimeout(tm); fim(d.texto || (d.entendeu ? 'Feito.' : 'O mapa não entendeu essa ordem.')); };
+      esperaMapa[id] = function (d) {
+        clearTimeout(tm);
+        // O mapa leu por regras. Se não entendeu tudo, a IA do Paulus interpreta o que sobrou (frase livre, pergunta sobre os dados, várias ações).
+        var resto = d.entendeu ? (d.sobrou || []).join('; ') : texto;
+        if (resto && P.mapa && P.mapa.consultar) mapaIA(resto, d, fim); else fim(d.texto || (d.entendeu ? 'Feito.' : 'O mapa não entendeu essa ordem.'));
+      };
       canalMapa.postMessage({ t: 'ordem', id: id, texto: texto.slice(0, 600) });
       x.corpo.textContent = 'Mandando a ordem para o mapa 3D…';
       return true;
@@ -978,6 +985,27 @@
     var w = null; try { w = window.open(P.modelos.url(mod) + '?ordem=' + encodeURIComponent(texto.slice(0, 600)), '_blank', 'noopener'); } catch (e2) { w = null; }
     fim(w ? 'Abri o mapa 3D de Boa Vista e mandei a ordem: ' + texto + '. Na próxima vez, com o mapa aberto, a ordem vai direto para ele.' : 'O navegador bloqueou a nova aba. Libere pop-ups para este site e peça de novo.');
     return true;
+  }
+  function mapaIA(resto, feito, fim) {
+    var base = feito.entendeu ? (feito.texto || '').replace(/\s*Não entendi:.*$/, '') : '';
+    var cai = function () { fim(feito.texto || 'O mapa não entendeu essa ordem.'); };
+    var hist = transcricao.slice(-9, -1).map(function (h) { return { papel: h.papel === 'Você' ? 'usuario' : 'paulus', texto: h.texto }; });
+    var id = ++idMapa, tm = setTimeout(function () { delete esperaMapa[id]; cai(); }, 2500);
+    esperaMapa[id] = function (e) {
+      clearTimeout(tm);
+      P.mapa.consultar(resto, { bairros: e.bairros, camadas: e.camadas, estado: e.resumo && e.resumo.estado, resumo: e.resumo }, hist).then(function (r) {
+        if (!r) { cai(); return; }
+        var junta = function (feitoIA) {
+          var sug = r.sugestoes && r.sugestoes.length ? ' Experimente: “' + r.sugestoes.join('”; “') + '”.' : '';
+          fim([base, r.resposta, feitoIA].filter(Boolean).join(' ') + sug);
+        };
+        if (!r.acoes.length) { junta(''); return; }
+        var id2 = ++idMapa, tm2 = setTimeout(function () { delete esperaMapa[id2]; junta(''); }, 2500);
+        esperaMapa[id2] = function (d2) { clearTimeout(tm2); junta(d2.texto); };
+        canalMapa.postMessage({ t: 'acoes', id: id2, acoes: r.acoes });
+      }).catch(cai);
+    };
+    canalMapa.postMessage({ t: 'estado', id: id });
   }
   function mostrarMapaBV() {
     var x = msgPaulus(); fimPensando(x);
