@@ -19,6 +19,9 @@ import { MAPA_BAIRROS_GEO } from '../shared/mapa-bairros-geo.mjs';
 import { MAPA_BAIRROS } from '../shared/mapa-bairros.mjs';
 import { DIRETORIO_BOA_VISTA as DIRETORIO_COMPLETO } from '../shared/diretorio-boa-vista.mjs';
 import { ehPainelDeAtendimento } from '../shared/resposta-local.mjs';
+import { territoriosCT } from '../shared/territorio-ct.mjs';
+import { distritosPoliciais } from '../shared/distrito-policial.mjs';
+import { territoriosSaudeMental } from '../shared/saude-mental-territorio.mjs';
 // painel de atendimento (Atendimento CRAS / CAS) não é equipamento: sai da contagem e do mapa e é listado à parte
 const DIRETORIO_BOA_VISTA = DIRETORIO_COMPLETO.filter((e) => !ehPainelDeAtendimento(e));
 export const PAINEIS_ATENDIMENTO = DIRETORIO_COMPLETO.filter(ehPainelDeAtendimento);
@@ -151,6 +154,43 @@ export function ligarEquipamentos(geo, idx) {
   return { eq, sem };
 }
 
+
+// ------------------------------------------------------------------ territórios de atendimento (v0.78.0)
+// Conselho Tutelar, Distrito Policial e macroárea de saúde (com CAPS e UBS de referência): listas explícitas do diretório do Argo SUAS,
+// espelhadas em shared/. Cada bairro entra por nome inteiro (ou pelas poucas grafias abaixo, conferidas à mão: o mesmo bairro escrito de
+// outro jeito na lista). O que não casar vai para semContorno, nunca é chutado por vizinhança. Só unidade pública; nada de pessoa.
+export const APELIDO_TERR = {
+  'helio campos': 'Senador Hélio Campos', 'jardim olimpico': 'Olímpico', 'dos estados': 'Estados', 'bairro dos estados': 'Estados',
+  'nossa senhora da aparecida': 'Nossa Senhora Aparecida', 'aparecida': 'Nossa Senhora Aparecida', 'loteamento joao de barro': 'João de Barro',
+  'governador aquilino mota duarte distrito industrial': 'Distrito Industrial', 'governador aquilino mota duarte': 'Distrito Industrial',
+  'murilo teixeira': 'Murilo Teixeira Cidade'
+};
+export function ligarTerritorios(geo, idx) {
+  const achar = (n) => { const k = chave(n); let i = idx.get(k); if (i == null && APELIDO_TERR[k]) i = idx.get(chave(APELIDO_TERR[k])); return i; };
+  const montar = (id, nome, curto, fonte, itens) => {
+    const por = new Array(geo.length).fill(0), saida = [];
+    itens.forEach((it, j) => {
+      const nomes = [], sem = [];
+      it.bairros.forEach((n) => { const i = achar(n); if (i == null) sem.push(n); else if (por[i] && por[i] !== j + 1) sem.push(n + ' (já em outro território desta camada)'); else { por[i] = j + 1; if (!nomes.includes(geo[i].n)) nomes.push(geo[i].n); } });
+      saida.push({ nome: it.nome, info: it.info, det: it.det, bairros: nomes, semContorno: sem });
+    });
+    return { camada: { id, nome, curto, fonte, itens: saida }, por };
+  };
+  const limpa = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const ct = montar('ct', 'Conselho Tutelar', 'Conselho Tutelar', 'Territórios dos Conselhos Tutelares: lista do diretório do Argo SUAS. Confirme com o Conselho Tutelar em caso de dúvida, principalmente em endereços na divisa.',
+    territoriosCT.map((c) => ({ nome: 'Conselho Tutelar ' + c.id, info: limpa(c.address.replace(/, Boa Vista-RR/, '')), det: [limpa(c.address), 'Telefone: ' + c.phone, 'Horário: ' + c.hours], bairros: c.bairros })));
+  const dp = montar('dp', 'Distrito Policial', 'Distrito Policial', 'Circunscrições dos Distritos Policiais: lista do diretório do Argo SUAS. Não substitui orientação policial; em emergência, 190. Confirme com a Polícia Civil.',
+    distritosPoliciais.map((d) => ({ nome: d.id + ' Distrito Policial', info: limpa(d.address.replace(/, Boa Vista-RR.*$/, '')), det: [limpa(d.address), limpa(d.phones), 'Segunda a sexta, 07:30 às 19:30 (conforme o diretório do Argo)'], bairros: d.bairros })));
+  const { caps, macroareas, ubs } = territoriosSaudeMental;
+  const macro = montar('macro', 'Macroárea de saúde', 'Macroárea de saúde', 'Macroáreas, CAPS e UBS: listas explícitas do Argo SUAS (cadastro consultado). A lista de UBS é a que tem atendimento psicológico identificado; macroárea sem UBS não quer dizer sem atenção básica. Não confirma agenda nem profissional: ligue antes de encaminhar.',
+    Object.entries(macroareas).map(([k, bs]) => {
+      const c = caps.filter((x) => x.areas.includes(+k)), u = ubs.filter((x) => x.macro === +k);
+      return { nome: 'Macroárea ' + k, info: 'CAPS de referência: ' + c.map((x) => x.name).join(', ') + (u.length ? ' · ' + u.length + (u.length === 1 ? ' UBS' : ' UBS') + ' com psicologia' : ' · nenhuma UBS com psicologia no cadastro'),
+        det: c.map((x) => x.name + ': ' + limpa(x.address) + ' · ' + x.phone).concat(u.map((x) => x.name + ': ' + limpa(x.address.replace(/, Boa Vista-RR.*$/, '')) + (/^n[aã]o consta/i.test(x.phone) ? '' : ' · ' + x.phone))), bairros: bs };
+    }));
+  return { camadas: [ct.camada, dp.camada, macro.camada], por: { ct: ct.por, dp: dp.por, macro: macro.por } };
+}
+
 export function montarDados(base) {
   const geo = MAPA_BAIRROS_GEO.bairros.filter((b) => !b.f);
   const fora = MAPA_BAIRROS_GEO.bairros.filter((b) => b.f).map((b) => b.n);
@@ -166,6 +206,7 @@ export function montarDados(base) {
     for (const n of z.bairros) { const i = idx.get(chave(n)); if (i == null) sem.push(n); else { zonaDe[i] = z.nome; nomes.push(geo[i].n); } }
     zonas.push({ nome: z.nome, info: z.info, bairros: nomes, semContorno: sem });
   }
+  const terr = ligarTerritorios(geo, idx);
   const lugares = new Array(geo.length).fill(null), semContorno = [];
   let ligados = 0, soltos = 0;
   Object.entries(MAPA_BAIRROS.bairros).forEach(([nome, v]) => {
@@ -188,13 +229,15 @@ export function montarDados(base) {
     if (b.a && b.a.length) o.al = b.a;                      // outras grafias, para ligar a tabela do usuário pelo nome
     const nota = base.notas[b.n]; if (nota) o.nota = nota;
     if (zonaDe[i]) o.zona = zonaDe[i];
+    const tt = {}; for (const id of Object.keys(terr.por)) if (terr.por[id][i]) tt[id] = terr.por[id][i];
+    if (Object.keys(tt).length) o.terr = tt;                  // índice (1, 2, 3...) do território de cada camada em que o bairro consta
     return o;
   });
   const ids = new Set(bairros.map((b) => b.id));
   if (ids.size !== bairros.length) throw new Error('id de bairro repetido');
   for (const n of Object.keys(base.notas)) if (!bairros.some((b) => b.nome === n)) throw new Error('nota para bairro que não existe no contorno: ' + n);
   return {
-    v: 1, fonte: base.fonte, dataLugares: MAPA_BAIRROS.data, cidade: base.cidade, categorias: Object.keys(MAPA_BAIRROS.categorias), totalLugares: MAPA_BAIRROS.total,
+    v: 1, territorios: terr.camadas, fonte: base.fonte, dataLugares: MAPA_BAIRROS.data, cidade: base.cidade, categorias: Object.keys(MAPA_BAIRROS.categorias), totalLugares: MAPA_BAIRROS.total,
     ligados, soltos, semContorno: semContorno.sort((a, b) => b.t - a.t), foraDoQuadro: fora,
     eqCats: EQ_CATS, eqGrupos: EQ_GRUPOS, eqPaineis: PAINEIS_ATENDIMENTO.map((e) => [e.nome, enderecoCurto(e), String(e.bairro || '').trim()]), eqTotal: DIRETORIO_BOA_VISTA.length, eqLigados: eq.reduce((n, l) => n + l.length, 0), eqSem, zonas, bairros
   };
