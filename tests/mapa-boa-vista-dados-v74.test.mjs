@@ -62,3 +62,13 @@ test('mapa de Boa Vista v0.77: qualquer tabela vira foco (NIS/CPF não é somado
   const ini = html.indexOf('// <<TABELA-PURA'), fim = html.indexOf('// TABELA-PURA>>');
   assert.ok(html.indexOf('function colunaIdentificador') > ini && html.indexOf('function colunaIdentificador') < fim, 'helpers fora da parte pura testável');
 });
+
+test('mapa de Boa Vista: modo holograma (botão, tecla H, shaders, feixes no destaque e ordem em português)', () => {
+  assert.ok(html.includes('id="bHolo"') && html.includes('function ligarHolo') && html.includes('body.holo'));
+  assert.ok(html.includes('uniform float u_holo; uniform float u_t;') && html.includes('if (u_holo > 0.5)'), 'shaders sem modo holograma');
+  assert.ok(html.includes('if (!holo) desenhaSombras()') && html.includes('feixe de luz subindo'));
+  for (const f of ['modo holograma', 'ligue o holograma', 'mapa estilo prometheus', 'scanner']) {
+    const r = interpretarOrdem(f, { bairros: [{ nome: 'Centro', id: 'centro' }], camadas: [] }).acoes;
+    assert.ok(JSON.stringify(r).includes('"holo"'), f + ' -> ' + JSON.stringify(r));
+  }
+});
