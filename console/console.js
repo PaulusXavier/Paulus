@@ -941,6 +941,44 @@
       if (area.isConnected) { area.remove(); leg.remove(); ac.remove(); esquemaSvg(x, o.svg); }
     });
   }
+  // ------------------------------------------------------------ ordens para o mapa 3D de Boa Vista
+  // O texto nunca é executado aqui: vai ao mapa (aba aberta, pelo canal "paulus-mapa-bv") ou na URL (?ordem=), e o mapa só roda as ações da lista fechada dele.
+  var MO = null, canalMapa = null, mapaAberto = false, esperaMapa = {}, idMapa = 0;
+  try { import('./mapa-ordens.mjs').then(function (m) { MO = m; }).catch(function () { MO = null; }); } catch (e) { MO = null; }
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      canalMapa = new BroadcastChannel('paulus-mapa-bv');
+      canalMapa.onmessage = function (e) {
+        var d = e.data || {};
+        if (d.t === 'oi') mapaAberto = true; else if (d.t === 'tchau') mapaAberto = false;
+        else if (d.t === 'resp' && esperaMapa[d.id]) { var f = esperaMapa[d.id]; delete esperaMapa[d.id]; f(d); }
+      };
+      canalMapa.postMessage({ t: 'ping' });
+    }
+  } catch (e) { canalMapa = null; }
+  function mapaOrdemEnviar(texto) {
+    if (!MO || !MO.pareceOrdemDoMapa || !MO.pareceOrdemDoMapa(texto)) return false;
+    var falaMapa = /\b(mapa|3d)\b/i.test(texto);
+    if (!falaMapa && /\b(roraima|brasil|amazonas|manaus|estado|pais|mundo|municipio|cidade de)\b/i.test(texto.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return false;   // pergunta sobre outro lugar não é ordem do mapa de Boa Vista
+    if (!(mapaAberto && canalMapa) && !falaMapa) return false;   // sem o mapa aberto, só abre se a pessoa falou em "mapa"
+    vozPendente = false;
+    var x = msgPaulus(); fimPensando(x);
+    x.m.setAttribute('data-k', 'geo'); var kk = x.m.querySelector('.mh .k'); if (kk) decod(kk, 'MAPA 3D · ORDEM', 420);
+    var fim = function (t) { x.corpo.textContent = t; transcricao.push({ papel: 'Paulus', texto: t }); rolar(true); };
+    if (mapaAberto && canalMapa) {
+      var id = ++idMapa, tm = setTimeout(function () { delete esperaMapa[id]; mapaAberto = false; fim('O mapa 3D não respondeu (a aba foi fechada?). Abra o mapa e peça de novo.'); }, 2500);
+      esperaMapa[id] = function (d) { clearTimeout(tm); fim(d.texto || (d.entendeu ? 'Feito.' : 'O mapa não entendeu essa ordem.')); };
+      canalMapa.postMessage({ t: 'ordem', id: id, texto: texto.slice(0, 600) });
+      x.corpo.textContent = 'Mandando a ordem para o mapa 3D…';
+      return true;
+    }
+    var cat = (P.modelos && P.modelos.catalogo) || [], mod = null;
+    for (var i = 0; i < cat.length; i++) if (cat[i].id === 'mapa-boa-vista') mod = cat[i];
+    if (!mod) { fim('O mapa 3D de Boa Vista não está nesta versão.'); return true; }
+    var w = null; try { w = window.open(P.modelos.url(mod) + '?ordem=' + encodeURIComponent(texto.slice(0, 600)), '_blank', 'noopener'); } catch (e2) { w = null; }
+    fim(w ? 'Abri o mapa 3D de Boa Vista e mandei a ordem: ' + texto + '. Na próxima vez, com o mapa aberto, a ordem vai direto para ele.' : 'O navegador bloqueou a nova aba. Libere pop-ups para este site e peça de novo.');
+    return true;
+  }
   function mostrarMapaBV() {
     var x = msgPaulus(); fimPensando(x);
     x.m.setAttribute('data-k', 'geo'); var kk = x.m.querySelector('.mh .k'); if (kk) decod(kk, 'MAPA · NO APARELHO', 420);
@@ -1045,6 +1083,7 @@
     anexos = []; renderAnexos(); q.value = ''; autoAltura(); sl.hidden = true; if (pv) pv.textContent = '';
     if (vozPendente) legenda(texto, false); else legenda('');
     msgUsuario(texto, nomes);
+    if (!arqs.length && mapaOrdemEnviar(texto)) return;
     if (!arqs.length && pedidoDeMapa(texto)) { vozPendente = false; mostrarMapaBV(); return; }
     if (!arqs.length && /^(?:\/agenda|agenda|abrir agenda|mostrar agenda)$/i.test(texto)) { window.PaulusAgenda.abrir(true); return; }
     // Central de PDF e Gráficos: o mesmo que tocar nos botões do cabeçalho (com o arquivo anexado, já abre com ele)
