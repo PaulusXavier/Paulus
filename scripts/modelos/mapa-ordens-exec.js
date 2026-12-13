@@ -4,7 +4,7 @@
 // Entradas: a caixa "Ordem" da barra de cima, o canal "paulus-mapa-bv" (console do Paulus em outra aba), mensagem do console quando o mapa
 // está dentro de uma página (iframe) e ?ordem= / #ordem= na URL (o console abre o mapa já com a ordem).
 (() => {
-  const temCenas = () => !!document.getElementById("bApres");
+  const temCenas = () => !!window.cenasMapa;                                         // vem de scripts/modelos/mapa-cenas.js
   const SEM_CENAS = "Esta versão do mapa ainda não tem cenas e apresentação.";
   const ctxOrdem = () => ({ bairros: M.map((m) => ({ id: m.id, nome: m.nome })), camadas: Object.keys(METRICAS).map((k) => ({ id: k, nome: METRICAS[k].nome, curto: METRICAS[k].curto })) });
   const TG = { rotulos: [() => rotulos, "bRotulos", "Nomes dos bairros"], numeros: [() => numeros, "bNum", "Números"], girar: [() => girar, "bGirar", "Giro automático"], plano: [() => plano, "bPlano", "Modo plano"], aneis: [() => aneis, "bAneis", "Anéis de distância"] };
@@ -73,10 +73,10 @@
       case "ranking": return ranking(a);
       case "apresentar":
         if (!temCenas()) return SEM_CENAS;
-        if (a.estado) { clicar("bApres"); return "Apresentação iniciada."; }
-        clicar("apSai"); return "Apresentação encerrada.";
-      case "cena": if (!temCenas()) return SEM_CENAS; clicar(a.passo > 0 ? "apProx" : "apAnt"); return a.passo > 0 ? "Próxima cena." : "Cena anterior.";
-      case "roteiro_auto": if (!temCenas()) return SEM_CENAS; irParaAba("cenas"); return clicar("apAuto") ? "Roteiro automático montado na aba Cenas." : "Abri a aba Cenas.";
+        return window.cenasMapa.apresentar(!!a.estado);
+      case "cena": if (!temCenas()) return SEM_CENAS; return a.ir ? window.cenasMapa.ir(a.ir) : window.cenasMapa.passo(a.passo);
+      case "cena_salvar": if (!temCenas()) return SEM_CENAS; return window.cenasMapa.salvar();
+      case "roteiro_auto": { if (!temCenas()) return SEM_CENAS; const t = window.cenasMapa.auto(); irParaAba("cenas"); return t; }
       case "erro": return a.msg || "";
       default: return "";
     }
