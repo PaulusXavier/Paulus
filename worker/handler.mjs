@@ -58,6 +58,7 @@ import { respostaDeSaudacao } from '../shared/saudacao-local.mjs';
 import { ehPerguntaSobreSi, temasDaPergunta, montarAutoconhecimento, fichaComoTexto } from '../shared/autoconhecimento.mjs';
 import { montarMensagens, montarMensagensSaudacao, preferenciasValidas, fichasComoTexto, baseAppComoTexto, panoramaComoTexto } from './prompt.mjs';
 import { montarMensagensInterpretacao, lerInterpretacao } from './interpretar.mjs';
+import { sanearContextoMapa, montarMensagensMapa, lerRespostaMapa } from './mapa-ia.mjs';
 import { pareceProblemaDeCalculo, temNumeroPorExtenso } from '../shared/calculo.mjs';
 import { contasDoPedido, contasDeProva } from '../shared/calculo-mais.mjs';
 import { pedeAnalise, montarMensagensRaciocinio, lerRaciocinio, raciocinioComoTexto, buscaDoRaciocinio, completarAchados, conferirRaciocinio, calibrarSeguranca, exigirRespostaDireta, revisarRaciocinio, tipoDeAnalise, disseSemAnalise, montarMensagensReformatar, limparPensamento } from './raciocinar.mjs';
@@ -556,7 +557,8 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
 
     const pergunta = limparMarcacao(String(corpo.pergunta || '')).replace(/\s+/g, ' ').slice(0, MAX_PERGUNTA);
     if (!pergunta) return json({ erro: 'Pergunta vazia.' }, 400);
-    const interpretar = corpo.modo === 'interpretar';
+    const modoMapa = corpo.modo === 'mapa';                       // IA do mapa 3D (worker/mapa-ia.mjs): passa pelos mesmos filtros e limites da interpretação
+    const interpretar = corpo.modo === 'interpretar' || modoMapa;
     const querStream = corpo.stream === true && !interpretar;
     const documento = !interpretar && corpo.documento ? docSaneado(corpo.documento) : null;
 
@@ -637,6 +639,19 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
     }
 
     // Interpretação: só reescreve e classifica a pergunta (nada de busca nem resposta). Falha da IA não derruba o app.
+    if (modoMapa) {
+      const contexto = sanearContextoMapa(corpo.mapa);
+      if (!contexto) return json({ mapa: null });
+      if (cotaMarcadaEsgotada() && !externaPossivel(env)) return json(corpoCotaEsgotada(), 503);
+      let saida;
+      try {
+        saida = extrairTexto(await chamarIA(env, montarMensagensMapa({ historico: corpo.historico, pergunta: pergunta, contexto: contexto }), false,
+          { modelo: env.MODELO_INTERPRETE, max_tokens: 500, temperature: 0 }));
+      } catch (e) {
+        return falhaDaIA(e, 'A IA não respondeu agora.');
+      }
+      return json({ mapa: lerRespostaMapa(saida, contexto) });
+    }
     if (interpretar) {
       let texto;
       if (cotaMarcadaEsgotada() && !externaPossivel(env)) return json(corpoCotaEsgotada(), 503);
