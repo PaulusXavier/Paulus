@@ -272,8 +272,8 @@ test('painel Gráficos: a prévia, o histórico da sessão e a ampliação estã
   assert.match(css, /\.ft-tipos\.ft-recolhido\{display:none\}/);
 });
 
-test('camada J.A.R.V.I.S.: jarvis.css é a última folha do console, guardada offline e publicada no build', () => {
-  assert.match(html, /<\/style>\s*<link rel="stylesheet" href="jarvis\.css">\s*<\/head>/);
+test('camada J.A.R.V.I.S.: jarvis.css vem logo antes do polimento.css (a última folha), guardada offline e publicada no build', () => {
+  assert.match(html, /<\/style>\s*<link rel="stylesheet" href="jarvis\.css">\s*<link rel="stylesheet" href="polimento\.css">\s*<\/head>/);
   assert.match(sw, /'ferramentas\.css', 'jarvis\.css'/);
   assert.equal((build.match(/'ferramentas\.css', 'jarvis\.css'/g) || []).length, 2, 'lista de versões e lista de cópia');
   const css = ler('console/jarvis.css');
