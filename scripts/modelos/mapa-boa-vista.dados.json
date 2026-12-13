@@ -1,10 +1,56 @@
 {
   "fonte": "Contornos dos bairros e lugares com nome: OpenStreetMap (© colaboradores, ODbL), simplificados, lidos em 14/11/2026; não são o limite oficial da Prefeitura nem cadastro oficial. Fatos da cidade: IBGE (Censo 2022), Prefeitura de Boa Vista (Plano Diretor) e reportagens citadas na base de conhecimento do Paulus.",
   "cidade": {
-    "nome": "Boa Vista", "uf": "Roraima",
-    "pop": 413486, "domicilios": 133020, "areaKm2": 5687.037, "perimetroUrbanoPct": 9,
-    "pop1980": 52614, "pop1991": 120157, "pop2000": 197098, "pop2007": 246444,
-    "rio": "rio Branco", "plano": "plano urbanístico de 1944, do engenheiro Darcy Aleixo Derenusson (projeto elaborado entre 1944 e 1946)"
+    "nome": "Boa Vista",
+    "uf": "Roraima",
+    "pop": 413486,
+    "domicilios": 133020,
+    "areaKm2": 5687.037,
+    "perimetroUrbanoPct": 9,
+    "pop1980": 52614,
+    "pop1991": 120157,
+    "pop2000": 197098,
+    "pop2007": 246444,
+    "rio": "rio Branco",
+    "plano": "plano urbanístico de 1944, do engenheiro Darcy Aleixo Derenusson (projeto elaborado entre 1944 e 1946)",
+    "fatos": [
+      [
+        "Domicílios ocupados e vagos (2022)",
+        "119.011 ocupados e 9.461 vagos (de 133.020)"
+      ],
+      [
+        "Moradores por domicílio",
+        "3,39 em 2022 (era 3,10 em 2010)"
+      ],
+      [
+        "Crescimento 2010 a 2022",
+        "45,53%, cerca de 3,17% ao ano"
+      ],
+      [
+        "Estimativa do IBGE para 2025",
+        "485.477 habitantes"
+      ],
+      [
+        "Indígenas no município (Censo 2022)",
+        "20.410, o maior número absoluto de Roraima"
+      ],
+      [
+        "Mulheres e homens (setores urbanos, malha preliminar)",
+        "201.182 e 192.936"
+      ],
+      [
+        "Uso do território do município",
+        "urbano ~9%; terras indígenas 24,77%; rural e rios 45,08%; assentamentos 11,00%"
+      ],
+      [
+        "Imóveis no cadastro do IPTU (2023)",
+        "119.616, dos quais 40.906 territoriais (cerca de 34%)"
+      ],
+      [
+        "Vetores de expansão (Plano Diretor)",
+        "oeste (principal), leste (além do Cauamé) e norte (Said Salomão, Monte Cristo, Pedra Pintada)"
+      ]
+    ]
   },
   "notas": {
     "Centro": "É o coração do plano em leque: dele se irradiam as avenidas. Reúne, em volta do Centro Cívico, o Palácio do Governo, a Assembleia Legislativa e o Tribunal de Justiça. Foi um dos cinco primeiros bairros da cidade.",
@@ -25,6 +71,101 @@
     "Caranã": "O nome vem do igarapé Caranã (\"falso buriti\", em macuxi).",
     "Said Salomão": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte.",
     "Monte Cristo": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte.",
-    "Pedra Pintada": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte."
-  }
+    "Pedra Pintada": "O diagnóstico do Plano Diretor situa Said Salomão, Monte Cristo e Pedra Pintada mais ao norte.",
+    "Estados": "Fica sob a zona de ruído do aeroporto: a Lei 1.232/2010 limita a altura dos prédios no bairro (a regra vale também para Aeroporto, Jardim Floresta, Paraviana e parte do Caçari).",
+    "Paraviana": "Fica sob a zona de ruído do aeroporto: a Lei 1.232/2010 limita a altura dos prédios no bairro (a regra vale também para Aeroporto, Estados, Jardim Floresta e parte do Caçari).",
+    "Jardim Floresta": "Fica sob a zona de ruído do aeroporto: a Lei 1.232/2010 limita a altura dos prédios no bairro (a regra vale também para Aeroporto, Estados, Paraviana e parte do Caçari).",
+    "Liberdade": "Começou a se formar depois de 1990, já na fase em que a cidade avançava para o oeste."
+  },
+  "fontefatos": "Fatos da cidade: IBGE (Censo 2022), Prefeitura de Boa Vista (diagnóstico do Plano Diretor) e o diagnóstico socioterritorial por setor censitário (13/10/2026), tirados da base de conhecimento do Paulus.",
+  "zonas": [
+    {
+      "nome": "Centro",
+      "info": "4.858 moradores em 2000, tratado à parte pelo Plano Diretor de 1991",
+      "bairros": [
+        "Centro"
+      ]
+    },
+    {
+      "nome": "Zona Norte",
+      "info": "6 bairros e 21.305 moradores em 2000",
+      "bairros": [
+        "31 de Março",
+        "Aeroporto",
+        "Aparecida",
+        "Estados",
+        "Paraviana",
+        "São Francisco"
+      ]
+    },
+    {
+      "nome": "Zona Sul",
+      "info": "5 bairros e 13.033 moradores em 2000",
+      "bairros": [
+        "13 de Setembro",
+        "Calungá",
+        "Distrito Industrial",
+        "Marechal Rondon",
+        "São Vicente"
+      ]
+    },
+    {
+      "nome": "Zona Leste",
+      "info": "4.641 moradores em 2000 (o 5 de Outubro entra depois); o Caçari tinha a maior renda média da cidade",
+      "bairros": [
+        "Caçari",
+        "Canarinho",
+        "São Pedro"
+      ]
+    },
+    {
+      "nome": "Zona Oeste",
+      "info": "33 bairros e 152.062 moradores em 2000; Mecejana e Pricumã tinham as maiores rendas da zona",
+      "bairros": [
+        "Asa Branca",
+        "Alvorada",
+        "Professora Araceli Souto Maior",
+        "Bela Vista",
+        "Buritis",
+        "Caimbé",
+        "Cambará",
+        "Caranã",
+        "Cauamé",
+        "Centenário",
+        "Cinturão Verde",
+        "Equatorial",
+        "Senador Hélio Campos",
+        "Jardim Caranã",
+        "Jardim Primavera",
+        "Jardim Floresta",
+        "Jardim Tropical",
+        "Jóquei Clube",
+        "Liberdade",
+        "Mecejana",
+        "Nova Canaã",
+        "Nova Cidade",
+        "Operário",
+        "Pintolândia",
+        "Piscicultura",
+        "Pricumã",
+        "Raiar do Sol",
+        "Sílvio Botelho",
+        "Silvio Leite",
+        "Santa Luzia",
+        "Santa Tereza",
+        "Tancredo Neves",
+        "União"
+      ]
+    },
+    {
+      "nome": "Bairro novo (fora da tabela do Censo 2000)",
+      "info": "bairros mais novos, que a tabela do Censo 2000 não traz",
+      "bairros": [
+        "Doutor Airton Rocha",
+        "Laura Moreira",
+        "Murilo Teixeira Cidade",
+        "Cidade Satélite"
+      ]
+    }
+  ]
 }

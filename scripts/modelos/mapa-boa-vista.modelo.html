@@ -345,7 +345,8 @@
         <button class="btn opcao" data-metrica="dpop" aria-pressed="false"><b>Moradores por km²</b><span>Quão adensado é o bairro</span></button>
         <button class="btn opcao" data-metrica="dom" aria-pressed="false"><b>Domicílios</b><span>Total de domicílios do bairro</span></button>
         <button class="btn opcao" data-metrica="ocup" aria-pressed="false"><b>Domicílios ocupados</b><span>Domicílios particulares com gente morando</span></button>
-        <button class="btn opcao" data-metrica="mpd" aria-pressed="false"><b>Moradores por domicílio</b><span>Tamanho médio das casas, em pessoas</span></button></div>
+        <button class="btn opcao" data-metrica="mpd" aria-pressed="false"><b>Moradores por domicílio</b><span>Tamanho médio das casas, em pessoas</span></button>
+        <button class="btn opcao" data-metrica="vagos" aria-pressed="false"><b>% sem moradores fixos</b><span>Domicílios vagos, de uso ocasional ou coletivos</span></button></div>
       <div class="cgrupo"><h3>Quem mora no bairro <span>· Censo 2022, IBGE</span></h3>
         <button class="btn opcao" data-metrica="c14" aria-pressed="false"><b>% de crianças (0 a 14 anos)</b><span>Parte da população com 0 a 14 anos</span></button>
         <button class="btn opcao" data-metrica="i60" aria-pressed="false"><b>% de idosos (60 anos ou mais)</b><span>Parte da população com 60 anos ou mais</span></button>
@@ -353,7 +354,10 @@
         <button class="btn opcao" data-metrica="alf" aria-pressed="false"><b>% alfabetizados</b><span>Pessoas de 15 anos ou mais que sabem ler e escrever</span></button>
         <button class="btn opcao" data-metrica="ppp" aria-pressed="false"><b>% pretas e pardas</b><span>Parte da população que se declarou preta ou parda</span></button>
         <button class="btn opcao" data-metrica="indig" aria-pressed="false"><b>Pessoas indígenas</b><span>Quantas pessoas se declararam de cor ou raça indígena</span></button>
-        <button class="btn opcao" data-metrica="pindig" aria-pressed="false"><b>% indígenas</b><span>Parte da população que se declarou indígena</span></button></div>
+        <button class="btn opcao" data-metrica="pindig" aria-pressed="false"><b>% indígenas</b><span>Parte da população que se declarou indígena</span></button>
+        <button class="btn opcao" data-metrica="pbranca" aria-pressed="false"><b>% brancas</b><span>Parte da população que se declarou branca</span></button>
+        <button class="btn opcao" data-metrica="env" aria-pressed="false"><b>Envelhecimento</b><span>Idosos (60+) para cada 100 crianças (0 a 14)</span></button>
+        <button class="btn opcao" data-metrica="rdep" aria-pressed="false"><b>Razão de dependência</b><span>Crianças e idosos para cada 100 pessoas de 15 a 59 anos</span></button></div>
       <div class="cgrupo"><h3>Água, esgoto e lixo <span>· Censo 2022, IBGE</span></h3>
         <button class="btn opcao" data-metrica="agua" aria-pressed="false"><b>% com água da rede</b><span>Domicílios que usam a rede geral de distribuição</span></button>
         <button class="btn opcao" data-metrica="esg" aria-pressed="false"><b>% com esgoto na rede</b><span>Esgoto na rede geral ou em fossa ligada à rede</span></button>
@@ -436,7 +440,10 @@ M.forEach((m) => {
   const ib = IBGE[m.id]; m.pop = ib ? ib[0] : null; m.dom = ib ? ib[1] : null; m.areaIbge = ib ? ib[2] : null; m.dpop = ib ? ib[0] / ib[2] : null;
   const ix = IBGE_IND[m.id]; m.ind = ix || null; ["c14", "i60", "rsex", "alf", "agua", "esg", "lixo", "obit"].forEach((k, j) => { m[k] = ix ? ix[j] : null; });
   const oc = IBGE_OCUP[m.id]; m.ocup = oc ? oc[0] : null; m.mpd = oc ? oc[1] : null;
-  const rc = IBGE_COR[m.id], rt = rc ? rc.reduce((a, b) => a + b, 0) : 0; m.raca = rc || null; m.indig = rc ? rc[4] : null; m.pIndig = rc ? 100 * rc[4] / rt : null; m.pPP = rc ? 100 * (rc[1] + rc[3]) / rt : null;   // densidade com a área do IBGE, não a do contorno do OSM
+  m.vagos = m.dom != null && m.ocup != null && m.dom > 0 ? Math.max(0, 100 * (m.dom - m.ocup) / m.dom) : null;   // domicílios sem moradores fixos: vagos, de uso ocasional ou coletivos
+  m.env = ix && ix[0] > 0 ? 100 * ix[1] / ix[0] : null;                                                         // idosos (60+) por 100 crianças (0 a 14)
+  m.rdep = ix && ix[0] + ix[1] < 100 ? 100 * (ix[0] + ix[1]) / (100 - ix[0] - ix[1]) : null;                    // (0 a 14 + 60+) por 100 pessoas de 15 a 59
+  const rc = IBGE_COR[m.id], rt = rc ? rc.reduce((a, b) => a + b, 0) : 0; m.raca = rc || null; m.indig = rc ? rc[4] : null; m.pIndig = rc ? 100 * rc[4] / rt : null; m.pPP = rc ? 100 * (rc[1] + rc[3]) / rt : null; m.pBr = rc && rt ? 100 * rc[0] / rt : null;   // densidade com a área do IBGE, não a do contorno do OSM
   m.eq = m.eq || []; m.eqc = {}; m.eq.forEach((e) => { m.eqc[e[1]] = (m.eqc[e[1]] || 0) + 1; });
   m.h = 0.05; m.ht = 0.05; m.lift = 0; m.glow = 0; m.dim = 1; m.cor = [0.29, 0.32, 0.38]; m.corAlvo = m.cor.slice();
 });
@@ -467,6 +474,10 @@ const METRICAS = {
   pindig: { nome: "% de pessoas indígenas (cor ou raça)", curto: "% indígenas", get: (m) => m.pIndig, fmt: (v) => nd(v, 1) + "%", esc: "raiz", sem: "sem dado do IBGE para este contorno" },
   ocup:   { nome: "Domicílios ocupados (Censo 2022)", curto: "domicílios ocupados", get: (m) => m.ocup, fmt: (v) => nf(v) + (v === 1 ? " domicílio ocupado" : " domicílios ocupados"), esc: "raiz", sem: "sem dado do IBGE para este contorno" },
   mpd:    { nome: "Moradores por domicílio (Censo 2022)", curto: "moradores por domicílio", get: (m) => m.mpd, fmt: (v) => nd(v, 1) + " moradores", esc: "raiz", sem: "sem dado do IBGE para este contorno" },
+  vagos:  { nome: "% de domicílios sem moradores fixos (Censo 2022)", curto: "% sem moradores fixos", get: (m) => m.vagos, fmt: (v) => nd(v, 1) + "%", esc: "raiz", sem: "sem dado do IBGE para este contorno" },
+  env:    { nome: "Idosos por 100 crianças (índice de envelhecimento)", curto: "idosos por 100 crianças", get: (m) => m.env, fmt: (v) => nd(v, 0) + " idosos por 100 crianças", esc: "raiz", sem: "sem dado do IBGE para este contorno" },
+  rdep:   { nome: "Razão de dependência (0 a 14 e 60+ por 100 de 15 a 59)", curto: "dependentes por 100 de 15 a 59", get: (m) => m.rdep, fmt: (v) => nd(v, 0) + " por 100 pessoas de 15 a 59 anos", esc: "raiz", sem: "sem dado do IBGE para este contorno" },
+  pbranca:{ nome: "% de pessoas brancas (cor ou raça)", curto: "% brancas", get: (m) => m.pBr, fmt: (v) => nd(v, 1) + "%", esc: "raiz", sem: "sem dado do IBGE para este contorno" },
   c14: { nome: "% de crianças de 0 a 14 anos (Censo 2022)", curto: "% de 0 a 14 anos", get: (m) => m.c14, fmt: (v) => nd(v, 1) + "%", esc: "raiz", sem: "sem dado do IBGE para este contorno" },
   i60: { nome: "% de pessoas com 60 anos ou mais (Censo 2022)", curto: "% de 60 anos ou mais", get: (m) => m.i60, fmt: (v) => nd(v, 1) + "%", esc: "raiz", sem: "sem dado do IBGE para este contorno" },
   rsex: { nome: "Homens por 100 mulheres (Censo 2022)", curto: "homens por 100 mulheres", get: (m) => m.rsex, fmt: (v) => nd(v, 0) + " homens por 100 mulheres", esc: "raiz", sem: "sem dado do IBGE para este contorno" },
@@ -492,7 +503,7 @@ function maxMetrica(k) { let mx = 0; M.forEach((m) => { const v = METRICAS[k].ge
 function minMetrica(k) { let mn = Infinity; M.forEach((m) => { const v = METRICAS[k].get(m); if (v != null && v < mn) mn = v; }); return mn; }
 // Taxas que ficam todas na mesma faixa estreita (ex.: 94% a 99% de alfabetizados) usam a escala do MENOR ao MAIOR valor;
 // senão todos os bairros pareceriam iguais. Contagens e densidades começam no zero (raiz quadrada, para os bairros pequenos aparecerem).
-const ESC_MIN = new Set(["mpd", "c14", "rsex", "alf", "agua", "lixo", "ppp"]);
+const ESC_MIN = new Set(["mpd", "c14", "rsex", "alf", "agua", "lixo", "ppp", "rdep", "pbranca"]);
 function norm(k, v) {
   if (v == null) return null;
   if (k === "meus") return normMeus(v);
@@ -1268,6 +1279,8 @@ function htmlFicha() {
       + dado("Moradores nos bairros do mapa (IBGE)", nf(M.reduce((a, x) => a + (x.pop || 0), 0)) + " de " + nf(CIDADE.pop) + " no município", true)
       + dado("Lugares ligados a um bairro com contorno", nf(DADOS.ligados) + " de " + nf(DADOS.totalLugares), true)
       + dado("Equipamentos do diretório ligados a um bairro", nf(DADOS.eqLigados) + " de " + nf(DADOS.eqTotal), true) + "</div>"
+      + (CIDADE.fatos ? "<h3>Boa Vista em números</h3><div class=\"grade\">" + CIDADE.fatos.map((f) => dado(esc(f[0]), esc(f[1]), true)).join("") + '</div><div class="nota">' + esc(DADOS.fontefatos || "") + "</div>" : "")
+      + (DADOS.zonas && DADOS.zonas.length ? "<h3>Zonas históricas</h3>" + DADOS.zonas.map((z) => '<div class="nota"><b>' + esc(z.nome) + "</b>: " + esc(z.info) + ". No mapa: " + esc(z.bairros.join(", ")) + (z.semContorno && z.semContorno.length ? ". Sem contorno aqui: " + esc(z.semContorno.join(", ")) : "") + ".</div>").join("") + '<div class="nota">Divisão do Plano Diretor de 1991; o número de moradores é de 2000, sem valor atual. O diagnóstico recente do Plano Diretor usa outro critério (cinco regiões).</div>' : "")
       + '<div class="nota">O mapa mostra só a parte urbana que tem contorno no OpenStreetMap. ' + nf(DADOS.soltos) + " lugares estão em loteamentos, conjuntos ou na zona rural, sem contorno próprio, e por isso não aparecem em nenhum bairro. Fora do quadro, não desenhado: " + esc(DADOS.foraDoQuadro.join(", ")) + ".</div>"
       + '<h3>Como usar</h3><p>Toque ou clique num bairro para abrir a ficha. Na caixa <b>Destacar no mapa</b> (ou na tecla <b>/</b>) digite <b>CRAS</b>, <b>CREAS</b> ou <b>abrigos</b>: os bairros que têm essas unidades sobem e acendem. Troque o que a altura e a cor mostram em <b>Mostrar no mapa</b>, no alto. Em <b>Equipamentos públicos</b> (nessa lista ou na aba <b>Equip.</b>) a altura mostra as unidades de cada bairro, e a lista traz nome e endereço. Na aba <b>Dados</b> você pode <b>soltar uma tabela</b> (.xlsx ou .csv) em cima do mapa e ver os valores por bairro. Na aba <b>Lições</b> há um roteiro guiado e, em <b>Desafio</b>, perguntas e um jogo de achar o bairro no mapa.</p>'
       + '<div class="aviso">' + esc(DADOS.fonte) + " " + esc(AVISO_OSM) + " " + esc(AVISO_IBGE) + " Só contagem por bairro: não há dado de pessoa, família nem endereço de residência.</div>";
@@ -1280,6 +1293,8 @@ function htmlFicha() {
     + dado("Equipamentos no diretório", m.eq.length ? nf(m.eq.length) : "nenhum ligado", true)
     + (m.raca ? dado("Cor ou raça (autodeclaração): branca · preta · amarela · parda · indígena", m.raca.map((x) => nd(100 * x / m.raca.reduce((a, b) => a + b, 0), 1) + "%").join(" · "), true) + dado("Pessoas indígenas", nf(m.indig)) + dado("Pretas e pardas", nf(m.raca[1] + m.raca[3])) : "")
     + (m.pop != null ? dado("Moradores (Censo 2022)", nf(m.pop)) + dado("Domicílios", nf(m.dom)) + dado("Habitantes por km²", nf(m.dpop)) + (m.ocup != null ? dado("Domicílios ocupados", nf(m.ocup)) : "") + (m.ind ? dado("Crianças (0 a 14 anos)", nd(m.c14, 1) + "%") + dado("60 anos ou mais", nd(m.i60, 1) + "%") + dado("Alfabetizados (15+)", nd(m.alf, 1) + "%") + dado("Água da rede geral", nd(m.agua, 1) + "%") + dado("Esgoto ligado à rede", nd(m.esg, 1) + "%") + dado("Lixo coletado", nd(m.lixo, 1) + "%") : "") + dado("Moradores por domicílio ocupado", nd(m.mpd != null ? m.mpd : m.pop / m.dom, 1)) + (m.eq.length ? dado("Habitantes por equipamento", nf(m.pop / m.eq.length), true) : "") : dado("Censo 2022 (IBGE)", "sem dado para este contorno", true));
+  h += (m.vagos != null ? dado("Domicílios sem moradores fixos", nd(m.vagos, 1) + "%") : "") + (m.env != null ? dado("Idosos por 100 crianças", nd(m.env, 0)) : "")
+    + (m.rdep != null ? dado("Dependentes (0 a 14 e 60+) por 100 de 15 a 59", nd(m.rdep, 0), true) : "") + (m.zona ? dado("Zona (divisão histórica, Censo 2000)", esc(m.zona), true) : "");
   h += "</div>";
   if (v != null && !["meus", "razao"].includes(metrica)) { const vs = M.map((x) => k.get(x)).filter((x) => x != null), pos = vs.filter((x) => x > v).length + 1; h += '<div class="nota">' + pos + "º de " + vs.length + " bairros com valor em «" + esc(k.curto) + "» (1º = maior).</div>"; }
   if (m.areaIbge != null) { const q = m.areaKm2 / m.areaIbge; if (q < 0.8 || q > 1.25) h += '<div class="nota">Atenção: o contorno deste mapa (OpenStreetMap) tem ' + nd(m.areaKm2, 1) + " km², e o bairro do IBGE tem " + nd(m.areaIbge, 1) + " km². Os contornos não coincidem, então a altura no mapa e o desenho podem não representar o limite oficial. Os moradores são os do bairro do IBGE, e os habitantes por km² usam a área do IBGE.</div>"; }
@@ -1287,6 +1302,11 @@ function htmlFicha() {
     const rs = m.raca.reduce((a, b) => a + b, 0);
     if (Math.abs(m.pop - rs) / m.pop > 0.05) h += '<div class="alerta"><b>Confira estes números no IBGE.</b> Aqui o bairro tem ' + nf(m.pop) + " moradores, mas a soma por cor ou raça dá " + nf(rs)
       + (m.ocup != null && m.mpd != null ? ", e " + nf(m.ocup) + " domicílios ocupados com " + nd(m.mpd, 1) + " moradores cada dão cerca de " + nf(m.ocup * m.mpd) : "") + ". Os dados do bairro podem estar misturados com os de outro contorno.</div>";
+  }
+  if (m.pop != null) {                                                            // posição do bairro entre os que têm dado, em cada camada
+    const pos = (k) => { const v = METRICAS[k].get(m); if (v == null) return null; const vs = M.map((x) => METRICAS[k].get(x)).filter((x) => x != null); return [vs.filter((x) => x > v).length + 1, vs.length]; };
+    const it = [["pop", "moradores"], ["dpop", "habitantes por km²"], ["c14", "crianças (%)"], ["i60", "idosos (%)"], ["vagos", "sem moradores fixos (%)"], ["alf", "alfabetizados (%)"], ["esg", "esgoto na rede (%)"]].map(([k, r]) => { const p = pos(k); return p ? r + ": " + p[0] + "º de " + p[1] : null; }).filter(Boolean);
+    if (it.length) h += "<h3>Posição entre os bairros</h3><div class=\"nota\">" + esc(it.join(" · ")) + " (1º = maior valor).</div>";
   }
   h += htmlDestBairro(m) + htmlEqBairro(m);
   if (m.n) {
@@ -2172,6 +2192,7 @@ const LICOES = [
   { t: "Densidade de lugares", m: "dens", s: null, x: () => { const d = maiorPor((m) => m.dens); return "Lugares por km² é o número de lugares dividido pela área do contorno. O maior é " + d.nome + ", com " + nd(d.dens, 1) + " por km². Bairro pequeno com muita coisa mapeada fica alto aqui, mesmo sem ser o maior em lugares." } },
   { t: "Saúde e escola", m: "saude", s: null, x: () => { const s = maiorPor((m) => m.saude), e = maiorPor((m) => m.educ); return "Em saúde, " + s.nome + " lidera os lugares mapeados (" + nf(s.saude) + "); em escolas e creches, " + e.nome + " (" + nf(e.educ) + "). Alterne os botões Saúde e Escolas. Lembre: o mapa é colaborativo, então diferença pequena pode ser só falta de registro." } },
   { t: "A cidade que cresceu", m: "tot", s: "asa-branca", x: () => "Boa Vista tinha " + nf(CIDADE.pop1980) + " habitantes em 1980, " + nf(CIDADE.pop2000) + " em 2000 e " + nf(CIDADE.pop) + " em 2022. Os cinco primeiros bairros foram Centro, Porto da Olaria, São Francisco, São Pedro e Caimbé; depois a cidade avançou para o oeste (Asa Branca nasceu em 1982, Santa Tereza em 1989). A corrida do ouro (1987 a 1990) puxou a migração." },
+  { t: "Quem mora onde", m: "env", s: null, x: () => { const e = M.filter((m) => m.env != null).sort((a, b) => b.env - a.env), v = M.filter((m) => m.vagos != null).sort((a, b) => b.vagos - a.vagos); return "Nos " + e.length + " bairros com dado do IBGE, o maior índice de envelhecimento é o de " + e[0].nome + " (" + nd(e[0].env, 0) + " idosos por 100 crianças) e o menor é o de " + e[e.length - 1].nome + " (" + nd(e[e.length - 1].env, 0) + "). A maior parte de domicílios sem moradores fixos (vagos, de uso ocasional ou coletivos) está em " + v[0].nome + " (" + nd(v[0].vagos, 1) + "%). Troque a camada em «Quem mora no bairro» e em «População e moradia» e compare: bairro mais antigo costuma ter mais idosos; bairro novo, mais crianças."; } },
   { t: "Onde estão as unidades", m: "equip", s: null, x: () => { const e = maiorPor((m) => m.eq.length || null), k = maiorPor((m) => (m.eq.length ? m.eq.length / m.areaKm2 : null)); return "O diretório público do Paulus tem " + nf(DADOS.eqTotal) + " unidades e serviços; " + nf(DADOS.eqLigados) + " estão ligados a um bairro do mapa. " + e.nome + " reúne mais (" + nf(e.eq.length) + ")" + (k === e ? ", e também lidera por km² (" + nd(k.eq.length / k.areaKm2, 1) + ")" : ", mas por km² o destaque é " + k.nome + " (" + nd(k.eq.length / k.areaKm2, 1) + ")") + ". Na aba Equip. escolha um tipo, como Saúde ou Assistência social, e compare. Bairro cinza não quer dizer bairro sem serviço: o diretório não é completo."; } },
   { t: "Onde estão CRAS e CREAS", m: "equip", s: null, d: "CRAS, CREAS", x: () => { const r = dtCalcular(M, DADOS.eqSem, DADOS.eqGrupos, "CRAS, CREAS"), a = r.cont[0], b = r.cont[1]; return "No diretório, os CRAS (porta de entrada da proteção social básica) são " + nf(a.u) + ", em " + nf(a.b) + " bairros; os CREAS (proteção social especial) são " + nf(b.u) + ", em " + nf(b.b) + ". No mapa, cada tipo tem uma cor e o bairro com os dois fica em branco-lilás. Digite outro tipo na caixa Destacar, como abrigos, CAPS ou UBS, e compare. Atenção: a unidade do bairro vizinho pode atender você; quem pertence a qual CRAS é definido pelo território oficial de cada unidade, que este mapa não traz."; } },
   { t: "Para o serviço", m: "social", s: null, x: () => "O diagnóstico do Plano Diretor descreve a região oeste como a de urbanização mais extensa, com conjuntos habitacionais e maior concentração de famílias de baixa renda. Veja o botão Assist. social: só " + nf(M.reduce((s, m) => s + (m.social || 0), 0)) + " lugares aparecem no mapa. Para endereço e telefone de unidades, use o diretório do Argo; este mapa é só ponto de partida." }
