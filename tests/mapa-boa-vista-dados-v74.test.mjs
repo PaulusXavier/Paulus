@@ -19,12 +19,16 @@ test('mapa de Boa Vista v0.74: zonas históricas ligadas só pelo nome inteiro',
 });
 
 test('mapa de Boa Vista v0.74: novas camadas no arquivo montado e nas ordens em português', () => {
-  for (const k of ['vagos', 'env', 'rdep', 'pbranca']) {
+  for (const k of ['vagos', 'env', 'rdep', 'pbranca', 'zona']) {
     assert.ok(html.includes('data-metrica="' + k + '"'), k + ' sem botão');
     assert.ok(html.includes('  ' + k + ':'), k + ' sem definição');
   }
-  for (const [frase, camada] of [['mostre o envelhecimento', 'env'], ['mostre os domicílios vagos', 'vagos'], ['mostre a razão de dependência', 'rdep'], ['mostre as pessoas brancas', 'pbranca']]) {
+  for (const [frase, camada] of [['mostre o envelhecimento', 'env'], ['mostre os domicílios vagos', 'vagos'], ['mostre a razão de dependência', 'rdep'], ['mostre as pessoas brancas', 'pbranca'], ['mostre as zonas', 'zona']]) {
     const r = interpretarOrdem(frase, { bairros: [{ nome: 'Centro', id: 'centro' }] }).acoes;
     assert.ok(JSON.stringify(r).includes(camada), frase + ' -> ' + JSON.stringify(r));
   }
+});
+
+test('mapa de Boa Vista v0.76: legenda de zonas isola uma zona (botões, sem rede)', () => {
+  assert.ok(html.includes('button class="sd zsel"') && html.includes('ZONA_SEL'));
 });
