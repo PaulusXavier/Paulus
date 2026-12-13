@@ -278,6 +278,17 @@
     .legenda .qual.vazio { font-size: .875rem; }
     .legenda .sd { margin-top: 2px; }
   }
+  @media (max-width: 1400px) and (min-width: 821px) {                        /* tela média: as ferramentas viram um botão com janela, em vez de três linhas sobre o mapa */
+    #bFerr { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 16px; margin-left: auto; }
+    .ferr { display: none; position: fixed; right: 10px; top: 70px; flex: none; flex-direction: column; align-items: stretch; justify-content: flex-start; width: max-content; max-width: calc(100vw - 20px); z-index: 46; padding: 10px; gap: 8px; }
+    .ferr.aberto { display: flex; }
+    .ferr .seg { flex-wrap: wrap; }
+    .ferr .seg + .seg { padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--linha); }
+    .ferr label.alt { flex: 1 1 auto; justify-content: space-between; }
+    .ferr input[type=range] { width: 120px; }
+    #dest .dtit { display: none; }
+    #dest:not(:focus-within):has(.dres:empty) .dchips { display: none; }   /* Destacar recolhida até receber o foco: não cobre o noroeste da cidade */
+  }
   @media (max-height: 720px) and (min-width: 821px) {                        /* notebook baixo: legenda enxuta e caixa Destacar recolhida até receber o foco */
     .legenda .ler, .legenda details { display: none; }
     .legenda { padding-top: 8px; padding-bottom: 9px; }
@@ -626,7 +637,50 @@ function limitaCam() {
 }
 
 // ------------------------------------------------------------------ geometria: topo (triangulado), paredes e fita do contorno
-function triangular(pts) {                                                         // anel anti-horário -> triângulos (orelhas)
+// <<GEOM-PURA
+const igualPt = (p, q) => Math.abs(p[0] - q[0]) < 1e-9 && Math.abs(p[1] - q[1]) < 1e-9;
+function areaAnel(r) { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return Math.abs(s) / 2; }
+function dentroDoAnel(p, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { if ((r[i][1] > p[1]) !== (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; } return c; }
+function cruzaProprio(a, b, c, d) {                                                // os segmentos ab e cd se cruzam de verdade (não só se tocam nas pontas)?
+  if (igualPt(a, c) || igualPt(a, d) || igualPt(b, c) || igualPt(b, d)) return false;
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return o(c, d, a) * o(c, d, b) < 0 && o(a, b, c) * o(a, b, d) < 0;
+}
+function ligarFuro(fora, furo) {                                                   // costura um furo (horário) no anel de fora (anti-horário) por uma ponte; se não achar ponte limpa, devolve o anel intacto
+  let fi = 0; furo.forEach((p, i) => { if (p[0] > furo[fi][0]) fi = i; });
+  const a = furo[fi], cand = fora.map((p, j) => [Math.hypot(p[0] - a[0], p[1] - a[1]), j]).sort((x, y) => x[0] - y[0]);
+  for (const [, j] of cand) {
+    const b = fora[j]; let ok = true;
+    for (let i = 0; i < fora.length && ok; i++) if (cruzaProprio(a, b, fora[i], fora[(i + 1) % fora.length])) ok = false;
+    for (let i = 0; i < furo.length && ok; i++) if (cruzaProprio(a, b, furo[i], furo[(i + 1) % furo.length])) ok = false;
+    if (!ok) continue;
+    const meio = furo.slice(fi).concat(furo.slice(0, fi)).concat([furo[fi]]);
+    return fora.slice(0, j + 1).concat(meio, [fora[j]], fora.slice(j + 1));
+  }
+  return fora;
+}
+function costurarFuros(pts, furos) {                                               // costura todos os furos de uma parte, do mais à direita para o mais à esquerda; devolve o anel costurado e os furos que entraram
+  let topo = pts; const usados = [];
+  furos.filter((fr) => fr.length >= 3).sort((x, y) => Math.max(...y.map((p) => p[0])) - Math.max(...x.map((p) => p[0]))).forEach((fr) => {
+    const r = ligarFuro(topo, fr); if (r !== topo) { topo = r; usados.push(fr); }
+  });
+  return { topo: topo, usados: usados };
+}
+function achaFuros(lista) {                                                        // enclave = anel inteiro dentro de um anel maior de outro bairro: vira furo no bairro de fora
+  lista.forEach((m) => { m.furos = []; });
+  lista.forEach((e) => e.partesP.forEach((re) => {
+    const ae = areaAnel(re);
+    lista.forEach((h) => {
+      if (h === e) return;
+      h.partesP.forEach((rh, k) => {
+        if (areaAnel(rh) <= ae || !re.every((q) => dentroDoAnel(q, rh))) return;
+        if (re.some((q, i) => { const q2 = re[(i + 1) % re.length]; return rh.some((_, j) => cruzaProprio(q, q2, rh[j], rh[(j + 1) % rh.length])); })) return;
+        h.furos.push({ de: e, parte: k, anel: re.slice().reverse() });            // furo em sentido horário
+      });
+    });
+  }));
+}
+function triangular(pts) {                                                         // anel anti-horário -> triângulos (orelhas); aceita vértices repetidos (ponte de um furo)
   const idx = pts.map((_, i) => i), out = [];
   const cruz = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
   const dentro = (p, a, b, c) => cruz(a, b, p) > -1e-12 && cruz(b, c, p) > -1e-12 && cruz(c, a, p) > -1e-12;
@@ -638,7 +692,7 @@ function triangular(pts) {                                                      
       const a = pts[ia], b = pts[ib], c = pts[ic];
       if (cruz(a, b, c) <= 1e-12) continue;
       let ok = true;
-      for (let k = 0; k < idx.length; k++) { const q = idx[k]; if (q === ia || q === ib || q === ic) continue; if (dentro(pts[q], a, b, c)) { ok = false; break; } }
+      for (let k = 0; k < idx.length; k++) { const q = idx[k]; if (q === ia || q === ib || q === ic) continue; const pq = pts[q]; if (igualPt(pq, a) || igualPt(pq, b) || igualPt(pq, c)) continue; if (dentro(pq, a, b, c)) { ok = false; break; } }
       if (!ok) continue;
       out.push(ia, ib, ic); idx.splice(i, 1); achou = true; break;
     }
@@ -647,14 +701,12 @@ function triangular(pts) {                                                      
   if (idx.length === 3) out.push(idx[0], idx[1], idx[2]);
   return out;
 }
+// GEOM-PURA>>
 function geometria(m) {
   const V = [], T = [], Wl = [], R = [], RI = [];
-  m.partesP.forEach((p0) => {
-    const pts = p0.filter((p, i) => { const q = p0[(i + p0.length - 1) % p0.length]; return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) > 1e-6; });
-    const n = pts.length; if (n < 3) return;
-    const base = V.length / 6;
-    pts.forEach((p) => V.push(p[0], p[1], 1, 0, 0, 1));
-    triangular(pts).forEach((k) => T.push(base + k));
+  const semRepetido = (p0) => p0.filter((p, i) => { const q = p0[(i + p0.length - 1) % p0.length]; return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) > 1e-6; });
+  const parede = (pts) => {                                                        // paredes e fita do contorno de um anel (o de fora ou um furo)
+    const n = pts.length;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, a = pts[i], b = pts[j], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
       const nx = dy / L, ny = -dx / L, tx = dx / L, ty = dy / L, k0 = V.length / 6, r0 = R.length / 7;
@@ -663,9 +715,18 @@ function geometria(m) {
       R.push(a[0], a[1], 1, -nx, -ny, -tx, -ty, b[0], b[1], 1, -nx, -ny, tx, ty, b[0], b[1], 1, nx, ny, tx, ty, a[0], a[1], 1, nx, ny, -tx, -ty);
       RI.push(r0, r0 + 1, r0 + 2, r0, r0 + 2, r0 + 3);
     }
+  };
+  m.partesP.forEach((p0, k) => {
+    const pts = semRepetido(p0); if (pts.length < 3) return;
+    const { topo, usados } = costurarFuros(pts, (m.furos || []).filter((f) => f.parte === k).map((f) => semRepetido(f.anel)));
+    const base = V.length / 6;
+    topo.forEach((p) => V.push(p[0], p[1], 1, 0, 0, 1));
+    triangular(topo).forEach((q) => T.push(base + q));
+    parede(pts); usados.forEach(parede);
   });
   return { v: new Float32Array(V), i: new Uint16Array(T.concat(Wl)), nTop: T.length, nTot: T.length + Wl.length, r: new Float32Array(R), ri: new Uint16Array(RI) };
 }
+achaFuros(M);
 M.forEach((m) => { m.g = geometria(m); });
 
 // ------------------------------------------------------------------ WebGL: programas e buffers
@@ -964,7 +1025,7 @@ function desenhaContornos() {                                                   
   cr.save(); cr.lineJoin = "round";
   lista.forEach(([m, sel]) => {
     const z = m.h + m.lift + 0.004;
-    m.partesP.forEach((r) => {
+    m.partesP.concat((m.furos || []).map((f) => f.anel)).forEach((r) => {
       cr.beginPath(); let ok = true;
       for (let i = 0; i < r.length; i++) { const p = proj(r[i][0], r[i][1], z); if (p[2] <= 0) { ok = false; break; } if (i) cr.lineTo(p[0], p[1]); else cr.moveTo(p[0], p[1]); }
       if (!ok) return; cr.closePath();
@@ -1352,7 +1413,7 @@ function abrePop(k) {
     if (W > 820) { const r = b.getBoundingClientRect(); el.style.left = Math.max(10, Math.min(r.left, W - el.offsetWidth - 10)) + "px"; el.style.top = (r.bottom + 6) + "px"; el.style.maxHeight = Math.max(240, H - r.bottom - 16) + "px"; }
     else { el.style.top = (TOPO - 0) + "px"; el.style.left = ""; el.style.maxHeight = ""; }
     $("camQ").value = ""; filtraCamadas(""); const on = el.querySelector(".opcao.on"); if (on) on.scrollIntoView({ block: "nearest" });
-  } else if (W <= 820) el.style.top = TOPO + "px";
+  } else if (W <= 820 || (k === "ferr" && W <= 1400)) el.style.top = TOPO + "px";
 }
 function alternaPop(k) { if ($(POPS[k][1]).classList.contains("aberto")) { fechaPop(); } else abrePop(k); }
 $("bCamada").addEventListener("click", () => alternaPop("camadas"));
