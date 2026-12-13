@@ -1,0 +1,109 @@
+/* =====================================================================
+   PAULUS_IA · POLIMENTO (v11) — acabamento sobre o J.A.R.V.I.S.
+   Só pele: nenhum id, classe ou texto mudou. Carregada por último (depois do jarvis.css).
+   Para voltar ao visual anterior, apague o <link rel="stylesheet" href="polimento.css"> do index.html.
+
+   O que ela corrige (medido no app aberto, em 1440×900 e 390×844):
+   1. Letra miúda: rótulos de painel, telemetria e atalhos estavam em 9–11 px, em caixa alta e com muito
+      espaço entre as letras. Agora têm 11,5–13 px, menos espaçamento e mais contraste (HUD mantido).
+   2. Celular: na tela inicial os atalhos cobriam o aviso de privacidade; a conversa agora termina acima
+      da barra de entrada e o núcleo ocupa menos altura quando a tela é baixa.
+   3. Boas-vindas: três sugestões em coluna única no celular e em linha no desktop (antes sobrava uma
+      sozinha na segunda linha); texto sobre fundo escurecido para não brigar com os anéis do HUD.
+   4. Colunas laterais: o fim da coluna ficava escondido atrás da barra de ícones.
+   5. Abas do Apartamento: no celular os nomes se esmagavam uns nos outros; agora rolam de lado.
+   6. Mapa e rotas: ficava bege mesmo com o console escuro; ganhou variante escura (o bege do Anona
+      continua no tema claro).
+   7. Toque: alvos de 44 px em telas de toque; anel de foco visível em todo o app.
+   Respeita "reduzir movimento". Não usa fonte externa.
+   ===================================================================== */
+
+/* ---------- 1. rótulos legíveis (tema escuro) ---------- */
+body:not(.claro) .pt{font-size:12px;letter-spacing:.14em}
+body:not(.claro) .kv div{font-size:13px;letter-spacing:.02em}
+body:not(.claro) .kv dt{font-size:11.5px;letter-spacing:.07em}
+body:not(.claro) .hi .ey{font-size:11.5px;letter-spacing:.18em}
+body:not(.claro) .hi .dt{font-size:12px;letter-spacing:.07em}
+body:not(.claro) .spl{font-size:11px;letter-spacing:.06em;color:#6fb0bf}
+body:not(.claro) kbd{font-size:12px}
+body:not(.claro) #dn{font-size:11.5px;letter-spacing:.1em}
+body:not(.claro) .ls{font-size:12.5px;letter-spacing:.14em}
+body:not(.claro) .hi .ch i{font-size:13px}
+body:not(.claro) #tb button,body:not(.claro) .sug .sgb{font-size:12px;letter-spacing:.06em}
+body:not(.claro) #st{font-size:11.5px;letter-spacing:.14em}
+body:not(.claro) .brand small{font-size:11px;letter-spacing:.12em}
+@media(min-width:821px){
+  body:not(.claro) .hud{font-size:11px;letter-spacing:.1em;color:#6fb8c8}
+}
+body:not(.claro) ::placeholder{color:#6a9fae}
+
+/* ---------- 2 e 3. boas-vindas ---------- */
+/* o texto fica sobre um fundo escurecido: os anéis do HUD continuam à vista, mas não cortam as letras */
+body:not(.claro) .hi{position:relative;isolation:isolate}
+body:not(.claro) .hi::before{
+  content:"";position:absolute;z-index:-1;pointer-events:none;inset:-18px -34px -10px;
+  background:radial-gradient(closest-side,#02070ce6 52%,#02070c99 76%,transparent);
+}
+.hi .sg{display:grid;grid-template-columns:1fr;gap:8px;width:100%}
+.hi .ch{min-height:48px;text-align:left;justify-content:flex-start}
+.hi .ch span{flex:1;min-width:0;text-align:left}
+.hi small{max-width:60ch;line-height:1.5}
+@media(min-width:900px){
+  .hi{width:min(820px,100%)}
+  .hi .sg{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .hi .ch{align-items:center}
+}
+
+/* ---------- 2. celular: a conversa termina acima da barra de entrada ---------- */
+@media(max-width:700px){
+  #log{padding-bottom:calc(var(--barra-h,168px) + 8px)}
+  body.vazio .hi{margin-top:min(206px,52vw)}
+  body.vazio #core{width:min(190px,48vw);height:min(190px,48vw)}
+  .hi small{font-size:12px}
+}
+@media(max-width:700px) and (max-height:900px){
+  body.vazio #core{width:min(150px,40vw);height:min(150px,40vw)}
+  body.vazio .hi{margin-top:min(162px,42vw);gap:4px}
+  .hi h2{font-size:clamp(28px,8vw,36px)}
+}
+
+/* ---------- 4. colunas laterais: não ficam atrás da barra de ícones ---------- */
+.rail{bottom:calc(env(safe-area-inset-bottom,0px) + 84px)}
+
+/* ---------- 5. Apartamento: abas rolam de lado em vez de se esmagar ---------- */
+body .ap-abas button,body .dp-abas button{flex:0 0 auto}
+body .ap-abas{scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+body .ap-abas button{scroll-snap-align:start}
+@media(max-width:700px){
+  body .ap-abas button{padding:0 14px;font-size:14px}
+}
+
+/* ---------- 6. Mapa e rotas: variante escura (o bege do Anona fica para o tema claro) ---------- */
+body:not(.claro) #mp-dialog{
+  --verde:#4fcf8e;--verde-soft:#123023;--paper:#0a1612;--card:#0f1f19;--ink:#e3efe8;
+  --c:#4fcf8e;--c2:#8fe3b8;--t:#e3efe8;--mut:#98b1a6;--a:#e0a73c;--ok:#4fcf8e;--red:#ff7b6e;
+  --bd:rgba(143,227,184,.18);--bd2:rgba(143,227,184,.36);--bg:#0a1612;--bg2:#0f1f19;
+  background-color:#0a1612;
+  background-image:radial-gradient(70% 55% at 4% -8%,rgba(79,207,142,.13),transparent 60%),radial-gradient(65% 50% at 100% -10%,rgba(224,167,60,.10),transparent 60%);
+  color:var(--ink);color-scheme:dark;
+}
+body:not(.claro) #mp-dialog::backdrop{background:#0a1612}
+body:not(.claro) #mapaRotas .mp-status.is-erro{color:#ffb4ab;background:#3a1714}
+body:not(.claro) #mapaRotas .mp-btn:focus-visible,
+body:not(.claro) #mapaRotas .mp-modos button:focus-visible,
+body:not(.claro) #mapaRotas .mp-resultados button:focus-visible,
+body:not(.claro) #mapaRotas .mp-select:focus-visible{outline-color:#4fcf8e99}
+body:not(.claro) #mapaRotas .access-input:focus{box-shadow:0 0 0 3px #4fcf8e40}
+
+/* ---------- 7. toque e foco ---------- */
+@media(pointer:coarse){
+  .hb,#at,#mic{min-width:44px;min-height:44px}
+  #tb button{min-height:40px}
+}
+body:not(.claro) :focus-visible{outline:2px solid var(--c2);outline-offset:2px}
+body.claro :focus-visible{outline:2px solid var(--c);outline-offset:2px}
+.lb input:focus-visible,.qw textarea:focus-visible,#q:focus-visible{outline:none}   /* o anel já está no contêiner */
+
+@media(prefers-reduced-motion:reduce){
+  .hi .ch,.hi .ch:hover{transition:none;transform:none}
+}
