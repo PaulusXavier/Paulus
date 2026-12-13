@@ -209,6 +209,11 @@
   .dchips .btn { flex: none; font-size: .8125rem; padding: 3px 11px; min-height: 34px; white-space: nowrap; }
   .dres { font-size: .875rem; line-height: 1.45; color: var(--text-2); }
   .dres:empty { display: none; }
+  .dnav { display: flex; align-items: center; gap: 6px; }
+  .dnav[hidden] { display: none; }
+  .dnav .btn { flex: none; padding: 3px 14px; min-height: 40px; font-size: 1rem; }
+  .dnav #destTodos { font-size: .8125rem; padding: 3px 11px; }
+  .dnav span { flex: 1; text-align: center; font-size: .8125rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
   .dres .tg { display: inline-flex; align-items: center; gap: 6px; margin: 0 10px 3px 0; color: var(--text); }
   .dres .tg i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
   .destbox { background: rgba(255,202,107,.08); border: 1px solid rgba(255,202,107,.34); border-radius: 12px; padding: 4px 12px 10px; margin: 8px 0 12px; }
@@ -339,6 +344,7 @@
   <div class="dl1"><input type="search" id="destQ" placeholder="CRAS, CREAS, abrigos…" aria-label="Destacar no mapa um tipo de unidade, por exemplo CRAS, CREAS ou abrigos. Separe vários com vírgula." autocomplete="off" spellcheck="false" enterkeyhint="search"><button class="btn" id="destX" hidden title="Tira o destaque (Esc)">Limpar</button></div>
   <div class="dchips" id="destChips" role="group" aria-label="Atalhos de tipo de unidade"></div>
   <div class="dres" id="destRes" aria-live="polite"></div>
+  <div class="dnav" id="destNav" hidden role="group" aria-label="Percorrer os bairros destacados"><button class="btn" id="destAnt" aria-label="Bairro anterior">‹</button><span id="destPos" aria-live="polite"></span><button class="btn" id="destProx" aria-label="Próximo bairro">›</button><button class="btn" id="destTodos" title="Mostra todos os bairros destacados de uma vez">Ver todos</button></div>
 </div>
 
 <aside class="painel glass" id="painel" aria-label="Painel de estudo">
@@ -703,7 +709,7 @@ function ajustar() {
 function definirAlturas(imediato) {
   M.forEach((m) => {
     let t, c;
-    if (DEST.ativo) { const d = DEST.por.get(m.id); t = d ? 0.4 + 0.6 * Math.sqrt(d.n / DEST.max) : 0; c = d ? corDest(d) : CINZA_DEST; }   // destaque: sobem e acendem os bairros com a unidade buscada; o resto fica baixo e apagado
+    if (DEST.ativo) { const d = DEST.por.get(m.id); t = d ? 0.2 + 0.4 * Math.sqrt(d.n / DEST.max) : 0; c = d ? corDest(d) : CINZA_DEST; }   // destaque: sobem e acendem os bairros com a unidade buscada; o resto fica baixo e apagado
     else { t = norm(metrica, METRICAS[metrica].get(m)); c = corDe(t); }
     const th = t == null ? 0 : (!DEST.ativo && ESC_MIN.has(metrica) ? 0.08 + 0.92 * t : t);   // taxa em faixa estreita: o menor ainda tem um pouco de altura
     m.ht = plano ? HMIN : HMIN + (HMAX - HMIN) * exagero * th;
@@ -764,7 +770,12 @@ function desenhaFitas() {                                                       
     gl.uniform1f(u.u_h, m.h + m.lift); gl.uniform1f(u.u_w, pxKm * larg); gl.uniform1f(u.u_bias, 0.0004 * cam.dist + i * 0.000012 * cam.dist); gl.uniform4fv(u.u_c, c);
     gl.drawElements(gl.TRIANGLES, m.g.ri.length, gl.UNSIGNED_SHORT, 0);
   };
-  M.forEach((m, i) => { if (m !== selecionado && m !== sobre) fita(m, i, 0.55, [1, 1, 1, 0.34]); });
+  M.forEach((m, i) => {
+    if (m === selecionado || m === sobre) return;
+    const dd = DEST.ativo ? DEST.por.get(m.id) : null;
+    if (dd) { const c = corDest(dd); fita(m, i, 1.3, [Math.min(1, c[0] / 255 * 1.08), Math.min(1, c[1] / 255 * 1.08), Math.min(1, c[2] / 255 * 1.08), 0.95]); }
+    else fita(m, i, 0.55, [1, 1, 1, DEST.ativo ? 0.2 : 0.34]);
+  });
   if (sobre && sobre !== selecionado) fita(sobre, M.indexOf(sobre), 1.1, [1, 1, 1, 0.95]);
   if (selecionado) fita(selecionado, M.indexOf(selecionado), 1.7, [1, 0.79, 0.42, 1]);
   gl.disable(gl.POLYGON_OFFSET_FILL); gl.depthMask(true);
@@ -802,9 +813,19 @@ function aparece(m, px, py) {                                                   
   }
   return false;
 }
+function pino(x, y, r, cor, txt) {                                                   // pino de mapa: ponta em (x, y), cabeça com a quantidade de unidades
+  const cy = y - r - 5;
+  cr.save(); cr.lineJoin = "round";
+  cr.beginPath(); cr.moveTo(x - r * 0.62, cy + r * 0.72); cr.lineTo(x, y); cr.lineTo(x + r * 0.62, cy + r * 0.72); cr.closePath();
+  cr.fillStyle = cor; cr.lineWidth = 2; cr.strokeStyle = "rgba(7,17,14,0.92)"; cr.stroke(); cr.fill();
+  cr.beginPath(); cr.arc(x, cy, r, 0, 7); cr.stroke(); cr.fill();
+  cr.fillStyle = "#0b1512"; cr.font = "800 " + Math.round(r * (String(txt).length > 2 ? 0.95 : 1.12)) + "px " + FONTE_CV; cr.textAlign = "center"; cr.textBaseline = "middle"; cr.fillText(txt, x, cy + 0.5);
+  cr.restore();
+  return [x - r - 1, cy - r - 1, 2 * r + 2, r * 2 + 7];
+}
 function desenhaRotulos() {
   const bu = posBussola(); rotBoxes = [[bu[0] - 36, bu[1] - 36, 74, 72]];          // reserva o lugar da bússola
-  if (!rotulos) return;
+  if (!rotulos && !DEST.ativo) return;
   const temVis = atualizaVisivel();
   const z = distAjuste / cam.dist, fonte = clamp(11.5 * Math.sqrt(z), 11, 15.5), xmax = XMAX, ymax = YMAX;
   cr.font = "600 " + fonte + "px " + FONTE_CV; cr.textAlign = "center"; cr.textBaseline = "middle";
@@ -812,15 +833,19 @@ function desenhaRotulos() {
   const dd = (m) => (DEST.ativo && DEST.por.has(m.id) ? 1 : 0);
   M.slice().sort((a, b) => (b === selecionado) - (a === selecionado) || (b === sobre) - (a === sobre) || dd(b) - dd(a) || val(b) - val(a) || b.areaKm2 - a.areaKm2).forEach((m) => {
     const dst = DEST.ativo ? DEST.por.get(m.id) : null;
-    const v = numeros && !DEST.ativo ? METRICAS[metrica].get(m) : null, txt = dst ? m.nomeCurto + " · " + dst.n : v == null ? m.nomeCurto : m.nomeCurto + " · " + valorCurto(v);
+    const v = numeros && !DEST.ativo ? METRICAS[metrica].get(m) : null, txt = dst ? m.nomeCurto : v == null ? m.nomeCurto : m.nomeCurto + " · " + valorCurto(v);
     const p = proj(m.rx, m.ry, m.h + m.lift + 0.03); if (p[2] <= 0 || p[0] < 8 || p[0] > xmax || p[1] < TOPO - 4 || p[1] > ymax) return;
     if (temVis && !aparece(m, p[0], p[1])) return;
     const w = cr.measureText(txt).width + 13, h = fonte + 9, box = [p[0] - w / 2, p[1] - h / 2, w, h];
-    if (box[0] < 4 || box[0] + box[2] > xmax + 4) return;                          // o nome nunca fica cortado pela borda
-    if (rotBoxes.some((b) => box[0] < b[0] + b[2] + 2 && box[0] + box[2] > b[0] - 2 && box[1] < b[1] + b[3] + 1 && box[1] + box[3] > b[1] - 1)) return;
-    const emf = m === selecionado || m === sobre;
-    const corT = emf ? "#0b1512" : dst ? rgb(corDest(dst), 1.15) : DEST.ativo ? "#9fb3a6" : "#f3f6f0";
-    rotBoxes.push(pillTexto(txt, p[0], p[1], fonte, corT, emf ? "rgba(244,236,216,0.97)" : dst ? "rgba(7,17,14,0.9)" : DEST.ativo ? "rgba(7,17,14,0.5)" : "rgba(7,17,14,0.76)"));
+    const livre = rotulos && box[0] >= 4 && box[0] + box[2] <= xmax + 4                // o nome nunca fica cortado pela borda
+      && !rotBoxes.some((b) => box[0] < b[0] + b[2] + 2 && box[0] + box[2] > b[0] - 2 && box[1] < b[1] + b[3] + 1 && box[1] + box[3] > b[1] - 1);
+    if (!livre && !dst) return;                                                    // o pino do bairro destacado aparece mesmo sem espaço para o nome
+    if (livre) {
+      const emf = m === selecionado || m === sobre;
+      const corT = emf ? "#0b1512" : dst ? rgb(corDest(dst), 1.15) : DEST.ativo ? "#9fb3a6" : "#f3f6f0";
+      rotBoxes.push(pillTexto(txt, p[0], p[1], fonte, corT, emf ? "rgba(244,236,216,0.97)" : dst ? "rgba(7,17,14,0.9)" : DEST.ativo ? "rgba(7,17,14,0.5)" : "rgba(7,17,14,0.76)"));
+    }
+    if (dst && p[0] > 14 && p[0] < xmax - 6) rotBoxes.push(pino(p[0], p[1] - (livre ? h / 2 : 0), clamp(fonte * 0.9, 10, 14), rgb(corDest(dst), 1), String(dst.n)));
   });
 }
 function desenhaContornos() {                                                       // linha clara em volta do bairro apontado e do escolhido (vale também atrás de outros)
@@ -1098,6 +1123,7 @@ function legenda() {
   if (DEST.ativo) {
     $("legenda").innerHTML = '<div class="c1"><div class="tit">Destaque: ' + esc(DEST.termos.map((t) => t.rot).join(", ")) + '</div><div class="ler">Bairros acesos têm ao menos uma unidade do tipo buscado.</div></div>'
       + '<div class="c2"><div class="sd"><i class="cor" style="background:' + rgb(DEST_PAL[0], 1) + '"></i> tem unidade do tipo buscado (cor = tipo, altura = quantas)</div>'
+      + '<div class="sd"><i class="cor" style="background:' + rgb(DEST_PAL[0], 1) + ';border-radius:50% 50% 50% 0;transform:rotate(-45deg)"></i> pino: número de unidades do tipo buscado no bairro</div>'
       + '<div class="sd"><i class="cor" style="background:' + rgb(CINZA_DEST, 1) + '"></i> sem unidade ligada (o diretório não é completo)</div></div>'
       + '<div class="c3"><div class="dica">Altura exagerada para comparar: não é relevo. Quadrados do chão: 2 km.</div>' + (aneis ? '<div class="dica">Anéis dourados: de 1 em 1 km em linha reta a partir do Centro (≈).</div>' : "") + COMO_MEXER + "</div>";
     reposLegenda(); return;
@@ -1142,6 +1168,7 @@ function focarEm(m, forcar) {
 }
 function selecionar(m, abrirFicha) {
   const mudou = m !== selecionado; selecionado = m; sujo = true; if (mudou) focarEm(m);
+  if (DEST.ativo) atualizaNavDest();
   marcarLegenda(); if (m && W <= 820 && $("painel").classList.contains("baixo")) estadoPainel("meio");
   if (abrirFicha && aba !== "ficha") irParaAba("ficha"); else renderAba();
 }
@@ -1356,7 +1383,7 @@ function dtCalcular(bairros, sem, grupos, texto) {
 
 const DEST_PAL = [[255, 202, 107], [110, 231, 183], [253, 164, 175], [122, 184, 255], [196, 181, 253], [251, 146, 60]], DEST_MISTO = [244, 240, 255], CINZA_DEST = [52, 60, 76];
 const corDest = (d) => (d.ts.size === 1 ? DEST_PAL[[...d.ts][0] % DEST_PAL.length] : DEST_MISTO);
-const DEST = { ativo: false, q: "", termos: [], por: new Map(), max: 1, total: 0, nBairros: 0, sem: [], cont: [] };
+const DEST = { ordem: [], ativo: false, q: "", termos: [], por: new Map(), max: 1, total: 0, nBairros: 0, sem: [], cont: [] };
 const DEST_CHIPS = [["CRAS", "cras"], ["CREAS", "creas"], ["Abrigos", "abrigos"], ["CAPS", "caps"], ["UBS", "ubs"], ["Hospitais", "hospitais"], ["Escolas", "escolas"], ["Creches", "creches"], ["Delegacias", "delegacias"]];
 const chipRot = (q) => dtTermo(q).rot;
 
@@ -1378,19 +1405,47 @@ function htmlDestResumo() {
     + (DEST.termos.length > 1 ? '<span class="tg"><i style="background:' + rgb(DEST_MISTO, 1) + '"></i>mais de um tipo</span>' : "")
     + (DEST.sem.length ? "<div>" + nf(DEST.sem.length) + (DEST.sem.length === 1 ? " unidade sem bairro no mapa" : " unidades sem bairro no mapa") + " (lista na aba Equip.)</div>" : "");
 }
+let enqDest = false;
+function enquadrar(lista) {                                                          // câmera que cabe todos os bairros da lista (caixa em km, com folga)
+  if (!lista.length || jogoMapa) return;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  lista.forEach((m) => m.partesP.forEach((r) => r.forEach((q) => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); })));
+  const w = Math.max(3, (x1 - x0) * 1.3), h = Math.max(3, (y1 - y0) * 1.55);
+  mexeu = true; enqDest = true;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, livre = W > 820 ? Math.max(260, LW - 372) : LW;   // no computador a caixa Destacar cobre a esquerda: enquadra só o espaço livre
+  const dist = clamp(Math.max(w * H / (2 * TANV * livre), h * H / (2 * TANV * LH)), 6, distAjuste), desl = W > 820 ? (LW - livre) / 2 * 2 * dist * TANV / H : 0;
+  alvoCam = { tx: cx - Math.cos(cam.yaw) * desl, ty: cy - Math.sin(cam.yaw) * desl, dist: dist };
+}
+function ordemDest() { return [...DEST.por.entries()].map((x) => ({ m: porId(x[0]), d: x[1] })).sort((a, b) => b.d.n - a.d.n || a.m.nome.localeCompare(b.m.nome, "pt-BR")).map((x) => x.m); }
+function atualizaNavDest() {
+  const el = $("destNav"); el.hidden = !(DEST.ativo && DEST.ordem.length > 1);
+  if (el.hidden) return;
+  const i = DEST.ordem.indexOf(selecionado);
+  $("destPos").textContent = (i >= 0 ? (i + 1) + " de " : "") + DEST.ordem.length + " bairros";
+}
+function percorrerDest(passo) {
+  if (!DEST.ativo || !DEST.ordem.length) return;
+  const n = DEST.ordem.length, i = DEST.ordem.indexOf(selecionado);
+  selecionar(DEST.ordem[i < 0 ? (passo > 0 ? 0 : n - 1) : (i + passo + n) % n], true);
+}
 function aplicarDestaque(texto, irParaLista) {
   const r = dtCalcular(M, DADOS.eqSem, DADOS.eqGrupos, texto);
   DEST.q = texto; DEST.termos = r.termos; DEST.por = r.por; DEST.max = r.max || 1; DEST.total = r.total; DEST.nBairros = r.nBairros; DEST.sem = r.sem; DEST.cont = r.cont; DEST.ativo = r.termos.length > 0;
+  DEST.ordem = DEST.ativo ? ordemDest() : [];
   document.querySelectorAll("[data-metrica]").forEach((b) => { const on = !DEST.ativo && b.dataset.metrica === metrica; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   $("destX").hidden = !String(texto).trim();
   htmlDestChips(); htmlDestResumo(); definirAlturas(); legenda(); sujo = true;
+  if (DEST.ativo && !selecionado && focar && DEST.ordem.length) enquadrar(DEST.ordem);
+  else if (!DEST.ativo && enqDest && !selecionado) { enqDest = false; alvoCam = { tx: 0, ty: 0, dist: distAjuste }; }
+  atualizaNavDest();
   if (DEST.ativo && irParaLista && aba === "ficha" && !selecionado) irParaAba("equip");
   else if (aba === "equip") renderDestLista(); else if (aba === "ficha") renderAba();
 }
 function limparDestaque(rapido) {
   if (!DEST.ativo && !$("destQ").value) return;
   DEST.ativo = false; DEST.q = ""; DEST.termos = []; DEST.por = new Map(); DEST.sem = []; DEST.cont = []; DEST.total = 0; DEST.nBairros = 0; DEST.max = 1;
-  $("destQ").value = ""; $("destX").hidden = true; htmlDestChips(); htmlDestResumo();
+  DEST.ordem = []; $("destQ").value = ""; $("destX").hidden = true; htmlDestChips(); htmlDestResumo(); atualizaNavDest();
+  if (enqDest && !selecionado && !rapido) { enqDest = false; alvoCam = { tx: 0, ty: 0, dist: distAjuste }; }
   if (rapido) return;
   document.querySelectorAll("[data-metrica]").forEach((b) => { const on = b.dataset.metrica === metrica; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   definirAlturas(); legenda(); sujo = true;
@@ -1440,6 +1495,9 @@ $("destQ").addEventListener("keydown", (e) => {
   e.stopPropagation();
 });
 $("destX").addEventListener("click", () => { limparDestaque(); $("destQ").focus(); });
+$("destAnt").addEventListener("click", () => percorrerDest(-1));
+$("destProx").addEventListener("click", () => percorrerDest(1));
+$("destTodos").addEventListener("click", () => { if (!DEST.ativo) return; selecionar(null); enquadrar(DEST.ordem); atualizaNavDest(); });
 window.addEventListener("keydown", (e) => { if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) { e.preventDefault(); abrePop("dest"); $("destQ").focus(); $("destQ").select(); } });
 
 let rankQ = "";
@@ -2183,6 +2241,10 @@ try {                                                              // endereço 
   if (pd) { $("destQ").value = pd; aplicarDestaque(pd, true); definirAlturas(true); }
 } catch (e) { /* sem URL útil (arquivo aberto de outro jeito): segue sem destaque */ }
 if (!reduzir) { M.forEach((m) => { m.h = 0.04; }); cam.yaw = -0.5; cam.dist = distAjuste * 1.3; cam.pitch = 0.6; alvoCam = { tx: 0, ty: 0, dist: distAjuste, yaw: 0, pitch: PITCH0 }; }
+if (DEST.ativo && DEST.ordem.length) {                             // aberto com ?destacar=: a câmera termina enquadrando os bairros destacados
+  const yaw0 = cam.yaw, intro = alvoCam; cam.yaw = 0; enquadrar(DEST.ordem); cam.yaw = yaw0;
+  if (intro) alvoCam = Object.assign({}, intro, { tx: alvoCam.tx, ty: alvoCam.ty, dist: alvoCam.dist });
+}
 requestAnimationFrame(laco);
 </script>
 </body>
