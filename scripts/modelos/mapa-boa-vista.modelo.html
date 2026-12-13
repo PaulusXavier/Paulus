@@ -279,6 +279,14 @@
   button.topbtn { display: inline-flex; align-items: center; justify-content: center; background: var(--panel); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid var(--panel-border); border-radius: var(--radius); font-weight: 700; padding: 0 14px; cursor: pointer; min-height: 50px; color: var(--text); font-size: .9375rem; box-shadow: 0 14px 36px rgba(0,0,0,.5); }
   button.topbtn.on, button.topbtn[aria-expanded="true"] { background: var(--papel); color: var(--tinta); border-color: var(--papel); }
   #dest .dtit { font-size: .9375rem; font-weight: 750; padding: 0 2px; }
+  /* ---------- ordens em português ---------- */
+  .ordem { position: relative; display: flex; align-items: center; gap: 6px; flex: 1 1 230px; max-width: 400px; min-height: 52px; padding: 6px 8px 6px 14px; border-radius: var(--radius); }
+  .ordem input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--text); font: inherit; font-size: .9375rem; padding: 8px 2px; -webkit-user-select: text; user-select: text; }
+  .ordem input::placeholder { color: var(--muted); }
+  .ordem:focus-within { box-shadow: 0 0 0 3px var(--accent); }
+  .ordem .btn { min-height: 38px; padding: 2px 14px; }
+  .ordem-msg { position: absolute; left: 0; right: 0; top: calc(100% + 6px); padding: 10px 14px; font-size: .9375rem; line-height: 1.4; color: var(--text); border-radius: var(--radius); z-index: 30; -webkit-user-select: text; user-select: text; }
+  .ordem-msg[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -289,6 +297,7 @@
 <header class="topbar">
   <div class="brand glass"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="17" width="7" height="12" rx="2" fill="#1e8a96"/><rect x="12.5" y="9" width="7" height="20" rx="2" fill="#78c86e"/><rect x="22" y="3" width="7" height="26" rx="2" fill="#fde778"/></svg><div><h1>Boa Vista 3D</h1><small>Edição didática · bairros</small></div></div>
   <button class="camada-btn glass" id="bCamada" aria-haspopup="dialog" aria-expanded="false" aria-controls="camadas"><span class="k">Mostrar no mapa (altura e cor)</span><b id="camadaNome">Lugares mapeados</b><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5l6 6 6-6"/></svg></button>
+  <form class="ordem glass" id="ordem" role="search" autocomplete="off"><input id="ordemQ" type="text" enterkeyhint="send" maxlength="300" placeholder="Dê uma ordem: destaque as escolas" aria-label="Dar uma ordem ao mapa, por exemplo: destaque as escolas, mostre a população, vá para o Centro"><button class="btn" type="submit">Ir</button><div class="ordem-msg glass" id="ordemMsg" role="status" aria-live="polite" hidden></div></form>
   <button class="topbtn so-cel" id="bDestAbrir" aria-expanded="false" aria-controls="dest">Destacar</button>
   <button class="topbtn so-cel" id="bFerr" aria-expanded="false" aria-controls="ferr">Ferramentas</button>
   <div class="ferr glass" id="ferr" role="group" aria-label="Ferramentas do mapa">
@@ -2245,6 +2254,7 @@ if (DEST.ativo && DEST.ordem.length) {                             // aberto com
   const yaw0 = cam.yaw, intro = alvoCam; cam.yaw = 0; enquadrar(DEST.ordem); cam.yaw = yaw0;
   if (intro) alvoCam = Object.assign({}, intro, { tx: alvoCam.tx, ty: alvoCam.ty, dist: alvoCam.dist });
 }
+/*__ORDENS__*/
 requestAnimationFrame(laco);
 </script>
 </body>
