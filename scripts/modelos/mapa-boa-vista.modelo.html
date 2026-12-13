@@ -29,6 +29,12 @@
     --fonte: "Atkinson Hyperlegible Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
     --rampa: linear-gradient(90deg, #1f4e79, #1e8a96, #78c86e, #fde778);
   }
+  /* modo holograma: projeção azul-ciano de varredura; a página troca de cores aqui, o desenho 3D troca nos shaders */
+  body.holo { --bg: #020a14; --panel: rgba(3, 16, 30, 0.93); --panel-border: rgba(90, 210, 255, 0.34); --linha: rgba(90, 210, 255, 0.16); --campo: rgba(90, 210, 255, 0.08); --campo-2: rgba(90, 210, 255, 0.18);
+    --text: #e6f8ff; --text-2: #c4ecfa; --muted: #86bdd2; --accent: #ffb25a; --gold: #7fe3ff; --rampa: linear-gradient(90deg, #06306e, #0a7fb8, #35d4e8, #d9fbff);
+    background: radial-gradient(ellipse at 50% 55%, #04223a 0%, #020f1d 55%, #01060d 100%); }
+  body.holo button.btn.on { background: rgba(60, 200, 245, 0.92); border-color: #7fe3ff; color: #021a2a; }
+  body.holo #bHolo { box-shadow: 0 0 14px rgba(80, 215, 255, 0.55); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
     font-family: var(--fonte); font-size: 16px; line-height: 1.4; -webkit-user-select: none; user-select: none; -webkit-text-size-adjust: 100%; }
@@ -327,7 +333,7 @@
   <div class="ferr glass" id="ferr" role="group" aria-label="Ferramentas do mapa">
     <div class="seg"><button class="btn on" id="bRotulos" aria-pressed="true" title="Mostra ou esconde os nomes dos bairros">Nomes</button><button class="btn" id="bNum" aria-pressed="false" title="Mostra o valor de cada bairro ao lado do nome">Números</button></div>
     <div class="seg"><button class="btn" id="bPlano" aria-pressed="false" title="Achata o mapa: todos os bairros na mesma altura">Plano</button><button class="btn" id="bVista" title="Troca o ângulo da câmera: inclinada, de cima ou de lado">Vista: inclinada</button><label class="alt" title="Quanto a altura é exagerada. Em 0 o mapa fica plano.">Altura <input type="range" id="rAltura" min="0" max="150" value="100" aria-label="Exagero da altura"></label></div>
-    <div class="seg"><button class="btn" id="bAneis" aria-pressed="false" title="Anéis de 1 em 1 km em linha reta a partir do Centro">Anéis</button><button class="btn" id="bGirar" aria-pressed="false" title="Gira o mapa sozinho">Girar</button><button class="btn on" id="bFocar" aria-pressed="true" title="Ao escolher um bairro, aproxima a câmera nele">Focar</button></div>
+    <div class="seg"><button class="btn" id="bHolo" aria-pressed="false" title="Projeção holográfica 3D: linhas de nível, grade e varredura de scanner. Atalho: tecla H. Ordem: modo holograma">Holograma</button><button class="btn" id="bAneis" aria-pressed="false" title="Anéis de 1 em 1 km em linha reta a partir do Centro">Anéis</button><button class="btn" id="bGirar" aria-pressed="false" title="Gira o mapa sozinho">Girar</button><button class="btn on" id="bFocar" aria-pressed="true" title="Ao escolher um bairro, aproxima a câmera nele">Focar</button></div>
     <div class="seg"><button class="btn" id="bRedef" title="Volta a câmera para a cidade inteira">Redefinir</button><button class="btn" id="bApres" title="Passa as cenas salvas em tela cheia (setas do teclado; Esc sai)">Apresentar</button><button class="btn" id="bImg" title="Salva o mapa como imagem PNG, com título e fonte">Salvar imagem</button></div>
   </div>
 </header>
@@ -558,7 +564,7 @@ const reduzir = !!(window.matchMedia && window.matchMedia("(prefers-reduced-moti
 const FOV = 0.62, TANV = Math.tan(FOV / 2), HMAX = 2.8, HMIN = 0.05, PITCH0 = 0.96;
 const cam = { yaw: 0, pitch: PITCH0, dist: 40, tx: 0, ty: 0 };
 let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, LW = 0, LH = 0, distAjuste = 40, mexeu = false, TOPO = 70;
-let plano = false, girar = false, rotulos = true, numeros = false, aneis = false, exagero = 1, vista = 0;
+let holo = false, girarAntesHolo = false, plano = false, girar = false, rotulos = true, numeros = false, aneis = false, exagero = 1, vista = 0;
 let selecionado = null, sobre = null, sujo = true, alvoCam = null, focar = true, ultimo = 0;
 let VP = new Float32Array(16), EYE = [0, 0, 1], BAS = null, pxKm = 0.03, LUZ3 = [0, 0, 1];
 let velYaw = 0, velPitch = 0, arrastando = false, movido = 0, pinca = null;
@@ -654,10 +660,21 @@ M.forEach((m) => { m.g = geometria(m); });
 let gl = null, GLOK = false, PG = {}, FB = null, GQ = null;
 const VS_CORPO = "attribute vec3 a_p; attribute vec3 a_n; uniform mat4 u_vp; uniform float u_h; uniform float u_bias; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
   + "void main() { float z = a_p.z * u_h + a_p.z * u_bias; v_w = vec3(a_p.xy, z); v_n = a_n; v_z = a_p.z; gl_Position = u_vp * vec4(v_w, 1.0); }";
-const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; uniform float u_dim; uniform float u_glow; uniform float u_modo; uniform vec3 u_idc; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
+const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; uniform float u_dim; uniform float u_glow; uniform float u_modo; uniform vec3 u_idc; uniform float u_holo; uniform float u_t; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
   + "void main() {\n"
   + "  if (u_modo > 0.5) { gl_FragColor = vec4(u_idc, 1.0); return; }\n"
   + "  vec3 N = normalize(v_n), V = normalize(u_eye - v_w);\n"
+  + "  if (u_holo > 0.5) {\n"
+  + "    float lum = dot(u_col, vec3(0.30, 0.59, 0.11)), tp = step(0.5, N.z), ed = pow(1.0 - max(dot(N, V), 0.0), 2.0);\n"
+  + "    float fz = abs(fract(v_w.z * 6.0) - 0.5), nivel = 1.0 - smoothstep(0.0, 0.07, fz);\n"
+  + "    vec2 gg = abs(fract(v_w.xy * 2.4) - 0.5); float malha = 1.0 - smoothstep(0.0, 0.05, min(gg.x, gg.y));\n"
+  + "    float sy = mod(u_t * 5.0, 36.0) - 18.0, scan = exp(-pow((v_w.y - sy) * 1.3, 2.0));\n"
+  + "    vec3 cy = vec3(0.16, 0.86, 1.0), amb = vec3(1.0, 0.72, 0.30);\n"
+  + "    vec3 cb = mix(cy, amb, clamp(u_glow * 1.5, 0.0, 0.85));\n"
+  + "    float fill = (0.07 + 0.34 * lum) * (0.55 + 0.45 * v_z) * (0.7 + 0.3 * tp);\n"
+  + "    float luz = fill + nivel * (1.0 - tp) * 0.50 + malha * tp * 0.30 + ed * 0.55 + scan * 0.65 + u_glow * 0.25;\n"
+  + "    gl_FragColor = vec4(cb * luz * (1.0 - 0.38 * clamp(u_glow * 1.5, 0.0, 0.85)) * u_dim, 1.0); return;\n"
+  + "  }\n"
   + "  float lam = max(dot(N, u_L), 0.0), hemi = 0.5 + 0.5 * N.z, topo = step(0.5, N.z);\n"
   + "  float base = mix(0.52 + 0.48 * smoothstep(0.0, 1.0, v_z), 1.0, topo);\n"
   + "  vec3 c = u_col * (0.30 + 0.60 * lam + 0.16 * hemi) * base;\n"
@@ -668,7 +685,7 @@ const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; unif
   + "  gl_FragColor = vec4(c * u_dim, 1.0);\n"
   + "}";
 const VS_CHAO = "attribute vec3 a_p; uniform mat4 u_vp; varying vec2 v_xy; void main() { v_xy = a_p.xy; gl_Position = u_vp * vec4(a_p.xy, -0.012, 1.0); }";
-const FS_CHAO = "uniform vec2 u_c; uniform float u_px; uniform float u_aneis; uniform vec3 u_eye; uniform float u_dist; varying vec2 v_xy;\n"
+const FS_CHAO = "uniform vec2 u_c; uniform float u_px; uniform float u_aneis; uniform vec3 u_eye; uniform float u_dist; uniform float u_holo; uniform float u_t; varying vec2 v_xy;\n"
   + "void main() {\n"
   + "  float r = length(v_xy);\n"
   + "  vec3 col = mix(vec3(0.070, 0.128, 0.104), vec3(0.030, 0.058, 0.046), smoothstep(0.0, 17.0, r));\n"
@@ -682,6 +699,13 @@ const FS_CHAO = "uniform vec2 u_c; uniform float u_px; uniform float u_aneis; un
   + "  float anel = (1.0 - smoothstep(w * 0.9, w * 2.4, rr)) * step(0.75, rc) * step(rc, 10.5) * u_aneis * fadeL;\n"
   + "  col = mix(col, vec3(1.0, 0.79, 0.42), anel * 0.50);\n"
   + "  alfa *= 1.0 - smoothstep(2.6 * u_dist, 4.5 * u_dist, de);\n"
+  + "  if (u_holo > 0.5) {\n"
+  + "    vec3 cy = vec3(0.16, 0.86, 1.0);\n"
+  + "    vec3 hc = mix(vec3(0.012, 0.075, 0.13), vec3(0.0, 0.02, 0.04), smoothstep(0.0, 17.0, r));\n"
+  + "    float pul = exp(-pow((rc - mod(u_t * 2.2, 14.0)) * 1.6, 2.0)) * (1.0 - smoothstep(0.0, 14.0, rc));\n"
+  + "    hc += cy * linha * 0.34 * fadeL + cy * pul * 0.22 * fadeL + vec3(1.0, 0.72, 0.3) * anel * 0.4;\n"
+  + "    gl_FragColor = vec4(hc * alfa, alfa); return;\n"
+  + "  }\n"
   + "  gl_FragColor = vec4(col * alfa, alfa);\n"
   + "}";
 const VS_SOMBRA = "attribute vec3 a_p; uniform mat4 u_vp; uniform vec2 u_off; void main() { gl_Position = u_vp * vec4(a_p.xy + u_off, 0.004, 1.0); }";
@@ -709,8 +733,8 @@ function iniciaGL() {
     const op = { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, powerPreference: "high-performance" };
     gl = cv.getContext("webgl", op) || cv.getContext("experimental-webgl", op);
     if (!gl) throw new Error("sem WebGL");
-    PG.corpo = programa(VS_CORPO, FS_CORPO, ["a_p", "a_n"], ["u_vp", "u_h", "u_bias", "u_col", "u_L", "u_eye", "u_dim", "u_glow", "u_modo", "u_idc"]);
-    PG.chao = programa(VS_CHAO, FS_CHAO, ["a_p"], ["u_vp", "u_c", "u_px", "u_aneis", "u_eye", "u_dist"]);
+    PG.corpo = programa(VS_CORPO, FS_CORPO, ["a_p", "a_n"], ["u_vp", "u_h", "u_bias", "u_col", "u_L", "u_eye", "u_dim", "u_glow", "u_modo", "u_idc", "u_holo", "u_t"]);
+    PG.chao = programa(VS_CHAO, FS_CHAO, ["a_p"], ["u_vp", "u_c", "u_px", "u_aneis", "u_eye", "u_dist", "u_holo", "u_t"]);
     PG.sombra = programa(VS_SOMBRA, FS_SOMBRA, ["a_p"], ["u_vp", "u_off"]);
     PG.fita = programa(VS_FITA, FS_FITA, ["a_p", "a_o"], ["u_vp", "u_h", "u_w", "u_bias", "u_c"]);
     M.forEach((m) => { m.g.vb = buf(gl.ARRAY_BUFFER, m.g.v); m.g.ib = buf(gl.ELEMENT_ARRAY_BUFFER, m.g.i); m.g.rb = buf(gl.ARRAY_BUFFER, m.g.r); m.g.rib = buf(gl.ELEMENT_ARRAY_BUFFER, m.g.ri); });
@@ -789,10 +813,11 @@ function definirAlturas(imediato) {
 }
 
 // ------------------------------------------------------------------ desenho
+const tHolo = () => (reduzir ? 0 : (performance.now() / 1000) % 3600);
 function estadoCorpo(modoId) {
   const u = PG.corpo.u;
   gl.useProgram(PG.corpo.p); gl.enableVertexAttribArray(1);
-  gl.uniformMatrix4fv(u.u_vp, false, VP); gl.uniform3fv(u.u_L, LUZ3); gl.uniform3fv(u.u_eye, EYE); gl.uniform1f(u.u_modo, modoId ? 1 : 0);
+  gl.uniformMatrix4fv(u.u_vp, false, VP); gl.uniform3fv(u.u_L, LUZ3); gl.uniform3fv(u.u_eye, EYE); gl.uniform1f(u.u_modo, modoId ? 1 : 0); gl.uniform1f(u.u_holo, holo && !modoId ? 1 : 0); gl.uniform1f(u.u_t, tHolo());
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
 }
 function desenhaCorpos(modoId) {
@@ -810,7 +835,7 @@ function desenhaCorpos(modoId) {
 function desenhaChaoGL() {
   const u = PG.chao.u;
   gl.useProgram(PG.chao.p); gl.disableVertexAttribArray(1); gl.uniformMatrix4fv(u.u_vp, false, VP); gl.uniform2f(u.u_c, CENTRO.rx, CENTRO.ry); gl.uniform1f(u.u_px, pxKm);
-  gl.uniform1f(u.u_aneis, aneis ? 1 : 0); gl.uniform3fv(u.u_eye, EYE); gl.uniform1f(u.u_dist, cam.dist);
+  gl.uniform1f(u.u_aneis, aneis ? 1 : 0); gl.uniform1f(u.u_holo, holo ? 1 : 0); gl.uniform1f(u.u_t, tHolo()); gl.uniform3fv(u.u_eye, EYE); gl.uniform1f(u.u_dist, cam.dist);
   gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.bindBuffer(gl.ARRAY_BUFFER, GQ); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -833,7 +858,9 @@ function desenhaFitas() {                                                       
   gl.useProgram(PG.fita.p); gl.enableVertexAttribArray(1); gl.uniformMatrix4fv(u.u_vp, false, VP);
   gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
+  if (holo) gl.blendFunc(gl.ONE, gl.ONE);
   const fita = (m, i, larg, c) => {
+    if (holo && c[0] === 1 && c[1] === 1 && c[2] === 1) c = [0.45, 0.93, 1, c[3]];
     gl.bindBuffer(gl.ARRAY_BUFFER, m.g.rb); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.g.rib);
     gl.uniform1f(u.u_h, m.h + m.lift); gl.uniform1f(u.u_w, pxKm * larg); gl.uniform1f(u.u_bias, 0.0004 * cam.dist + i * 0.000012 * cam.dist); gl.uniform4fv(u.u_c, c);
@@ -852,7 +879,7 @@ function desenhaFitas() {                                                       
 function desenhaGL() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.disable(gl.SCISSOR_TEST);
   gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clearStencil(0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-  desenhaChaoGL(); desenhaSombras(); desenhaCorpos(false); desenhaFitas();
+  desenhaChaoGL(); if (!holo) desenhaSombras(); desenhaCorpos(false); desenhaFitas();
 }
 
 const valorCurto = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? nf(v) : nd(v, Math.abs(v) < 10 ? 2 : 1));
@@ -960,11 +987,27 @@ function desenhaEscala() {
   const t = (km < 1 ? nd(km, 1) : nf(km)) + " km (no centro da tela)", tw = cr.measureText(t).width, tx = Math.max(tw / 2 + 8, Math.min(W - tw / 2 - 8, (x0 + x1) / 2)); cr.strokeText(t, tx, y - 6); cr.fillStyle = "#f3f6f0"; cr.fillText(t, tx, y - 6);
   cr.restore();
 }
+function desenhaFeixes() {                                                           // holograma: feixe de luz subindo de cada bairro destacado
+  if (!holo || !DEST.ativo) return;
+  const t = tHolo(), pulso = 0.65 + 0.35 * Math.sin(t * 3);
+  M.forEach((m) => {
+    const dst = DEST.por.get(m.id); if (!dst) return;
+    const z0 = m.h + m.lift, a = proj(m.rx, m.ry, z0), b = proj(m.rx, m.ry, z0 + 2.6 + 0.5 * Math.min(dst.n, 4));
+    if (a[2] <= 0 || b[2] <= 0) return;
+    const g = cr.createLinearGradient(a[0], a[1], b[0], b[1]);
+    g.addColorStop(0, "rgba(255,190,100," + (0.95 * pulso) + ")"); g.addColorStop(1, "rgba(255,190,100,0)");
+    cr.save(); cr.globalCompositeOperation = "lighter"; cr.strokeStyle = g; cr.lineCap = "round";
+    cr.lineWidth = 6; cr.globalAlpha = 0.25; cr.beginPath(); cr.moveTo(a[0], a[1]); cr.lineTo(b[0], b[1]); cr.stroke();
+    cr.lineWidth = 1.6; cr.globalAlpha = 1; cr.stroke();
+    const r = 5 + 4 * ((t * 0.8) % 1); cr.globalAlpha = 0.7 * (1 - (t * 0.8) % 1); cr.strokeStyle = "rgb(255,190,100)"; cr.lineWidth = 1.2;
+    cr.beginPath(); cr.ellipse(a[0], a[1], r * 1.8, r * 0.7, 0, 0, 6.2832); cr.stroke(); cr.restore();
+  });
+}
 function desenha() {
   atualizaCamera();
   cr.setTransform(DPR, 0, 0, DPR, 0, 0); cr.clearRect(0, 0, W, H);
   if (!GLOK) return;
-  desenhaGL(); desenhaAneisRotulos(); desenhaContornos(); desenhaRotulos(); desenhaBussola(); desenhaEscala();
+  desenhaGL(); desenhaAneisRotulos(); desenhaContornos(); desenhaFeixes(); desenhaRotulos(); desenhaBussola(); desenhaEscala();
 }
 
 // ------------------------------------------------------------------ escolher bairro por cor (exato, mesmo com um bairro na frente do outro)
@@ -1015,6 +1058,7 @@ function laco(t) {
     [["lift", alvoLift, kl], ["glow", alvoGlow, kl], ["dim", alvoDim, kc]].forEach((q) => { const d = q[1] - m[q[0]]; if (Math.abs(d) > 0.002) { m[q[0]] += d * q[2]; anda = true; } else if (d) { m[q[0]] = q[1]; anda = true; } });
     for (let i = 0; i < 3; i++) { const d = m.corAlvo[i] - m.cor[i]; if (Math.abs(d) > 0.002) { m.cor[i] += d * kc; anda = true; } else if (d) { m.cor[i] = m.corAlvo[i]; anda = true; } }
   });
+  if (holo && !reduzir) anda = true;
   if (anda) sujo = true;
   if (sujo) { sujo = false; desenha(); }
   requestAnimationFrame(laco);
@@ -1116,6 +1160,15 @@ ligar("bRotulos", (b) => { rotulos = !rotulos; b.classList.toggle("on", rotulos)
 ligar("bNum", (b) => { numeros = !numeros; b.classList.toggle("on", numeros); b.setAttribute("aria-pressed", numeros); sujo = true; });
 ligar("bGirar", (b) => { girar = !girar; b.classList.toggle("on", girar); b.setAttribute("aria-pressed", girar); });
 ligar("bPlano", (b) => { plano = !plano; b.classList.toggle("on", plano); b.setAttribute("aria-pressed", plano); definirAlturas(); });
+function ligarHolo(on) {
+  if (on === undefined) on = !holo; if (on === holo) return; holo = on;
+  document.body.classList.toggle("holo", holo); $("bHolo").classList.toggle("on", holo); $("bHolo").setAttribute("aria-pressed", holo);
+  if (holo) { girarAntesHolo = girar; girar = true; } else girar = girarAntesHolo;
+  $("bGirar").classList.toggle("on", girar); $("bGirar").setAttribute("aria-pressed", girar);
+  sujo = true; legenda();
+}
+ligar("bHolo", () => ligarHolo());
+window.addEventListener("keydown", (e) => { if ((e.key === "h" || e.key === "H") && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) ligarHolo(); });
 ligar("bAneis", (b) => { aneis = !aneis; b.classList.toggle("on", aneis); b.setAttribute("aria-pressed", aneis); sujo = true; legenda(); });
 const VISTAS = [{ nome: "inclinada", pitch: PITCH0 }, { nome: "de cima", pitch: 1.5 }, { nome: "de lado", pitch: 0.3 }];
 ligar("bVista", (b) => { vista = (vista + 1) % VISTAS.length; b.textContent = "Vista: " + VISTAS[vista].nome; mexeu = true; alvoCam = { tx: cam.tx, ty: cam.ty, dist: cam.dist, pitch: VISTAS[vista].pitch }; });
@@ -1216,7 +1269,7 @@ function legenda() {
   const escala = metrica === "meus" ? (TAB.escala === "raiz" ? "Escala em raiz quadrada: realça os bairros menores." : "Escala linear: a altura é proporcional ao valor.")
     : baixo ? "A escala vai do menor ao maior valor da cidade (não começa no zero), para mostrar diferenças pequenas."
     : "A altura parte do zero; a escala em raiz quadrada deixa os bairros pequenos visíveis ao lado dos grandes (por isso a régua não é uniforme).";
-  $("legenda").innerHTML = '<div class="c1"><div class="tit">' + esc(k.nome) + '</div><div class="ler">Quanto mais alto e mais amarelo, maior o valor.' + esc(unid) + "</div>"
+  $("legenda").innerHTML = '<div class="c1"><div class="tit">' + esc(k.nome) + '</div><div class="ler">Quanto mais alto e ' + (holo ? 'mais claro' : 'mais amarelo') + ', maior o valor.' + esc(unid) + "</div>"
     + '<details class="dica"><summary>Sobre a escala e a altura</summary>' + esc(escala) + " A altura é exagerada para comparar: não é relevo. Quadrados do chão: 2 km.</details></div>"
     + '<div class="c2"><div class="gr"><i class="marca" id="lgMarca" hidden></i></div><div class="tk">' + ticks + "</div></div>"
     + '<div class="c3"><div class="qual" id="lgQual"></div>' + (temNulo ? '<div class="sd"><i></i> ' + esc(semTxt(metrica)) + "</div>" : "") + (aneis ? '<div class="dica">Anéis dourados: de 1 em 1 km em linha reta a partir do Centro (≈).</div>' : "") + COMO_MEXER + "</div>";
