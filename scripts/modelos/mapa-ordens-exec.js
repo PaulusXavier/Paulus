@@ -28,6 +28,53 @@
     return (a.dir === "menor" ? "Menores" : "Maiores") + " em " + f.curto + ": " + top.map((x, i) => (i + 1) + ") " + x.m.nome + " (" + f.fmt(x.v) + ")").join("; ") + ".";
   }
 
+  // ------------------------------------------------------------------ inteligência do mapa (tudo no aparelho; a IA do Paulus só recebe este resumo)
+  const ADITIVAS = new Set(["pop", "tot", "saude", "educ", "social", "dom", "ocup", "indig", "equip", "area"]);
+  const valoresDe = (k) => { const f = METRICAS[k]; return M.map((m) => ({ m: m, v: f.get(m) })).filter((x) => typeof x.v === "number" && isFinite(x.v)); };
+  function resumoMapa() {                                                           // dado agregado e público (IBGE e diretório); a tabela do usuário (meus/razao) nunca entra
+    const ids = Object.keys(METRICAS).filter((k) => k !== "meus" && k !== "razao" && k !== "zona");
+    const r2 = (v) => Math.round(v * 100) / 100;
+    const camadas = ids.map((k) => {
+      const f = METRICAS[k], L = valoresDe(k).sort((p, q) => q.v - p.v); if (!L.length) return null;
+      const par = (x) => [x.m.nome, r2(x.v)], o = { id: k, nome: f.nome, curto: f.curto, n: L.length, maiores: L.slice(0, 8).map(par), menores: L.slice(-8).reverse().map(par), mediana: r2(L[Math.floor(L.length / 2)].v) };
+      if (ADITIVAS.has(k)) o.total = r2(L.reduce((s, x) => s + x.v, 0));
+      if (k === metrica) { o.valores = {}; L.forEach((x) => { o.valores[x.m.id] = r2(x.v); }); }
+      return o;
+    }).filter(Boolean);
+    const dest = DEST.ativo ? { q: DEST.q, rotulos: DEST.termos.map((t) => t.rot), unidades: DEST.total, bairros: DEST.nBairros, por_bairro: Array.from(DEST.por.entries()).map((e) => { const m = porId(e[0]); return m ? [m.nome, e[1].n] : null; }).filter(Boolean).slice(0, 40) } : null;
+    return { estado: { camada: metrica, bairro: selecionado ? selecionado.id : null, holograma: !!holo, plano: !!plano, girando: !!girar, numeros: !!numeros, nomes: !!rotulos, aneis: !!aneis }, destaque: dest, total_bairros: M.length, tipos_de_unidade: EQ_CATS.map((c) => c.nome), camadas: camadas };
+  }
+  function comentarioLocal() {
+    const sug = [], fmtN = (v) => nf(Math.round(v));
+    let t;
+    if (DEST.ativo) {
+      const L = Array.from(DEST.por.entries()).map((e) => ({ m: porId(e[0]), n: e[1].n })).filter((x) => x.m).sort((p, q) => q.n - p.n);
+      const rot = DEST.termos.map((x) => x.rot).join(", ");
+      t = "Destaque " + rot + ": " + nf(DEST.total) + (DEST.total === 1 ? " unidade" : " unidades") + " em " + nf(DEST.nBairros) + " de " + M.length + " bairros (" + Math.round(DEST.nBairros / M.length * 100) + "%).";
+      if (L.length) t += " Mais unidades: " + L.slice(0, 3).map((x) => x.m.nome + " (" + x.n + ")").join(", ") + ".";
+      const sem = M.filter((m) => !DEST.por.has(m.id) && m.pop).sort((p, q) => q.pop - p.pop).slice(0, 3);
+      if (sem.length) t += " Entre os mais populosos, sem essa unidade ligada: " + sem.map((m) => m.nome + " (" + fmtN(m.pop) + " moradores)").join(", ") + " (o diretório pode estar incompleto).";
+      sug.push("limpe o destaque", "mostre a população", "modo holograma");
+    } else {
+      const f = METRICAS[metrica], L = valoresDe(metrica).sort((p, q) => q.v - p.v);
+      if (!L.length) return "Esta camada (" + f.curto + ") não tem valores para comentar. Tente “mostre a população”.";
+      const med = L[Math.floor(L.length / 2)].v, top = L.slice(0, 3), bai = L.slice(-3).reverse();
+      t = f.nome + ": " + L.length + " de " + M.length + " bairros têm valor. Maiores: " + top.map((x) => x.m.nome + " (" + f.fmt(x.v) + ")").join(", ") + ". Menores: " + bai.map((x) => x.m.nome + " (" + f.fmt(x.v) + ")").join(", ") + ". Mediana: " + f.fmt(med) + ".";
+      if (ADITIVAS.has(metrica)) { const tot = L.reduce((s, x) => s + x.v, 0), c5 = L.slice(0, 5).reduce((s, x) => s + x.v, 0); if (tot > 0) t += " Os 5 maiores concentram " + Math.round(c5 / tot * 100) + "% do total.";}
+      const mn = L[L.length - 1].v; if (mn > 0 && L[0].v / mn >= 5) t += " O maior valor é " + (L[0].v / mn >= 10 ? nf(Math.round(L[0].v / mn)) : nd(L[0].v / mn, 1)) + " vezes o menor.";
+      if (selecionado) { const i = L.findIndex((x) => x.m === selecionado); if (i >= 0) t += " " + selecionado.nome + " é o " + (i + 1) + "º de " + L.length + "."; }
+      sug.push("quais os 5 bairros com menos " + (metrica === "pop" ? "moradores" : f.curto), "destaque os CRAS", "modo holograma");
+    }
+    return t + " Experimente: “" + sug.join("”; “") + "”.";
+  }
+  function executarAcoes(lista) {                                                    // ações que vieram da IA do Paulus: passam pela lista fechada antes de rodar
+    const ok = sanearAcoes(lista, ctxOrdem(), { ia: true }), falas = [];
+    ok.forEach((a) => { try { const t = executarAcao(a); if (t) falas.push(t); } catch (e) { falas.push("Não consegui executar uma das ações."); } });
+    sujo = true;
+    return { entendeu: ok.length > 0, texto: falas.join(" ") };
+  }
+  window.acoesMapa = executarAcoes; window.resumoMapa = resumoMapa;
+
   function executarAcao(a) {
     switch (a.a) {
       case "camada":
@@ -77,6 +124,7 @@
       case "cena": if (!temCenas()) return SEM_CENAS; return a.ir ? window.cenasMapa.ir(a.ir) : window.cenasMapa.passo(a.passo);
       case "cena_salvar": if (!temCenas()) return SEM_CENAS; return window.cenasMapa.salvar();
       case "roteiro_auto": { if (!temCenas()) return SEM_CENAS; const t = window.cenasMapa.auto(); irParaAba("cenas"); return t; }
+      case "comentar": return comentarioLocal();
       case "erro": return a.msg || "";
       default: return "";
     }
@@ -87,7 +135,7 @@
     r.acoes.forEach((a) => { try { const t = executarAcao(a); if (t) falas.push(t); } catch (e) { falas.push("Não consegui executar uma das ordens."); } });
     if (r.sobrou.length) falas.push("Não entendi: “" + r.sobrou.join("”, “") + "”.");
     sujo = true;
-    return { entendeu: r.entendeu, texto: falas.join(" ") };
+    return { entendeu: r.entendeu, texto: falas.join(" "), sobrou: r.sobrou };
   }
   window.ordemMapa = executarOrdem;                                                  // para testes e para quem abrir o mapa por dentro de outra página
 
@@ -113,7 +161,9 @@
       canal.onmessage = (e) => {
         const d = e.data || {};
         if (d.t === "ping") canal.postMessage({ t: "oi" });
-        else if (d.t === "ordem" && typeof d.texto === "string") { const r = executarOrdem(d.texto.slice(0, 600)); dizer(r.texto); canal.postMessage({ t: "resp", id: d.id, entendeu: r.entendeu, texto: r.texto }); }
+        else if (d.t === "ordem" && typeof d.texto === "string") { const r = executarOrdem(d.texto.slice(0, 600)); dizer(r.texto); canal.postMessage({ t: "resp", id: d.id, entendeu: r.entendeu, sobrou: r.sobrou, texto: r.texto }); }
+        else if (d.t === "estado") canal.postMessage({ t: "estado", id: d.id, bairros: ctxOrdem().bairros, camadas: ctxOrdem().camadas, resumo: resumoMapa() });
+        else if (d.t === "acoes" && Array.isArray(d.acoes)) { const r = executarAcoes(d.acoes); dizer(r.texto); canal.postMessage({ t: "resp", id: d.id, entendeu: r.entendeu, texto: r.texto }); }
       };
       canal.postMessage({ t: "oi" });
       window.addEventListener("pagehide", () => { try { canal.postMessage({ t: "tchau" }); } catch (_) { /* aba já fechando */ } });
