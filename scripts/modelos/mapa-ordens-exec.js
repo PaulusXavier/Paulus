@@ -120,6 +120,21 @@
       case "reiniciar": limparDestaque(true); redefinir(); selecionar(null); mudarMetrica("tot"); return "Mapa reiniciado.";
       case "imagem": salvarImagem(); return "Salvando a imagem do mapa.";
       case "ranking": return ranking(a);
+      case "vizinhos": {
+        const m = a.id != null ? porId(a.id) : selecionado;
+        if (!m) return "Diga de qual bairro: por exemplo, “vizinhos do Centro”.";
+        if (selecionado !== m) { selecionar(m, true); focarEm(m, true); }
+        const v = vizinhosDe(m);
+        return v.length ? m.nome + " faz divisa com " + v.length + " bairro" + (v.length === 1 ? "" : "s") + ": " + v.slice(0, 8).map((x) => x.m.nomeCurto + " (≈ " + nd(x.km, 1) + " km de divisa)").join(", ") + (v.length > 8 ? " e mais " + (v.length - 8) : "") + ". Calculado pelos contornos do mapa; não é a lista oficial da Prefeitura." : m.nome + " não faz divisa com outro contorno neste desenho.";
+      }
+      case "comparar": {
+        const x = a.x != null ? porId(a.x) : selecionado, y = a.y != null ? porId(a.y) : null;
+        if (!x) return "Diga quais bairros comparar: por exemplo, “compare o Centro com Mecejana”.";
+        if (selecionado !== x) { selecionar(x, true); focarEm(x, true); }
+        if (!y) { COMP.b = null; COMP.escolhendo = true; sujo = true; refazFicha(); return x.nome + " é o A. Toque em outro bairro no mapa para ser o B, ou escolha na lista da ficha."; }
+        definirComp(y);
+        return "Comparando " + x.nome + " (A) com " + y.nome + " (B): distância ≈ " + nd(distanciaKm(x, y), 1) + " km em linha reta; " + (divisaEntre(x, y) > 0 ? "fazem divisa." : "não fazem divisa neste desenho.");
+      }
       case "apresentar":
         if (!temCenas()) return SEM_CENAS;
         return window.cenasMapa.apresentar(!!a.estado);

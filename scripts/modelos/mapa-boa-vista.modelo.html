@@ -328,6 +328,36 @@
   .ordem .btn { min-height: 38px; padding: 2px 14px; }
   .ordem-msg { position: absolute; left: 0; right: 0; top: calc(100% + 6px); padding: 10px 14px; font-size: .9375rem; line-height: 1.4; color: var(--text); border-radius: var(--radius); z-index: 30; -webkit-user-select: text; user-select: text; }
   .ordem-msg[hidden] { display: none; }
+  /* ---------- vizinhos, comparar dois bairros, distribuição na legenda (v0.79.0) ---------- */
+  .viz, .cmp { margin: 8px 0 12px; }
+  .viz h3, .cmp h3 { font-size: 1rem; margin-bottom: 6px; }
+  .viz h3 small { font-size: .8125rem; font-weight: 400; color: var(--muted); margin-left: 6px; }
+  .viz .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+  .chip2 { display: inline-flex; align-items: stretch; border: 1px solid var(--linha); border-radius: 99px; background: var(--campo); overflow: hidden; }
+  .chip2 button { background: transparent; border: 0; color: var(--text); font: inherit; font-size: .875rem; padding: 5px 10px; min-height: 36px; cursor: pointer; }
+  .chip2 button:hover { background: var(--campo-2); }
+  .chip2 button.cx { border-left: 1px solid var(--linha); color: var(--emerald); font-weight: 750; padding: 5px 11px; }
+  .chip2 button:focus-visible, .cmp-esc select:focus-visible, .dist i.pt:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .cmp-esc { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+  .cmp-esc select { flex: 1 1 160px; min-width: 0; min-height: 40px; background: var(--campo); color: var(--text); border: 1px solid var(--linha); border-radius: var(--r-ctl); font: inherit; font-size: .9375rem; padding: 0 8px; }
+  .cmp-esc select option { color: #111; }
+  .cmp-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 1rem; }
+  .tagA, .tagB { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; border-radius: 6px; font-size: .75rem; font-weight: 800; color: #0b1512; flex: none; }
+  .tagA { background: var(--papel); background: #ffca6b; } .tagB { background: #6ee7b7; }
+  .cmp-l { padding: 7px 0; border-top: 1px solid var(--linha); }
+  .cmp-r { display: flex; justify-content: space-between; gap: 8px; font-size: .875rem; color: var(--text-2); }
+  .cmp-r em { font-style: normal; font-weight: 700; color: var(--papel); text-align: right; }
+  .cmp-v { display: grid; grid-template-columns: 22px minmax(70px, auto) 1fr; align-items: center; gap: 6px; margin-top: 3px; }
+  .cmp-v .num { font-weight: 700; font-size: .9375rem; }
+  .cmp-v .barra { margin-top: 0; }
+  .cmp-v .barra.a > i { background: #ffca6b; } .cmp-v .barra.b > i { background: #6ee7b7; }
+  .cmp-t { font-size: .9375rem; margin-top: 3px; }
+  .legenda .dist { position: relative; height: 32px; margin-top: 2px; }
+  .dist i.pt { position: absolute; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: rgba(244,236,216,.6); border: 1px solid rgba(7,17,14,.75); cursor: pointer; box-sizing: border-box; }
+  .dist i.pt:hover, .dist i.pt.sob { background: #fff; transform: scale(1.7); z-index: 2; }
+  .dist i.pt.sel { background: #ffca6b; transform: scale(1.8); z-index: 3; }
+  .dist i.pt.cb { background: #6ee7b7; transform: scale(1.8); z-index: 3; }
+  @media (max-width: 820px) { .legenda .dist { display: none; } .brand { display: none; } .ordem { order: 1; flex: 1 1 0; min-width: 0; max-width: none; min-height: 46px; padding: 4px 6px 4px 12px; } .ordem input { font-size: .9375rem; } .ordem .btn { min-height: 36px; padding: 2px 12px; } }
 </style>
 </head>
 <body>
@@ -345,7 +375,7 @@
     <div class="seg"><button class="btn on" id="bRotulos" aria-pressed="true" title="Mostra ou esconde os nomes dos bairros">Nomes</button><button class="btn" id="bNum" aria-pressed="false" title="Mostra o valor de cada bairro ao lado do nome">Números</button></div>
     <div class="seg"><button class="btn" id="bPlano" aria-pressed="false" title="Achata o mapa: todos os bairros na mesma altura">Plano</button><button class="btn" id="bVista" title="Troca o ângulo da câmera: inclinada, de cima ou de lado">Vista: inclinada</button><label class="alt" title="Quanto a altura é exagerada. Em 0 o mapa fica plano.">Altura <input type="range" id="rAltura" min="0" max="150" value="100" aria-label="Exagero da altura"></label></div>
     <div class="seg"><button class="btn" id="bHolo" aria-pressed="false" title="Projeção holográfica 3D: linhas de nível, grade e varredura de scanner. Atalho: tecla H. Ordem: modo holograma">Holograma</button><button class="btn" id="bAneis" aria-pressed="false" title="Anéis de 1 em 1 km em linha reta a partir do Centro">Anéis</button><button class="btn" id="bGirar" aria-pressed="false" title="Gira o mapa sozinho">Girar</button><button class="btn on" id="bFocar" aria-pressed="true" title="Ao escolher um bairro, aproxima a câmera nele">Focar</button></div>
-    <div class="seg"><button class="btn" id="bRedef" title="Volta a câmera para a cidade inteira">Redefinir</button><button class="btn" id="bApres" title="Passa as cenas salvas em tela cheia (setas do teclado; Esc sai)">Apresentar</button><button class="btn" id="bImg" title="Salva o mapa como imagem PNG, com título e fonte">Salvar imagem</button></div>
+    <div class="seg"><button class="btn" id="bRedef" title="Volta a câmera para a cidade inteira">Redefinir</button><button class="btn" id="bApres" title="Passa as cenas salvas em tela cheia (setas do teclado; Esc sai)">Apresentar</button><button class="btn" id="bImg" title="Salva o mapa como imagem PNG, com título e fonte">Salvar imagem</button><button class="btn" id="bLink" title="Copia um endereço que reabre este mesmo mapa: camada, bairro, comparação e vista">Copiar link</button></div>
   </div>
 </header>
 
@@ -1081,7 +1111,7 @@ function desenha() {
   atualizaCamera();
   cr.setTransform(DPR, 0, 0, DPR, 0, 0); cr.clearRect(0, 0, W, H);
   if (!GLOK) return;
-  desenhaGL(); desenhaAneisRotulos(); desenhaContornos(); desenhaFeixes(); desenhaRotulos(); desenhaBussola(); desenhaEscala();
+  desenhaGL(); desenhaAneisRotulos(); desenhaContornos(); desenhaFeixes(); desenhaRotulos(); if (typeof desenhaComparacao === "function") desenhaComparacao(); desenhaBussola(); desenhaEscala();
 }
 
 // ------------------------------------------------------------------ escolher bairro por cor (exato, mesmo com um bairro na frente do outro)
@@ -1308,6 +1338,7 @@ function nomeCamada() {
   return bt ? bt.textContent : METRICAS[metrica].nome;
 }
 function marcarLegenda() {                                                          // risca na barra o valor do bairro apontado ou escolhido
+  if (typeof marcaDist === "function") marcaDist();
   const mk = $("lgMarca"), q = $("lgQual"); if (!mk || !q) return;
   const m = sobre || selecionado, k = METRICAS[metrica];
   if (!m) { mk.hidden = true; q.className = "qual vazio"; q.textContent = "Aponte ou toque num bairro para ver o valor."; reposLegenda(); return; }
@@ -1357,8 +1388,9 @@ function legenda() {
     : "A altura parte do zero; a escala em raiz quadrada deixa os bairros pequenos visíveis ao lado dos grandes (por isso a régua não é uniforme).";
   $("legenda").innerHTML = '<div class="c1"><div class="tit">' + esc(k.nome) + '</div><div class="ler">Quanto mais alto e ' + (holo ? 'mais claro' : 'mais amarelo') + ', maior o valor.' + esc(unid) + "</div>"
     + '<details class="dica"><summary>Sobre a escala e a altura</summary>' + esc(escala) + " A altura é exagerada para comparar: não é relevo. Quadrados do chão: 2 km.</details></div>"
-    + '<div class="c2"><div class="gr"><i class="marca" id="lgMarca" hidden></i></div><div class="tk">' + ticks + "</div></div>"
+    + '<div class="c2"><div class="dist" id="lgDist" aria-hidden="true"></div><div class="gr"><i class="marca" id="lgMarca" hidden></i></div><div class="tk">' + ticks + "</div></div>"
     + '<div class="c3"><div class="qual" id="lgQual"></div>' + (temNulo ? '<div class="sd"><i></i> ' + esc(semTxt(metrica)) + "</div>" : "") + (aneis ? '<div class="dica">Anéis dourados: de 1 em 1 km em linha reta a partir do Centro (≈).</div>' : "") + COMO_MEXER + "</div>";
+  if (typeof pintarDist === "function") pintarDist();
   marcarLegenda(); reposLegenda();
 }
 function reposLegenda() { if (Math.abs($("legenda").offsetHeight - LEG_H) > 3) ajustar(); }
@@ -1389,6 +1421,8 @@ function focarEm(m, forcar) {
   alvoCam = { tx: m.rx, ty: m.ry, dist: clamp(5 + 4.2 * Math.sqrt(m.areaKm2), 6, distAjuste) };
 }
 function selecionar(m, abrirFicha) {
+  if (typeof comparaClique === "function" && comparaClique(m)) return;               // modo "No mapa" da comparação: este bairro vira o B
+  if (typeof comparaAoSelecionar === "function") comparaAoSelecionar(m);
   const mudou = m !== selecionado; selecionado = m; sujo = true; if (mudou) focarEm(m);
   if (DEST.ativo) atualizaNavDest();
   marcarLegenda(); if (m && W <= 820 && $("painel").classList.contains("baixo")) estadoPainel("meio");
@@ -1473,6 +1507,7 @@ function htmlFicha() {
   }
   const k = METRICAS[metrica], v = k.get(m), t = norm(metrica, v);
   let h = "<h2>" + esc(m.nome) + '</h2><div class="sub">' + (m.tot == null ? "sem lugar mapeado" : m.posTot + "º em lugares mapeados, de " + RANK_TOT.length + " bairros com registro") + "</div>";
+  if (typeof htmlVizComp === "function") h += htmlVizComp(m);
   h += '<div class="grade">'
     + dado("Lugares mapeados", m.tot == null ? "sem registro" : nf(m.tot)) + dado("Parte dos lugares ligados a bairros", m.tot == null ? "–" : nd(100 * m.tot / TOTAL_LIG, 1) + "%")
     + dado("Área do contorno (≈)", nd(m.areaKm2, 1) + " km²") + dado("Lugares por km²", m.dens == null ? "–" : nd(m.dens, 1))
@@ -2519,6 +2554,7 @@ if (DEST.ativo && DEST.ordem.length) {                             // aberto com
   const yaw0 = cam.yaw, intro = alvoCam; cam.yaw = 0; enquadrar(DEST.ordem); cam.yaw = yaw0;
   if (intro) alvoCam = Object.assign({}, intro, { tx: alvoCam.tx, ty: alvoCam.ty, dist: alvoCam.dist });
 }
+/*__COMPARAR__*/
 /*__CENAS__*/
 /*__ORDENS__*/
 requestAnimationFrame(laco);
