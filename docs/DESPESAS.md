@@ -2,13 +2,19 @@
 
 > Uso individual. Botão de recibo no cabeçalho do console (`#dp`, grupo "Meu dia a dia"). Os dados ficam no aparelho (localStorage) e, com o login do Firebase, sincronizam entre aparelhos. Nada passa pelo Worker nem pela IA.
 
-## Despesas que já vêm cadastradas (valem desde 12/2026)
-| Despesa | Vence | Observação |
-|---|---|---|
-| Água e esgoto | dia 1 | valor varia: informe ao marcar como paga |
-| Internet | dia 2 | |
-| Energia | dia 3 | pagamento na agência virtual da Âmbar: https://agenciavirtual.ambarenergia-rr.com.br/ |
-| Aluguel | dia 5 | |
+## Contas fixas que já vêm cadastradas (valem desde 12/2026)
+| Despesa | Vence | Valor | Observação |
+|---|---|---|---|
+| Energia | dia 4 | R$ 200 (média) | informe o valor real ao pagar; pagamento na agência virtual da Âmbar: https://agenciavirtual.ambarenergia-rr.com.br/ |
+| Aluguel | dia 4 | R$ 600 | |
+| Telefone (TIM) | dia 6 | R$ 84 | |
+| Água e esgoto | dia 14 | R$ 70 (média) | informe o valor real ao pagar |
+| Academia | dia 30 | R$ 150 | |
+| Parcela do apartamento | conforme o painel Apartamento | conforme o painel | segue igual (fonte única no painel Apartamento) |
+
+**Quem já usava o painel:** na primeira abertura depois da atualização (14/12/2026), as contas antigas (água, energia, aluguel, TIM e academia) passam para os dias e valores acima, **uma única vez**. Os pagamentos já registrados não mudam. A "Internet" antiga (dia 2, sem valor) sai se nunca teve pagamento registrado (o TIM cobre internet e telefone); se já teve pagamento, fica. Depois do ajuste, o que você editar na aba Contas é respeitado.
+
+**Outras contas do mês:** na aba Mês, **＋ Outra conta neste mês (avulsa)** cria uma conta que vale só naquele mês (conserto, IPTU, matrícula, compra parcelada…). Ao criar, marque **Já paguei** (com valor) para registrá-la como paga. O mês mostra o card **Outras contas** com o total das avulsas, separado das fixas.
 
 ## Regra do Firebase (para sincronizar)
 Firebase Console → Firestore Database → Regras. **Acrescente**, sem apagar as outras:
@@ -76,8 +82,8 @@ O painel prende o foco (Tab não vaza para a página de trás), **Esc** fecha e 
 ## Arquivos
 `console/despesas.js` (painel e cálculo, testável em `tests/despesas.test.mjs`), botão `#dp` e `<script>` em `console/index.html`, atalhos em `console/console.js` (grupo da barra, site `site-ambar`, ação `painel-despesas`), cache offline em `sw.js` (v32) e cópia no `scripts/build.mjs`.
 
-## Despesas acrescentadas (v35)
-- **Internet e telefone TIM**: dia 1, R$ 83,00, categoria Contas da casa, desde dez/2026.
+## Despesas acrescentadas depois (telefone e academia)
+- **Telefone (TIM)**: dia 6, R$ 84,00, categoria Contas da casa, desde dez/2026 (antes era "Internet e telefone TIM", dia 1, R$ 83).
 - **Academia**: dia 30, R$ 150,00, categoria Saúde, desde dez/2026.
 - Entram uma única vez em quem já tinha dados salvos; se você excluir, não voltam. Edite valor ou dia na aba Contas.
 
