@@ -1,6 +1,6 @@
 /* Paulus — botão "Despesas" (#dp) do cabeçalho: contas fixas que se repetem todo mês.
  *
- * Padrão: Água e esgoto (dia 1), Internet (dia 2), Energia (dia 3, paga na agência virtual da Âmbar) e Aluguel (dia 5).
+ * Padrão: Energia (dia 4, ~R$ 200, paga na agência virtual da Âmbar), Aluguel (dia 4, R$ 600), Telefone TIM (dia 6, R$ 84), Água e esgoto (dia 14, ~R$ 70) e Academia (dia 30, R$ 150).
  * Mostra o mês (próxima conta, pagas, faltam, em atraso, orçamento), deixa marcar como paga com data/valor/observação,
  * cadastrar outras despesas (fixas, com categoria, lembrete e dados de pagamento) e despesas avulsas de um mês só,
  * filtrar a lista, desfazer o último ajuste, ver o resumo (3, 6, 12 ou 24 meses, por categoria e por despesa),
@@ -16,22 +16,25 @@
   var CHAVE = 'paulus_despesas_v1';
   var FS = 'https://firestore.googleapis.com/v1/projects/';
   var AMBAR = 'https://agenciavirtual.ambarenergia-rr.com.br/';
-  var DESDE = '2026-12';   // a partir de quando as quatro contas do padrão passam a valer (dezembro/2026)
+  var DESDE = '2026-12';   // a partir de quando as contas do padrão passam a valer (dezembro/2026)
 
   var CATS = ['Moradia', 'Contas da casa', 'Assinaturas', 'Saúde', 'Transporte', 'Educação', 'Cartão e dívidas', 'Impostos', 'Outros'];
   var CAT_PADRAO = { agua: 'Contas da casa', internet: 'Contas da casa', energia: 'Contas da casa', aluguel: 'Moradia', tim: 'Contas da casa', academia: 'Saúde' };
 
   var PADRAO = [
-    { id: 'agua', nome: 'Água e esgoto', dia: 1, valor: 0, link: '', desde: DESDE, ate: '', icone: '💧', cat: 'Contas da casa', nota: '', aviso: 1 },
-    { id: 'internet', nome: 'Internet', dia: 2, valor: 0, link: '', desde: DESDE, ate: '', icone: '🌐', cat: 'Contas da casa', nota: '', aviso: 1 },
-    { id: 'energia', nome: 'Energia', dia: 3, valor: 0, link: AMBAR, desde: DESDE, ate: '', icone: '⚡', cat: 'Contas da casa', nota: '', aviso: 1 },
-    { id: 'aluguel', nome: 'Aluguel', dia: 5, valor: 0, link: '', desde: DESDE, ate: '', icone: '🏠', cat: 'Moradia', nota: '', aviso: 1 }
+    { id: 'agua', nome: 'Água e esgoto', dia: 14, valor: 70, link: '', desde: DESDE, ate: '', icone: '💧', cat: 'Contas da casa', nota: 'Valor médio. Informe o valor real ao pagar.', aviso: 1 },
+    { id: 'energia', nome: 'Energia', dia: 4, valor: 200, link: AMBAR, desde: DESDE, ate: '', icone: '⚡', cat: 'Contas da casa', nota: 'Valor médio. Informe o valor real ao pagar.', aviso: 1 },
+    { id: 'aluguel', nome: 'Aluguel', dia: 4, valor: 600, link: '', desde: DESDE, ate: '', icone: '🏠', cat: 'Moradia', nota: '', aviso: 1 }
   ];
   // Despesas acrescentadas depois: entram uma única vez em quem já tem dados salvos (se for excluída, não volta).
   var SEMEAR = [
-    { id: 'tim', nome: 'Internet e telefone TIM', dia: 1, valor: 83, link: '', desde: DESDE, ate: '', icone: '📱', cat: 'Contas da casa', nota: '', aviso: 1 },
+    { id: 'tim', nome: 'Telefone (TIM)', dia: 6, valor: 84, link: '', desde: DESDE, ate: '', icone: '📱', cat: 'Contas da casa', nota: '', aviso: 1 },
     { id: 'academia', nome: 'Academia', dia: 30, valor: 150, link: '', desde: DESDE, ate: '', icone: '🏋️', cat: 'Saúde', nota: '', aviso: 1 }
   ];
+  // Ajuste único das contas fixas (14/12/2026): dia e valor novos para quem já tinha as contas salvas com os dias/valores antigos.
+  // Vale uma vez (marca em "semeados"); depois disso o que você editar na aba Contas é respeitado. Pagamentos já registrados não mudam.
+  var AJUSTE_FIXAS = 'ajuste-fixas-2026-12';
+  var NOVAS_FIXAS = { agua: { dia: 14, valor: 70 }, energia: { dia: 4, valor: 200 }, aluguel: { dia: 4, valor: 600 }, tim: { nome: 'Telefone (TIM)', dia: 6, valor: 84 }, academia: { dia: 30, valor: 150 } };
 
   // ---------------------------------------------------------------- utilidades (puras)
   function z(n) { return (n < 10 ? '0' : '') + n; }
@@ -134,6 +137,8 @@
   }
 
   // Acrescenta uma única vez as despesas de SEMEAR (TIM, academia) a quem já tem dados; o que for excluído depois não volta.
+  // Depois aplica, também uma única vez, o ajuste de dia e valor das contas fixas (NOVAS_FIXAS) e tira a "Internet" antiga
+  // (dia 2, sem valor) quando ela nunca teve pagamento registrado: o TIM já cobre internet e telefone.
   function semear(e) {
     var usados = {}; e.contas.forEach(function (c) { usados[c.id] = 1; });
     SEMEAR.forEach(function (s0) {
@@ -141,6 +146,17 @@
       e.semeados.push(s0.id);
       if (!usados[s0.id]) { var n = normalizarConta(JSON.parse(JSON.stringify(s0)), usados); if (n) e.contas.push(n); }
     });
+    if (e.semeados.indexOf(AJUSTE_FIXAS) < 0) {
+      e.semeados.push(AJUSTE_FIXAS);
+      e.contas.forEach(function (c) {
+        var n = NOVAS_FIXAS[c.id]; if (!n) return;
+        c.dia = n.dia; c.valor = n.valor; if (n.nome) c.nome = n.nome;
+        if (c.id === 'agua' || c.id === 'energia') { if (!c.nota) c.nota = 'Valor médio. Informe o valor real ao pagar.'; }
+        c.reaj = [];   // reajustes antigos (se houver) sobrescreveriam o valor novo
+      });
+      var pagou = Object.keys(e.pag || {}).some(function (k) { return e.pag[k] && e.pag[k].internet; });
+      if (!pagou) e.contas = e.contas.filter(function (c) { return !(c.id === 'internet' && !(c.valor > 0) && c.dia === 2); });
+    }
     return e;
   }
 
@@ -629,6 +645,7 @@
     var dia = h('input', { type: 'number', min: '1', max: '31', inputmode: 'numeric', value: String(c.dia), 'aria-label': 'Dia do vencimento' });
     var valor = h('input', { type: 'text', inputmode: 'decimal', value: fmtNum(c.valor), placeholder: 'opcional', 'aria-label': 'Valor em reais' });
     var cat = seletorCat(c.cat), msg = h('p', { class: 'dp-erro', role: 'alert', text: erroForm });
+    var jaPaga = nova ? h('input', { type: 'checkbox', 'aria-label': 'Já paguei esta conta' }) : null;
     function gravar() {
       var d = { id: c.id, nome: nome.value.trim(), dia: Math.floor(+dia.value), valor: lerNum(valor.value), icone: icone.value.trim(), cat: cat.value };
       if (!d.nome) { erroForm = 'Escreva o nome da despesa.'; msg.textContent = erroForm; nome.focus(); return; }
@@ -638,6 +655,10 @@
       mudar(nova ? 'Despesa avulsa adicionada.' : 'Despesa avulsa alterada.', function () {
         var l = estado.extras[k] = estado.extras[k] || [];
         if (nova) l.push(n); else estado.extras[k] = l.map(function (y) { return y.id === c.id ? n : y; });
+        if (nova && jaPaga && jaPaga.checked && n.valor > 0) {   // "já paguei": registra o pagamento na data do vencimento, com o valor informado
+          var dv = dataVenc(k, n.dia), hj = hojeData(); if (dv > hj) dv = hj;
+          gravaPag(k, n.id, { d: dataIso(dv), v: n.valor, o: '' });
+        }
         avulsaForm = null; erroForm = '';
       });
     }
@@ -646,6 +667,7 @@
       h('label', { class: 'larga' }, [h('span', { text: 'Despesa avulsa em ' + mesNome(mes) }), nome]),
       h('label', {}, [h('span', { text: 'Dia (1 a 31)' }), dia]), h('label', {}, [h('span', { text: 'Valor (R$)' }), valor]),
       h('label', {}, [h('span', { text: 'Categoria' }), cat]), h('label', {}, [h('span', { text: 'Ícone' }), icone]),
+      jaPaga ? h('label', { class: 'larga dp-ja' }, [jaPaga, h('span', { text: ' Já paguei (precisa de valor)' })]) : null,
       msg,
       h('div', { class: 'dp-edit-b' }, [
         h('button', { type: 'button', class: 'pri', text: nova ? 'Adicionar' : 'Salvar', on: { click: gravar } }),
@@ -827,6 +849,8 @@
     var minis = [mini('Pago', r.pago > 0 ? moeda(r.pago) : '—', r.pagas + (r.pagas === 1 ? ' despesa' : ' despesas')),
       mini('A pagar', r.aPagar > 0 ? moeda(r.aPagar) : (r.estimado > 0 ? '≈ ' + moeda(r.estimado) : (r.abertas ? 'a informar' : '—')),
         r.abertas + (r.abertas === 1 ? ' despesa' : ' despesas') + (r.aPagar > 0 && r.estimado > 0 ? ' (+ ≈ ' + moeda(r.estimado) + ' estimado)' : (r.aPagar > 0 && r.semValor ? ' (+ valor a informar)' : '')))];
+    var outras = itens.filter(function (x) { return x.extra; });
+    if (outras.length) { var vOut = arred(outras.reduce(function (t, x) { return t + (x.status === 'paga' ? x.pago : x.previsto); }, 0)); minis.push(mini('Outras contas', vOut > 0 ? moeda(vOut) : '—', outras.length + (outras.length === 1 ? ' avulsa' : ' avulsas') + ' neste mês')); }
     if (r.atrasadas) minis.push(mini('Em atraso', String(r.atrasadas), r.atrasadas === 1 ? 'despesa' : 'despesas', 'erro'));
     var prog = h('div', { class: 'dp-prog' }, [anel(r.pct, r.pct + '%', 'Despesas pagas no mês'), h('div', {}, [h('b', { text: r.pagas + ' de ' + r.n + ' pagas' }), h('small', { text: mesNome(mes) })])]);
     var acoes = h('div', { class: 'dp-acoes2' }, [
@@ -874,7 +898,7 @@
     }
     var avulsa = avulsaForm === '__nova'
       ? formAvulsa({ id: novoId(), nome: '', dia: mes === mesDe(hoje) ? Math.min(31, hoje.getDate()) : 10, valor: 0, icone: '🧾', cat: 'Outros' }, true)
-      : h('button', { type: 'button', class: 'dp-btn dp-add', text: '＋ Despesa avulsa neste mês', title: 'Uma despesa que vale só para este mês (IPTU, conserto, matrícula…)', on: { click: function () { avulsaForm = '__nova'; editando = null; erroForm = ''; desenhar(); } } });
+      : h('button', { type: 'button', class: 'dp-btn dp-add', text: '＋ Outra conta neste mês (avulsa)', title: 'Uma conta que vale só para este mês, além das fixas (IPTU, conserto, matrícula, compra parcelada…)', on: { click: function () { avulsaForm = '__nova'; editando = null; erroForm = ''; desenhar(); } } });
     return h('div', { class: 'dp-2col' }, [
       h('div', { class: 'dp-col-e' }, [navMes(), hero(itens, r), prog, mes === mesDe(hoje) ? blocoAtencao() : null, orcBarra(r), blocoRenda(), h('div', { class: 'dp-minis' }, minis), blocoProximos(), blocoCalendario(itens), blocoCategorias(itens), acoes]),
       h('div', { class: 'dp-col-d' }, [aviso, chips, barra, areaLista, avulsa])
@@ -1209,6 +1233,232 @@
     return f;
   }
 
+  // ---------------------------------------------------------------- gráficos (dados puros + desenho em SVG)
+  function valorDoItem(x) { return x.status === 'paga' ? x.pago : (x.previsto > 0 ? x.previsto : (x.estimado || 0)); }
+
+  // Mês a mês, de "passado" meses atrás até "futuro" meses à frente: o que já foi pago e o que ainda se espera pagar
+  // (valor padrão ou média), separando as despesas avulsas.
+  function serieMensal(estado, hoje, passado, futuro) {
+    var e = comApto(normalizar(estado)), k0 = mesDe(hoje), out = [], i;
+    for (i = -passado; i <= futuro; i++) {
+      var k = deslocar(k0, i), itens = itensDoMes(e, k, hoje), pago = 0, aPagar = 0, av = 0;
+      itens.forEach(function (x) { var v = valorDoItem(x); if (x.status === 'paga') pago += v; else aPagar += v; if (x.extra) av += v; });
+      out.push({ chave: k, pago: arred(pago), aPagar: arred(aPagar), avulsas: arred(av), total: arred(pago + aPagar), n: itens.length, atual: k === k0, futuro: k > k0 });
+    }
+    return out;
+  }
+
+  // O mês dividido por despesa ou por categoria (as menores se juntam em "Outras").
+  function fatiasDoMes(estado, chave, hoje, por, max) {
+    var e = comApto(normalizar(estado)), m = {}, lista = [], tot = 0;
+    itensDoMes(e, chave, hoje).forEach(function (x) {
+      var v = valorDoItem(x); if (!(v > 0)) return;
+      var nome = por === 'cat' ? x.cat : x.conta.nome, icone = por === 'cat' ? '' : x.conta.icone;
+      var f = m[nome] = m[nome] || { nome: nome, icone: icone, valor: 0 }; f.valor = arred(f.valor + v); tot += v;
+    });
+    Object.keys(m).forEach(function (k) { lista.push(m[k]); });
+    lista.sort(function (a, b) { return b.valor - a.valor; });
+    max = max || 7;
+    if (lista.length > max) { var resto = lista.slice(max - 1), soma = arred(resto.reduce(function (s, f) { return s + f.valor; }, 0)); lista = lista.slice(0, max - 1); lista.push({ nome: 'Outras', icone: '', valor: soma }); }
+    lista.forEach(function (f) { f.pct = tot > 0 ? Math.round(f.valor / tot * 100) : 0; });
+    return { fatias: lista, total: arred(tot) };
+  }
+
+  // Quanto já está comprometido dia a dia no mês (valor pago, padrão ou média, no dia do vencimento), somando.
+  function acumuladoDoMes(estado, chave, hoje) {
+    var e = comApto(normalizar(estado)), n = ultimoDia(chave), por = {}, dias = [], acum = 0, i;
+    itensDoMes(e, chave, hoje).forEach(function (x) { var d = +x.vencIso.slice(8, 10); por[d] = (por[d] || 0) + valorDoItem(x); });
+    for (i = 1; i <= n; i++) { acum += por[i] || 0; dias.push({ dia: i, valor: arred(por[i] || 0), acum: arred(acum) }); }
+    return { dias: dias, total: arred(acum), orcamento: e.orcamento, renda: e.renda };
+  }
+
+  // O valor pago de uma despesa nos últimos n meses (null = sem pagamento naquele mês), com a média e o valor padrão.
+  function evolucaoDaConta(estado, id, hoje, n) {
+    var e = comApto(normalizar(estado)), c = e.contas.filter(function (x) { return x.id === id; })[0], k0 = mesDe(hoje), pts = [], i, soma = 0, q = 0;
+    if (!c) return null;
+    for (i = n - 1; i >= 0; i--) {
+      var k = deslocar(k0, -i), p = (e.pag[k] || {})[id], v = null;
+      if (p) { v = p.v > 0 ? p.v : valorEm(c, k); if (!(v > 0)) v = null; }
+      if (v != null) { soma += v; q++; }
+      pts.push({ chave: k, valor: v });
+    }
+    return { conta: c, pontos: pts, media: q ? arred(soma / q) : 0, padrao: valorEm(c, k0), pagamentos: q };
+  }
+
+  var CORES = ['#37e6ff', '#6ee7a8', '#ffb347', '#ff6b5e', '#b48cff', '#f2d85b', '#5aa9ff', '#ff8fd1'];
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function sv(tag, at, filhos) {
+    var el = document.createElementNS(SVGNS, tag), k;
+    at = at || {}; for (k in at) { if (Object.prototype.hasOwnProperty.call(at, k)) el.setAttribute(k, String(at[k])); }
+    (filhos || []).forEach(function (c) { if (c) el.appendChild(c); });
+    return el;
+  }
+  function svTxt(x, y, t, at) { var el = sv('text', Object.assign({ x: x, y: y }, at || {})); el.textContent = t; return el; }
+  function svTitulo(t) { var el = document.createElementNS(SVGNS, 'title'); el.textContent = t; return el; }
+  function moedaCurta(v) { return v >= 1000 ? (Math.round(v / 100) / 10).toString().replace('.', ',') + 'k' : String(Math.round(v)); }
+
+  function graficoRosca(g, rotuloTotal) {
+    var svg = sv('svg', { viewBox: '0 0 42 42', class: 'dp-g-rosca', role: 'img', 'aria-label': 'Divisão de ' + moeda(g.total) + ': ' + g.fatias.map(function (f) { return f.nome + ' ' + f.pct + '%'; }).join(', ') });
+    svg.appendChild(sv('circle', { cx: 21, cy: 21, r: 15.9155, fill: 'none', stroke: 'currentColor', 'stroke-opacity': '.12', 'stroke-width': 6 }));
+    var acum = 0;
+    g.fatias.forEach(function (f, i) {
+      var p = g.total > 0 ? f.valor / g.total * 100 : 0;
+      svg.appendChild(sv('circle', { cx: 21, cy: 21, r: 15.9155, fill: 'none', stroke: CORES[i % CORES.length], 'stroke-width': 6, 'stroke-dasharray': Math.max(p - 0.6, 0.1).toFixed(2) + ' ' + (100 - Math.max(p - 0.6, 0.1)).toFixed(2), 'stroke-dashoffset': (25 - acum).toFixed(2) }, [svTitulo(f.nome + ': ' + moeda(f.valor) + ' (' + f.pct + '%)')]));
+      acum += p;
+    });
+    svg.appendChild(svTxt(21, 20.5, moedaCurta(g.total), { 'text-anchor': 'middle', 'font-size': 6.2, 'font-weight': 700, fill: 'currentColor' }));
+    svg.appendChild(svTxt(21, 26, rotuloTotal, { 'text-anchor': 'middle', 'font-size': 3.2, fill: 'currentColor', opacity: '.65' }));
+    return svg;
+  }
+
+  function graficoColunas(serie, orcamento, aoAbrir) {
+    var W = 360, H = 200, ml = 8, mr = 8, mt = 22, mb = 26, n = serie.length, max = orcamento || 0;
+    serie.forEach(function (m) { if (m.total > max) max = m.total; });
+    max = max > 0 ? max * 1.1 : 1;
+    var area = H - mt - mb, bw = (W - ml - mr) / n, larg = Math.min(bw * 0.68, 34);
+    var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'dp-g', role: 'img', 'aria-label': 'Despesas mês a mês: ' + serie.map(function (m) { return mesCurto(m.chave) + ' ' + moeda(m.total); }).join('; ') });
+    svg.appendChild(sv('line', { x1: ml, y1: H - mb, x2: W - mr, y2: H - mb, stroke: 'currentColor', 'stroke-opacity': '.25' }));
+    serie.forEach(function (m, idx) {
+      var cx = ml + bw * idx + bw / 2, x = cx - larg / 2, hp = m.pago / max * area, ha = m.aPagar / max * area, yb = H - mb;
+      var grupo = sv('g', { class: 'dp-g-col' + (m.atual ? ' atual' : ''), tabindex: '0', role: 'button', 'aria-label': mesNome(m.chave) + ': ' + moeda(m.total) + ' (pago ' + moeda(m.pago) + ', a pagar ' + moeda(m.aPagar) + '). Abrir o mês.' }, [svTitulo(mesNome(m.chave) + ' — pago ' + moeda(m.pago) + ' · a pagar ' + moeda(m.aPagar))]);
+      if (hp > 0) grupo.appendChild(sv('rect', { x: x, y: yb - hp, width: larg, height: hp, rx: 3, fill: 'var(--ok,#6ee7a8)' }));
+      if (ha > 0) grupo.appendChild(sv('rect', { x: x, y: yb - hp - ha, width: larg, height: ha, rx: 3, fill: m.futuro ? 'none' : 'var(--c,#37e6ff)', 'fill-opacity': m.futuro ? 0 : '.55', stroke: 'var(--c,#37e6ff)', 'stroke-dasharray': m.futuro ? '3 2' : '0', 'stroke-width': m.futuro ? 1.2 : 0 }));
+      if (m.total > 0) grupo.appendChild(svTxt(cx, yb - hp - ha - 4, moedaCurta(m.total), { 'text-anchor': 'middle', 'font-size': 9.5, fill: 'currentColor' }));
+      grupo.appendChild(sv('rect', { x: ml + bw * idx, y: mt - 14, width: bw, height: H - mt - mb + 14, fill: 'transparent' }));
+      grupo.addEventListener('click', function () { aoAbrir(m.chave); });
+      grupo.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); aoAbrir(m.chave); } });
+      svg.appendChild(grupo);
+      svg.appendChild(svTxt(cx, H - 10, CURTO[+m.chave.slice(5, 7) - 1] + (m.chave.slice(5, 7) === '01' || idx === 0 ? ' ' + m.chave.slice(2, 4) : ''), { 'text-anchor': 'middle', 'font-size': 9.5, fill: 'currentColor', 'font-weight': m.atual ? 700 : 400, opacity: m.atual ? 1 : 0.7 }));
+    });
+    if (orcamento > 0) {
+      var yo = H - mb - orcamento / max * area;
+      svg.appendChild(sv('line', { x1: ml, y1: yo, x2: W - mr, y2: yo, stroke: 'var(--a,#ffb347)', 'stroke-dasharray': '5 3', 'stroke-width': 1.3 }));
+      svg.appendChild(svTxt(W - mr, yo - 3, 'orçamento ' + moedaCurta(orcamento), { 'text-anchor': 'end', 'font-size': 9, fill: 'var(--a,#ffb347)' }));
+    }
+    return svg;
+  }
+
+  function graficoAcumulado(a, diaHoje) {
+    var W = 360, H = 180, ml = 36, mr = 10, mt = 14, mb = 24, n = a.dias.length, max = Math.max(a.total, a.orcamento || 0, a.renda || 0) * 1.08 || 1, area = H - mt - mb, larg = W - ml - mr;
+    function X(d) { return ml + (d - 1) / Math.max(n - 1, 1) * larg; }
+    function Y(v) { return mt + area * (1 - v / max); }
+    var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'dp-g', role: 'img', 'aria-label': 'Acumulado do mês: chega a ' + moeda(a.total) + ' no fim do mês' });
+    [0, 0.5, 1].forEach(function (f) {
+      var v = max / 1.08 * f, y = Y(v);
+      svg.appendChild(sv('line', { x1: ml, y1: y, x2: W - mr, y2: y, stroke: 'currentColor', 'stroke-opacity': '.14' }));
+      svg.appendChild(svTxt(ml - 4, y + 3, moedaCurta(v), { 'text-anchor': 'end', 'font-size': 9, fill: 'currentColor', opacity: '.65' }));
+    });
+    var pts = [];
+    a.dias.forEach(function (p, i) {
+      var prev = i ? a.dias[i - 1].acum : 0;
+      pts.push(X(p.dia).toFixed(1) + ' ' + Y(prev).toFixed(1)); pts.push(X(p.dia).toFixed(1) + ' ' + Y(p.acum).toFixed(1));   // degrau no dia do vencimento
+    });
+    svg.appendChild(sv('path', { d: 'M' + X(1).toFixed(1) + ' ' + Y(0).toFixed(1) + ' L' + pts.join(' L') + ' L' + X(n).toFixed(1) + ' ' + Y(0).toFixed(1) + ' Z', fill: 'var(--c,#37e6ff)', 'fill-opacity': '.16' }));
+    svg.appendChild(sv('path', { d: 'M' + pts.join(' L'), fill: 'none', stroke: 'var(--c,#37e6ff)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    a.dias.forEach(function (p) { if (p.valor > 0) svg.appendChild(sv('circle', { cx: X(p.dia), cy: Y(p.acum), r: 3.2, fill: 'var(--c,#37e6ff)' }, [svTitulo('Dia ' + p.dia + ': +' + moeda(p.valor) + ' (acumulado ' + moeda(p.acum) + ')')])); });
+    if (a.orcamento > 0) { svg.appendChild(sv('line', { x1: ml, y1: Y(a.orcamento), x2: W - mr, y2: Y(a.orcamento), stroke: 'var(--a,#ffb347)', 'stroke-dasharray': '5 3' })); svg.appendChild(svTxt(W - mr, Y(a.orcamento) - 3, 'orçamento', { 'text-anchor': 'end', 'font-size': 9, fill: 'var(--a,#ffb347)' })); }
+    if (a.renda > 0) { svg.appendChild(sv('line', { x1: ml, y1: Y(a.renda), x2: W - mr, y2: Y(a.renda), stroke: 'var(--ok,#6ee7a8)', 'stroke-dasharray': '2 3' })); svg.appendChild(svTxt(W - mr, Y(a.renda) - 3, 'renda', { 'text-anchor': 'end', 'font-size': 9, fill: 'var(--ok,#6ee7a8)' })); }
+    if (diaHoje >= 1 && diaHoje <= n) { svg.appendChild(sv('line', { x1: X(diaHoje), y1: mt, x2: X(diaHoje), y2: H - mb, stroke: 'var(--red,#ff6b5e)', 'stroke-width': 1.3 })); svg.appendChild(svTxt(X(diaHoje), mt - 3, 'hoje', { 'text-anchor': 'middle', 'font-size': 9, fill: 'var(--red,#ff6b5e)' })); }
+    [1, 10, 20, n].forEach(function (d) { if (d <= n) svg.appendChild(svTxt(X(d), H - 8, String(d), { 'text-anchor': 'middle', 'font-size': 9.5, fill: 'currentColor', opacity: '.7' })); });
+    return svg;
+  }
+
+  function graficoLinhaConta(ev) {
+    var W = 360, H = 170, ml = 36, mr = 10, mt = 16, mb = 24, n = ev.pontos.length, max = 0, area = H - mt - mb, larg = W - ml - mr;
+    ev.pontos.forEach(function (p) { if (p.valor > max) max = p.valor; });
+    max = Math.max(max, ev.padrao || 0, ev.media || 0) * 1.15 || 1;
+    function X(i) { return ml + (n > 1 ? i / (n - 1) : 0.5) * larg; }
+    function Y(v) { return mt + area * (1 - v / max); }
+    var svg = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'dp-g', role: 'img', 'aria-label': ev.conta.nome + ' nos últimos ' + n + ' meses: ' + ev.pontos.filter(function (p) { return p.valor != null; }).map(function (p) { return mesCurto(p.chave) + ' ' + moeda(p.valor); }).join('; ') });
+    [0, 0.5, 1].forEach(function (f) {
+      var v = max / 1.15 * f, y = Y(v);
+      svg.appendChild(sv('line', { x1: ml, y1: y, x2: W - mr, y2: y, stroke: 'currentColor', 'stroke-opacity': '.14' }));
+      svg.appendChild(svTxt(ml - 4, y + 3, moedaCurta(v), { 'text-anchor': 'end', 'font-size': 9, fill: 'currentColor', opacity: '.65' }));
+    });
+    if (ev.padrao > 0) { svg.appendChild(sv('line', { x1: ml, y1: Y(ev.padrao), x2: W - mr, y2: Y(ev.padrao), stroke: 'var(--a,#ffb347)', 'stroke-dasharray': '5 3' })); svg.appendChild(svTxt(W - mr, Y(ev.padrao) - 3, 'padrão ' + moedaCurta(ev.padrao), { 'text-anchor': 'end', 'font-size': 9, fill: 'var(--a,#ffb347)' })); }
+    if (ev.media > 0 && ev.pagamentos > 1) { svg.appendChild(sv('line', { x1: ml, y1: Y(ev.media), x2: W - mr, y2: Y(ev.media), stroke: 'var(--ok,#6ee7a8)', 'stroke-dasharray': '2 3' })); svg.appendChild(svTxt(ml + 2, Y(ev.media) - 3, 'média ' + moedaCurta(ev.media), { 'font-size': 9, fill: 'var(--ok,#6ee7a8)' })); }
+    var seg = [];
+    ev.pontos.forEach(function (p, i) { if (p.valor != null) seg.push(X(i).toFixed(1) + ' ' + Y(p.valor).toFixed(1)); });
+    if (seg.length > 1) svg.appendChild(sv('path', { d: 'M' + seg.join(' L'), fill: 'none', stroke: 'var(--c,#37e6ff)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    ev.pontos.forEach(function (p, i) {
+      if (p.valor != null) {
+        svg.appendChild(sv('circle', { cx: X(i), cy: Y(p.valor), r: 3.6, fill: 'var(--c,#37e6ff)' }, [svTitulo(mesNome(p.chave) + ': ' + moeda(p.valor))]));
+        if (n <= 8 || i === n - 1) svg.appendChild(svTxt(X(i), Y(p.valor) - 7, moedaCurta(p.valor), { 'text-anchor': 'middle', 'font-size': 9, fill: 'currentColor' }));
+      }
+      if (n <= 8 || i % 2 === (n - 1) % 2) svg.appendChild(svTxt(X(i), H - 8, CURTO[+p.chave.slice(5, 7) - 1], { 'text-anchor': 'middle', 'font-size': 9.5, fill: 'currentColor', opacity: '.7' }));
+    });
+    return svg;
+  }
+
+  var grafPor = 'conta', grafPeriodo = '6+6', grafConta = '';
+  function abaGraficos() {
+    var hoje = hojeData(), atual = mesDe(hoje), f = h('div', { class: 'dp-sec dp-graficos' });
+    f.appendChild(navMes());
+
+    // 1) para onde vai o dinheiro do mês
+    var fat = fatiasDoMes(estado, mes, hoje, grafPor, 7);
+    var chPor = chipsDe([['conta', 'Por despesa'], ['cat', 'Por categoria']], grafPor, function (k) { grafPor = k; desenhar(); }); chPor.classList.add('quebra');
+    var sec1 = h('section', { class: 'dp-bloco' }, [h('h3', { text: 'Para onde vai o dinheiro · ' + mesNome(mes) }), chPor]);
+    if (!fat.fatias.length) sec1.appendChild(h('div', { class: 'dp-vazio' }, [h('i', { 'aria-hidden': 'true', text: '🍩' }), h('p', { text: 'Sem valores neste mês. Defina um valor padrão em Contas ou informe o valor ao pagar.' })]));
+    else {
+      sec1.appendChild(h('div', { class: 'dp-g-flex' }, [graficoRosca(fat, 'no mês'), h('ul', { class: 'dp-g-leg' }, fat.fatias.map(function (x, i) {
+        return h('li', {}, [h('i', { class: 'dp-g-sw', style: 'background:' + CORES[i % CORES.length], 'aria-hidden': 'true' }), h('span', { text: (x.icone ? x.icone + ' ' : '') + x.nome }), h('b', { text: moeda(x.valor) }), h('small', { text: x.pct + '%' })]);
+      }))]));
+      sec1.appendChild(h('p', { class: 'dp-nota', text: 'Usa o valor pago e, no que falta pagar, o valor padrão ou a média dos últimos pagamentos.' }));
+    }
+    f.appendChild(sec1);
+
+    // 2) mês a mês
+    var cfg = { '6+6': [5, 6], 'ult': [11, 0], 'prox': [0, 11] }[grafPeriodo] || [5, 6];
+    var serie = serieMensal(estado, hoje, cfg[0], cfg[1]);
+    var chPer = chipsDe([['6+6', '6 antes e 6 depois'], ['ult', 'Últimos 12'], ['prox', 'Próximos 12']], grafPeriodo, function (k) { grafPeriodo = k; desenhar(); }); chPer.classList.add('quebra');
+    var sec2 = h('section', { class: 'dp-bloco' }, [h('h3', { text: 'Mês a mês' }), chPer]);
+    if (!serie.some(function (m) { return m.total > 0; })) sec2.appendChild(h('div', { class: 'dp-vazio' }, [h('i', { 'aria-hidden': 'true', text: '📊' }), h('p', { text: 'O gráfico aparece quando houver valores.' })]));
+    else {
+      var totS = arred(serie.reduce(function (s, m) { return s + m.total; }, 0)), comV = serie.filter(function (m) { return m.total > 0; });
+      sec2.appendChild(h('div', { class: 'dp-minis' }, [mini('Média por mês', moeda(totS / comV.length), comV.length + (comV.length === 1 ? ' mês' : ' meses') + ' com valores'), mini('Mês mais pesado', moeda(comV.reduce(function (a, m) { return m.total > a.total ? m : a; }, comV[0]).total), mesCurto(comV.reduce(function (a, m) { return m.total > a.total ? m : a; }, comV[0]).chave))]));
+      sec2.appendChild(graficoColunas(serie, estado.orcamento, function (k) { mes = k; aba = 'mes'; editando = null; avulsaForm = null; diaSel = 0; desenhar(true); U.corpo.scrollTop = 0; }));
+      sec2.appendChild(h('ul', { class: 'dp-g-leg h' }, [
+        h('li', {}, [h('i', { class: 'dp-g-sw', style: 'background:var(--ok,#6ee7a8)', 'aria-hidden': 'true' }), h('span', { text: 'Pago' })]),
+        h('li', {}, [h('i', { class: 'dp-g-sw', style: 'background:var(--c,#37e6ff);opacity:.55', 'aria-hidden': 'true' }), h('span', { text: 'A pagar' })]),
+        h('li', {}, [h('i', { class: 'dp-g-sw tr', 'aria-hidden': 'true' }), h('span', { text: 'Previsto (meses futuros)' })])
+      ]));
+      sec2.appendChild(h('p', { class: 'dp-nota', text: 'Toque numa coluna para abrir o mês. Meses futuros usam o valor padrão (ou a média) e não incluem avulsas ainda não cadastradas.' }));
+      var tab = h('table', { class: 'dp-tab' }, [h('thead', {}, [h('tr', {}, [h('th', { text: 'Mês' }), h('th', { text: 'Pago' }), h('th', { text: 'A pagar' }), h('th', { text: 'Total' })])]), h('tbody', {}, serie.map(function (m) { return h('tr', {}, [h('td', { text: mesCurto(m.chave) + (m.atual ? ' (atual)' : '') }), h('td', { text: m.pago > 0 ? moeda(m.pago) : '—' }), h('td', { text: m.aPagar > 0 ? moeda(m.aPagar) : '—' }), h('td', { text: m.total > 0 ? moeda(m.total) : '—' })]); }))]);
+      sec2.appendChild(detalhes('graf-tab', false, [h('summary', { text: 'Ver os valores em tabela' }), h('div', { class: 'dp-rolar' }, [tab])], ''));
+    }
+    f.appendChild(sec2);
+
+    // 3) acumulado do mês
+    var ac = acumuladoDoMes(estado, mes, hoje);
+    var sec3 = h('section', { class: 'dp-bloco' }, [h('h3', { text: 'Acumulado do mês · ' + mesNome(mes) })]);
+    if (!(ac.total > 0)) sec3.appendChild(h('div', { class: 'dp-vazio' }, [h('i', { 'aria-hidden': 'true', text: '📈' }), h('p', { text: 'Sem valores neste mês.' })]));
+    else {
+      sec3.appendChild(graficoAcumulado(ac, mes === atual ? hoje.getDate() : 0));
+      var folga = ac.renda > 0 ? arred(ac.renda - ac.total) : null;
+      sec3.appendChild(h('p', { class: 'dp-nota', text: 'Cada degrau é uma conta no dia do vencimento; no fim do mês soma ' + moeda(ac.total) + '.' + (ac.orcamento > 0 ? ' Linha laranja: orçamento de ' + moeda(ac.orcamento) + '.' : '') + (folga != null ? ' Renda cadastrada: ' + (folga >= 0 ? 'sobram ' + moeda(folga) : 'faltam ' + moeda(-folga)) + '.' : '') }));
+    }
+    f.appendChild(sec3);
+
+    // 4) uma conta ao longo do tempo
+    var candidatas = estado.contas.filter(function (c) { return Object.keys(estado.pag).some(function (k) { return estado.pag[k] && estado.pag[k][c.id]; }) || c.valor > 0; });
+    var sec4 = h('section', { class: 'dp-bloco' }, [h('h3', { text: 'Uma conta ao longo do tempo' })]);
+    if (!candidatas.length) sec4.appendChild(h('div', { class: 'dp-vazio' }, [h('i', { 'aria-hidden': 'true', text: '💡' }), h('p', { text: 'Cadastre contas na aba Contas.' })]));
+    else {
+      if (!candidatas.some(function (c) { return c.id === grafConta; })) grafConta = (candidatas.filter(function (c) { return c.id === 'energia'; })[0] || candidatas[0]).id;
+      var sel = h('select', { class: 'dp-ord', 'aria-label': 'Escolher a conta do gráfico' }, candidatas.map(function (c) { return h('option', { value: c.id, text: c.nome }); }));
+      sel.value = grafConta; sel.addEventListener('change', function () { grafConta = sel.value; desenhar(); });
+      sec4.appendChild(h('div', { class: 'dp-tools' }, [sel]));
+      var ev = evolucaoDaConta(estado, grafConta, hoje, 12);
+      if (ev && ev.pagamentos) {
+        sec4.appendChild(graficoLinhaConta(ev));
+        sec4.appendChild(h('p', { class: 'dp-nota', text: ev.pagamentos + (ev.pagamentos === 1 ? ' pagamento' : ' pagamentos') + ' nos últimos 12 meses' + (ev.media > 0 ? ', média de ' + moeda(ev.media) : '') + (ev.padrao > 0 ? '. Valor padrão: ' + moeda(ev.padrao) + '.' : '.') }));
+      } else sec4.appendChild(h('div', { class: 'dp-vazio' }, [h('i', { 'aria-hidden': 'true', text: '🧾' }), h('p', { text: 'Ainda não há pagamentos dessa conta. O gráfico aparece quando você marcar como paga.' })]));
+    }
+    f.appendChild(sec4);
+    return f;
+  }
+
   function desenhar(animar) {
     if (!painel) return;
     var topo = animar === true ? 0 : U.corpo.scrollTop, foco = null;
@@ -1217,6 +1467,7 @@
     U.abas.forEach(function (b) { var on = b.getAttribute('data-aba') === aba; b.setAttribute('aria-selected', String(on)); b.setAttribute('tabindex', on ? '0' : '-1'); b.classList.toggle('on', on); });
     U.corpo.classList.toggle('larga', aba === 'mes'); U.corpo.classList.toggle('anim', animar === true); U.corpo.setAttribute('aria-labelledby', 'dp-tab-' + aba);
     if (aba === 'mes') U.corpo.appendChild(abaMes());
+    else if (aba === 'graficos') U.corpo.appendChild(abaGraficos());
     else if (aba === 'contas') U.corpo.appendChild(abaContas());
     else U.corpo.appendChild(abaResumo());
     U.corpo.scrollTop = topo;
@@ -1343,6 +1594,14 @@
     '@media (prefers-reduced-motion:reduce){.dp-corpo.anim>*{animation:none}}';
 
   // Estilos da busca, do calendário, das categorias, dos reajustes e da impressão.
+  var CSS5 = '' +
+    '.dp-g{display:block;width:100%;max-width:620px;margin:10px auto 0;color:var(--t,#d6f7ff);overflow:visible}.dp-g-rosca{display:block;width:150px;height:150px;flex:none;color:var(--t,#d6f7ff)}' +
+    '.dp-g-col{cursor:pointer;outline:none}.dp-g-col:hover rect,.dp-g-col:focus-visible rect{filter:brightness(1.25)}.dp-g-col:focus-visible{outline:2px solid var(--c,#37e6ff);outline-offset:1px}' +
+    '.dp-g-flex{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:10px}.dp-g-leg{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;flex:1 1 200px;min-width:0}' +
+    '.dp-g-leg li{display:flex;align-items:center;gap:8px;font-size:13.5px}.dp-g-leg li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dp-g-leg li b{font-variant-numeric:tabular-nums}.dp-g-leg li small{width:36px;text-align:right;color:var(--mut,#9cc3cd)}' +
+    '.dp-g-leg.h{flex-direction:row;flex-wrap:wrap;gap:6px 14px;margin-top:6px}.dp-g-leg.h li span{flex:none;overflow:visible}' +
+    '.dp-g-sw{display:inline-block;width:12px;height:12px;border-radius:3px;flex:none}.dp-g-sw.tr{border:1.5px dashed var(--c,#37e6ff);background:transparent}' +
+    '.dp-graficos .dp-tools{margin-top:8px}';
   var CSS4 = '' +
     '.dp-alerta-v{color:var(--a,#ffb347);font-weight:600;line-height:1.45}' +
     '.dp-px-f{display:flex;justify-content:space-between;gap:10px;margin:10px 0 4px;padding-bottom:3px;border-bottom:1px solid var(--bd2,#37e6ff55);font-size:13px;color:var(--c,#37e6ff)}.dp-px-f span{color:var(--mut,#9cc3cd)}' +
@@ -1386,8 +1645,8 @@
 
   // ---------------------------------------------------------------- painel
   function criarPainel() {
-    var st = document.createElement('style'); st.textContent = CSS + CSS2 + CSS3 + CSS4; document.head.appendChild(st);
-    var abas = [['mes', 'Mês'], ['contas', 'Contas'], ['resumo', 'Resumo']];
+    var st = document.createElement('style'); st.textContent = CSS + CSS2 + CSS3 + CSS4 + CSS5; document.head.appendChild(st);
+    var abas = [['mes', 'Mês'], ['graficos', 'Gráficos'], ['contas', 'Contas'], ['resumo', 'Resumo']];
     U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', id: 'dp-tab-' + a[0], 'aria-controls': 'dp-painel', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; contaEd = null; confirmaExcluir = null; avulsaForm = null; restaurar = null; recente = null; erroForm = ''; desenhar(true); U.corpo.scrollTop = 0; } } }); });
     U.sub = h('small'); U.corpo = h('div', { class: 'dp-corpo', id: 'dp-painel', role: 'tabpanel' });
     U.sync = h('span', { class: 'dp-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
@@ -1543,7 +1802,7 @@
   // interpretarChat é pura: devolve { texto, acao } (acao = pagar/desfazer, aplicada por chat()) ou null quando a frase não é sobre as despesas.
   var SINONIMOS = {
     agua: ['agua', 'esgoto', 'caern', 'caer'], energia: ['energia', 'luz', 'eletrica', 'ambar'], internet: ['internet', 'wifi', 'wi-fi', 'fibra', 'banda larga'],
-    aluguel: ['aluguel'], tim: ['tim', 'telefone', 'celular'], academia: ['academia'], 'apto-parcela': ['apartamento', 'apto', 'obra prima']
+    aluguel: ['aluguel'], tim: ['tim', 'telefone', 'celular', 'internet'], academia: ['academia'], 'apto-parcela': ['apartamento', 'apto', 'obra prima']
   };
   var STOP = { de: 1, da: 1, do: 1, e: 1, a: 1, o: 1, das: 1, dos: 1, conta: 1, contas: 1, com: 1, para: 1, em: 1 };
   function palavras(t) { return semAcento(t).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean); }
@@ -1792,6 +2051,7 @@
     normalizar: normalizar, proximosDias: proximosDias, projecao: projecao, eventosFuturos: eventosFuturos, planejamento: planejamento, itensDoMes: itensDoMes, resumoMes: resumoMes, atrasadasGeral: atrasadasGeral, historico: historico,
     ultimoPago: ultimoPago, montarTexto: montarTexto, primeiroMes: primeiroMes,
     valorEm: valorEm, mediaPaga: mediaPaga, categoriasDoMes: categoriasDoMes, pontualidade: pontualidade,
+    serieMensal: serieMensal, fatiasDoMes: fatiasDoMes, acumuladoDoMes: acumuladoDoMes, evolucaoDaConta: evolucaoDaConta,
     montarIcs: montarIcs, montarCsv: montarCsv, abrir: mostrar, padrao: PADRAO, semear: semear, semeadas: SEMEAR, ambar: AMBAR, deslocar: deslocar, categorias: CATS
   };
   if (typeof document !== 'undefined') {
