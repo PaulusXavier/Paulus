@@ -36,6 +36,8 @@ AÇÕES permitidas (use só estas, no máximo 6, na ordem em que devem acontecer
 - {"a":"camada","id":"<id de camada>"}            pinta e levanta os bairros por uma camada
 - {"a":"destaque","q":"CRAS, CREAS"}               destaca no mapa tipos de unidade (CRAS, CREAS, abrigos, CAPS, UBS, hospitais, escolas, creches, delegacias) ou o nome de uma unidade; vários separados por vírgula
 - {"a":"limpar_destaque"}
+- {"a":"vizinhos","id":"<id de bairro>"}           lista os bairros que fazem divisa com o bairro (id null = o bairro escolhido)
+- {"a":"comparar","x":"<id de bairro>","y":"<id de bairro>"}   compara dois bairros lado a lado (A = x, B = y); y null deixa o B para a pessoa escolher
 - {"a":"bairro","id":"<id de bairro>"}              seleciona e aproxima um bairro; id null desmarca
 - {"a":"ranking","n":5,"dir":"maior"|"menor"}       lista os n maiores ou menores bairros da camada ATUAL (peça a camada antes, na mesma lista de ações)
 - {"a":"aba","id":"ficha|equip|rank|licoes|desafio|dados"}
