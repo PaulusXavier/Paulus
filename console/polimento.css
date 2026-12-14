@@ -97,7 +97,7 @@ body:not(.claro) #mapaRotas .access-input:focus{box-shadow:0 0 0 3px #4fcf8e40}
 
 /* ---------- 7. toque e foco ---------- */
 @media(pointer:coarse){
-  .hb,#at,#mic{min-width:44px;min-height:44px}
+  .hb,#at,#cam,#mic{min-width:44px;min-height:44px}
   #tb button{min-height:40px}
 }
 body:not(.claro) :focus-visible{outline:2px solid var(--c2);outline-offset:2px}

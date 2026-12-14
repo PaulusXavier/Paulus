@@ -418,8 +418,8 @@
 
   // ------------------------------------------------------------ mensagens
   function limparBoasVindas() { var o = log.querySelector('.hi'); if (o) o.remove(); document.body.classList.remove('vazio'); }
-  var KIND = { ia: 'IA', norma: 'NORMA', busca: 'BUSCA', acao: 'AÇÃO', acao_desconhecida: 'AÇÃO', calculo: 'CÁLCULO', matematica: 'MATEMÁTICA', logica: 'LÓGICA', psicometria: 'ANÁLISE DE DADOS', grafico: 'GRÁFICO', desenho: 'DESENHO', tabela: 'TABELA AGRUPADA', consulta: 'TABELA', rota: 'ROTA', geo: 'GEO', pdf: 'PDF', modelo: 'MODELO 3D', qr: 'QR CODE', revisao: 'REVISÃO', espanhol: 'IDIOMA', ingles: 'IDIOMA', crise: 'SOCORRO', bloqueio: 'PRIVACIDADE', erro: 'ERRO', sem_resposta: 'SEM RESPOSTA', saudacao: 'CONVERSA', pens: 'PROCESSANDO' };
-  var LOCAL = { norma: 1, busca: 1, acao: 1, acao_desconhecida: 1, calculo: 1, matematica: 1, logica: 1, psicometria: 1, grafico: 1, desenho: 1, tabela: 1, consulta: 1, rota: 1, geo: 1, pdf: 1, modelo: 1, qr: 1, revisao: 1, espanhol: 1, ingles: 1, crise: 1, bloqueio: 1, sem_resposta: 1, saudacao: 1 };
+  var KIND = { ia: 'IA', norma: 'NORMA', busca: 'BUSCA', acao: 'AÇÃO', acao_desconhecida: 'AÇÃO', calculo: 'CÁLCULO', matematica: 'MATEMÁTICA', logica: 'LÓGICA', psicometria: 'ANÁLISE DE DADOS', grafico: 'GRÁFICO', desenho: 'DESENHO', tabela: 'TABELA AGRUPADA', consulta: 'TABELA', rota: 'ROTA', geo: 'GEO', pdf: 'PDF', modelo: 'MODELO 3D', qr: 'QR CODE', miniapp: 'MINI-APP', revisao: 'REVISÃO', espanhol: 'IDIOMA', ingles: 'IDIOMA', crise: 'SOCORRO', bloqueio: 'PRIVACIDADE', erro: 'ERRO', sem_resposta: 'SEM RESPOSTA', saudacao: 'CONVERSA', pens: 'PROCESSANDO' };
+  var LOCAL = { norma: 1, busca: 1, acao: 1, acao_desconhecida: 1, calculo: 1, matematica: 1, logica: 1, psicometria: 1, grafico: 1, desenho: 1, tabela: 1, consulta: 1, rota: 1, geo: 1, pdf: 1, modelo: 1, qr: 1, miniapp: 1, revisao: 1, espanhol: 1, ingles: 1, crise: 1, bloqueio: 1, sem_resposta: 1, saudacao: 1 };
   var nResp = 0, vozPendente = false;
   function cabeca(quem, kind, id) {
     var c = h('div', { class: 'mh' }, [h('span', { class: 'q', text: quem })]);
@@ -786,6 +786,15 @@
         if (a.url && !/^[a-z]+:/i.test(a.url)) am.appendChild(h('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer', text: 'Abrir agora' }));
       });
       if (am.childNodes.length) x.m.appendChild(am);
+    }
+    if (r.tipo === 'miniapp' && r.miniapp && r.miniapp.html) {
+      // arquivo .html pronto (shared/miniapp.mjs): baixar e abrir no navegador; o console não o executa (a política de segurança da página bloquearia scripts de fora)
+      var mi = r.miniapp, acM = h('div', { class: 'ac' });
+      acM.appendChild(btn('⤓ Baixar ' + mi.nome, function () { baixarTexto(mi.nome, mi.html, 'text/html;charset=utf-8'); aviso('Arquivo baixado. Abra-o no navegador.'); }));
+      acM.appendChild(btn('Copiar código', function () {
+        try { navigator.clipboard.writeText(mi.html).then(function () { aviso('Código copiado.'); }, function () { aviso('Não consegui copiar. Use Baixar.'); }); } catch (e) { aviso('Não consegui copiar. Use Baixar.'); }
+      }));
+      x.m.appendChild(acM);
     }
     if (r.qrs && r.qrs.length) {
       r.qrs.forEach(function (q, i) {

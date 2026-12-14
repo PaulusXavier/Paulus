@@ -252,8 +252,8 @@ body:not(.claro) .qw{
 }
 body:not(.claro) .qw:focus-within{border-color:var(--c);box-shadow:0 0 0 3px #37e6ff1f,0 0 26px #37e6ff33}
 body:not(.claro) #q{color:var(--t)}
-body:not(.claro) #at,body:not(.claro) #mic{background:#03121bd9;border:1px solid #37e6ff77;color:var(--c);border-radius:6px}
-body:not(.claro) #at:hover,body:not(.claro) #mic:hover{border-color:var(--c);box-shadow:0 0 14px #37e6ff44}
+body:not(.claro) #at,body:not(.claro) #cam,body:not(.claro) #mic{background:#03121bd9;border:1px solid #37e6ff77;color:var(--c);border-radius:6px}
+body:not(.claro) #at:hover,body:not(.claro) #cam:hover,body:not(.claro) #mic:hover{border-color:var(--c);box-shadow:0 0 14px #37e6ff44}
 body:not(.claro) #mic.on{background:var(--ok);border-color:var(--ok);color:#02150d;box-shadow:0 0 22px #6ee7a8aa;animation:jvPulsoMic 1.2s ease-in-out infinite}
 @keyframes jvPulsoMic{50%{box-shadow:0 0 34px #6ee7a8}}
 body:not(.claro) #go{
