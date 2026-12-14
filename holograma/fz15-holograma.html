@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>FZ15 holográfica</title>
+<meta name="claude:search" content="Visualizador 3D interativo da Yamaha Fazer FZ15 ABS 2023 em estilo holograma. Gire a moto, aproxime, explode as peças, pinte o tanque de vermelho como a moto real e toque em cada uma para ver os dados do manual: pneus, óleo, corrente, vela, bateria, freios. Parecido com um modelo 3D técnico ou vista explodida.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600&display=swap">
+<style>
+:root{--bg:#050a18;--panel:#0a1630;--txt:#d8f4ff;--muted:#7fa6bd;--holo:#38e1ff;--sel:#ffb347;--line:#1b3a5c;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#050a18;--panel:#0a1630;--txt:#d8f4ff;--muted:#7fa6bd;--holo:#38e1ff;--sel:#ffb347;--line:#1b3a5c}}
+:root[data-theme="dark"]{--bg:#050a18;--panel:#0a1630;--txt:#d8f4ff;--muted:#7fa6bd;--holo:#38e1ff;--sel:#ffb347;--line:#1b3a5c}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--txt);font-family:"Chakra Petch",system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+#app{display:grid;grid-template-columns:1fr 330px;height:100%}
+#stage{position:relative;min-height:0;touch-action:none;cursor:grab;background:radial-gradient(ellipse at 50% 70%,#0c2346 0,var(--bg) 70%)}
+#stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(56,225,255,.05) 0 1px,transparent 1px 4px)}
+#stage canvas{display:block;width:100%;height:100%}
+#hud{position:absolute;left:16px;top:14px;pointer-events:none}
+#hud h1{margin:0;font-size:22px;font-weight:600;color:var(--holo);text-shadow:0 0 12px var(--holo)}
+#hud p{margin:2px 0 0;color:var(--muted);font-size:13px}
+#ctl{position:absolute;left:16px;bottom:14px;display:flex;gap:14px;align-items:center;font-size:13px;color:var(--muted)}
+#ctl input{accent-color:var(--holo);width:150px}
+#side{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#card{padding:16px;border-bottom:1px solid var(--line);min-height:190px}
+#card h2{margin:0 0 6px;font-size:18px;color:var(--sel)}
+#card p{margin:0 0 8px;font-size:14px;line-height:1.45}
+#card small{color:var(--muted)}
+#list{overflow:auto;padding:8px;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+#list button{font:inherit;font-size:13px;color:var(--txt);background:transparent;border:1px solid var(--line);border-radius:3px;padding:6px 10px;cursor:pointer}
+#list button:hover{border-color:var(--holo)}
+#list button[aria-pressed="true"]{border-color:var(--sel);color:var(--sel)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+@media (max-width:760px){#app{grid-template-columns:1fr;grid-template-rows:55% 45%}#side{border-left:0;border-top:1px solid var(--line)}#card{min-height:0}#ctl input{width:110px}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="stage">
+  <div id="hud"><h1>Yamaha Fazer FZ15 ABS</h1><p>Arraste para girar, role para aproximar, toque numa peça</p></div>
+  <div id="ctl"><label for="ex">Explodir</label><input id="ex" type="range" min="0" max="100" value="0"><label><input id="pt" type="checkbox"> Pintura vermelha</label></div>
+ </div>
+ <aside id="side"><div id="card"></div><div id="list" role="group" aria-label="Peças"></div></aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const INFO={
+motor:["Motor","Monocilíndrico 4 tempos, SOHC, arrefecido a ar, injeção eletrônica, 149,3 cm³. Óleo Yamalube 10W-40 ou 20W-50 (JASO MA): 1,00 L na troca e 1,10 L com filtro. Marcha lenta em 1.400 rpm.","Manual, pp. 6-15 e 8-1"],
+vela:["Vela de ignição","NGK MR8D, folga de 0,8 a 0,9 mm, aperto de 13 N·m. Isolador marrom claro indica motor saudável. Troca a cada 10.000 km.","Manual, pp. 6-4 e 6-12"],
+tanque:["Tanque","11,9 L, com 3,0 L de reserva. Aceita gasolina aditivada, etanol ou mistura. Se a luz BlueFlex acender ao ligar, abasteça com ao menos 3,0 L de gasolina.","Manual, pp. 3-12 e 3-13"],
+banco:["Banco","Altura de 790 mm do chão. Sob ele ficam a bateria e os fusíveis, atrás do painel lateral B.","Manual, cap. 8 e p. 6-10"],
+bateria:["Bateria e fusíveis","Bateria XTZ6L, 12 V, 5,0 Ah, tipo VRLA: não carregue com carregador convencional. Fusíveis: principal 15 A, bomba do ABS 10 A, solenoide do ABS 7,5 A.","Manual, pp. 6-32 a 6-34"],
+farol:["Farol e painel","Farol, luz auxiliar e lanterna em LED. Painel LCD com velocidade, conta-giros, marcha e função ECO. Piscas de 10 W.","Manual, p. 8-2"],
+guidao:["Guidão e direção","Rolamentos da direção: verificar folga e aspereza, graxa de sabão de lítio a cada 15.000 km.","Manual, p. 6-7"],
+garfo:["Garfo dianteiro","Garfo telescópico, curso de 130 mm. Verificar funcionamento e vazamento de óleo nas revisões.","Manual, p. 6-7"],
+rodaD:["Roda e pneu dianteiros","Pirelli Diablo Rosso 2, 100/80 R17 52H, sem câmara. Pressão com pneu frio: 29 psi (200 kPa). Sulco mínimo de 1,0 mm.","Manual, pp. 6-19 e 6-20"],
+rodaT:["Roda e pneu traseiros","Pirelli Diablo Rosso 2, 140/60 R17 63H, sem câmara. Pressão com pneu frio: 33 psi (225 kPa). Carga máxima da moto: 157 kg.","Manual, pp. 6-19 e 8-1"],
+discoD:["Freio dianteiro com ABS","Disco hidráulico de 282 mm com ABS. Fluido DOT 4, trocado a cada 2 anos; mangueira a cada 4 anos. Troque a pastilha no limite de desgaste.","Manual, pp. 6-6 e 6-25"],
+discoT:["Freio traseiro","Disco hidráulico de 220 mm, sem ABS: a roda traseira pode travar numa frenagem forte, então dose o pedal. Mesmo fluido DOT 4.","Manual, pp. 6-6 e 8-2"],
+quadro:["Quadro","Chassi tipo diamante em aço. Conferir porcas, cupilhas e parafusos na revisão.","Manual, p. 6-7"],
+balanca:["Balança e amortecedor","Balança traseira com amortecedor único (Monocross), curso de 120 mm. Graxa de sabão de lítio na balança a cada 15.000 km.","Manual, p. 6-6"],
+corrente:["Corrente e coroa","Folga de 25 a 35 mm, medida com a moto no cavalete e câmbio em neutro. Lubrifique a cada 500 km e depois de chuva ou lavagem, com lubrificante para corrente com O-ring, nunca óleo de motor. Porca do eixo: 59 N·m.","Manual, pp. 6-26 e 6-27"],
+escape:["Escapamento","Tem catalisador e esquenta muito: não estacione sobre grama ou material inflamável. Verificar o aperto da fixação e da abraçadeira.","Manual, pp. 3-14 e 6-4"]
+};
+const CY=0x38e1ff, AM=0xffb347, parts={};
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(40,1,.1,50);
+const rend=new THREE.WebGLRenderer({antialias:true,alpha:true});
+rend.setPixelRatio(Math.min(devicePixelRatio,2));
+const stage=document.getElementById('stage');stage.insertBefore(rend.domElement,stage.firstChild);
+const root=new THREE.Group();scene.add(root);
+function mk(id,geo,pos,rot,ex,fn){
+  let g=parts[id];if(!g){g=parts[id]={grp:new THREE.Group(),meshes:[],base:new THREE.Vector3(),ex:new THREE.Vector3(...(ex||[0,0,0]))};root.add(g.grp);}
+  const fill=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:CY,transparent:true,opacity:.1,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  const ln=new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),new THREE.LineBasicMaterial({color:CY,transparent:true,opacity:.9,blending:THREE.AdditiveBlending}));
+  const m=new THREE.Group();m.add(fill,ln);m.position.set(...pos);if(rot)m.rotation.set(...rot);if(fn)fn(m);
+  g.grp.add(m);g.meshes.push(fill,ln);fill.userData.id=id;
+}
+function rod(id,a,b,r,ex){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A),L=d.length();
+  const geo=new THREE.CylinderGeometry(r,r,L,10);const mid=A.clone().add(B).multiplyScalar(.5);
+  mk(id,geo,[mid.x,mid.y,mid.z],null,ex,m=>m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()));}
+const Z=Math.PI/2, wy=.3, fx=.67, rx=-.66;
+// rodas
+[['rodaD',fx,[.55,0,.35]],['rodaT',rx,[-.55,0,.35]]].forEach(([id,x,ex])=>{
+  mk(id,new THREE.TorusGeometry(.29,.055,10,40),[x,wy,0],null,ex);
+  mk(id,new THREE.TorusGeometry(.2,.012,6,32),[x,wy,0],null,ex);
+  mk(id,new THREE.CylinderGeometry(.04,.04,.14,10),[x,wy,0],[Z,0,0],ex);
+  for(let i=0;i<5;i++){const a=i*Math.PI*2/5;mk(id,new THREE.BoxGeometry(.2,.012,.012),[x+Math.cos(a)*.1,wy+Math.sin(a)*.1,0],[0,0,a],ex);}
+});
+mk('discoD',new THREE.CylinderGeometry(.141,.141,.006,32),[fx,wy,.07],[Z,0,0],[.5,.15,.5]);
+mk('discoD',new THREE.BoxGeometry(.06,.1,.035),[fx-.1,wy+.12,.09],null,[.5,.15,.5]);
+mk('discoT',new THREE.CylinderGeometry(.11,.11,.006,28),[rx,wy,.07],[Z,0,0],[-.5,.15,.5]);
+mk('discoT',new THREE.BoxGeometry(.06,.05,.035),[rx+.08,wy+.07,.09],null,[-.5,.15,.5]);
+// garfo, guidão, farol
+[-1,1].forEach(s=>rod('garfo',[fx,wy,.1*s],[.38,.9,.09*s],.022,[.4,.3,0]));
+rod('guidao',[.36,.97,-.32],[.36,.97,.32],.013,[0,.45,0]);
+rod('guidao',[.36,.9,0],[.36,1,0],.04,[0,.45,0]);
+[-1,1].forEach(s=>{rod('guidao',[.36,.99,.3*s],[.3,1.13,.34*s],.008,[0,.5,.2*s]);mk('guidao',new THREE.BoxGeometry(.012,.07,.1),[.3,1.17,.34*s],null,[0,.5,.2*s]);});
+mk('rodaD',new THREE.TorusGeometry(.325,.03,6,24,Math.PI*.8),[fx,wy,0],[0,0,Math.PI*.1],[.55,.12,.35]);
+mk('farol',new THREE.SphereGeometry(.11,14,10),[.5,.93,0],null,[.45,.5,0],m=>m.scale.set(.9,1.05,1.1));
+mk('farol',new THREE.BoxGeometry(.1,.07,.15),[.31,1.07,0],[0,0,-.3],[.2,.7,0]);
+mk('farol',new THREE.BoxGeometry(.08,.05,.18),[-.64,.86,0],null,[-.5,.4,0]);
+// quadro e balança
+rod('quadro',[.38,.88,.05],[.0,.72,.1],.022,[0,.3,.4]);rod('quadro',[.38,.88,-.05],[.0,.72,-.1],.022,[0,.3,-.4]);
+rod('quadro',[.0,.72,.1],[-.25,.4,.1],.022,[0,.3,.4]);rod('quadro',[.0,.72,-.1],[-.25,.4,-.1],.022,[0,.3,-.4]);
+rod('quadro',[.0,.72,.1],[-.5,.78,.1],.02,[0,.3,.4]);rod('quadro',[.0,.72,-.1],[-.5,.78,-.1],.02,[0,.3,-.4]);
+rod('quadro',[.38,.88,0],[.3,.45,0],.02,[0,.3,0]);
+[-1,1].forEach(s=>rod('balanca',[-.25,.4,.12*s],[rx,wy,.1*s],.025,[-.3,-.3,.5*s]));
+rod('balanca',[-.22,.7,0],[-.34,.4,0],.03,[-.3,.3,0]);
+// motor, vela, tanque, banco, escape, corrente, bateria
+mk('motor',new THREE.BoxGeometry(.3,.2,.18),[.0,.33,0],null,[0,-.5,0]);
+for(let i=0;i<5;i++){mk('motor',new THREE.CylinderGeometry(.088,.088,.012,14),[.06+i*.017,.45+i*.045,0],[0,0,-.35],[0,-.5,0]);}
+mk('motor',new THREE.CylinderGeometry(.07,.07,.22,12),[.1,.54,0],[0,0,-.35],[0,-.5,0]);
+mk('motor',new THREE.CylinderGeometry(.045,.045,.12,10),[-.1,.4,.12],[Z,0,0],[0,-.5,0]);
+rod('vela',[.13,.66,0],[.15,.78,0],.012,[.3,.6,.3]);
+mk('tanque',new THREE.SphereGeometry(.2,16,12),[.16,.84,0],null,[.1,.7,0],m=>m.scale.set(1.3,.7,.65));
+[-1,1].forEach(s=>mk('tanque',new THREE.BoxGeometry(.32,.17,.04),[.25,.74,.125*s],[0,.12*s,-.4],[.1,.7,.1*s]));
+mk('banco',new THREE.BoxGeometry(.5,.07,.2),[-.28,.79,0],[0,0,.04],[-.2,.6,0]);
+mk('banco',new THREE.BoxGeometry(.3,.05,.12),[-.55,.86,0],[0,0,.28],[-.3,.6,0]);
+[-1,1].forEach(s=>rod('banco',[-.45,.85,.05*s],[-.62,.9,.05*s],.01,[-.3,.6,0]));
+mk('bateria',new THREE.BoxGeometry(.07,.07,.1),[-.03,.64,0],null,[-.1,.1,.55]);
+mk('escape',new THREE.CylinderGeometry(.055,.055,.4,12),[-.38,.3,.16],[0,0,Z-.12],[-.3,-.5,.5]);
+mk('escape',new THREE.CylinderGeometry(.03,.03,.3,10),[.0,.22,.1],[0,0,Z],[0,-.4,.4]);
+mk('corrente',new THREE.CylinderGeometry(.06,.06,.02,16),[-.1,.4,-.11],[Z,0,0],[0,.2,-.6]);
+mk('corrente',new THREE.CylinderGeometry(.1,.1,.02,18),[rx,wy,-.11],[Z,0,0],[-.2,.2,-.6]);
+rod('corrente',[-.1,.46,-.12],[rx,.4,-.12],.006,[-.1,.2,-.6]);rod('corrente',[-.1,.34,-.12],[rx,.2,-.12],.006,[-.1,.2,-.6]);
+// chão
+const grid=new THREE.GridHelper(3,30,CY,0x14507a);grid.position.y=.01;grid.material.transparent=true;grid.material.opacity=.35;scene.add(grid);
+Object.values(parts).forEach(p=>{p.base=p.grp.position.clone()});
+// interface
+const card=document.getElementById('card'),list=document.getElementById('list');let sel=null;
+const set=(id,col)=>parts[id].meshes.forEach(o=>{if(o.material.color)o.material.color.setHex(col)});
+function pick(id){
+  if(sel)set(sel,CY);sel=id;
+  if(id){set(id,AM);const[n,t,p]=INFO[id];card.innerHTML='<h2></h2><p></p><small></small>';card.children[0].textContent=n;card.children[1].textContent=t;card.children[2].textContent=p;}
+  else card.innerHTML='<h2>Escolha uma peça</h2><p>Toque na moto ou em um botão da lista para ver os dados do manual.</p>';
+  list.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id));
+}
+Object.keys(INFO).forEach(id=>{const b=document.createElement('button');b.textContent=INFO[id][0];b.dataset.id=id;b.onclick=()=>pick(sel===id?null:id);list.appendChild(b);});
+pick(null);
+// câmera
+let th=.9,ph=1.25,dist=3.1,auto=true,ptrs=new Map(),pd=0,moved=0;
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;rend.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();
+stage.addEventListener('pointerdown',e=>{stage.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);moved=0;auto=false;stage.style.cursor='grabbing';});
+stage.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const o=ptrs.get(e.pointerId);
+  if(ptrs.size===1){th-=(e.clientX-o[0])*.008;ph=Math.min(1.5,Math.max(.3,ph-(e.clientY-o[1])*.008));moved+=Math.abs(e.clientX-o[0])+Math.abs(e.clientY-o[1]);}
+  ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)dist=Math.min(6,Math.max(1.4,dist*pd/d));pd=d;moved=9;}});
+const up=e=>{ptrs.delete(e.pointerId);pd=0;stage.style.cursor='grab';};
+stage.addEventListener('pointerup',e=>{if(moved<6&&ptrs.size<=1)click(e);up(e);});stage.addEventListener('pointercancel',up);
+stage.addEventListener('wheel',e=>{e.preventDefault();dist=Math.min(6,Math.max(1.4,dist*(1+e.deltaY*.001)));auto=false;},{passive:false});
+const ray=new THREE.Raycaster(),v2=new THREE.Vector2();
+function click(e){const r=stage.getBoundingClientRect();v2.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(v2,cam);
+  const hit=ray.intersectObjects(Object.values(parts).flatMap(p=>p.meshes.filter(m=>m.isMesh)),false)[0];
+  if(hit)pick(hit.object.userData.id===sel?null:hit.object.userData.id);}
+const ex=document.getElementById('ex');let t0=0;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function loop(t){requestAnimationFrame(loop);
+  if(auto&&!calm)th+=.004;
+  cam.position.set(dist*Math.sin(ph)*Math.sin(th),dist*Math.cos(ph)*.9+.5,dist*Math.sin(ph)*Math.cos(th));cam.lookAt(0,.5,0);
+  const k=ex.value/100;const red=document.getElementById('pt').checked;
+  parts.tanque.meshes.forEach(o=>{if(o.isMesh&&sel!=='tanque'){o.material.color.setHex(red?0xd01818:CY);o.material.opacity=red?.55:.1;}});
+  Object.values(parts).forEach(p=>p.grp.position.copy(p.base).addScaledVector(p.ex,k));
+  const pulse=calm?1:.92+.08*Math.sin(t*.004);
+  root.children.forEach(g=>g.children.forEach(m=>m.children[1].material.opacity=.9*pulse));
+  rend.render(scene,cam);}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
