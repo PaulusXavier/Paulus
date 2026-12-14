@@ -1,4 +1,4 @@
-// Yamaha FZ15 2023: guia técnico na base (fatos de fontes públicas, lacunas ditas) e seis roteiros de resposta.
+// Yamaha FZ15 2023: guia técnico na base (fatos de fontes públicas, lacunas ditas) e nove roteiros de resposta.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -73,8 +73,8 @@ test('a busca acha o trecho certo para perguntas sobre a FZ15', () => {
   assert.match(topo('quanto de garantia tem a fz15'), /Garantia/);
 });
 
-test('seis roteiros fz15, dentro do teto, sem dado pessoal e sem marcação', () => {
-  assert.equal(fz.length, 6);
+test('nove roteiros fz15, dentro do teto, sem dado pessoal e sem marcação', () => {
+  assert.equal(fz.length, 9);
   for (const h of fz) {
     assert.ok(h.instrucoes.length <= MAX_CORPO_HABILIDADE, h.id);
     assert.equal(h.texto, true, h.id);
@@ -98,6 +98,12 @@ test('cada pergunta chama o roteiro certo e nada dispara fora da FZ15', () => {
     ['a fz15 aguenta viagem na estrada?', 'fz15-uso-consumo-viagem'],
     ['vale a pena comprar uma fz15 usada?', 'fz15-comprar-usada'],
     ['fz15 ou cg 160?', 'fz15-comprar-usada'],
+    ['o que significa a luz do abs acesa na fz15', 'fz15-painel-partida'],
+    ['como é o amaciamento da fz15', 'fz15-painel-partida'],
+    ['qual a folga da embreagem da fz15', 'fz15-manutencao-caseira'],
+    ['qual fusível da fz15 é do abs', 'fz15-manutencao-caseira'],
+    ['quanto de carga a fz15 aguenta com bauleto', 'fz15-seguranca-limpeza'],
+    ['como lavar a fz15', 'fz15-seguranca-limpeza'],
   ];
   for (const [q, esperado] of casos) assert.ok(ids(q).includes(esperado), q + ' -> ' + ids(q).join(','));
   for (const q of ['qual o horário do CRAS?', 'troca de óleo do carro', 'quando é a revisão do relatório técnico', 'qual a garantia do notebook', 'como calibrar pneu de bicicleta', 'consumo de energia do apartamento', '']) {
