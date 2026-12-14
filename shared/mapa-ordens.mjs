@@ -13,6 +13,7 @@
 // Ações: camada {id} · destaque {q} · limpar_destaque · bairro {id|null, aprox?} · aba {id} · alternar {que, estado: true|false|null}
 //        vista {nome} · zoom {fator} · giro {graus|norte} · panorama · altura {pct|delta} · reiniciar · imagem
 //        comentar (o mapa comenta o que está na tela e sugere ordens) · ranking {n, dir} · apresentar {estado} · cena {passo|ir} · cena_salvar · roteiro_auto · erro {msg}
+//        vizinhos {id|null} (bairros que fazem divisa) · comparar {x, y|null} (compara dois bairros: A e B)
 
 const semAcento = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const norm = (t) => semAcento(t).replace(/[^a-z0-9%]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -158,6 +159,22 @@ function frase(bruta, ind, ctx) {
   if (/\broteiro automatico\b|\b(?:monte|gere|crie) (?:o |um )?roteiro\b/.test(s)) return [{ a: 'roteiro_auto' }];
   if (/\b(?:apresent\w+|modo apresentacao)\b/.test(s) && /\b(?:apresente|apresentar|inicie|comece|abra|entre|ative|quero|vamos|modo apresentacao|apresentacao)\b/.test(s)) return [{ a: 'apresentar', estado: true }];
 
+  // vizinhos e comparação entre dois bairros ("vizinhos do Centro", "compare o Centro com Mecejana", "Centro versus Mecejana")
+  const RE_COMP = /\b(?:compar\w*|confront\w*|versus|vs)\b/, RE_VIZ = /\b(?:vizinh\w*|divisa|fronteira|limita\w* com)\b/;
+  if (RE_COMP.test(s) || RE_VIZ.test(s)) {
+    const sn = ' ' + s.replace(/\btrinta e um\b/g, '31').replace(/\btreze\b/g, '13') + ' ';
+    const um = ind.chaves.length ? acharBairro(s, ind) : null;
+    if (RE_COMP.test(s)) {
+      const dois = um ? acharBairro(sn.replace(' ' + um.k + ' ', ' ').trim(), ind) : null;
+      if (um && dois && dois.b.id !== um.b.id) {
+        const ordem = sn.indexOf(' ' + um.k + ' ') <= sn.indexOf(' ' + dois.k + ' ') ? [um, dois] : [dois, um];   // A é o que a pessoa citou primeiro
+        return [{ a: 'comparar', x: ordem[0].b.id, y: ordem[1].b.id }];
+      }
+      return [{ a: 'comparar', x: um ? um.b.id : null, y: null }];
+    }
+    return [{ a: 'vizinhos', id: um ? um.b.id : null }];
+  }
+
   // destaque
   // limpar não encerra a frase: "limpe o destaque e vista de cima" ainda manda a vista
   const RE_LIMPA_DEST = /\b(?:limpe|remova|tire|apague|desfaca|cancele|desligue)\b.*?\b(?:destaque|realce|marcacao)\b(?:\s+(?:d[aeo]s?|em|n[oa]s?)\s+[a-z0-9]+)?|\bsem destaque\b/, RE_SOLTA = /\b(?:desselecione|limpe a selecao|solte o bairro|tire a selecao|nenhum bairro|feche a ficha)\b/;
@@ -275,6 +292,8 @@ export function sanearAcoes(lista, ctx, opcoes) {
       case 'ranking': { const n = num(x.n, 1, 10); if (n != null) saida.push({ a: 'ranking', n: Math.round(n), dir: x.dir === 'menor' ? 'menor' : 'maior' }); break; }
       case 'apresentar': saida.push({ a: 'apresentar', estado: x.estado !== false }); break;
       case 'cena': { const i = x.ir != null ? num(x.ir, 1, 50) : null, ps = x.passo != null ? num(x.passo, -1, 1) : null; if (i != null) saida.push({ a: 'cena', ir: Math.round(i) }); else if (ps) saida.push({ a: 'cena', passo: ps > 0 ? 1 : -1 }); break; }
+      case 'vizinhos': if (x.id == null) saida.push({ a: 'vizinhos', id: null }); else if (bairros.has(String(x.id))) saida.push({ a: 'vizinhos', id: String(x.id) }); break;
+      case 'comparar': { const bx = x.x != null && bairros.has(String(x.x)) ? String(x.x) : null, by = x.y != null && bairros.has(String(x.y)) && String(x.y) !== bx ? String(x.y) : null; if (bx || x.x == null) saida.push({ a: 'comparar', x: bx, y: by }); break; }
       case 'erro': saida.push({ a: 'erro', msg: String(x.msg || '').slice(0, 200) }); break;
       default: break;
     }
@@ -283,7 +302,7 @@ export function sanearAcoes(lista, ctx, opcoes) {
 }
 
 // Decisão rápida (sem o contexto do mapa) de quem só precisa saber se vale mandar a frase para o mapa aberto.
-const RE_PARECE = new RegExp('^(?:' + VERBOS + '|proxima|proximo|anterior|cena|slide|top|ranking)\\b');
+const RE_PARECE = new RegExp('^(?:' + VERBOS + '|proxima|proximo|anterior|cena|slide|top|ranking|vizinhos?)\\b');
 const RE_ASSUNTO = /\b(?:camada|bairros?|mapa|populacao|moradores|habitantes|idos[oa]s?|criancas?|densidade|domicilios|escolas?|creches?|cras|creas|caps|ubs|hospitais|abrigos?|delegacias?|destaque|rotulos?|numeros|aneis|plano|vista|zoom|cena|roteiro|apresent\w*|ranking|esgoto|agua|lixo|alfabetiz\w*|indigenas?|centro|panorama|tabela|planilha|norte|direita|esquerda|altura)\b/;
 export function pareceOrdemDoMapa(texto) {
   const s = norm(String(texto || '').slice(0, 400)); if (!s || s.split(' ').length > 40) return false;
