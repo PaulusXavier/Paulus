@@ -25,7 +25,7 @@ test('despesas: padrão novo — energia dia 4 (R$ 200), aluguel dia 4 (R$ 600),
   assert.equal(D.ambar, e.contas[1].link);
   assert.ok(e.contas.every(c => c.desde === '2026-12' && c.ate === ''));
   const tudo = D.semear(D.normalizar(null));   // + telefone e academia
-  assert.deepEqual(J(tudo.contas.map(c => [c.id, c.nome, c.dia, c.valor, c.cat])), [['agua', 'Água e esgoto', 14, 70, 'Contas da casa'], ['energia', 'Energia', 4, 200, 'Contas da casa'], ['aluguel', 'Aluguel', 4, 600, 'Moradia'], ['tim', 'Telefone (TIM)', 6, 84, 'Contas da casa'], ['academia', 'Academia', 30, 150, 'Saúde']]);
+  assert.deepEqual(J(tudo.contas.map(c => [c.id, c.nome, c.dia, c.valor, c.cat])), [['agua', 'Água e esgoto', 14, 70, 'Contas da casa'], ['energia', 'Energia', 4, 200, 'Contas da casa'], ['aluguel', 'Aluguel', 4, 600, 'Moradia'], ['tim', 'Telefone (TIM)', 6, 84, 'Contas da casa'], ['academia', 'Academia', 30, 150, 'Saúde'], ['ipva-moto', 'IPVA da moto (Yamaha FZ15 ABS 2023)', 31, 0, 'Impostos'], ['crp-anuidade', 'Anuidade do CRP-20', 31, 0, 'Impostos']]);
   // fixas de dezembro/2026 somam 200 + 600 + 84 + 70 + 150
   const r = D.resumoMes(D.itensDoMes(tudo, '2026-12', new Date(2026, 11, 1)));
   assert.equal(r.aPagar, 1104); assert.equal(r.semValor, 0);
@@ -291,14 +291,14 @@ test('despesas: busca, calendário, categorias, reajuste, parcelas, impressão e
 
 test('despesas: telefone TIM (dia 6, R$ 84) e academia (dia 30, R$ 150) entram uma vez em quem já tem dados', () => {
   const antigo = D.semear(D.normalizar({ contas: [{ id: 'a', nome: 'Condomínio', dia: 5, valor: 1500, desde: '2026-12' }] }));
-  assert.deepEqual(J(antigo.contas.map(c => [c.id, c.dia, c.valor])), [['a', 5, 1500], ['tim', 6, 84], ['academia', 30, 150]]);
+  assert.deepEqual(J(antigo.contas.map(c => [c.id, c.dia, c.valor])), [['a', 5, 1500], ['tim', 6, 84], ['academia', 30, 150], ['ipva-moto', 31, 0], ['crp-anuidade', 31, 0]]);
   assert.equal(antigo.contas[2].cat, 'Saúde');
   // excluída pelo usuário, não volta depois de salvar e recarregar
   antigo.contas = antigo.contas.filter(c => c.id !== 'tim');
   const volta = D.semear(D.normalizar(JSON.parse(JSON.stringify(antigo))));
-  assert.deepEqual(J(volta.contas.map(c => c.id)), ['a', 'academia']);
+  assert.deepEqual(J(volta.contas.map(c => c.id)), ['a', 'academia', 'ipva-moto', 'crp-anuidade']);
   // instalação nova: as três do padrão + telefone e academia
-  assert.equal(D.semear(D.normalizar(null)).contas.length, 5);
+  assert.equal(D.semear(D.normalizar(null)).contas.length, 7);
 });
 
 test('despesas: ajuste único leva as contas antigas aos dias e valores novos, sem mexer em pagamentos', () => {
@@ -312,7 +312,7 @@ test('despesas: ajuste único leva as contas antigas aos dias e valores novos, s
     { id: 'seguro', nome: 'Seguro', dia: 9, valor: 100, desde: '2026-12' }
   ], semeados: ['tim', 'academia'], pag: { '2026-12': { agua: { d: '2026-12-01', v: 66.5, o: '' } } } };
   const e = D.semear(D.normalizar(JSON.parse(JSON.stringify(salvo))));
-  assert.deepEqual(J(e.contas.map(c => [c.id, c.dia, c.valor])), [['agua', 14, 70], ['energia', 4, 200], ['aluguel', 4, 600], ['tim', 6, 84], ['academia', 30, 150], ['seguro', 9, 100]]);   // internet antiga saiu; seguro (do usuário) ficou
+  assert.deepEqual(J(e.contas.map(c => [c.id, c.dia, c.valor])), [['agua', 14, 70], ['energia', 4, 200], ['aluguel', 4, 600], ['tim', 6, 84], ['academia', 30, 150], ['seguro', 9, 100], ['ipva-moto', 31, 0], ['crp-anuidade', 31, 0]]);   // internet antiga saiu; seguro (do usuário) ficou
   assert.equal(e.contas[3].nome, 'Telefone (TIM)');
   assert.deepEqual(J(e.contas[1].reaj), []);
   assert.equal(e.pag['2026-12'].agua.v, 66.5);   // pagamento já registrado não muda
@@ -440,4 +440,30 @@ test('despesas: gráficos — mês a mês, divisão do mês, acumulado e evoluç
   assert.equal(D.evolucaoDaConta(e, 'nao-existe', hoje, 3), null);
   const src = readFileSync(new URL('../console/despesas.js', import.meta.url), 'utf8');
   ['Gráficos', 'Para onde vai o dinheiro', 'Acumulado do mês', 'Uma conta ao longo do tempo'].forEach(t => assert.ok(src.includes(t), t));
+});
+
+test('despesas: IPVA da moto e anuidade do CRP-20 são anuais (jan/2027 e mar/2027) e só vencem uma vez por ano', () => {
+  const e = D.semear(D.normalizar(null));
+  const ip = e.contas.find(c => c.id === 'ipva-moto'), crp = e.contas.find(c => c.id === 'crp-anuidade');
+  assert.equal(ip.freq, 12); assert.equal(crp.freq, 12);
+  const venc = (id, mes) => D.itensDoMes(e, mes, new Date(2026, 11, 14)).some(i => i.id === id);
+  assert.ok(venc('ipva-moto', '2027-01') && !venc('ipva-moto', '2027-02') && venc('ipva-moto', '2028-01'));
+  assert.ok(venc('crp-anuidade', '2027-03') && !venc('crp-anuidade', '2027-04') && venc('crp-anuidade', '2028-03'));
+  assert.ok(!venc('ipva-moto', '2026-12') && !venc('crp-anuidade', '2026-12'));
+});
+
+test('despesas: periodicas lista contas anuais com próximo vencimento e quanto separar por mês', () => {
+  const e = D.semear(D.normalizar({ contas: [{ id: 'seguro', nome: 'Seguro', dia: 10, valor: 1200, desde: '2027-12', freq: 12 }, { id: 'cond', nome: 'Condomínio', dia: 5, valor: 300, desde: '2026-12' }] }));
+  const hoje = new Date(2026, 11, 14);
+  const p = D.periodicas(e, hoje);
+  assert.deepEqual(J(p.itens.map(x => [x.id, x.chave])), [['ipva-moto', '2027-01'], ['crp-anuidade', '2027-03'], ['seguro', '2027-12']]);
+  assert.equal(p.itens[2].valor, 1200); assert.equal(p.itens[2].porMes, 100); assert.equal(p.semValor, 2);
+  const s = p.itens.find(x => x.id === 'seguro'); assert.equal(s.meses, 12); assert.equal(s.guardar, 100);
+});
+
+test('despesas: chat responde sobre contas anuais e o insight avisa vencimento próximo', () => {
+  const e = D.semear(D.normalizar(null)); const hoje = new Date(2026, 11, 20);
+  const r = D.interpretarChat(e, 'quais são minhas contas anuais?', hoje);
+  assert.ok(r && /IPVA da moto/.test(r.texto) && /Anuidade do CRP-20/.test(r.texto) && /valor a informar/.test(r.texto), r && r.texto);
+  assert.ok(D.insights(e, hoje).some(x => /IPVA da moto .* vence em 42 dias/.test(x.texto)));
 });
