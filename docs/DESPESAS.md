@@ -66,6 +66,7 @@ A parcela do autofinanciamento (painel Apartamento) aparece sozinha na aba Mês,
 
 ### Aba Resumo
 - **Próximos 12 meses**: quanto já está comprometido em cada mês (valor padrão, reajustes, parcelas, despesas periódicas e médias das de valor variável), com média, mês mais pesado, total e, se houver reserva, quantos meses ela cobre. Toque numa coluna para abrir o mês. Embaixo, o que muda: despesa que **termina** (alívio), que **começa** e **reajustes**. Despesas avulsas futuras não entram.
+- **Contas anuais e periódicas** (novo): lista as contas que não vencem todo mês (IPVA, anuidade do CRP, IPTU, seguro…) com o próximo vencimento, quantos dias faltam e o valor esperado (padrão, média ou último pago). Mostra **quanto separar por mês** (valor ÷ meses até vencer) e o custo médio por mês. Toque numa linha para abrir o mês. Contas sem valor aparecem como “informar valor”. Faltando até 45 dias, o aviso entra em **Atenção**; pelo chat: “quais são minhas contas anuais?”, “quanto separar por mês para o IPVA?”.
 - **Evolução** de 3, 6, 12 ou 24 meses: total pago, média, projeção anual (só com 3 meses ou mais com valores), mês mais caro e gráfico (parte cheia = pago, parte tracejada = ainda a pagar pelo valor padrão, linha laranja = média). **Toque numa coluna para abrir aquele mês.**
 - **Hábitos**: % de despesas **pagas em dia** (até o vencimento), atraso médio e maior atraso do período, e a comparação do mês atual com o anterior (pago + a pagar pelo valor padrão).
 - **Por categoria** (quando há mais de uma) e **Por despesa** (total, média e último valor, com ▲/▼ contra o pagamento anterior; as avulsas aparecem numa linha própria).
@@ -82,9 +83,11 @@ O painel prende o foco (Tab não vaza para a página de trás), **Esc** fecha e 
 ## Arquivos
 `console/despesas.js` (painel e cálculo, testável em `tests/despesas.test.mjs`), botão `#dp` e `<script>` em `console/index.html`, atalhos em `console/console.js` (grupo da barra, site `site-ambar`, ação `painel-despesas`), cache offline em `sw.js` (v32) e cópia no `scripts/build.mjs`.
 
-## Despesas acrescentadas depois (telefone e academia)
+## Despesas acrescentadas depois (telefone, academia, IPVA da moto e anuidade do CRP)
 - **Telefone (TIM)**: dia 6, R$ 84,00, categoria Contas da casa, desde dez/2026 (antes era "Internet e telefone TIM", dia 1, R$ 83).
 - **Academia**: dia 30, R$ 150,00, categoria Saúde, desde dez/2026.
+- **IPVA da moto (Yamaha FZ15 ABS 2023)**: anual, categoria Impostos, primeiro vencimento em jan/2027 (dia 31), aviso 7 dias antes. Sem valor: informe o valor e ajuste o dia conforme o calendário do IPVA de Roraima.
+- **Anuidade do CRP-20**: anual, categoria Impostos, primeiro vencimento em mar/2027 (dia 31), aviso 7 dias antes. Sem valor: informe o valor e o vencimento do CRP-20.
 - Entram uma única vez em quem já tinha dados salvos; se você excluir, não voltam. Edite valor ou dia na aba Contas.
 
 ## Pelo chat do Paulus (sem IA, tudo no aparelho)
