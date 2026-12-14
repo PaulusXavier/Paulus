@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pedeAnalise, lerRaciocinio, montarMensagensRaciocinio, buscaDoRaciocinio, completarAchados, conferirRaciocinio, fatosSemOrigem, exigirRespostaDireta, calibrarSeguranca, revisarRaciocinio } from '../worker/raciocinar.mjs';
+import { precisaAuditoria, montarMensagensAuditoria, lerAuditoria, aplicarAuditoria, pedeAnalise, lerRaciocinio, montarMensagensRaciocinio, buscaDoRaciocinio, completarAchados, conferirRaciocinio, fatosSemOrigem, exigirRespostaDireta, calibrarSeguranca, revisarRaciocinio } from '../worker/raciocinar.mjs';
 import { criarManipulador } from '../worker/handler.mjs';
 import { APPS } from '../worker/apps.mjs';
 import { montarMensagens } from '../worker/prompt.mjs';
@@ -182,11 +182,12 @@ test('pedeAnalise: recusa da família, "e agora?", "como faço" e relato longo p
   assert.equal(pedeAnalise('o que é o serviço de convivência?', 'normal'), false);
 });
 
-test('worker: o passo de raciocínio tem espaço (1000 tokens), pede PENSAR e a resposta final fica mais firme (temperatura ≤ 0,3)', async () => {
+test('worker: o passo de raciocínio tem espaço (1500 tokens), pede PENSAR e a resposta final fica mais firme (temperatura ≤ 0,3)', async () => {
   const { env, chamadas } = ambiente();
   const m = criarManipulador({ base, apps: APPS });
   await m(pedido({ app: 'umbrella', pergunta: 'uma mãe com três filhos perdeu o benefício, devo registrar como visita ou como acolhida?', stream: false }), env);
-  assert.equal(chamadas[0].params.max_tokens, 1000);
+  assert.equal(chamadas[0].params.max_tokens, 1500);
+  assert.ok(chamadas[1].params.max_tokens >= 1300, 'a resposta final com esqueleto tem espaço para cobrir conclusão, exceção e risco');
   assert.match(chamadas[0].params.messages[0].content, /PENSAR:/);
   assert.ok(chamadas[1].params.temperature <= 0.3);
 });
@@ -355,4 +356,133 @@ test('revisarRaciocinio: caminho que condiciona benefício a comparecer ou que d
   const conv = lerRaciocinio('FATOS: a\nFONTE: b\nCAMINHO: convidar a família para o grupo; a participação é voluntária e o benefício segue\nSEGURANCA: media');
   assert.doesNotMatch(revisarRaciocinio(conv).texto, /ATENCAO/);
   assert.equal(revisarRaciocinio(null), null);
+});
+
+
+// ------------------------------------------------------------------ limites e auditoria do esqueleto
+
+test('lerRaciocinio: CAMINHO e FONTE têm espaço para um caso com vários passos (antes cortavam em 460 caracteres)', () => {
+  const passo = 'Acolher a família e escutar o que ela pede, sem pressa. ';
+  const caminho = passo.repeat(12).trim(); // ~670 caracteres
+  const r = lerRaciocinio('FATOS: mãe\nFONTE: ' + 'Norma diz algo importante sobre o caso. '.repeat(14) + '\nCAMINHO: ' + caminho + '\nSEGURANCA: media');
+  assert.ok(r);
+  assert.equal(r.campos.CAMINHO, caminho);
+  assert.ok(r.campos.FONTE.length > 460 && r.campos.FONTE.length <= 640);
+  const curto = lerRaciocinio('FATOS: a\nRISCO: ' + 'x '.repeat(400) + '\nCAMINHO: b');
+  assert.ok(curto.campos.RISCO.length <= 520, 'campos sem limite próprio seguem curtos');
+});
+
+test('precisaAuditoria: dilema e elegibilidade sempre; outros tipos só quando a conferência achou problema', () => {
+  const lido = { campos: { CAMINHO: 'acolher' }, texto: 'CAMINHO: acolher' };
+  assert.equal(precisaAuditoria(lido, 'dilema'), true);
+  assert.equal(precisaAuditoria(lido, 'elegibilidade'), true);
+  assert.equal(precisaAuditoria(lido, 'caso'), false);
+  assert.equal(precisaAuditoria(lido, 'documento'), false);
+  assert.equal(precisaAuditoria(Object.assign({}, lido, { sem: ['art. 99'] }), 'caso'), true);
+  assert.equal(precisaAuditoria(Object.assign({}, lido, { fatosSem: ['7'] }), 'encaminhamento'), true);
+  assert.equal(precisaAuditoria({ campos: {}, texto: '' }, 'dilema'), false);
+  assert.equal(precisaAuditoria(null, 'dilema'), false);
+});
+
+test('lerAuditoria: lê veredito, problemas e campos corrigidos; fora do formato é null', () => {
+  const a = lerAuditoria('VEREDITO: corrigir\nPROBLEMAS: passo 2 sem apoio | valor fora das fontes\nCAMINHO: Sim, mas só com consentimento. Acolher e registrar.\nSEGURANCA: baixa');
+  assert.equal(a.veredito, 'corrigir');
+  assert.match(a.problemas, /passo 2 sem apoio/);
+  assert.match(a.campos.CAMINHO, /^Sim, mas só com consentimento/);
+  assert.equal(a.campos.SEGURANCA, 'baixa');
+  const ok = lerAuditoria('- **VEREDITO:** ok\nPROBLEMAS: nenhum');
+  assert.equal(ok.veredito, 'ok'); assert.equal(ok.problemas, '');
+  assert.equal(lerAuditoria('Tudo certo com o rascunho.'), null);
+  assert.equal(lerAuditoria(''), null);
+  // rótulos que a auditoria não pode mexer (FATOS, FONTE) são ignorados
+  assert.equal(lerAuditoria('VEREDITO: corrigir\nFATOS: inventado\nFONTE: inventada').campos.FATOS, undefined);
+});
+
+test('aplicarAuditoria: corrige CAMINHO, mantém o resto, e a segurança só desce', () => {
+  const lido = lerRaciocinio('FATOS: mãe com três filhos\nFONTE: nada nas fontes\nEXCECAO: descumprimento\nCAMINHO: acolher e registrar como visita\nSEGURANCA: media');
+  const aud = lerAuditoria('VEREDITO: corrigir\nPROBLEMAS: o atendimento não foi visita\nCAMINHO: Registrar como acolhida, porque não houve visita.\nSEGURANCA: alta');
+  const novo = aplicarAuditoria(lido, aud);
+  assert.equal(novo.campos.CAMINHO, 'Registrar como acolhida, porque não houve visita.');
+  assert.equal(novo.campos.EXCECAO, 'descumprimento', 'o que o revisor não tocou continua');
+  assert.equal(novo.campos.SEGURANCA, 'media', 'a auditoria não sobe a segurança');
+  assert.match(novo.texto, /CAMINHO: Registrar como acolhida/);
+  assert.ok(novo.auditoria.corrigiu.includes('CAMINHO'));
+  const desce = aplicarAuditoria(lido, lerAuditoria('VEREDITO: corrigir\nPROBLEMAS: x\nCAMINHO: Acolher e registrar como acolhida.\nSEGURANCA: baixa'));
+  assert.equal(desce.campos.SEGURANCA, 'baixa');
+});
+
+test('aplicarAuditoria: veredito ok não muda nada; problema sem correção vira ATENCAO e tira "alta"; CAMINHO curto ou com dado de pessoa é recusado', () => {
+  const lido = lerRaciocinio('FATOS: mãe\nFONTE: Portaria X, art. 3º\nCAMINHO: acolher e orientar\nSEGURANCA: alta');
+  assert.equal(aplicarAuditoria(lido, lerAuditoria('VEREDITO: ok\nPROBLEMAS: nenhum')), lido);
+  assert.equal(aplicarAuditoria(lido, null), lido);
+  const frag = aplicarAuditoria(lido, lerAuditoria('VEREDITO: corrigir\nPROBLEMAS: o prazo não está nas fontes'));
+  assert.equal(frag.campos.CAMINHO, 'acolher e orientar');
+  assert.equal(frag.campos.SEGURANCA, 'media');
+  assert.match(frag.texto, /ATENCAO: a auditoria apontou fragilidade: o prazo não está nas fontes/);
+  const curto = aplicarAuditoria(lido, lerAuditoria('VEREDITO: corrigir\nPROBLEMAS: x\nCAMINHO: sim'));
+  assert.equal(curto.campos.CAMINHO, 'acolher e orientar');
+  const pessoa = aplicarAuditoria(lido, lerAuditoria('VEREDITO: corrigir\nPROBLEMAS: x\nCAMINHO: Ligar para o CPF 123.456.789-09 e acolher a família hoje.'));
+  assert.equal(pessoa.campos.CAMINHO, 'acolher e orientar');
+});
+
+test('montarMensagensAuditoria: leva fontes, pergunta, rascunho com PENSAR e os achados do código; não se confunde com o passo de raciocínio', () => {
+  const lido = lerRaciocinio('FATOS: mãe\nFONTE: nada nas fontes\nPENSAR: perguntado: x → norma: y\nCAMINHO: acolher\nSEGURANCA: media');
+  const m = montarMensagensAuditoria({ app: APPS.umbrella, historico: [], pergunta: 'devo quebrar o sigilo?', achados: [], fichas: [], lido, tipo: 'dilema', problemasDoCodigo: ['citação sem fonte (art. 99)'] });
+  assert.match(m[0].content, /módulo de AUDITORIA/);
+  assert.doesNotMatch(m[0].content, /módulo de RACIOCÍNIO/);
+  assert.match(m[0].content, /TIPO: dilema ético/);
+  assert.match(m[1].content, /<rascunho>[\s\S]*PENSAR: perguntado: x/);
+  assert.match(m[1].content, /<pergunta>\ndevo quebrar o sigilo\?/);
+  assert.match(m[1].content, /citação sem fonte \(art\. 99\)/);
+});
+
+function ambienteAuditoria(auditoria, extra = {}) {
+  const chamadas = [];
+  const env = Object.assign({
+    ALLOWED_ORIGINS: ORIGEM, COMPREENSAO: 'desligado',
+    AI: { async run(modelo, params) {
+      chamadas.push({ modelo, params });
+      const sistema = (params.messages || []).filter(m => m.role === 'system').map(m => m.content).join('\n');
+      if (/módulo de RACIOCÍNIO/.test(sistema)) return { response: 'FATOS: o adolescente contou sobre uso de drogas\nFONTE: nada nas fontes\nEXCECAO: risco de vida\nFALTA: nada que mude\nCAMINHO: quebrar o sigilo e avisar a família hoje\nCONTRAPONTO: a confiança do adolescente se perde\nSEGURANCA: alta' };
+      if (/módulo de AUDITORIA/.test(sistema)) { if (auditoria instanceof Error) throw auditoria; return { response: auditoria }; }
+      return { response: 'Resposta final.' };
+    } }
+  }, extra);
+  return { env, chamadas };
+}
+const PERGUNTA_DILEMA = 'um adolescente me contou sobre uso de drogas e pediu segredo, devo quebrar o sigilo e avisar a família?';
+
+test('worker: dilema ético passa pela auditoria e a resposta final recebe o CAMINHO corrigido, com a segurança rebaixada', async () => {
+  const { env, chamadas } = ambienteAuditoria('VEREDITO: corrigir\nPROBLEMAS: quebrar sigilo sem risco de vida não tem base\nCAMINHO: Depende do risco: sem risco de vida, não quebrar; conversar com o adolescente e combinar o que será dito à família.\nSEGURANCA: media');
+  const m = criarManipulador({ base, apps: APPS });
+  const r = await m(pedido({ app: 'umbrella', pergunta: PERGUNTA_DILEMA, stream: false }), env);
+  assert.equal(r.status, 200);
+  assert.equal(chamadas.length, 3, 'raciocínio, auditoria e resposta');
+  assert.equal(chamadas[1].params.temperature, 0);
+  const final = chamadas[2].params.messages;
+  const ultimo = final[final.length - 1].content;
+  assert.match(ultimo, /CAMINHO: Depende do risco/);
+  assert.doesNotMatch(ultimo, /quebrar o sigilo e avisar a família hoje/);
+  assert.match(ultimo, /SEGURANCA: media/);
+  assert.equal((await r.json()).resposta, 'Resposta final.');
+});
+
+test('worker: REVISAO_RACIOCINIO=desligado, falha da auditoria e auditoria fora do formato mantêm o esqueleto original', async () => {
+  let a = ambienteAuditoria('VEREDITO: ok', { REVISAO_RACIOCINIO: 'desligado' });
+  await criarManipulador({ base, apps: APPS })(pedido({ app: 'umbrella', pergunta: PERGUNTA_DILEMA, stream: false }), a.env);
+  assert.equal(a.chamadas.length, 2);
+
+  for (const aud of [new Error('modelo fora do ar'), 'Acho que o rascunho está bom.']) {
+    a = ambienteAuditoria(aud);
+    const r = await criarManipulador({ base, apps: APPS })(pedido({ app: 'umbrella', pergunta: PERGUNTA_DILEMA, stream: false }), a.env);
+    assert.equal(r.status, 200);
+    const final = a.chamadas[a.chamadas.length - 1].params.messages;
+    assert.match(final[final.length - 1].content, /CAMINHO: quebrar o sigilo e avisar a família hoje/);
+  }
+});
+
+test('worker: pergunta de análise de outro tipo, sem problema achado pelo código, não gasta a chamada de auditoria', async () => {
+  const { env, chamadas } = ambiente();
+  await criarManipulador({ base, apps: APPS })(pedido({ app: 'umbrella', pergunta: 'uma mãe com três filhos perdeu o benefício, devo registrar como visita ou como acolhida?', stream: false }), env);
+  assert.equal(chamadas.length, 2);
 });
