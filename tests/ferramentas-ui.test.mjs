@@ -282,3 +282,100 @@ test('camada J.A.R.V.I.S.: jarvis.css vem logo antes do polimento.css (a última
   assert.match(css, /body\.foco/);                          // e o modo foco
   assert.doesNotMatch(css, /!important[^;}]*;[^}]*body\.claro/); // sem forçar o tema claro
 });
+
+// ---------------------------------------------------------------- v0.80.0: aparência, privacidade, receitas, panorama, PNG em alta
+import { aparenciaLer } from '../shared/grafico-aparencia.mjs';
+
+function tabelaDeTeste() {
+  const bairros = ['Centro', 'Pricumã', 'Caçari', 'Mecejana', 'Raiar'];
+  const linhas = ['Nome\tBairro\tStatus\tIdade\tData de Cadastro\tNota'];
+  for (let i = 0; i < 60; i++) linhas.push(['Pessoa ' + i, bairros[i % 5 === 4 ? (i % 13 === 0 ? 4 : 0) : i % 4], i % 3 ? 'Ativo' : 'Inativo', 20 + (i * 7) % 50, '0' + (1 + i % 9) + '/0' + (1 + i % 6) + '/2026', 1 + i % 5].join('\t'));
+  return tabelaLimpar(linhas.join('\n')).texto;
+}
+
+test('painel Gráficos: a cláusula de aparência que o painel monta é a que o motor lê de volta', () => {
+  const F = carregar(), T = F._teste;
+  assert.equal(T.gfAprFrase({}), '');
+  assert.equal(T.gfAprFrase({ paleta: 'inexistente', tema: 'x', ordem: 'y' }), '', 'valor desconhecido não entra');
+  const ap = { paleta: 'por-do-sol', tema: 'alto-contraste', tamanho: 'grande', orientacao: 'horizontal', ordem: 'valor-asc', valores: 'nao', legenda: false, ymin: '0', ymax: '100,5' };
+  const frase = T.gfAprFrase(ap);
+  const lido = aparenciaLer('barras de x' + frase);
+  assert.ok(lido, frase);
+  assert.deepEqual({ ...lido.opcoes }, { paleta: 'por-do-sol', tema: 'alto-contraste', tamanho: 'grande', orientacao: 'horizontal', ordem: 'valor-asc', valores: false, legenda: false, ymin: 0, ymax: 100.5 });
+  assert.equal(lido.pedido, 'barras de x');
+  assert.equal(T.gfOcultarFrase(5), ' ocultando grupos com menos de 5 casos');
+  assert.equal(T.gfOcultarFrase(0), ''); assert.equal(T.gfOcultarFrase('abc'), '');
+  // as 12 paletas do painel existem no motor (13 com o padrão)
+  assert.equal(T.APR_PALETAS_G.length, 13);
+});
+
+test('painel Gráficos: aparência e proteção entram no pedido e o motor desenha (paleta muda a cor, grupos pequenos saem)', () => {
+  const F = carregar(), T = F._teste, tab = tabelaDeTeste();
+  const barras = T.TIPOS.find((t) => t.r === 'Barras');
+  const puro = graficoDesenhar(T.gfPedido(barras, 'Bairro', '', '', {}, null).pedido, tab);
+  const p1 = T.gfPedido(barras, 'Bairro', '', 'Meu título', { ap: { paleta: 'oceano', ordem: 'valor', valores: 'sim' }, ocultar: 5, filtros: ['Idade >= 20'] }, null).pedido;
+  assert.match(p1, /ocultando grupos com menos de 5 casos/); assert.match(p1, /com aparência \(paleta=oceano; ordem=valor; valores=sim\)$/);
+  const r = graficoDesenhar(p1, tab);
+  assert.ok(r && r.svg, 'desenha');
+  assert.notEqual(r.svg, puro.svg, 'a paleta mudou o desenho');
+  assert.ok(r.grafico.protegido && r.grafico.protegido.ocultos >= 1 && r.grafico.protegido.min === 5, 'grupo com menos de 5 casos ficou de fora');
+  assert.doesNotMatch(r.svg, /Raiar/, 'o grupo pequeno não aparece no desenho');
+  assert.match(r.svg, /Meu título/);
+  assert.match(F._teste.gfAprAviso(r), /Aparência aplicada: .*paleta oceano/);
+  assert.match(F._teste.gfAprAviso(r), /(ficou|ficaram) de fora por ter menos de 5 casos/);
+  // tipo sem a proteção: o motor avisa e não desenha (o painel mostra o aviso)
+  const hist = T.TIPOS.find((t) => t.r === 'Histograma');
+  const h = graficoDesenhar(T.gfPedido(hist, 'Idade', '', '', { ocultar: 5 }, null).pedido, tab);
+  assert.ok(h && !h.svg && /ainda não aplica essa proteção/.test(h.texto));
+  // ordem num tipo sem ordem: desenha e avisa o que ficou de fora
+  const ig = graficoDesenhar(T.gfPedido(hist, 'Idade', '', '', { ap: { ordem: 'valor', paleta: 'suave' } }, null).pedido, tab);
+  assert.ok(ig.svg); assert.match(T.gfAprAviso(ig), /ficou de fora: ordem/);
+});
+
+test('painel Gráficos: tema escuro e tamanho grande chegam ao desenho', () => {
+  const F = carregar(), T = F._teste, tab = tabelaDeTeste(), barras = T.TIPOS.find((t) => t.r === 'Barras');
+  const normal = graficoDesenhar(T.gfPedido(barras, 'Bairro', '', '', {}, null).pedido, tab);
+  const escuro = graficoDesenhar(T.gfPedido(barras, 'Bairro', '', '', { ap: { tema: 'escuro', tamanho: 'enorme' } }, null).pedido, tab);
+  assert.notEqual(escuro.svg, normal.svg);
+  assert.match(escuro.svg, /<svg[^>]*\bwidth="/, 'tamanho enorme define largura e altura');
+});
+
+test('painel Gráficos: receitas guardam só formato conhecido, sem repetir nome, no máximo 20', () => {
+  const T = carregar()._teste;
+  assert.equal(T.gfReceitaLimpar(null), null);
+  assert.equal(T.gfReceitaLimpar({ nome: '', tipo: 'Barras' }), null, 'sem nome');
+  assert.equal(T.gfReceitaLimpar({ nome: 'x', tipo: 'Tipo que não existe' }), null, 'tipo desconhecido e sem pedido');
+  const r = T.gfReceitaLimpar({ nome: '  Por   bairro  ', tipo: 'Barras', pedido: 'ignorado', campos: { a: 'Bairro', lixo: 'x', pct: true, ocultar: 5, filtro: '' } });
+  assert.deepEqual({ ...r, campos: { ...r.campos } }, { nome: 'Por bairro', tipo: 'Barras', pedido: '', campos: { a: 'Bairro', pct: true, ocultar: '5' } });
+  const livre = T.gfReceitaLimpar({ nome: 'Livre', pedido: 'pizza de Status' }); assert.equal(livre.pedido, 'pizza de Status'); assert.equal(livre.tipo, '');
+  let l = T.gfReceitasAtualizar([], { nome: 'Por bairro', tipo: 'Barras' });
+  l = T.gfReceitasAtualizar(l, { nome: 'POR BAIRRO', tipo: 'Pizza' });
+  assert.equal(l.length, 1); assert.equal(l[0].tipo, 'Pizza', 'mesmo nome (sem acento e caixa) substitui');
+  for (let i = 0; i < 30; i++) l = T.gfReceitasAtualizar(l, { nome: 'r' + i, tipo: 'Barras' });
+  assert.equal(l.length, 20); assert.equal(l[0].nome, 'r29', 'a mais nova primeiro');
+});
+
+test('painel Gráficos: o panorama escolhe coluna que serve, ignora quem identifica pessoas e todo pedido desenha', () => {
+  const T = carregar()._teste, tab = tabelaDeTeste(), perfil = T.gfPerfil(tab);
+  const it = T.gfPanorama(perfil, 12);
+  const nomes = it.map((x) => x.a);
+  assert.ok(!nomes.includes('Nome'), 'coluna de nome fica de fora');
+  assert.ok(nomes.includes('Bairro') && nomes.includes('Status') && nomes.includes('Idade'));
+  assert.ok(it.some((x) => x.t.r === 'Linhas no tempo'), 'com data, entra o gráfico por mês');
+  assert.equal(it.find((x) => x.a === 'Nota').t.r, 'Barras', 'escala de 5 valores vira barras');
+  assert.equal(it.find((x) => x.a === 'Idade').t.r, 'Histograma');
+  assert.equal(T.gfPanorama(perfil, 2).length, 2);
+  assert.deepEqual([...T.gfPanorama({ cols: [], datas: 0, n: 0 }, 12)], []);
+  for (const x of it) {
+    const p = T.gfPedido(x.t, x.a, '', '', { ...x.o, ap: { paleta: 'suave' } }, perfil).pedido, r = graficoDesenhar(p, tab);
+    assert.ok(r && r.svg, 'desenha: ' + p);
+  }
+});
+
+test('painel Gráficos: receitas, panorama, aparência e PNG em alta resolução estão ligados no código', () => {
+  assert.match(js, /gfPanoramaExecutar/); assert.match(js, /gfReceitasMontar\(\)/); assert.match(js, /CHAVE_RECEITAS = 'paulus_graf_receitas_v1'/);
+  assert.match(js, /\['png4', '⤓ PNG alta resolução/); assert.match(js, /tipo === 'png4' \? 4 : 2/);
+  assert.match(js, /u\.ajustes, u\.aparencia,/, 'a seção de aparência está na tela');
+  assert.match(js, /text: 'Ver', 'aria-label': 'Ver '/, 'o relatório tem botão Ver');
+  assert.ok(!/fetch\(|XMLHttpRequest/.test(js.slice(js.indexOf('GRÁFICOS'))), 'sem rede nos gráficos');
+});
