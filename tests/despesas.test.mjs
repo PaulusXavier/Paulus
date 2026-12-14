@@ -8,28 +8,43 @@ vm.runInNewContext(readFileSync(new URL('../console/despesas.js', import.meta.ur
 const D = sandbox.window.PaulusDespesas;
 // Arrays criados dentro do vm têm outro protótipo: passa por JSON para o deepEqual comparar só o conteúdo.
 const J = (x) => JSON.parse(JSON.stringify(x));
+// Contas como eram até 13/12/2026 (água dia 1, internet dia 2, energia dia 3, aluguel dia 5, sem valor padrão).
+// Os testes de lógica (atraso, estimativa, histórico…) continuam usando esse conjunto; os padrões novos têm testes próprios no fim.
+const LEGADO = [
+  { id: 'agua', nome: 'Água e esgoto', dia: 1, valor: 0, desde: '2026-12', cat: 'Contas da casa', icone: '💧' },
+  { id: 'internet', nome: 'Internet', dia: 2, valor: 0, desde: '2026-12', cat: 'Contas da casa', icone: '🌐' },
+  { id: 'energia', nome: 'Energia', dia: 3, valor: 0, link: 'https://agenciavirtual.ambarenergia-rr.com.br/', desde: '2026-12', cat: 'Contas da casa', icone: '⚡' },
+  { id: 'aluguel', nome: 'Aluguel', dia: 5, valor: 0, desde: '2026-12', cat: 'Moradia', icone: '🏠' }
+];
+const ANTIGO = { contas: LEGADO };
 
-test('despesas: padrão tem água dia 1, internet dia 2, energia dia 3 e aluguel dia 5', () => {
+test('despesas: padrão novo — energia dia 4 (R$ 200), aluguel dia 4 (R$ 600), água dia 14 (R$ 70)', () => {
   const e = D.normalizar(null);
-  assert.deepEqual(J(e.contas.map(c => [c.nome, c.dia])), [['Água e esgoto', 1], ['Internet', 2], ['Energia', 3], ['Aluguel', 5]]);
-  assert.equal(e.contas[2].link, 'https://agenciavirtual.ambarenergia-rr.com.br/');
-  assert.equal(D.ambar, e.contas[2].link);
+  assert.deepEqual(J(e.contas.map(c => [c.id, c.nome, c.dia, c.valor])), [['agua', 'Água e esgoto', 14, 70], ['energia', 'Energia', 4, 200], ['aluguel', 'Aluguel', 4, 600]]);
+  assert.equal(e.contas[1].link, 'https://agenciavirtual.ambarenergia-rr.com.br/');
+  assert.equal(D.ambar, e.contas[1].link);
   assert.ok(e.contas.every(c => c.desde === '2026-12' && c.ate === ''));
+  const tudo = D.semear(D.normalizar(null));   // + telefone e academia
+  assert.deepEqual(J(tudo.contas.map(c => [c.id, c.nome, c.dia, c.valor, c.cat])), [['agua', 'Água e esgoto', 14, 70, 'Contas da casa'], ['energia', 'Energia', 4, 200, 'Contas da casa'], ['aluguel', 'Aluguel', 4, 600, 'Moradia'], ['tim', 'Telefone (TIM)', 6, 84, 'Contas da casa'], ['academia', 'Academia', 30, 150, 'Saúde']]);
+  // fixas de dezembro/2026 somam 200 + 600 + 84 + 70 + 150
+  const r = D.resumoMes(D.itensDoMes(tudo, '2026-12', new Date(2026, 11, 1)));
+  assert.equal(r.aPagar, 1104); assert.equal(r.semValor, 0);
+  assert.deepEqual(J(D.itensDoMes(tudo, '2026-12', new Date(2026, 11, 1)).map(x => x.vencIso)), ['2026-12-04', '2026-12-04', '2026-12-06', '2026-12-14', '2026-12-30']);
 });
 
 test('despesas: vencem todo mês, em ordem de dia, e só a partir de "desde"', () => {
   const hoje = new Date(2026, 11, 4);   // 04/12/2026
-  const dez = D.itensDoMes(null, '2026-12', hoje);
+  const dez = D.itensDoMes(ANTIGO, '2026-12', hoje);
   assert.deepEqual(J(dez.map(x => x.vencIso)), ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-05']);
   assert.deepEqual(J(dez.map(x => x.status)), ['atrasada', 'atrasada', 'atrasada', 'pendente']);
-  assert.equal(D.itensDoMes(null, '2027-01', hoje)[0].vencIso, '2027-01-01');
-  assert.equal(D.itensDoMes(null, '2027-02', hoje)[3].vencIso, '2027-02-05');
-  assert.equal(D.itensDoMes(null, '2026-11', hoje).length, 0);   // antes de dezembro/2026 nada vale
+  assert.equal(D.itensDoMes(ANTIGO, '2027-01', hoje)[0].vencIso, '2027-01-01');
+  assert.equal(D.itensDoMes(ANTIGO, '2027-02', hoje)[3].vencIso, '2027-02-05');
+  assert.equal(D.itensDoMes(ANTIGO, '2026-11', hoje).length, 0);   // antes de dezembro/2026 nada vale
 });
 
 test('despesas: situação conforme o dia (hoje, a vencer) e pagamentos', () => {
   const pag = { '2026-12': { agua: { d: '2026-12-01', v: 89.9, o: '' }, internet: { d: '2026-12-02', v: 0, o: '' } } };
-  const it = D.itensDoMes({ pag }, '2026-12', new Date(2026, 11, 3));
+  const it = D.itensDoMes({ contas: LEGADO, pag }, '2026-12', new Date(2026, 11, 3));
   assert.deepEqual(J(it.map(x => x.status)), ['paga', 'paga', 'hoje', 'pendente']);
   const r = D.resumoMes(it);
   assert.equal(r.pagas, 2); assert.equal(r.abertas, 2); assert.equal(r.atrasadas, 0);
@@ -50,12 +65,12 @@ test('despesas: valor padrão entra em "a pagar" e a paga sem valor assume o pad
 
 test('despesas: atrasadas de todos os meses e histórico de 12 meses', () => {
   const hoje = new Date(2027, 1, 10);   // 10/02/2027
-  const atr = D.atrasadasGeral(null, hoje);
+  const atr = D.atrasadasGeral(ANTIGO, hoje);
   assert.equal(atr.length, 4 + 4 + 4);   // dez, jan e fev: 4 cada
   assert.equal(atr[0].chave, '2026-12');
   const pag = {}; ['2026-12', '2027-01', '2027-02'].forEach(k => { pag[k] = { agua: { d: k + '-01', v: 100, o: '' }, internet: { d: k + '-02', v: 120, o: '' }, energia: { d: k + '-03', v: 300, o: '' }, aluguel: { d: k + '-05', v: 1500, o: '' } }; });
-  assert.equal(D.atrasadasGeral({ pag }, hoje).length, 0);
-  const hist = D.historico({ pag }, hoje, 12);
+  assert.equal(D.atrasadasGeral({ contas: LEGADO, pag }, hoje).length, 0);
+  const hist = D.historico({ contas: LEGADO, pag }, hoje, 12);
   assert.equal(hist.length, 12);
   assert.equal(hist[11].chave, '2027-02');
   assert.equal(hist[11].pago, 2020);
@@ -88,7 +103,7 @@ test('despesas: calendário .ics repete todo mês, com alarme, e termina no "at�
 
 test('despesas: planilha .csv com ; e vírgula decimal', () => {
   const pag = { '2026-12': { agua: { d: '2026-12-01', v: 89.9, o: 'PIX; 2ª via' } } };
-  const csv = D.montarCsv(D.normalizar({ pag }), new Date(2026, 11, 4)).split('\r\n');
+  const csv = D.montarCsv(D.normalizar({ contas: LEGADO, pag }), new Date(2026, 11, 4)).split('\r\n');
   assert.equal(csv[0], 'Mês;Despesa;Vencimento;Situação;Valor previsto;Valor pago;Pago em;Observação;Categoria;Tipo');
   assert.equal(csv[1], 'dezembro de 2026;Água e esgoto;01/12/2026;Paga;;89,90;01/12/2026;"PIX; 2ª via";Contas da casa;Fixa');
   assert.equal(csv.length, 6);   // cabeçalho + 4 despesas + linha vazia final
@@ -108,8 +123,9 @@ test('despesas: botão, script, cache offline, build e atalho no chat estão lig
 
 test('despesas: categorias, dados de pagamento e lembrete são normalizados', () => {
   const pad = D.normalizar(null).contas;
-  assert.deepEqual(J(pad.map(c => c.cat)), ['Contas da casa', 'Contas da casa', 'Contas da casa', 'Moradia']);
-  assert.ok(pad.every(c => c.aviso === 1 && c.nota === ''));
+  assert.deepEqual(J(pad.map(c => c.cat)), ['Contas da casa', 'Contas da casa', 'Moradia']);
+  assert.ok(pad.every(c => c.aviso === 1));
+  assert.deepEqual(J(pad.map(c => c.nota)), ['Valor médio. Informe o valor real ao pagar.', 'Valor médio. Informe o valor real ao pagar.', '']);
   const e = D.normalizar({ contas: [
     { id: 'a', nome: 'Plano de saúde', dia: 10, cat: 'Saúde', nota: '  Pix 123  ', aviso: 3 },
     { id: 'b', nome: 'Curso', dia: 12, cat: 'Inventada', aviso: 99 },
@@ -121,7 +137,7 @@ test('despesas: categorias, dados de pagamento e lembrete são normalizados', ()
 
 test('despesas: orçamento e despesas avulsas valem só para o mês e entram nos totais', () => {
   const hoje = new Date(2026, 11, 4);
-  const e = { orcamento: 3500, extras: { '2026-12': [{ id: 'iptu', nome: 'IPTU', dia: 10, valor: 420, cat: 'Impostos', icone: '🏛️' }, { nome: '' }], 'lixo': [{ nome: 'x' }] } };
+  const e = { contas: LEGADO, orcamento: 3500, extras: { '2026-12': [{ id: 'iptu', nome: 'IPTU', dia: 10, valor: 420, cat: 'Impostos', icone: '🏛️' }, { nome: '' }], 'lixo': [{ nome: 'x' }] } };
   assert.equal(D.normalizar(e).orcamento, 3500);
   assert.equal(D.normalizar({ orcamento: -5 }).orcamento, 0);
   assert.equal(D.normalizar(e).extras.lixo, undefined);
@@ -138,10 +154,10 @@ test('despesas: orçamento e despesas avulsas valem só para o mês e entram nos
   assert.equal(D.primeiroMes(D.normalizar({ extras: { '2026-10': [{ id: 'x1', nome: 'Conserto' }] } })), '2026-10');
   // histórico separa por categoria e soma as avulsas
   const pag = { '2026-12': { iptu: { d: '2026-12-10', v: 430, o: '' }, aluguel: { d: '2026-12-05', v: 1500, o: '' } } };
-  const hist = D.historico({ extras: e.extras, pag }, new Date(2026, 11, 20), 3);
+  const hist = D.historico({ contas: LEGADO, extras: e.extras, pag }, new Date(2026, 11, 20), 3);
   assert.equal(hist[2].avulsas, 430); assert.equal(hist[2].porCat.Impostos, 430); assert.equal(hist[2].porCat.Moradia, 1500);
   // aparece na planilha como avulsa
-  assert.match(D.montarCsv(D.normalizar({ extras: e.extras, pag }), new Date(2026, 11, 20)), /IPTU;10\/12\/2026;Paga;420,00;430,00;10\/12\/2026;;Impostos;Avulsa/);
+  assert.match(D.montarCsv(D.normalizar({ contas: LEGADO, extras: e.extras, pag }), new Date(2026, 11, 20)), /IPTU;10\/12\/2026;Paga;420,00;430,00;10\/12\/2026;;Impostos;Avulsa/);
 });
 
 test('despesas: variação contra o mês anterior, atraso no pagamento e último valor pago', () => {
@@ -149,9 +165,9 @@ test('despesas: variação contra o mês anterior, atraso no pagamento e último
     '2026-12': { energia: { d: '2026-12-03', v: 200, o: '' } },
     '2027-01': { energia: { d: '2027-01-08', v: 250, o: '' } }
   };
-  const jan = D.itensDoMes({ pag }, '2027-01', new Date(2027, 0, 20)).filter(x => x.id === 'energia')[0];
+  const jan = D.itensDoMes({ contas: LEGADO, pag }, '2027-01', new Date(2027, 0, 20)).filter(x => x.id === 'energia')[0];
   assert.equal(jan.ant, 200); assert.equal(jan.pago, 250); assert.equal(jan.atraso, 5);
-  const dez = D.itensDoMes({ pag }, '2026-12', new Date(2027, 0, 20)).filter(x => x.id === 'energia')[0];
+  const dez = D.itensDoMes({ contas: LEGADO, pag }, '2026-12', new Date(2027, 0, 20)).filter(x => x.id === 'energia')[0];
   assert.equal(dez.atraso, 0); assert.equal(dez.ant, 0);
   assert.deepEqual(J(D.ultimoPago({ pag }, 'energia', '2027-02')), { valor: 250, mes: '2027-01' });
   assert.deepEqual(J(D.ultimoPago({ pag }, 'energia', '2027-01')), { valor: 200, mes: '2026-12' });
@@ -161,7 +177,7 @@ test('despesas: variação contra o mês anterior, atraso no pagamento e último
 
 test('despesas: texto do mês para colar no WhatsApp', () => {
   const pag = { '2026-12': { agua: { d: '2026-12-01', v: 89.9, o: '' } } };
-  const t = D.montarTexto({ pag, orcamento: 2000 }, '2026-12', new Date(2026, 11, 4));
+  const t = D.montarTexto({ contas: LEGADO, pag, orcamento: 2000 }, '2026-12', new Date(2026, 11, 4));
   const l = t.split('\n');
   assert.equal(l[0], 'Despesas de dezembro de 2026');
   assert.equal(l[1], '✅ Água e esgoto — R$ 89,90 (paga em 01/12/2026)');
@@ -170,7 +186,7 @@ test('despesas: texto do mês para colar no WhatsApp', () => {
   assert.match(t, /Pago: R\$ 89,90 \(1 de 4\)/);
   assert.match(t, /A pagar: valores a informar/);
   assert.match(t, /Orçamento: R\$ 2\.000,00/);
-  assert.match(D.montarTexto(null, '2026-11', new Date(2026, 11, 4)), /Nenhuma despesa neste mês\./);
+  assert.match(D.montarTexto(ANTIGO, '2026-11', new Date(2026, 11, 4)), /Nenhuma despesa neste mês\./);
 });
 
 test('despesas: calendário respeita os dias de aviso e leva os dados de pagamento', () => {
@@ -226,11 +242,11 @@ test('despesas: parcelas terminam sozinhas e mostram a parcela do mês', () => {
 test('despesas: estimativa pela média dos últimos pagamentos, sem mexer em \"a pagar\"', () => {
   const pag = { '2026-09': { energia: { d: '2026-09-03', v: 300, o: '' } }, '2026-10': { energia: { d: '2026-10-03', v: 330, o: '' } }, '2026-11': { energia: { d: '2026-11-03', v: 360, o: '' } }, '2026-08': { energia: { d: '2026-08-03', v: 9000, o: '' } } };
   const hoje = new Date(2026, 11, 2);
-  const en = D.itensDoMes({ pag }, '2026-12', hoje).filter(x => x.id === 'energia')[0];
+  const en = D.itensDoMes({ contas: LEGADO, pag }, '2026-12', hoje).filter(x => x.id === 'energia')[0];
   assert.equal(en.previsto, 0); assert.equal(en.estimado, 330);   // só os 3 mais recentes entram
   assert.equal(D.mediaPaga({ pag }, 'energia', '2026-12'), 330);
   assert.equal(D.mediaPaga({ pag }, 'agua', '2026-12'), 0);
-  const r = D.resumoMes(D.itensDoMes({ pag }, '2026-12', hoje));
+  const r = D.resumoMes(D.itensDoMes({ contas: LEGADO, pag }, '2026-12', hoje));
   assert.equal(r.aPagar, 0); assert.equal(r.total, 0); assert.equal(r.estimado, 330);   // a estimativa fica à parte
   assert.equal(r.semValor, 4); assert.equal(r.semEstimativa, 3);   // água, internet e aluguel não têm histórico
   // despesa com valor padrão não é estimada; a já paga também não
@@ -259,7 +275,7 @@ test('despesas: pontualidade conta pagamentos feitos até o vencimento', () => {
     '2026-12': { agua: { d: '2026-12-01', v: 80, o: '' }, internet: { d: '2026-12-02', v: 100, o: '' }, energia: { d: '2026-12-07', v: 300, o: '' }, aluguel: { d: '2026-12-10', v: 1500, o: '' } },
     '2027-01': { agua: { d: '2027-01-01', v: 80, o: '' } }
   };
-  const p = D.pontualidade(D.historico({ pag }, new Date(2027, 0, 20), 2));
+  const p = D.pontualidade(D.historico({ contas: LEGADO, pag }, new Date(2027, 0, 20), 2));
   assert.equal(p.pagas, 5); assert.equal(p.emDia, 3); assert.equal(p.atrasadas, 2);
   assert.equal(p.pct, 60); assert.equal(p.mediaAtraso, 5); assert.equal(p.maior, 5);   // energia 4 dias, aluguel 5 dias
   const v = D.pontualidade(D.historico(null, new Date(2027, 0, 20), 3));
@@ -273,16 +289,49 @@ test('despesas: busca, calendário, categorias, reajuste, parcelas, impressão e
   assert.ok(!/=>|\blet\s|\bconst\s/.test(src.replace(/\/\*[\s\S]*?\*\//, '')), 'precisa continuar em ES5');
 });
 
-test('despesas: TIM (dia 1, R$ 83) e academia (dia 30, R$ 150) entram uma vez em quem já tem dados', () => {
-  const antigo = D.semear(D.normalizar({ contas: [{ id: 'a', nome: 'Aluguel', dia: 5, valor: 1500, desde: '2026-12' }] }));
-  assert.deepEqual(J(antigo.contas.map(c => [c.id, c.dia, c.valor])), [['a', 5, 1500], ['tim', 1, 83], ['academia', 30, 150]]);
+test('despesas: telefone TIM (dia 6, R$ 84) e academia (dia 30, R$ 150) entram uma vez em quem já tem dados', () => {
+  const antigo = D.semear(D.normalizar({ contas: [{ id: 'a', nome: 'Condomínio', dia: 5, valor: 1500, desde: '2026-12' }] }));
+  assert.deepEqual(J(antigo.contas.map(c => [c.id, c.dia, c.valor])), [['a', 5, 1500], ['tim', 6, 84], ['academia', 30, 150]]);
   assert.equal(antigo.contas[2].cat, 'Saúde');
   // excluída pelo usuário, não volta depois de salvar e recarregar
   antigo.contas = antigo.contas.filter(c => c.id !== 'tim');
   const volta = D.semear(D.normalizar(JSON.parse(JSON.stringify(antigo))));
   assert.deepEqual(J(volta.contas.map(c => c.id)), ['a', 'academia']);
-  // instalação nova: as quatro do padrão + as duas
-  assert.equal(D.semear(D.normalizar(null)).contas.length, 6);
+  // instalação nova: as três do padrão + telefone e academia
+  assert.equal(D.semear(D.normalizar(null)).contas.length, 5);
+});
+
+test('despesas: ajuste único leva as contas antigas aos dias e valores novos, sem mexer em pagamentos', () => {
+  const salvo = { contas: [
+    { id: 'agua', nome: 'Água e esgoto', dia: 1, valor: 0, desde: '2026-12', cat: 'Contas da casa' },
+    { id: 'internet', nome: 'Internet', dia: 2, valor: 0, desde: '2026-12', cat: 'Contas da casa' },
+    { id: 'energia', nome: 'Energia', dia: 3, valor: 0, desde: '2026-12', cat: 'Contas da casa', reaj: [{ de: '2027-03', v: 250 }] },
+    { id: 'aluguel', nome: 'Aluguel', dia: 5, valor: 0, desde: '2026-12', cat: 'Moradia' },
+    { id: 'tim', nome: 'Internet e telefone TIM', dia: 1, valor: 83, desde: '2026-12', cat: 'Contas da casa' },
+    { id: 'academia', nome: 'Academia', dia: 30, valor: 150, desde: '2026-12', cat: 'Saúde' },
+    { id: 'seguro', nome: 'Seguro', dia: 9, valor: 100, desde: '2026-12' }
+  ], semeados: ['tim', 'academia'], pag: { '2026-12': { agua: { d: '2026-12-01', v: 66.5, o: '' } } } };
+  const e = D.semear(D.normalizar(JSON.parse(JSON.stringify(salvo))));
+  assert.deepEqual(J(e.contas.map(c => [c.id, c.dia, c.valor])), [['agua', 14, 70], ['energia', 4, 200], ['aluguel', 4, 600], ['tim', 6, 84], ['academia', 30, 150], ['seguro', 9, 100]]);   // internet antiga saiu; seguro (do usuário) ficou
+  assert.equal(e.contas[3].nome, 'Telefone (TIM)');
+  assert.deepEqual(J(e.contas[1].reaj), []);
+  assert.equal(e.pag['2026-12'].agua.v, 66.5);   // pagamento já registrado não muda
+  // vale uma vez: o que o usuário editar depois é respeitado, mesmo ao recarregar
+  e.contas[1].valor = 230; e.contas[1].dia = 5;
+  const volta = D.semear(D.normalizar(JSON.parse(JSON.stringify(e))));
+  assert.deepEqual(J([volta.contas[1].dia, volta.contas[1].valor]), [5, 230]);
+  // Internet com pagamento registrado não é removida
+  const comPag = D.semear(D.normalizar({ contas: [{ id: 'internet', nome: 'Internet', dia: 2, desde: '2026-12' }], semeados: ['tim', 'academia'], pag: { '2026-12': { internet: { d: '2026-12-02', v: 100, o: '' } } } }));
+  assert.ok(comPag.contas.some(c => c.id === 'internet'));
+});
+
+test('despesas: outra conta no mês — avulsa entra no total e "Já paguei" está no formulário', () => {
+  const e = D.semear(D.normalizar({ extras: { '2026-12': [{ id: 'x1', nome: 'Conserto da geladeira', dia: 10, valor: 180, cat: 'Outros' }] } }));
+  const itens = D.itensDoMes(e, '2026-12', new Date(2026, 11, 1));
+  assert.equal(D.resumoMes(itens).aPagar, 1104 + 180);
+  assert.ok(itens.some(x => x.extra && x.id === 'x1'));
+  const src = readFileSync(new URL('../console/despesas.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('Já paguei') && src.includes('Outras contas'));
 });
 
 test('despesas: vencimento dia 30 em mês curto cai no último dia e o dia aceita até 31', () => {
@@ -367,4 +416,28 @@ test('despesas: renda e reserva mostram o comprometimento, a sobra e quantos mes
   assert.equal(pl.mediaMensal, 2000);
   assert.equal(pl.mesesReserva, 4);
   assert.equal(D.planejamento({ contas: e.contas }, new Date(2026, 11, 4)).sobra, 0);   // sem renda informada
+});
+
+test('despesas: gráficos — mês a mês, divisão do mês, acumulado e evolução de uma conta', () => {
+  const e = D.semear(D.normalizar({ extras: { '2026-12': [{ id: 'x1', nome: 'Conserto', dia: 10, valor: 180, cat: 'Outros' }] },
+    pag: { '2026-11': { energia: { d: '2026-11-04', v: 190, o: '' } }, '2026-12': { energia: { d: '2026-12-04', v: 230, o: '' }, aluguel: { d: '2026-12-04', v: 0, o: '' } } } }));
+  const hoje = new Date(2026, 11, 13);
+  const s = D.serieMensal(e, hoje, 1, 2);
+  assert.deepEqual(J(s.map(m => m.chave)), ['2026-11', '2026-12', '2027-01', '2027-02']);
+  assert.equal(s[0].total, 0);   // novembro: nada vale antes de dez/2026
+  // dezembro: energia 230 + aluguel 600 pagos; a pagar 84 + 70 + 150 + avulsa 180
+  assert.equal(s[1].pago, 830); assert.equal(s[1].aPagar, 484); assert.equal(s[1].avulsas, 180); assert.equal(s[1].atual, true);
+  assert.equal(s[2].total, 1104); assert.equal(s[2].futuro, true); assert.equal(s[2].avulsas, 0);
+  const f = D.fatiasDoMes(e, '2026-12', hoje, 'conta', 4);
+  assert.equal(f.total, 1314); assert.equal(f.fatias.length, 4); assert.equal(f.fatias[0].nome, 'Aluguel'); assert.equal(f.fatias[3].nome, 'Outras');
+  assert.equal(f.fatias.reduce((t, x) => t + x.valor, 0), 1314);
+  const c = D.fatiasDoMes(e, '2026-12', hoje, 'cat', 7);
+  assert.deepEqual(J(c.fatias.map(x => x.nome)), ['Moradia', 'Contas da casa', 'Outros', 'Saúde']);
+  const a = D.acumuladoDoMes(e, '2026-12', hoje);
+  assert.equal(a.dias.length, 31); assert.equal(a.total, 1314); assert.equal(a.dias[3].acum, 830); assert.equal(a.dias[30].acum, 1314);
+  const ev = D.evolucaoDaConta(e, 'energia', hoje, 3);
+  assert.deepEqual(J(ev.pontos.map(p => p.valor)), [null, 190, 230]); assert.equal(ev.media, 210); assert.equal(ev.padrao, 200); assert.equal(ev.pagamentos, 2);
+  assert.equal(D.evolucaoDaConta(e, 'nao-existe', hoje, 3), null);
+  const src = readFileSync(new URL('../console/despesas.js', import.meta.url), 'utf8');
+  ['Gráficos', 'Para onde vai o dinheiro', 'Acumulado do mês', 'Uma conta ao longo do tempo'].forEach(t => assert.ok(src.includes(t), t));
 });

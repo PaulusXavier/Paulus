@@ -58,12 +58,12 @@ test('apartamento + despesas: a conta virtual nunca entra no documento das despe
 
 test('apartamento + despesas: sem o painel Apartamento carregado, tudo continua como antes', () => {
   const w = carregar(false);
-  assert.equal(w.PaulusDespesas.itensDoMes(null, '2026-12', hoje).length, 4);
+  assert.equal(w.PaulusDespesas.itensDoMes(null, '2026-12', hoje).length, 3);
 });
 
 test('apartamento + despesas: histórico e ajuste de valor no painel Apartamento refletem nas despesas', () => {
   const w = carregar();
   const h = w.PaulusDespesas.historico(null, hoje, 3);
   assert.ok(h.every(m => m.itens.some(x => x.id === 'apto-parcela')));
-  assert.equal(w.PaulusDespesas.resumoMes(w.PaulusDespesas.itensDoMes(null, '2026-12', hoje)).total, 1993.7);
+  assert.equal(w.PaulusDespesas.resumoMes(w.PaulusDespesas.itensDoMes(null, '2026-12', hoje)).total, 2863.7);   // parcela 1.993,70 + energia 200 + aluguel 600 + água 70
 });

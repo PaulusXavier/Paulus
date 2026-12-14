@@ -8,7 +8,16 @@ vm.runInNewContext(readFileSync(new URL('../console/despesas.js', import.meta.ur
 const D = sandbox.window.PaulusDespesas;
 const J = (x) => JSON.parse(JSON.stringify(x));
 const HOJE = new Date(2026, 11, 4, 6, 0);   // 04/12/2026, 06:00
-const novo = () => { D._teste.definir(D.semear(D.normalizar(null))); };
+// Conjunto como era até 13/12/2026 (água dia 1, internet dia 2, energia dia 3, aluguel dia 5, TIM dia 1 R$ 83, academia dia 30):
+// os testes de chat validam a lógica das respostas, não os valores do padrão novo (que têm teste próprio em despesas.test.mjs).
+const ANTIGAS = () => D.normalizar({ semeados: ['tim', 'academia', 'ajuste-fixas-2026-12'], contas: [
+  { id: 'agua', nome: 'Água e esgoto', dia: 1, valor: 0, desde: '2026-12', cat: 'Contas da casa' },
+  { id: 'internet', nome: 'Internet', dia: 2, valor: 0, desde: '2026-12', cat: 'Contas da casa' },
+  { id: 'energia', nome: 'Energia', dia: 3, valor: 0, desde: '2026-12', cat: 'Contas da casa' },
+  { id: 'aluguel', nome: 'Aluguel', dia: 5, valor: 0, desde: '2026-12', cat: 'Moradia' },
+  { id: 'tim', nome: 'Telefone TIM', dia: 1, valor: 83, desde: '2026-12', cat: 'Contas da casa' },
+  { id: 'academia', nome: 'Academia', dia: 30, valor: 150, desde: '2026-12', cat: 'Saúde' }] });
+const novo = () => { D._teste.definir(D.semear(ANTIGAS())); };
 const dizer = (t, h) => D.chat(t, h || HOJE);
 
 test('chat: quanto falta pagar lista o mês com atrasos e valores', () => {
@@ -141,7 +150,7 @@ test('push: vence amanhã, vence hoje e atrasadas, só o que não foi pago, sem 
 });
 
 test('push: hora inválida cai em 08:00; aviso 0 desliga o "amanhã"', () => {
-  const e = D.semear(D.normalizar(null)); e.contas.forEach(c => { c.aviso = 0; });
+  const e = D.semear(ANTIGAS()); e.contas.forEach(c => { c.aviso = 0; });
   const a = J(D.avisosPush(e, HOJE, 'xx', 3));
   assert.ok(!a.some(x => x.id.startsWith('dpa')));
   assert.ok(a.every(x => new Date(x.at).getHours() === 8));
