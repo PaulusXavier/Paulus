@@ -29,7 +29,9 @@
   // Despesas acrescentadas depois: entram uma única vez em quem já tem dados salvos (se for excluída, não volta).
   var SEMEAR = [
     { id: 'tim', nome: 'Telefone (TIM)', dia: 6, valor: 84, link: '', desde: DESDE, ate: '', icone: '📱', cat: 'Contas da casa', nota: '', aviso: 1 },
-    { id: 'academia', nome: 'Academia', dia: 30, valor: 150, link: '', desde: DESDE, ate: '', icone: '🏋️', cat: 'Saúde', nota: '', aviso: 1 }
+    { id: 'academia', nome: 'Academia', dia: 30, valor: 150, link: '', desde: DESDE, ate: '', icone: '🏋️', cat: 'Saúde', nota: '', aviso: 1 },
+    { id: 'ipva-moto', nome: 'IPVA da moto (Yamaha FZ15 ABS 2023)', dia: 31, valor: 0, link: '', desde: '2027-01', ate: '', icone: '🏍️', cat: 'Impostos', nota: 'Anual. Informe o valor e a data de vencimento conforme o calendário do IPVA de Roraima.', aviso: 7, freq: 12 },
+    { id: 'crp-anuidade', nome: 'Anuidade do CRP-20', dia: 31, valor: 0, link: '', desde: '2027-03', ate: '', icone: '🧠', cat: 'Impostos', nota: 'Anual. Informe o valor da anuidade e o vencimento conforme o CRP-20.', aviso: 7, freq: 12 }
   ];
   // Ajuste único das contas fixas (14/12/2026): dia e valor novos para quem já tinha as contas salvas com os dias/valores antigos.
   // Vale uma vez (marca em "semeados"); depois disso o que você editar na aba Contas é respeitado. Pagamentos já registrados não mudam.
@@ -136,7 +138,7 @@
     return { contas: contas, semeados: semeados, pag: pag, extras: extras, orcamento: orcamento, orcCat: orcCat, renda: renda, reserva: reserva, meta: meta, atualizado: +e.atualizado || 0 };
   }
 
-  // Acrescenta uma única vez as despesas de SEMEAR (TIM, academia) a quem já tem dados; o que for excluído depois não volta.
+  // Acrescenta uma única vez as despesas de SEMEAR (TIM, academia, IPVA da moto, anuidade do CRP) a quem já tem dados; o que for excluído depois não volta.
   // Depois aplica, também uma única vez, o ajuste de dia e valor das contas fixas (NOVAS_FIXAS) e tira a "Internet" antiga
   // (dia 2, sem valor) quando ela nunca teve pagamento registrado: o TIM já cobre internet e telefone.
   function semear(e) {
@@ -367,6 +369,32 @@
     });
     ev.sort(function (a, b) { return a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : 0; });
     return ev;
+  }
+
+  // Contas que não vencem todo mês (IPVA, anuidade do conselho, IPTU, seguro…): o próximo vencimento de cada uma,
+  // o valor esperado (padrão, média ou último pago) e quanto separar por mês para não ser pego de surpresa.
+  // porMes = valor ÷ intervalo (quanto custa por mês no ano); guardar = valor ÷ meses que faltam até o vencimento.
+  function periodicas(estado, hoje) {
+    var e = comApto(normalizar(estado)), h = limpa(hoje), k0 = mesDe(h), out = [];
+    e.contas.forEach(function (c) {
+      var fr = c.freq || 1; if (fr < 2) return;
+      var i, k, it = null;
+      for (i = 0; i < 36 && !it; i++) {
+        k = deslocar(k0, i); if (!ocorre(c, k)) continue;
+        var x = itensDoMes(e, k, hoje).filter(function (y) { return y.id === c.id && !y.extra; })[0];
+        if (x && x.status !== 'paga') it = x;
+      }
+      if (!it) return;
+      var ult = ultimoPago(e, c.id, it.chave);
+      var valor = it.previsto > 0 ? it.previsto : (it.estimado > 0 ? it.estimado : (ult ? ult.valor : 0));
+      var fonte = it.previsto > 0 ? 'padrao' : (it.estimado > 0 ? 'media' : (ult ? 'ultimo' : 'sem'));
+      var falta = dias(h, it.venc), meses = Math.max(1, nMeses(k0, it.chave));
+      out.push({ id: c.id, nome: c.nome, icone: c.icone, cat: c.cat, freq: fr, chave: it.chave, venc: it.venc, vencIso: it.vencIso, falta: falta, status: it.status,
+        valor: valor, fonte: fonte, porMes: arred(valor / fr), guardar: falta < 0 ? arred(valor) : arred(valor / meses), meses: meses });
+    });
+    out.sort(function (a, b) { return a.venc.getTime() - b.venc.getTime() || (a.nome < b.nome ? -1 : 1); });
+    var porMes = arred(out.reduce(function (t, x) { return t + x.porMes; }, 0)), guardar = arred(out.reduce(function (t, x) { return t + x.guardar; }, 0));
+    return { itens: out, porMes: porMes, guardar: guardar, semValor: out.filter(function (x) { return !(x.valor > 0); }).length };
   }
 
   // Renda e reserva: quanto do mês já está comprometido, quanto sobra e por quantos meses a reserva cobre as despesas.
@@ -842,6 +870,23 @@
       h('p', { class: 'dp-nota', text: 'Só conta o que já está cadastrado (valor padrão, reajustes, parcelas e médias de valor variável). Despesas avulsas futuras e gastos fora da lista não entram. Colunas altas costumam ser IPTU, seguro ou anuidade.' })]);
   }
 
+  // Resumo: contas anuais e periódicas (IPVA, anuidade do CRP…), com o próximo vencimento e quanto separar por mês.
+  function blocoAnuais() {
+    var pe = periodicas(estado, hojeData()); if (!pe.itens.length) return null;
+    var FONTE = { padrao: '', media: ' (média dos pagos)', ultimo: ' (último pago)', sem: '' };
+    var linhas = pe.itens.map(function (x) {
+      var quando = x.falta < 0 ? 'atrasada há ' + plural(-x.falta, 'dia', 'dias') : (x.falta === 0 ? 'vence hoje' : 'em ' + plural(x.falta, 'dia', 'dias'));
+      return h('button', { type: 'button', class: 'dp-px dp-anual' + (x.falta < 0 ? ' atraso' : ''), title: 'Abrir ' + mesNome(x.chave), 'aria-label': x.nome + ', vence ' + br(x.venc) + ', ' + quando + '. Abrir o mês.', on: { click: function () { aba = 'mes'; filtro = 'todas'; trocarMes(x.chave); U.corpo.scrollTop = 0; } } }, [
+        ico({ icone: x.icone }),
+        h('span', { text: x.nome + ' · ' + br(x.venc) + ' (' + quando + ') · ' + textoFreq({ freq: x.freq }) }),
+        h('b', { text: x.valor > 0 ? moeda(x.valor) + FONTE[x.fonte] : 'informar valor' })
+      ]);
+    });
+    var minis = [mini('Separar por mês', pe.guardar > 0 ? moeda(pe.guardar) : '—', 'para pagar cada uma no vencimento'), mini('Custo médio por mês', pe.porMes > 0 ? moeda(pe.porMes) : '—', 'valor ÷ intervalo de cada conta')];
+    return h('section', { class: 'dp-bloco', 'aria-label': 'Contas anuais e periódicas' }, [h('h3', { text: 'Contas anuais e periódicas' }), h('div', { class: 'dp-minis' }, minis), h('div', {}, linhas),
+      h('p', { class: 'dp-nota', text: 'Separar por mês = valor ÷ meses até o vencimento, para não ser pego de surpresa.' + (pe.semValor ? ' ' + plural(pe.semValor, 'conta está', 'contas estão') + ' sem valor: edite na aba Contas assim que souber o valor (IPVA, anuidade).' : '') })]);
+  }
+
   function abaMes() {
     var hoje = hojeData(), itens = itensDoMes(estado, mes, hoje), r = resumoMes(itens), geral = atrasadasGeral(estado, hoje), fora = geral.filter(function (x) { return x.chave !== mes; });
     if (filtro === 'atrasadas' && !r.atrasadas) filtro = 'todas';
@@ -1145,6 +1190,7 @@
     });
     if (media > 0 && temGrafico) cols.appendChild(h('div', { class: 'dp-media', style: 'bottom:' + Math.round(media / max * 140) + 'px', 'aria-hidden': 'true' }, [h('span', { text: 'média ' + compacto(media) })]));
 
+    var anu = blocoAnuais(); if (anu) f.appendChild(anu);
     var proj = blocoProjecao(); if (proj) f.appendChild(proj);
     var chipsPeriodo = chipsDe([['3', '3 meses'], ['6', '6 meses'], ['12', '12 meses'], ['24', '24 meses']], String(periodo), function (k) { periodo = +k; desenhar(); });
     chipsPeriodo.classList.add('quebra');
@@ -1606,6 +1652,7 @@
     '.dp-alerta-v{color:var(--a,#ffb347);font-weight:600;line-height:1.45}' +
     '.dp-px-f{display:flex;justify-content:space-between;gap:10px;margin:10px 0 4px;padding-bottom:3px;border-bottom:1px solid var(--bd2,#37e6ff55);font-size:13px;color:var(--c,#37e6ff)}.dp-px-f span{color:var(--mut,#9cc3cd)}' +
     '.dp-px{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;min-height:40px;font-size:14px}.dp-px b{white-space:nowrap}' +
+    '.dp-anual{width:100%;background:none;border:0;color:inherit;text-align:left;cursor:pointer;font:inherit;font-size:14px;border-radius:8px;padding:4px}.dp-anual:hover,.dp-anual:focus-visible{background:rgba(55,230,255,.1)}.dp-anual.atraso b{color:#ff6b6b}' +
     '.dp-ev{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}.dp-ev li{display:grid;grid-template-columns:24px 1fr;gap:8px;align-items:start;font-size:13.5px;line-height:1.45}' +
     '.dp-ev i{font-style:normal;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;border:1px solid var(--bd2,#37e6ff55)}' +
     '.dp-ev li.termina i{color:var(--ok,#6ee7a8);border-color:var(--ok,#6ee7a8)}.dp-ev li.comeca i,.dp-ev li.reajuste i{color:var(--a,#ffb347);border-color:var(--a,#ffb347)}' +
@@ -1765,6 +1812,9 @@
     var sub = contasQueSubiram(e, hoje, 15);
     if (sub.length) add('aviso', sub[0].nome + ' subiu ' + sub[0].pct + '% (' + moeda(sub[0].ultimo) + ' contra a média de ' + moeda(sub[0].media) + ')' + (sub.length > 1 ? '; mais ' + (sub.length - 1) + (sub.length === 2 ? ' conta subiu' : ' contas subiram') : '') + '.');
 
+    periodicas(e, hoje).itens.filter(function (x) { return x.falta >= 0 && x.falta <= 45; }).slice(0, 2).forEach(function (x) {
+      add('aviso', x.nome + ' vence em ' + plural(x.falta, 'dia', 'dias') + ' (' + br(x.venc) + ')' + (x.valor > 0 ? ': ' + (x.fonte === 'padrao' ? '' : 'cerca de ') + moeda(x.valor) + '.' : ' e ainda não tem valor informado: consulte e anote.'));
+    });
     var previsto = arred(r.total + r.estimado);
     if (e.orcamento > 0 && previsto > 0) {
       var po = Math.round(previsto / e.orcamento * 100);
@@ -1928,6 +1978,16 @@
       return { texto: [t].concat(aa.meses.slice(-6).map(function (x) { return '• ' + CURTO[x.mes - 1] + ' · ' + moeda(x.atual) + ' contra ' + moeda(x.anterior) + ' (' + (x.pct > 0 ? '▲ ' : x.pct < 0 ? '▼ ' : '') + Math.abs(x.pct) + '%)'; })).join('\n'), acao: null };
     }
 
+    // contas anuais e periódicas: o que vem pela frente e quanto separar por mês
+    if ((/\b(anuais|anual|periodicas?|anuidade|ipva|iptu)\b/.test(s) || /\b(guardar|separar|provisionar)\b.*\b(ano|anu\w*)\b/.test(s)) && !/\b(paguei|quitei)\b/.test(s) && ctxDespesa === true && !(c && /\b(quanto custou|quanto paguei|historico)\b/.test(s))) {
+      var pe = periodicas(e, hoje); if (c) pe = { itens: pe.itens.filter(function (x) { return x.id === c.id; }) }; 
+      if (!pe.itens.length) return { texto: 'Não há conta anual ou periódica cadastrada' + (c ? ' com esse nome' : '') + '. Cadastre na aba Contas, em "Repete" (a cada 2, 3, 4, 6 meses ou uma vez por ano).', acao: null };
+      var tg = arred(pe.itens.reduce(function (t, x) { return t + x.guardar; }, 0));
+      return { texto: ['Contas anuais e periódicas' + (tg > 0 ? ' (separar ' + moeda(tg) + ' por mês):' : ':')].concat(pe.itens.map(function (x) {
+        return '• ' + x.nome + ' · ' + br(x.venc) + ' (' + (x.falta < 0 ? 'atrasada há ' + plural(-x.falta, 'dia', 'dias') : x.falta === 0 ? 'hoje' : 'em ' + plural(x.falta, 'dia', 'dias')) + ') · ' + (x.valor > 0 ? moeda(x.valor) + ' → separar ' + moeda(x.guardar) + ' por mês' : 'valor a informar');
+      })).join('\n'), acao: null };
+    }
+
     // renda, sobra e meta de economia
     if (/\b(renda|comprometid\w*|meta)\b/.test(s) || (/\b(sobra|sobrou|sobrando|guardar)\b/.test(s) && /\b(mes|despesa\w*|conta\w*|renda)\b/.test(s))) {
       var pl = planejamento(e, hoje);
@@ -2048,7 +2108,7 @@
     contasQueSubiram: contasQueSubiram, anoAAno: anoAAno, insights: insights, interpretarChat: interpretarChat, chat: chat, avisosPush: avisosPush, aplicarAcao: aplicarAcao,
     _teste: { definir: function (e) { estado = normalizar(e); }, numeroDe: numeroDe, dataDe: dataDe },
     estado: function () { return estado; },
-    normalizar: normalizar, proximosDias: proximosDias, projecao: projecao, eventosFuturos: eventosFuturos, planejamento: planejamento, itensDoMes: itensDoMes, resumoMes: resumoMes, atrasadasGeral: atrasadasGeral, historico: historico,
+    normalizar: normalizar, proximosDias: proximosDias, projecao: projecao, eventosFuturos: eventosFuturos, planejamento: planejamento, periodicas: periodicas, itensDoMes: itensDoMes, resumoMes: resumoMes, atrasadasGeral: atrasadasGeral, historico: historico,
     ultimoPago: ultimoPago, montarTexto: montarTexto, primeiroMes: primeiroMes,
     valorEm: valorEm, mediaPaga: mediaPaga, categoriasDoMes: categoriasDoMes, pontualidade: pontualidade,
     serieMensal: serieMensal, fatiasDoMes: fatiasDoMes, acumuladoDoMes: acumuladoDoMes, evolucaoDaConta: evolucaoDaConta,
