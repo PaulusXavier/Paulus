@@ -30,8 +30,8 @@
   var SEMEAR = [
     { id: 'tim', nome: 'Telefone (TIM)', dia: 6, valor: 84, link: '', desde: DESDE, ate: '', icone: '📱', cat: 'Contas da casa', nota: '', aviso: 1 },
     { id: 'academia', nome: 'Academia', dia: 30, valor: 150, link: '', desde: DESDE, ate: '', icone: '🏋️', cat: 'Saúde', nota: '', aviso: 1 },
-    { id: 'ipva-moto', nome: 'IPVA da moto (Yamaha FZ15 ABS 2023)', dia: 31, valor: 0, link: '', desde: '2027-01', ate: '', icone: '🏍️', cat: 'Impostos', nota: 'Anual. Informe o valor e a data de vencimento conforme o calendário do IPVA de Roraima.', aviso: 7, freq: 12 },
-    { id: 'crp-anuidade', nome: 'Anuidade do CRP-20', dia: 31, valor: 0, link: '', desde: '2027-03', ate: '', icone: '🧠', cat: 'Impostos', nota: 'Anual. Informe o valor da anuidade e o vencimento conforme o CRP-20.', aviso: 7, freq: 12 }
+    { id: 'ipva-moto', nome: 'IPVA da moto (Yamaha FZ15 ABS 2023)', dia: 27, valor: 0, link: 'https://www.detran.rr.gov.br/cidadao/financeiro', desde: '2027-02', ate: '', icone: '🏍️', cat: 'Impostos', nota: 'Anual. Data pelo padrão de 2026 (cota única com 10% de desconto até 27/02; parcelas a partir de 31/03). O calendário de 2027 ainda não saiu: confira e informe o valor (alíquota de moto 2% da Fipe) na consulta de débitos do Detran-RR.', aviso: 7, freq: 12 },
+    { id: 'crp-anuidade', nome: 'Anuidade do CRP-20', dia: 31, valor: 519.21, link: '', desde: '2027-01', ate: '', icone: '🧠', cat: 'Impostos', nota: 'Anuidade 2027 (ata de 29/08/2026): R$ 610,83. Cota única com 15% de desconto até 31/01/2027 = R$ 519,21. Sem desconto: R$ 610,83 até 28/02 ou 31/03/2027, ou 5 parcelas de R$ 122,17 (último dia de jan a mai/2027).', aviso: 7, freq: 12 }
   ];
   // Ajuste único das contas fixas (14/12/2026): dia e valor novos para quem já tinha as contas salvas com os dias/valores antigos.
   // Vale uma vez (marca em "semeados"); depois disso o que você editar na aba Contas é respeitado. Pagamentos já registrados não mudam.
