@@ -53,6 +53,13 @@ FIREBASE_PROJECT_ID = "paulusia-de285"
 # Passo de raciocínio (perguntas de análise): uma chamada a mais, só nessas perguntas. "desligado" pula o passo e poupa cota.
 # RACIOCINIO = "desligado"
 # MODELO_RACIOCINIO = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# Auditoria do esqueleto (v0.80.0): uma chamada a mais, só em dilema ético, elegibilidade ou quando a conferência achou citação/número sem origem. Um segundo olhar
+# corrige o que a fonte desmente e nunca sobe a segurança. "desligado" pula o passo e poupa cota. Usa MODELO_RACIOCINIO, como o passo de raciocínio.
+# REVISAO_RACIOCINIO = "desligado"
+# Modelos maiores ou de raciocínio (opcional): o Worker já lê a SAÍDA nos formatos chat, Responses (gpt-oss) e <think>. A ENTRADA é sempre "messages": se o modelo
+# exigir outro formato (ex.: "input"), a chamada falha e o Worker cai em silêncio no MODELO_RESERVA (mais fraco); confira nos logs. Veja o catálogo atual
+# (developers.cloudflare.com/workers-ai/models) e o custo em neurons ANTES de trocar, e teste só o passo de raciocínio, que é onde o modelo mais pesa:
+# MODELO_RACIOCINIO = "<id-do-modelo-no-catalogo>"
 # Consulta de UMA unidade (só telefone, endereço ou horário) com a ficha enviada pelo app: o Worker copia a ficha e não chama a IA.
 # "desligado" manda toda consulta para a IA, como antes.
 # CONSULTA_DIRETA = "desligado"

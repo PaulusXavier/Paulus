@@ -112,7 +112,7 @@ Para incluir um app novo, veja a seção 4 de [docs/INTEGRACAO.md](docs/INTEGRAC
 
 - **Site:** GitHub Pages. O workflow `pages.yml` roda a cada push na `main` e toda segunda de manhã: instala o Poppler, roda os testes, gera `dist/` e publica.
 - **Worker:** `npx wrangler deploy` (ou o workflow, se `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID` existirem). Passo a passo, com e sem terminal, em [docs/DEPLOY.md](docs/DEPLOY.md).
-- **Variáveis** (todas comentadas no `wrangler.toml`): `ALLOWED_ORIGINS`, `FIREBASE_PROJECT_ID`/`FIREBASE_EMAILS`/`FIREBASE_DOMINIOS` (login), `MODELO`, `MODELO_RESERVA`, `RACIOCINIO`, `CONSULTA_DIRETA`, `RESPOSTA_LOCAL`, `CORRECAO`, `VISAO`, `COTA_NEURONS`, `COTA_HISTORICO`, `IA_EXTERNA*`, `VAPID_PUBLICA`/`VAPID_CONTATO`.
+- **Variáveis** (todas comentadas no `wrangler.toml`): `ALLOWED_ORIGINS`, `FIREBASE_PROJECT_ID`/`FIREBASE_EMAILS`/`FIREBASE_DOMINIOS` (login), `MODELO`, `MODELO_RESERVA`, `RACIOCINIO`, `REVISAO_RACIOCINIO`, `CONSULTA_DIRETA`, `RESPOSTA_LOCAL`, `CORRECAO`, `VISAO`, `COTA_NEURONS`, `COTA_HISTORICO`, `IA_EXTERNA*`, `VAPID_PUBLICA`/`VAPID_CONTATO`.
 - **Segredos** (`npx wrangler secret put ...`): `VOZ_URL`, `VOZ_TOKEN`, `COTA_CF_CONTA`, `COTA_CF_TOKEN`, `IA_EXTERNA_CHAVE`, `VAPID_PRIVADA`.
 - **Bindings:** Workers AI (`AI`), Workflow `INVESTIGACAO` (pesquisa em segundo plano) e Durable Object `PUSH` (avisos com o app fechado).
 - **Rotas do Worker:** pergunta (streaming), `/login`, `/sessao`, `/pesquisa`, `/investigacao`, `/voz`, `/voz-ia`, `/cota`.
