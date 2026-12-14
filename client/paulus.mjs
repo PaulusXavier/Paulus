@@ -31,6 +31,7 @@ import { marcarFontesUsadas, citacoesSemFonte } from '../shared/verificacao.mjs'
 import { respostaDoPedido } from '../shared/calculo-mais.mjs';
 import { responderPorExtracao } from '../shared/resposta-extrativa.mjs';
 import { respostaDeSaudacao } from '../shared/saudacao-local.mjs';
+import { respostaDeMiniApp } from '../shared/miniapp.mjs';
 import { respostaDeMapaRR } from '../shared/mapa-rr-saber.mjs';
 import { respostaDeContagem, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
 import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
@@ -1876,6 +1877,13 @@ async function perguntarFluxo(texto, opcoes) {
     if (dz) return dz;
   }
 
+  // Mini-app em HTML único (calculadora de renda per capita, checklist, contador, sorteio, cronômetro, presença, ficha): gerado no aparelho, sem IA, rede ou cota.
+  // Só quando o pedido é claramente de app/ferramenta (shared/miniapp.mjs); sem isso, o pedido segue o fluxo normal e a IA escreve o texto.
+  if (!o.semMiniApp && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    let ma = null; try { ma = respostaDeMiniApp(t); } catch (e) { ma = null; }
+    if (ma) return ma;
+  }
+
   // Glossários, frases, falsos amigos e trilhas de estudo PT↔ES/PT↔EN: no aparelho, sem IA e sem rede. Não entra no histórico.
   if (!o.semEspanhol) {
     const esp = respostaLocalDeIdioma(t, o.historico || estado.historico);
@@ -2196,7 +2204,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.82.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.83.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
