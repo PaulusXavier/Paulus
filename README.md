@@ -4,7 +4,7 @@ Copiloto de IA compartilhado pelos apps de **Paulo Xavier** (Argo SUAS, Anona, T
 
 > **USO INDIVIDUAL, SEM FINS COMERCIAIS.** O Paulus é um projeto pessoal e **só Paulo Xavier o usa**: não é serviço oferecido ao público, não é vendido, não tem clientes nem outros usuários. O repositório é público apenas por conveniência de publicação (GitHub Pages e Worker). Sem licença de uso por terceiros (`UNLICENSED`). Detalhes em [USO-INDIVIDUAL.md](USO-INDIVIDUAL.md).
 
-**Versão atual:** 0.81.0 · **Testes:** 1981 (todos passam) · **Base de normas:** 128 documentos · **Habilidades:** 818 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
+**Versão atual:** 0.82.0 · **Testes:** 2068 (todos passam) · **Base de normas:** 129 documentos · **Habilidades:** 824 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
 
 ## Sumário
 
@@ -97,7 +97,7 @@ Para incluir um app novo, veja a seção 4 de [docs/INTEGRACAO.md](docs/INTEGRAC
 | `worker/` | O Worker da Cloudflare: `index.mjs` e `handler.mjs` (rotas e lógica), `prompt.mjs`, `apps.mjs` (um bloco por app), `interpretar`, `planejar`, `raciocinar`, `visao`, `voz`, `cota`, `push`, `firebase`, `auth`, investigação durável |
 | `shared/` | ~100 módulos usados no navegador **e** no Worker: filtro de dados pessoais (`pii`, `pseudonimo`), socorro (`crise`, `suicidio`), busca nas normas, cálculo, lógica, estatística (`est-*`), gráficos (`grafico-*`), PDF (`pdf-*`), geografia e rotas, idiomas |
 | `knowledge/` | Base de normas: `documentos/*.md` (128) → `conhecimento.json`; só `catalogo.json` é versionado. `entrada/` recebe PDFs novos |
-| `habilidades/` | 818 roteiros de trabalho (`prefixo-assunto.md`) que o Paulus carrega quando o pedido combina |
+| `habilidades/` | 824 roteiros de trabalho (`prefixo-assunto.md`) que o Paulus carrega quando o pedido combina |
 | `modelos/` | Modelos 3D didáticos prontos (Sistema Solar, mapa de Roraima), arquivos `.html` únicos |
 | `vendor/` | Bibliotecas incluídas: pdf-lib, pdf.js, jsPDF, JSZip, xlsx-js-style, Leaflet, three.js, tesseract.js (com idioma `por`), dicionário Hunspell pt-BR |
 | `voz-servidor/` | Servidor opcional de voz própria (XTTS-v2), que roda no seu computador |
@@ -138,7 +138,7 @@ O Workers AI gratuito tem franquia diária (10.000 neurons, renova às 00:00 UTC
 
 ## Estado atual e pendências
 
-- **Base de normas:** veja `knowledge/catalogo.json`. Dos 128 documentos, **3 estão conferidos com o original e 125 aguardam conferência** (`npm run conferir -- <documento>`; o teste imprime um aviso por documento pendente). A resposta mostra, em cada fonte, o selo **conferida com o original** ou **não conferida** (campo `revisao` do documento, levado até a tela por `fonteDe` em `shared/busca.mjs`); conferir um documento e mudar `revisao` para `conferido` troca o selo sozinho. Teste: `tests/selo-conferencia.test.mjs`. A Tipificação Nacional, a NOB/SUAS 2012, a PNAS 2004 e a Res. CNAS/MDS 218/2025 já estão na base. Para acrescentar documentos: [docs/CONHECIMENTO.md](docs/CONHECIMENTO.md) e `knowledge/entrada/LEIA-ME.md`.
+- **Base de normas:** veja `knowledge/catalogo.json`. Dos 129 documentos, **3 estão conferidos com o original e 126 aguardam conferência** (`npm run conferir -- <documento>`; o teste imprime um aviso por documento pendente). A resposta mostra, em cada fonte, o selo **conferida com o original** ou **não conferida** (campo `revisao` do documento, levado até a tela por `fonteDe` em `shared/busca.mjs`); conferir um documento e mudar `revisao` para `conferido` troca o selo sozinho. Teste: `tests/selo-conferencia.test.mjs`. A Tipificação Nacional, a NOB/SUAS 2012, a PNAS 2004 e a Res. CNAS/MDS 218/2025 já estão na base. Para acrescentar documentos: [docs/CONHECIMENTO.md](docs/CONHECIMENTO.md) e `knowledge/entrada/LEIA-ME.md`.
 - Os textos de `worker/apps.mjs` para Toth, Umbrella, Anona e Grafia foram escritos a partir do código e do README dos apps. **Revise quando os apps mudarem.**
 - Limites conhecidos (por recurso) estão no fim de cada bloco de [docs/FUNCIONALIDADES.md](docs/FUNCIONALIDADES.md), por exemplo: PDF → Word leva só imagens JPEG (no fim do texto da página) e reordenar arrastando ainda não existe, DSM-5-TR completo só offline.
 - Segurança: a revisão de dez/2026 está em [docs/SEGURANCA.md](docs/SEGURANCA.md).**Abas por nome (v0.59.1):** dá para abrir as abas só digitando o nome, sem verbo: "apartamento", "despesas", "gráficos", "pdf", "mapa", "relatórios", "agenda", "notas"/"compras", "cota", "clima", "tema". Também funciona com "abrir", "por favor" e "a/o". Só vale se a frase inteira for o nome: "como funciona o mapa de Roraima?" continua indo para a IA. "Gráficos" sem tabela anexada abre o painel de Gráficos; com tabela anexada continua mostrando o menu de gráficos possíveis. Código: ações `painel-*` com `nome: true` em `console/console.js` e `console/ferramentas.js`; teste: `tests/abrir-abas-por-nome.test.mjs`.
