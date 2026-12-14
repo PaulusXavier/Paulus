@@ -86,8 +86,8 @@ O painel prende o foco (Tab não vaza para a página de trás), **Esc** fecha e 
 ## Despesas acrescentadas depois (telefone, academia, IPVA da moto e anuidade do CRP)
 - **Telefone (TIM)**: dia 6, R$ 84,00, categoria Contas da casa, desde dez/2026 (antes era "Internet e telefone TIM", dia 1, R$ 83).
 - **Academia**: dia 30, R$ 150,00, categoria Saúde, desde dez/2026.
-- **IPVA da moto (Yamaha FZ15 ABS 2023)**: anual, categoria Impostos, primeiro vencimento em jan/2027 (dia 31), aviso 7 dias antes. Sem valor: informe o valor e ajuste o dia conforme o calendário do IPVA de Roraima.
-- **Anuidade do CRP-20**: anual, categoria Impostos, primeiro vencimento em mar/2027 (dia 31), aviso 7 dias antes. Sem valor: informe o valor e o vencimento do CRP-20.
+- **IPVA da moto (Yamaha FZ15 ABS 2023)**: anual, categoria Impostos, primeiro vencimento em 27/02/2027 (cota única com 10% de desconto, pelo padrão de 2026; o calendário de 2027 ainda não saiu), aviso 7 dias antes. Link para a consulta de débitos do Detran-RR. Sem valor: informe o valor do boleto (alíquota de moto 2% da Fipe) e ajuste o dia se o calendário mudar.
+- **Anuidade do CRP-20**: anual, categoria Impostos, R$ 519,21 (cota única com 15% de desconto até 31/01/2027), aviso 7 dias antes. Pela ata de 29/08/2026 a anuidade 2027 de pessoa física é R$ 610,83: sem desconto até 28/02 ou 31/03/2027, ou 5 parcelas de R$ 122,17 (último dia de jan a mai/2027). Se escolher outra forma, edite o valor e o dia na aba Contas.
 - Entram uma única vez em quem já tinha dados salvos; se você excluir, não voltam. Edite valor ou dia na aba Contas.
 
 ## Pelo chat do Paulus (sem IA, tudo no aparelho)
