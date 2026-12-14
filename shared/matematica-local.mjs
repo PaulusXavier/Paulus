@@ -22,6 +22,7 @@ import { topicosDaQuestao, arsenalDaQuestao } from './matematica.mjs';
 import { resolverProvaLocal, textoDaProvaLocal } from './prova-local.mjs';
 import { resolverSimbolico } from './matematica-simbolica.mjs';
 import { resolverEquacoes } from './matematica-equacoes.mjs';
+import { resolverGeometria } from './matematica-geometria.mjs';
 
 // ------------------------------------------------------------------ frações exatas
 
@@ -1206,6 +1207,7 @@ export function resolverMatematicaLocal(texto) {
   const n = mtlNorm(texto);
   if (!n) return null;
   const ordem = [
+    function () { return resolverGeometria(texto); },
     function () { return mtlSolverMatriz(String(texto), n); },
     function () { return mtlSolverSistema(n); },
     function () { return mtlSolverComplexos(n, texto); },
@@ -1231,10 +1233,11 @@ export function respostaDeMatematicaDireta(texto) {
   const n = mtlNorm(texto);
   const comando = /^(?:por favor,? |paulus,? )?(?:(?:calcule|determine|encontre|ache|resolva|faca|qual (?:e|a|o)) )?(?:a |o |as |os )?(?:derivad|deriv|integra|integral|primitiva|limite|lim\b)/.test(n);
   const resolva = /^(?:por favor,? |paulus,? )?(?:resolva|resolver|solucione|determine|encontre|ache|calcule)\b/.test(n) && /[=<>≤≥≡]/.test(n);
+  const geom = /^(?:por favor,? |paulus,? )?(?:(?:calcule|determine|encontre|ache|resolva|qual (?:e|a|o)) )?(?:a |o |as |os |da |do )?(?:distancia|ponto medio|produto (?:escalar|vetorial|misto|interno)|area do triangulo|autovalor|autovetor|serie de (?:maclaurin|taylor)|maclaurin|equacao da (?:reta|circunferencia)|centro e raio|angulo entre|projecao|modulo do vetor|norma do vetor)/.test(n) || /^(?:resolva |determine a solucao de )?(?:a edo |a equacao diferencial )?[-+*\/^0-9a-z' ]*y'/.test(n);
   const numeros = n.length <= 90 && /\b(?:pa|pg|mdc|mmc|phi|divisores|ultimo digito|primo)\b|\bmod\b|\btermos?\b.*\b(?:pa|pg)\b/.test(n);
-  if (n.length > 200 || !(comando || resolva || numeros)) return null;
+  if (n.length > 200 || !(comando || resolva || numeros || geom)) return null;
   let r = null;
-  try { r = resolverSimbolico(texto) || resolverEquacoes(texto) || (resolva ? resolverMatematicaLocal(texto) : null); } catch (e) { r = null; }
+  try { r = (geom ? resolverGeometria(texto) : null) || resolverSimbolico(texto) || resolverEquacoes(texto) || (resolva ? resolverMatematicaLocal(texto) : null); } catch (e) { r = null; }
   if (!r || !r.resposta) return null;
   const linhas = [r.titulo + (r.aproximado ? ' (valor aproximado onde marcado ≈)' : '')];
   r.passos.forEach(function (s, i) { linhas.push((i + 1) + '. ' + s); });
