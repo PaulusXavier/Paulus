@@ -61,7 +61,7 @@ import { montarMensagensInterpretacao, lerInterpretacao } from './interpretar.mj
 import { sanearContextoMapa, montarMensagensMapa, lerRespostaMapa } from './mapa-ia.mjs';
 import { pareceProblemaDeCalculo, temNumeroPorExtenso } from '../shared/calculo.mjs';
 import { contasDoPedido, contasDeProva } from '../shared/calculo-mais.mjs';
-import { pedeAnalise, montarMensagensRaciocinio, lerRaciocinio, raciocinioComoTexto, buscaDoRaciocinio, completarAchados, conferirRaciocinio, calibrarSeguranca, exigirRespostaDireta, revisarRaciocinio, tipoDeAnalise, disseSemAnalise, montarMensagensReformatar, limparPensamento } from './raciocinar.mjs';
+import { pedeAnalise, montarMensagensRaciocinio, lerRaciocinio, raciocinioComoTexto, buscaDoRaciocinio, completarAchados, conferirRaciocinio, calibrarSeguranca, exigirRespostaDireta, revisarRaciocinio, tipoDeAnalise, disseSemAnalise, montarMensagensReformatar, limparPensamento, precisaAuditoria, montarMensagensAuditoria, lerAuditoria, aplicarAuditoria } from './raciocinar.mjs';
 import { tratarVoz } from './voz.mjs';
 import { externaLigada, chamarExterna, conversaSensivel } from './reserva-externa.mjs';
 import { consultarCota, ehErroDeCota, marcarCotaEsgotada, cotaMarcadaEsgotada, corpoCotaEsgotada } from './cota.mjs';
@@ -96,6 +96,7 @@ function extrairTexto(saida) {
   if (!saida) return '';
   if (typeof saida === 'string') return saida.trim();
   if (typeof saida.response === 'string') return saida.response.trim();
+  if (typeof saida.output_text === 'string' && saida.output_text.trim()) return saida.output_text.trim();
   const msg = saida.choices && saida.choices[0] && saida.choices[0].message;
   if (msg && typeof msg.content === 'string' && msg.content.trim()) return msg.content.trim();
   // Modelos de raciocínio (ex.: gpt-oss) podem devolver uma lista "output" com itens de pensamento e de mensagem: só a mensagem vale.
@@ -113,6 +114,8 @@ function extrairTexto(saida) {
 function extrairPedaco(ev) {
   if (!ev) return '';
   if (typeof ev.response === 'string') return ev.response;
+  // Modelos de raciocínio (gpt-oss) no formato Responses: só o texto da mensagem vale; o pensamento (reasoning_text) fica de fora.
+  if (ev.type === 'response.output_text.delta' && typeof ev.delta === 'string') return ev.delta;
   const c = ev.choices && ev.choices[0];
   if (c && c.delta && typeof c.delta.content === 'string') return c.delta.content;
   if (c && typeof c.text === 'string') return c.text;
@@ -825,8 +828,8 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
         try {
           tipoAnalise = tipoDeAnalise(pergunta, hist);
           const mensagensRac = montarMensagensRaciocinio({ app: app, historico: hist, pergunta: pergunta, achados: achados, fichas: fichasRecebidas, baseApp: corpo.baseApp, habilidades: habilidades, panorama: corpo.panorama, tipo: tipoAnalise, partes: partes, modo: modo });
-          // 1000 tokens: o caderno PENSAR e as 11 linhas cabem sem cortar o fim (SEGURANCA). Modelo que pensa em voz alta (<think>) tem o pensamento removido antes da leitura.
-          const ajusteRac = { modelo: env.MODELO_RACIOCINIO, max_tokens: 1000, temperature: 0.2 };
+          // 1500 tokens: o caderno PENSAR (até 1200 caracteres), o CAMINHO de até 850 e as outras linhas cabem sem cortar o fim (SEGURANCA). Modelo que pensa em voz alta (<think>) tem o pensamento removido antes da leitura.
+          const ajusteRac = { modelo: env.MODELO_RACIOCINIO, max_tokens: 1500, temperature: 0.2 };
           let textoRac = limparPensamento(extrairTexto(await chamarIA(env, mensagensRac, false, ajusteRac)));
           let lido = lerRaciocinio(textoRac);
           // Fora do formato (e não foi "SEM ANALISE"): uma segunda tentativa, só pedindo as linhas rotuladas.
@@ -841,7 +844,19 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
               const extra = completarAchados(achados, buscarFontes(indice, termos, { k: 3 }));
               if (extra.novos) { achados = extra.achados; fontes = achados.map(function (a) { return fonteDe(a.trecho, a); }); }
             }
-            lido = conferirRaciocinio(lido, achados, [fichasComoTexto(fichasRecebidas), baseAppComoTexto(corpo.baseApp), panoramaComoTexto(corpo.panorama), pergunta].concat(hist.map(function (x) { return String((x && x.texto) || ''); })));
+            const origensRac = [fichasComoTexto(fichasRecebidas), baseAppComoTexto(corpo.baseApp), panoramaComoTexto(corpo.panorama), pergunta].concat(hist.map(function (x) { return String((x && x.texto) || ''); }));
+            lido = conferirRaciocinio(lido, achados, origensRac);
+            // Auditoria: um segundo olhar (sem ter escrito o rascunho) em dilema, em elegibilidade e quando a conferência por código achou citação ou fato sem origem.
+            // Só corrige o que a fonte desmente e nunca sobe a segurança. Falha, demora ou fora do formato: o esqueleto segue como estava.
+            if (String(env.REVISAO_RACIOCINIO || '').toLowerCase() !== 'desligado' && precisaAuditoria(lido, tipoAnalise)) {
+              try {
+                const problemasDoCodigo = (lido.sem || []).map(function (x) { return 'citação sem fonte (' + x + ')'; }).concat((lido.fatosSem || []).map(function (x) { return 'número em FATOS que a pessoa não disse (' + x + ')'; }));
+                const mensagensAud = montarMensagensAuditoria({ app: app, historico: hist, pergunta: pergunta, achados: achados, fichas: fichasRecebidas, baseApp: corpo.baseApp, habilidades: habilidades, panorama: corpo.panorama, lido: lido, tipo: tipoAnalise, problemasDoCodigo: problemasDoCodigo });
+                const aud = lerAuditoria(limparPensamento(extrairTexto(await chamarIA(env, mensagensAud, false, { modelo: env.MODELO_RACIOCINIO, max_tokens: 800, temperature: 0 }))));
+                const corrigido = aplicarAuditoria(lido, aud);
+                if (corrigido !== lido) lido = conferirRaciocinio(corrigido, achados, origensRac);
+              } catch (e) { /* sem a auditoria vale o esqueleto como estava */ }
+            }
             lido = calibrarSeguranca(lido, achados);
             lido = exigirRespostaDireta(lido, pergunta);
             lido = revisarRaciocinio(lido);
@@ -903,7 +918,12 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       if (comMatematica && (env.MODELO_MATEMATICA || env.MODELO_RACIOCINIO)) ajuste.modelo = env.MODELO_MATEMATICA || env.MODELO_RACIOCINIO;
       if (sobreSi) ajuste.temperature = Math.min(ajuste.temperature != null ? ajuste.temperature : 0.4, 0.3);
       // Com o esqueleto de análise pronto, a resposta final só precisa redigi-lo com fidelidade: menos criatividade, menos desvio da conclusão.
-      if (raciocinio) ajuste.temperature = Math.min(ajuste.temperature != null ? ajuste.temperature : 0.4, 0.3);
+      if (raciocinio) {
+        ajuste.temperature = Math.min(ajuste.temperature != null ? ajuste.temperature : 0.4, 0.3);
+        // O esqueleto traz conclusão, exceção, risco e alternativa para a resposta cobrir: com o teto de 900 tokens a resposta de um caso rico era cortada
+        // no meio. Quem pediu respostas curtas (memória do aparelho) continua com o teto menor.
+        if (!(pref && pref.tamanho === 'curto')) ajuste.max_tokens = Math.max(ajuste.max_tokens || 0, 1300);
+      }
       if (modo === 'saudacao') { ajuste.modelo = env.MODELO_RESERVA || MODELO_RESERVA_PADRAO; ajuste.reserva = env.MODELO || MODELO_PADRAO; }
       saida = await chamarIA(env, mensagens, querStream, ajuste);
     } catch (e) {
