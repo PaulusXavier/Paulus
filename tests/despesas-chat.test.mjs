@@ -173,7 +173,7 @@ test('atenção: orçamento, renda, meta e reserva', () => {
   assert.match(t, /aviso\|O mês passa do orçamento em R\$ 33,00/);
   assert.match(t, /aviso\|78% da renda já está comprometido; sobram R\$ 67,00/);
   assert.match(t, /aviso\|Para guardar R\$ 100,00 faltam R\$ 33,00/);
-  assert.match(t, /aviso\|A reserva cobre só 1,7 meses/);
+  assert.match(t, /aviso\|A reserva cobre só 1,4 meses/);   // a média dos 12 meses inclui a anuidade do CRP (R$ 519,21 em jan/2027)
 });
 
 test('atenção: aumento, mesmo mês do ano passado e "tudo em ordem"', () => {
