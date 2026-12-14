@@ -929,6 +929,19 @@ body:not(.vazio)[data-estado] #bgc{opacity:.32}
 #cqp .cq-at{width:100%;min-height:40px;margin-top:10px;border:1px solid var(--bd2);border-radius:8px;background:transparent;color:var(--c2);font:600 13px var(--hud)}
 #cqp .cq-at:hover,#cqp .cq-at:focus-visible{background:var(--panel2);border-color:var(--c)}
 #cqp .cq-at:disabled{opacity:.5}
+#cqp .cq-h{position:relative}
+#cqp .cq-h s{position:absolute;left:0;right:0;height:0;border-top:1px dashed var(--red);text-decoration:none;opacity:.85;pointer-events:none}
+#cqp .cq-pc{flex:1;display:flex;flex-direction:column-reverse;gap:1px;min-height:2px}
+#cqp .cq-pc b{display:block;width:100%;min-height:0;border-radius:2px 2px 0 0}
+#cqp .cq-pc b.ia{background:var(--a)}#cqp .cq-pc b.lo{background:var(--c);opacity:.75}
+#cqp .cq-pc.agora b.lo{opacity:1}
+#cqp .cq-lg{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px;color:var(--mut);font:10.5px var(--mono)}
+#cqp .cq-lg span.ia::before,#cqp .cq-lg span.lo::before{content:"";display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:2px;background:var(--a)}
+#cqp .cq-lg span.lo::before{background:var(--c)}
+#cqp .cq-dc{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:12.5px;color:var(--t)}
+#cqp .cq-dc li{padding:7px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg)}
+#cqp .cq-bt{display:flex;gap:8px}#cqp .cq-bt .cq-at{flex:1}
+#cq.cq-n1{border-color:var(--a);color:var(--a)}#cq.cq-n2{border-color:var(--red);color:var(--red)}
 #mnp{position:fixed;right:8px;top:calc(var(--hh) + var(--sat));z-index:9;width:min(300px,calc(100vw - 16px));padding:6px;border-radius:12px;background:var(--panel);border:1px solid var(--bd2);box-shadow:0 14px 40px #000b;display:flex;flex-direction:column;gap:2px}
 #mnp[hidden]{display:none}
 #mnp .hb{display:flex;justify-content:flex-start;align-items:center;gap:14px;width:100%;height:46px;min-width:0;border-radius:8px;border-color:transparent;background:transparent;padding:0 12px!important}
@@ -2283,6 +2296,7 @@ body.foco::before,body.foco #fx{display:none}
 <script src="busca-global.js"></script>
 <script src="hoje.js"></script>
 <script src="docs.js"></script>
+<script src="cota-local.js"></script>
 <script src="ferramentas.js"></script>
 <script type="module" src="relatorios-ui.mjs"></script>
 <script type="module" src="abrigos-ui.mjs"></script>

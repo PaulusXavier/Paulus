@@ -716,6 +716,7 @@
     fimPensando(x);
     if (!x.streamed && !reduzido) { x.corpo.classList.add('rev'); setTimeout(function () { x.corpo.classList.remove('rev'); }, 700); }
     x.m.setAttribute('data-k', r.tipo || 'ia');
+    if (!x.cotaContada) { x.cotaContada = true; try { if (window.PaulusCotaLocal && window.PaulusCotaLocal.registrar(r)) cota.pintar(); } catch (e) { /* a contagem nunca atrapalha a resposta */ } }
     if (reagirMascote) { try { reagirMascote(r); } catch (e) { /* o mascote nunca atrapalha a resposta */ } }
     var kk = x.m.querySelector('.mh .k'); if (kk) decod(kk, (KIND[r.tipo] || 'IA') + (LOCAL[r.tipo] && r.tipo !== 'busca' && r.tipo !== 'acao' ? ' · NO APARELHO' : ''), 420);
     legenda('');
@@ -1849,7 +1850,15 @@
           }, function () { clearTimeout(timer); falha = 'rede'; return null; });
       }).then(function (j) {
         if (j && j.ok) { dados = j; falha = ''; } else if (!falha) falha = 'rede';
-      }).catch(function () { falha = 'rede'; }).then(function () { carregando = false; pintarPainel(); trilho(); });
+      }).catch(function () { falha = 'rede'; }).then(function () { carregando = false; pintarPainel(); trilho(); alertar(); });
+    }
+    // Aviso de franquia (uma vez por dia e por nível: 70%, 90%, esgotada) e cor do botão do cabeçalho. Contas em console/cota-local.js.
+    function alertar() {
+      var L = window.PaulusCotaLocal, bx = $('cq'); if (!L) return;
+      var n = L.nivel(dados);
+      if (bx) { bx.classList.toggle('cq-n1', n === 1); bx.classList.toggle('cq-n2', n >= 2); }
+      var x = L.avisarSeDevido(dados);
+      if (x.avisar && reagirMascote) { try { reagirMascote({ tipo: 'cota', texto: x.texto, nivel: x.nivel }); } catch (e) { /* o aviso nunca atrapalha */ } }
     }
 
     // Linhas do trilho lateral (tela larga): COTA IA e RENOVA.
@@ -1879,12 +1888,47 @@
       return 'Sem conexão com o Paulus agora. Confira a internet e toque em Atualizar.';
     }
 
+    // Contagem deste aparelho (console/cota-local.js): vale mesmo quando a leitura da Cloudflare não está ligada.
+    function blocoLocal(c) {
+      var L = window.PaulusCotaLocal; if (!L) return;
+      var r = L.resumoAgora();
+      c.appendChild(h('h3', { text: 'Neste aparelho' }));
+      c.appendChild(h('dl', {}, [
+        linha('RESPOSTAS DA IA HOJE', fmt(r.hoje.ia), '', 'gastam cota'),
+        linha('RESPONDIDAS NO APARELHO', fmt(r.hoje.local), 'ok', 'contas, normas, gráficos, PDF, rotas... sem gastar cota')
+      ].concat(r.hoje.pctLocal != null ? [linha('SEM GASTAR COTA', r.hoje.pctLocal + '%', r.hoje.pctLocal >= 50 ? 'ok' : '', 'das respostas de hoje')] : [])));
+      if (r.ia7 + r.local7 > 0) {
+        var topo = 1; r.dias.forEach(function (d) { if (d.ia + d.local > topo) topo = d.ia + d.local; });
+        var g = h('div', { class: 'cq-h', 'aria-hidden': 'true' });
+        r.dias.forEach(function (d, i) {
+          var col = h('b', { class: 'cq-pc' + (i === r.dias.length - 1 ? ' agora' : ''), title: d.dia.slice(8, 10) + '/' + d.dia.slice(5, 7) + ' · ' + d.ia + ' da IA · ' + d.local + ' no aparelho' });
+          var bi = h('b', { class: 'ia' }), bl = h('b', { class: 'lo' });
+          bi.style.height = Math.round(d.ia / topo * 46) + 'px'; bl.style.height = Math.round(d.local / topo * 46) + 'px';
+          col.appendChild(bi); col.appendChild(bl); g.appendChild(col);
+        });
+        c.appendChild(g);
+        c.appendChild(h('div', { class: 'cq-lg' }, [h('span', { class: 'ia', text: 'IA (gasta cota)' }), h('span', { class: 'lo', text: 'no aparelho' }), h('span', { text: 'últimos 7 dias' })]));
+      }
+    }
+    function blocoDicas(c) {
+      var L = window.PaulusCotaLocal; if (!L) return;
+      var dc = L.dicas(dados, L.resumoAgora()); if (!dc.length) return;
+      c.appendChild(h('h3', { text: 'Dicas' }));
+      var ul = h('ul', { class: 'cq-dc' }); dc.forEach(function (t) { ul.appendChild(h('li', { text: t })); }); c.appendChild(ul);
+    }
+    function copiar(btn) {
+      var L = window.PaulusCotaLocal; if (!L) return;
+      var t = L.textoResumo(dados, L.resumoAgora(), function (iso) { return quando(iso).txt; });
+      var fim = function (ok) { btn.textContent = ok ? 'Copiado ✓' : 'Não consegui copiar'; setTimeout(function () { btn.textContent = 'Copiar resumo'; }, 2200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { fim(true); }, function () { fim(false); }); else fim(false);
+    }
+
     function pintarPainel() {
       if (!cqp) return;
       var c = cqp.querySelector('.cq-corpo'), at = cqp.querySelector('.cq-at');
       at.disabled = carregando; at.textContent = carregando ? 'Atualizando…' : 'Atualizar agora';
       c.textContent = '';
-      if (!dados) { c.appendChild(h('p', { class: 'cq-av' + (falha ? ' er' : ''), text: falha ? textoDeFalha() : 'Consultando a cota…' })); return; }
+      if (!dados) { c.appendChild(h('p', { class: 'cq-av' + (falha ? ' er' : ''), text: falha ? textoDeFalha() : 'Consultando a cota…' })); blocoLocal(c); return; }
       var ren = quando(dados.renova);
       if (!dados.leitura) {
         c.appendChild(h('p', { class: 'cq-av', text: MOTIVOS[dados.motivo] || MOTIVOS['sem-resposta'] }));
@@ -1892,6 +1936,7 @@
           linha('FRANQUIA', fmt(dados.franquia) + ' neurons por dia'),
           linha('RENOVA', ren.txt, 'ok', ren.falta)
         ]));
+        blocoLocal(c); blocoDicas(c);
         return;
       }
       var cls = classe(dados.percentual, dados.esgotada);
@@ -1916,6 +1961,7 @@
         !dados.esgotada && dados.chamadasRestantes != null ? [linha('AINDA CABEM', '≈ ' + fmt(dados.chamadasRestantes) + ' chamadas', cls, 'no gasto médio de hoje; cada pergunta usa 1 a 3')] : [],
         !dados.esgotada && dados.projecaoDoDia != null ? [linha('FIM DO DIA', '≈ ' + fmt(dados.projecaoDoDia) + ' neurons', dados.projecaoDoDia > dados.franquia ? 'av' : 'ok', 'se o ritmo recente continuar (' + fmt(dados.ritmoPorHora) + ' por hora)')] : [],
         dados.horaDePico ? [linha('HORA DE PICO', hhmm(new Date(dados.horaDePico.hora)), '', fmt(dados.horaDePico.neurons) + ' neurons nessa hora')] : [],
+        (dados.tokensEntrada || dados.tokensSaida) ? [linha('TEXTO PROCESSADO', fmt((dados.tokensEntrada || 0) + (dados.tokensSaida || 0)) + ' tokens', '', fmt(dados.tokensEntrada) + ' lidos · ' + fmt(dados.tokensSaida) + ' escritos')] : [],
         dados.dadosAte ? [linha('DADOS ATÉ', hhmm(new Date(dados.dadosAte)), '', 'a Cloudflare atrasa alguns minutos')] : []
       )));
       if (dados.usados > 0 && Array.isArray(dados.porHora)) {
@@ -1934,7 +1980,7 @@
       }
       var hs = dados.historico;
       if (hs && Array.isArray(hs.dias) && hs.dias.length) {
-        c.appendChild(h('h3', { text: 'Últimos ' + hs.dias.length + ' dias (cada dia renova às ' + quando(dados.renova).hora + ')' }));
+        c.appendChild(h('h3', { text: 'Últimos ' + hs.dias.length + ' dias (tracejado = franquia; cada dia renova às ' + quando(dados.renova).hora + ')' }));
         var topo = Math.max(dados.franquia, 1); hs.dias.forEach(function (d) { if (d.neurons > topo) topo = d.neurons; });
         var gd = h('div', { class: 'cq-h', 'aria-hidden': 'true' });
         hs.dias.forEach(function (d, i) {
@@ -1943,6 +1989,7 @@
           b.style.height = Math.max(2, Math.round(d.neurons / topo * 46)) + 'px';
           gd.appendChild(b);
         });
+        var lf = h('s', { class: 'cq-lf', title: 'Franquia diária: ' + fmt(dados.franquia) + ' neurons' }); lf.style.bottom = Math.round(dados.franquia / topo * 46) + 'px'; gd.appendChild(lf);
         c.appendChild(gd);
         var pri = hs.dias[0].dia, ult = hs.dias[hs.dias.length - 1].dia;
         c.appendChild(h('div', { class: 'cq-hl' }, [h('span', { text: pri.slice(8, 10) + '/' + pri.slice(5, 7) }), h('span', { text: 'hoje ' + ult.slice(8, 10) + '/' + ult.slice(5, 7) })]));
@@ -1964,6 +2011,7 @@
         });
         c.appendChild(ul);
       }
+      blocoLocal(c); blocoDicas(c);
       if (falha) c.appendChild(h('p', { class: 'vn', text: 'Não consegui atualizar agora; estes números são da última leitura.' }));
       c.appendChild(h('p', { class: 'vn', text: 'Fonte: análises da Cloudflare, que podem atrasar alguns minutos. O painel oficial é o do Workers AI na Cloudflare. A hora em que acaba é só uma estimativa.' }));
     }
@@ -1972,7 +2020,8 @@
       cqp = document.createElement('div'); cqp.id = 'cqp'; cqp.hidden = true; cqp.setAttribute('role', 'dialog'); cqp.setAttribute('aria-label', 'Cota da IA');
       cqp.appendChild(h('h2', { text: 'Cota da IA' }));
       cqp.appendChild(h('div', { class: 'cq-corpo', 'aria-live': 'polite' }));
-      cqp.appendChild(h('button', { type: 'button', class: 'cq-at', text: 'Atualizar agora', on: { click: function () { buscar(); } } }));
+      var btCopiar = h('button', { type: 'button', class: 'cq-at cq-cp', text: 'Copiar resumo', 'aria-label': 'Copiar o resumo da cota', on: { click: function () { copiar(btCopiar); } } });
+      cqp.appendChild(h('div', { class: 'cq-bt' }, [h('button', { type: 'button', class: 'cq-at', text: 'Atualizar agora', on: { click: function () { buscar(); } } }), btCopiar]));
       document.body.appendChild(cqp);
       var bx = $('cq');
       document.addEventListener('click', function (e) { if (!cqp.hidden && !cqp.contains(e.target) && !(bx && bx.contains(e.target))) painel(false); });
@@ -2016,6 +2065,8 @@
             (dados.esgotaEm ? 'No ritmo das últimas horas, acaba por volta de **' + quando(dados.esgotaEm).txt + '**. ' : (dados.usados ? 'No ritmo atual dura até a renovação. ' : '')) +
             'Renova **' + ren.txt + '** (' + ren.falta + ').';
         }
+        var LC = window.PaulusCotaLocal;
+        if (LC) { var rs = LC.resumoAgora(); if (rs.hoje.total) corpo += '\n\nNeste aparelho hoje: ' + rs.hoje.ia + ' respostas da IA e ' + rs.hoje.local + ' no aparelho, sem gastar cota.'; }
         pintar(x.corpo, corpo + '\n\nO painel completo abre no botão de medidor do cabeçalho ou com /cota.');
         transcricao.push({ papel: 'Paulus', texto: corpo });
         rolar(true);
@@ -2023,7 +2074,7 @@
       pintar(x.corpo, 'Consultando a cota…');
       buscar().then(pronto, pronto);
     }
-    return { painel: painel, buscar: buscar, ehPergunta: ehPergunta, responder: responder, trilho: trilho };
+    return { painel: painel, buscar: buscar, ehPergunta: ehPergunta, responder: responder, trilho: trilho, pintar: pintarPainel };
   })();
   // ------------------------------------------------------------ uso sem internet (aviso de estado e /refazer)
   // Quando a IA fica fora (sem internet ou sinal fraco), o Paulus responde pela base e guarda a pergunta como pendente (só nesta sessão).
@@ -2705,6 +2756,7 @@
       if (tp === 'crise' || tp === 'erro' || tp === 'sem_resposta' || tp === 'pens') return;
       // assuntos pesados (violência, suicídio, agressão, clínica): o mascote fica quieto e sério, sem humor nem fala
       if (tp === 'violencia' || tp === 'suicidio' || tp === 'agressao' || tp === 'clinica') return;
+      if (tp === 'cota') { nucleo.humor('curioso', 2200); nucleo.impulso(); if (r.texto) dizer(r.texto); return; }
       if (tp === 'clima') { nucleo.humor('curioso', 1800); nucleo.impulso(); if (r.texto) dizer(r.texto); return; }
       if (tp === 'tabela-grande') { nucleo.humor('surpreso', 1800); nucleo.impulso(); dizer('Que tabela grande! ' + Number(r.linhas || 0).toLocaleString('pt-BR') + ' linhas. Conto tudo aqui, sem enviar nada.'); return; }
       if (tp === 'voto-bom') { nucleo.festa(); falar('Obrigado! Fico feliz que ajudou.'); return; }
