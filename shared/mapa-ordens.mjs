@@ -33,6 +33,11 @@ const CAMADAS = [
   ['dens', /\blugares por km\b|\bdensidade de lugares\b/],
   ['haeq', /\bhabitantes por equipamentos?\b/],
   ['eqkm', /\bequipamentos? por km\b/],
+  ['viaskm2', /\bvias? (?:principais )?por km2?\b|\bdensidade de vias\b|\bkm de vias? por km2?\b/],
+  ['vias', /\b(?:km|quilometros|extensao|quantidade|ranking) de (?:vias|avenidas|rodovias)\b|\bvias (?:por bairro|em cada bairro)\b|\b(?:mais|menos) (?:vias|avenidas)\b|\bvias principais\b/],
+  ['verde', /\bareas? verdes?\b|\bcobertura verde\b|\b(?:porcentagem|percentual|%) (?:de |da area em )?(?:parques|pracas)\b|\b(?:mais|menos) (?:parques|pracas)\b|\bparques e pracas\b/],
+  ['igara', /\b(?:km|quilometros|extensao|quantidade) de (?:rios|igarapes|riachos)\b|\b(?:mais|menos) (?:rios|igarapes)\b|\b(?:rios|igarapes) por bairro\b|\bigarapes\b/],
+  ['lagos', /\b(?:area|areas|porcentagem|percentual|%) (?:de |da area em )?(?:agua|lagos|acudes|lagoas)\b|\b(?:mais|menos) (?:lagos|acudes|lagoas)\b|\blagos e acudes\b/],
   ['mpd', /\bmoradores por domicilio\b|\bpessoas por (?:casa|domicilio)\b/],
   ['dpop', /\bdensidade (?:demografica|populacional)\b|\bhabitantes por km\b|\bhab km\b|\bmoradores por km\b|\bdensidade\b/],
   ['zona', /\bzonas?\b(?! rural)/],
@@ -75,6 +80,9 @@ const TOGGLES = [
   ['rotulos', /\b(?:rotulos?|nomes? dos bairros|nomes)\b/],
   ['numeros', /\b(?:numeros|valores)\b/],
   ['aneis', /\baneis\b/],
+  ['vias', /\b(?:vias|avenidas|rodovias|estradas)(?: principais)?\b/],
+  ['rios', /\b(?:rios|igarapes|lagos|lagoas|acudes|riachos|cursos? d agua)(?: e (?:lagos|lagoas|acudes|igarapes|rios))?\b/],
+  ['parques', /\b(?:parques|pracas|jardins)(?: e (?:pracas|jardins|parques))?\b/],
   ['holo', /\b(?:holograma|hologram\w*|holografic\w*|prometheus|scanner)\b/],
   ['plano', /\b(?:plano|achat\w+)\b/],
   ['girar', /\b(?:girar|gire|giro|rotacao|rotacionar)\b(?!.*\b(?:direita|esquerda|graus|norte)\b)/]
@@ -200,8 +208,10 @@ function frase(bruta, ind, ctx) {
 
   // chaves liga/desliga (a palavra "números" etc. só conta aqui, antes de procurar camada e bairro)
   let resto = s;
+  const MEDIDA_FISICA = /\b(?:ranking|mais|menos|maior|maiores|menor|menores|quais|quanto|quantos|quantas|porcentagem|percentual|km|quilometros|extensao|quantidade|densidade|area|areas|por bairro|por km|por km2|km2|em cada bairro)\b|%/;
   TOGGLES.forEach((t) => {
     if (!t[1].test(resto)) return;
+    if (/^(?:vias|rios|parques)$/.test(t[0]) && MEDIDA_FISICA.test(resto)) return;   // "bairros com mais parques" pede a camada, não o desenho das vias, rios e parques
     if (t[0] === 'plano' && /\b(?:volte|devolva|restaur\w*|desfaca|de|tire|sem)\b.*\b(?:altura|3 ?d|relevo)\b|\bcom altura\b/.test(resto)) { A.push({ a: 'alternar', que: 'plano', estado: false }); resto = resto.replace(t[1], ' '); return; }
     if (A.some((x) => x.a === 'altura') && t[0] === 'plano') return;
     A.push({ a: 'alternar', que: t[0], estado: t[0] === 'plano' && /\b(?:deixe|ponha|coloque|fique)\b/.test(resto) && estadoDe(resto) !== false ? true : estadoDe(resto) });
@@ -303,7 +313,7 @@ export function sanearAcoes(lista, ctx, opcoes) {
 
 // Decisão rápida (sem o contexto do mapa) de quem só precisa saber se vale mandar a frase para o mapa aberto.
 const RE_PARECE = new RegExp('^(?:' + VERBOS + '|proxima|proximo|anterior|cena|slide|top|ranking|vizinhos?)\\b');
-const RE_ASSUNTO = /\b(?:camada|bairros?|mapa|populacao|moradores|habitantes|idos[oa]s?|criancas?|densidade|domicilios|escolas?|creches?|cras|creas|caps|ubs|hospitais|abrigos?|delegacias?|destaque|rotulos?|numeros|aneis|plano|vista|zoom|cena|roteiro|apresent\w*|ranking|esgoto|agua|lixo|alfabetiz\w*|indigenas?|centro|panorama|tabela|planilha|norte|direita|esquerda|altura)\b/;
+const RE_ASSUNTO = /\b(?:camada|bairros?|mapa|populacao|moradores|habitantes|idos[oa]s?|criancas?|densidade|domicilios|escolas?|creches?|cras|creas|caps|ubs|hospitais|abrigos?|delegacias?|destaque|rotulos?|numeros|aneis|vias|rios|igarapes|lagos|parques|pracas|plano|vista|zoom|cena|roteiro|apresent\w*|ranking|esgoto|agua|lixo|alfabetiz\w*|indigenas?|centro|panorama|tabela|planilha|norte|direita|esquerda|altura)\b/;
 export function pareceOrdemDoMapa(texto) {
   const s = norm(String(texto || '').slice(0, 400)); if (!s || s.split(' ').length > 40) return false;
   if (/\b(?:como|por que|porque|o que e|o que significa|explique|me explique|quando|quem|onde fica o cras de|telefone|endereco)\b/.test(s) && !/\b(?:mostre|destaque|ligue|desligue)\b/.test(s)) return false;
@@ -321,5 +331,5 @@ export function pareceConversaDoMapa(texto) {
 
 export const EXEMPLOS_ORDENS = [
   'mostre a população', 'quais os 5 bairros com mais idosos', 'destaque as escolas', 'vá para o Centro', 'vista de cima',
-  'ligue os números e esconda os nomes', 'gire para a direita', 'aproxime', 'mostre minha tabela', 'salve a imagem', 'apresente', 'modo holograma'
+  'ligue os números e esconda os nomes', 'gire para a direita', 'aproxime', 'mostre minha tabela', 'salve a imagem', 'apresente', 'modo holograma', 'esconda os rios', 'mostre as vias', 'mostre a área verde'
 ];
