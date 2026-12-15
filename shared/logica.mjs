@@ -636,6 +636,7 @@ export function lgcAjudaTexto() {
     '- "Todo A é B. Todo B é C. Logo, todo A é C." (silogismo)\n- "Ana diz: Bia mente. Bia diz: Ana e eu falamos a verdade." (quem mente)\n' +
     '- "jarras de 5 e 3 litros, medir 4", "lobo, cabra e repolho", "Torre de Hanói com 4 discos", "12 moedas, uma falsa, balança", sudoku (81 números) e "andei 5 km ao norte e 3 a leste" (quebra-cabeças por busca)\n- "Ana: fui eu. Bia: foi a Ana. Apenas uma diz a verdade. Quem é a culpada?", lista de afirmações sobre a própria lista e "o filho do filho do meu avô é meu o quê?"\n' +
     '- raciocínio de concurso: "quantos anagramas tem ARARA?", "probabilidade de soma 7 em dois dados", "torneira enche em 6 h e outra em 3 h", "se ontem foi domingo, que dia é amanhã?", "resto de 2^100 por 7", "quantos quadrados num tabuleiro 8x8?"\n' +
+    '- clássicos: "SEND + MORE = MONEY" (criptoaritmética), "quadrado mágico 4x4", "8 rainhas no tabuleiro sem se atacarem", "quantas peças tem um dominó duplo-seis?"\n' +
     'Símbolos aceitos: ¬ ~ ! (não), ∧ & (e), ∨ | (ou), → -> (se...então), ↔ <-> (se e somente se), ⊕ (ou exclusivo).';
 }
 
