@@ -1779,7 +1779,7 @@
         { id: 'modelo-sistema-solar', k: 'sistema-solar', t: 'Sistema Solar 3D', r: ['sistema solar', 'sistema solar 3d', 'modelo do sistema solar', 'planetas 3d'] },
         { id: 'modelo-mapa-roraima', k: 'mapa-roraima', t: 'Mapa 3D de Roraima', r: ['mapa 3d de roraima', 'mapa de roraima 3d', 'roraima 3d', 'roraima em 3d', 'mapa 3d roraima'] },
         { id: 'modelo-mapa-boa-vista', k: 'mapa-boa-vista', t: 'Mapa 3D de Boa Vista', r: ['mapa 3d de boa vista', 'mapa de boa vista 3d', 'boa vista 3d', 'boa vista em 3d', 'mapa 3d boa vista', 'mapa 3d bv'] },
-        { id: 'modelo-fz15', k: 'fz15', t: 'Moto FZ15 3D', r: ['fz15 3d', 'fz15 em 3d', 'moto 3d', 'moto em 3d', 'modelo 3d da fz15', 'modelo 3d da moto', 'fz15 holografica', 'moto holografica'] }
+        { id: 'modelo-fz15', k: 'fz15', t: 'Moto FZ15 3D', r: ['modelo fz15 3d', 'modelo fz15', 'modelo da fz15', 'modelo fz 15 3d', 'modelo 3d fz15', 'fz15 modelo 3d', 'fz 15 3d', 'fz15 3d', 'fz15 em 3d', 'moto 3d', 'moto em 3d', 'modelo 3d da fz15', 'modelo 3d da moto', 'fz15 holografica', 'moto holografica'] }
       ];
       M3.forEach(function (m) {
         P.registrarAcao({ id: m.id, titulo: m.t, rotulos: m.r, nome: true, executar: function () {
