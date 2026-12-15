@@ -476,7 +476,7 @@ test('FZ15 3D: pedido da moto vira o modelo certo e não rouba mapa, Sistema Sol
   assert.equal(lerPedidoDeModelo('me manda o modelo 3d do sistema solar').modelo.id, 'sistema-solar');
   for (const t of ['qual a pressao do pneu da fz15', 'como adaptar o modelo 3d da moto', 'quanto custa a fz15']) assert.equal(lerPedidoDeModelo(t), null, t);
   const r = respostaDeModelo('me manda o modelo 3d da moto fz15');
-  assert.equal(r.modelo.arquivo, 'fz15-3d-didatico-v1.html'); assert.match(r.texto, /manual do proprietário/); assert.match(r.texto, /esquemático/);
+  assert.equal(r.modelo.arquivo, 'fz15-3d-didatico-v2.html'); assert.match(r.texto, /manual do proprietário/); assert.match(r.texto, /esquemático/);
 });
 
 test('FZ15 3D: os números do manual do arquivo batem com a ficha do holograma e com as habilidades da FZ15', () => {
