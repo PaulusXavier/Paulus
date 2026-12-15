@@ -78,7 +78,7 @@ export const MODELOS_3D = [
       'modo sólido, raio-X (tecla X) e holograma (tecla H)',
       'botões de vista: 3/4, direita, esquerda, frente, traseira e topo',
       'vista explodida: o controle afasta as peças',
-      'tanque vermelho ligado ou desligado',
+      'cor da moto (azul, preto, vermelho ou neutro, as cores da 2023)',
       'ficha de cada peça com os números do manual (pneus, óleo, corrente, vela, bateria, freios)',
       'lições guiadas (motor e vela, tanque, pneus, freios e ABS, corrente, bateria, escapamento)',
       'desafio com perguntas e jogo de achar a peça na moto'
