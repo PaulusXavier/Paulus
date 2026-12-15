@@ -463,3 +463,39 @@ test('mapa 3D de Boa Vista: "Destacar no mapa" entende CRAS, CREAS e abrigos dig
   assert.ok(/id="destQ"/.test(src) && /id="destChips"/.test(src) && /new URLSearchParams\(location\.search\)\.get\("destacar"\)/.test(src), 'caixa, atalhos e ?destacar= na página');
   assert.ok(!/(fetch|XMLHttpRequest)\(/.test(src.slice(a, b)), 'a busca roda só no aparelho');
 });
+
+// ------------------------------------------------------------------ moto FZ15 3D (v1)
+const fzHtml = () => html(MODELOS_3D.find((m) => m.id === 'fz15'));
+const fzInfo = () => { const t = fzHtml(), i = t.indexOf('const INFO = '), f = t.indexOf('};', i); return JSON.parse(t.slice(i + 'const INFO = '.length, f + 1)); };
+
+test('FZ15 3D: pedido da moto vira o modelo certo e não rouba mapa, Sistema Solar nem pergunta técnica', () => {
+  for (const t of ['me manda o modelo 3d da moto fz15', 'quero a fz15 em 3d', 'modelo 3d da fz15 holografica', 'maquete 3d da moto']) {
+    const p = lerPedidoDeModelo(t); assert.ok(p, t); assert.equal(p.modelo.id, 'fz15', t); assert.equal(p.novoTema, '');
+  }
+  assert.equal(lerPedidoDeModelo('mapa 3d de boa vista').modelo.id, 'mapa-boa-vista');
+  assert.equal(lerPedidoDeModelo('me manda o modelo 3d do sistema solar').modelo.id, 'sistema-solar');
+  for (const t of ['qual a pressao do pneu da fz15', 'como adaptar o modelo 3d da moto', 'quanto custa a fz15']) assert.equal(lerPedidoDeModelo(t), null, t);
+  const r = respostaDeModelo('me manda o modelo 3d da moto fz15');
+  assert.equal(r.modelo.arquivo, 'fz15-3d-didatico-v1.html'); assert.match(r.texto, /manual do proprietário/); assert.match(r.texto, /esquemático/);
+});
+
+test('FZ15 3D: os números do manual do arquivo batem com a ficha do holograma e com as habilidades da FZ15', () => {
+  const info = fzInfo(), holo = readFileSync(new URL('holograma/fz15-holograma.html', RAIZ), 'utf8');
+  assert.equal(Object.keys(info).length, 16);
+  for (const [id, [nome, texto, ref]] of Object.entries(info)) {
+    assert.ok(holo.includes(JSON.stringify(nome)) && holo.includes(JSON.stringify(texto)) && holo.includes(JSON.stringify(ref)), 'ficha diferente do holograma: ' + id);
+    assert.match(ref, /^Manual, /);
+  }
+  const t = fzHtml();
+  for (const n of ['29 psi', '33 psi', '25 a 35 mm', '500 km', 'NGK MR8D', '3,0 L', '790 mm', '157 kg', 'DOT 4']) assert.ok(t.includes(n), n);
+});
+
+test('FZ15 3D: peças, lições e perguntas se ligam entre si', () => {
+  const t = fzHtml(), ids = Object.keys(fzInfo());
+  for (const id of ids) assert.ok(new RegExp('\\n  ' + id + ': \\{ cor: "#[0-9a-f]{6}", ex: \\[').test(t), 'sem cor/explosão: ' + id);
+  for (const m of t.matchAll(/ids: \[([^\]]*)\]/g)) for (const x of m[1].split(',').map((s) => s.trim().replace(/"/g, '')).filter(Boolean)) assert.ok(ids.includes(x), 'lição com peça inexistente: ' + x);
+  for (const id of ids) assert.ok(new RegExp('(?:add|rod)\\("' + id + '"|\\["' + id + '", ').test(t), 'peça sem desenho: ' + id);
+  const perg = [...t.matchAll(/\{ p: "[^"]+", ops: \[([^\]]+)\], c: (\d+),/g)];
+  assert.ok(perg.length >= 10);
+  for (const m of perg) { const n = (m[1].match(/"[^"]*"/g) || []).length; assert.ok(n === 4 && +m[2] >= 0 && +m[2] < n, m[0].slice(0, 60)); }
+});
