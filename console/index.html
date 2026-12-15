@@ -653,6 +653,44 @@ body[data-estado=busy] .qw{background-color:var(--panel)}
 #np .np-rodape{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0 14px;border-top:1px solid var(--bd)}
 #np .ns{flex:1 1 220px;min-height:20px;margin:0;font-size:13px;color:var(--mut)}#np .ns.erro{color:#ff8a80}
 #np .ns .nd{min-height:32px;padding:0 12px;margin-left:8px}
+/* ---- agenda: prévia do que será anotado, atalhos de prazo, faixa dos 7 dias, etiquetas, detalhes e Concluídas recolhível ---- */
+#np .np-prev{flex:none;margin:8px 2px 0;padding:6px 12px;border-left:3px solid var(--c);border-radius:0 10px 10px 0;background:var(--panel);color:var(--c2);font:600 13px/1.45 var(--hud);overflow-wrap:anywhere}
+#np .np-prev[hidden],#np .np-atal[hidden],#np .np-faixa[hidden],#np .np-etqs[hidden]{display:none}
+#np .np-atal{flex:none;display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+#np .np-at{min-height:34px;padding:0 14px;border-radius:999px;background:transparent;border:1px solid var(--bd2);color:var(--c2);font:600 13px var(--hud)}
+#np .np-at:hover{background:var(--panel2);border-color:var(--c)}
+#np .np-chips{flex-wrap:wrap}
+#np .np-chip[hidden]{display:none}
+#np .np-faixa{flex:none;margin:4px 0 2px;display:flex;flex-direction:column;gap:8px}
+#np .np-dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+#np .np-dia{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;min-height:62px;padding:6px 0 4px;border-radius:12px;background:transparent;border:1px solid var(--bd);color:var(--mut);font-family:var(--hud)}
+#np .np-dia .d1{font-size:12px;font-weight:600}
+#np .np-dia .d2{font-size:19px;font-weight:700;line-height:1.2;color:var(--t)}
+#np .np-dia .d3{min-width:18px;height:16px;padding:0 5px;border-radius:999px;font-size:11px;line-height:16px;text-align:center;background:var(--c);color:#02121a}
+#np .np-dia .d3:empty{background:transparent}
+#np .np-dia.hj{border-color:var(--c)}
+#np .np-dia.hj .d1{color:var(--c2)}
+#np .np-dia:not(.tem) .d2{color:var(--mut);font-weight:600}
+#np .np-dia:hover{background:var(--panel2)}
+#np .np-dia[aria-pressed=true]{background:linear-gradient(180deg,#37e6ff1f,#37e6ff0a);border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset}
+#np .np-dia[aria-pressed=true] .d2{color:var(--c2)}
+#np .np-etqs{display:flex;flex-wrap:wrap;gap:6px}
+#np .np-et{min-height:32px;padding:0 12px;border-radius:999px;background:transparent;border:1px solid var(--bd);color:var(--mut);font:600 13px var(--hud)}
+#np .np-et:hover{border-color:var(--bd2);color:var(--t)}
+#np .np-et[aria-pressed=true]{background:var(--panel2);border-color:var(--a);color:var(--a)}
+#np .nt-d{display:block;color:var(--mut);font-size:13px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+#np .nt-d:empty{display:none}
+#np .feito .nt-d{opacity:.7}
+#np .nm .nm-t{color:var(--c2);border-color:var(--bd2)}
+#np .ng-bt{display:flex;align-items:center;gap:8px;width:calc(100% - 8px);min-height:40px;padding:0;border:0;background:transparent;text-align:left;cursor:pointer}
+#np .ng-bt::after{content:"";width:8px;height:8px;margin-top:-4px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .18s}
+#np .ng-bt[aria-expanded=true]::after{margin-top:4px;transform:rotate(-135deg)}
+#np .ng-bt:hover{color:var(--t)}
+#np .ng-bt:focus-visible,#np .np-dia:focus-visible,#np .np-et:focus-visible,#np .np-at:focus-visible,#np .np-chip:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+#np .ne-campo{display:flex;flex-direction:column;gap:4px;font:600 12px var(--hud);color:var(--mut)}
+#np .ne-campo input,#np .ne-campo textarea{min-height:40px;padding:8px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--bd2);color:var(--t);font:400 15px/1.4 var(--hud);resize:vertical}
+#np .ne-campo input:focus,#np .ne-campo textarea:focus{outline:2px solid var(--a);outline-offset:1px}
+@media(prefers-reduced-motion:reduce){#np .ng-bt::after{transition:none}}
 /* ---- celular (Android): polegar primeiro. Entrada embaixo, alvos de 44–56 px, deslize para concluir/apagar, aviso flutuante ---- */
 #np .nl{overflow-x:hidden}
 #np .ni-l{transition:transform .18s ease,background .15s}
@@ -710,6 +748,19 @@ body[data-estado=busy] .qw{background-color:var(--panel)}
   #np .na-menu{padding-left:6px}
   #np .ne-linha label{flex:1 1 100%}
   #np .np-chip{font-size:13px;padding:0 4px}
+  /* agenda no celular: filtros rolam de lado, faixa dos dias logo abaixo, atalhos e prévia colados ao campo de digitar */
+  #np .np-chips{flex-wrap:nowrap;min-width:0;overflow-x:auto;scrollbar-width:none}
+  #np .np-chips::-webkit-scrollbar{display:none}
+  #np .np-chip{flex:none;padding:0 14px;white-space:nowrap}
+  #np .np-faixa{order:1;margin:2px 0}
+  #np .np-dias{gap:4px}
+  #np .np-dia{min-height:58px;border-radius:10px}
+  #np .np-et{min-height:36px}
+  #np .np-prev{order:5;margin:6px 0 0;font-size:14px}
+  #np .np-atal{order:6;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:6px 0 0}
+  #np .np-at{flex:none;min-height:40px;font-size:14px}
+  #np .np-add{order:7}
+  #np .nt-d{font-size:14px}
   /* aviso (desfazer, erros): barra flutuante acima do campo, em vez de uma linha de 13 px escondida no rodapé */
   #np .ns{position:absolute;left:0;right:0;bottom:84px;z-index:3;flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:10px 14px;border-radius:14px;background:var(--panel2);border:1px solid var(--bd2);box-shadow:0 10px 28px #000a;font-size:14px;line-height:1.35;color:var(--t)}
   #np .ns:empty{display:none}

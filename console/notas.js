@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var FS = 'https://firestore.googleapis.com/v1/projects/';
-  var cfg = {}, itens = [], carregado = false, carregando = null, ultimaCarga = 0, emVoo = 0, painel = null, P = {}, aberto = false, lista = 'tarefas', filtro = 'todas', busca = '', linhas = new Map(), agendado = false, ultimoNovo = null, focoAntes = null, avisoPendencias = null, avisoDispensado = false, assinaturaAviso = '', listaAvisoDestino = 'tarefas', histMarcado = false, ultimoDeslize = 0, cabecas = new Map(), tic = 0;
+  var cfg = {}, itens = [], carregado = false, carregando = null, ultimaCarga = 0, emVoo = 0, painel = null, P = {}, aberto = false, lista = 'tarefas', filtro = 'todas', busca = '', linhas = new Map(), agendado = false, ultimoNovo = null, focoAntes = null, avisoPendencias = null, avisoDispensado = false, assinaturaAviso = '', listaAvisoDestino = 'tarefas', histMarcado = false, ultimoDeslize = 0, cabecas = new Map(), tic = 0, dia = '', etq = '', concAberto = false;
 
   // ---------------------------------------------------------------- texto
   // troca letras acentuadas por letras simples SEM mudar o tamanho do texto (os índices continuam valendo)
@@ -15,6 +15,15 @@
   }
   var FIM_LISTA = /\s+(?:n[ao]|em|para a|pra|para|a|da)\s+(?:minha\s+|nossa\s+)?(?:lista(?:\s+de\s+compras)?|anotacoes|compras|agenda|tarefas)\s*$/;
   var CONTEXTO = /\b(lista|anotac|compras|mercado|supermercado|agenda|tarefas?)\b/;
+
+  // etiquetas: "#cras #anona" → 'cras anona' (até 3, minúsculas, com acento, sem repetir)
+  function normalizarTags(t) {
+    var vistos = Object.create(null), out = [];
+    String(t || '').toLowerCase().split(/[\s,;#]+/).forEach(function (x) { if (/^[a-zà-ú][a-zà-ú0-9_-]{1,19}$/.test(x) && !vistos[x] && out.length < 3) { vistos[x] = 1; out.push(x); } });
+    return out.join(' ');
+  }
+  function temTag(it, t) { return !!t && (' ' + simples(it.etiquetas || '') + ' ').indexOf(' ' + simples(t) + ' ') >= 0; }
+  function limparDetalhes(t) { return String(t || '').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').trim().slice(0, 300); }
 
   // ---------------------------------------------------------------- datas, prazos e repetição (tudo no aparelho, sem IA)
   var relogio = null;   // os testes trocam o relógio
@@ -114,6 +123,13 @@
       return x;
     }
     function horaOk(x) { return +x[1] <= 23 && (x[2] === undefined || +x[2] <= 59); }
+    // etiquetas (#cras): saem do texto antes de tudo, assim "!" no fim e as datas continuam valendo
+    var tags = [], reTag = /(^|\s)#([a-zà-ú][a-zà-ú0-9_-]{1,19})(?![a-zà-ú0-9_-])/gi, xt;
+    while ((xt = reTag.exec(orig))) {
+      var ini = xt.index, fim = xt.index + xt[0].length;
+      tags.push(xt[2]); cortes.push([ini, fim]);
+      s = s.slice(0, ini) + new Array(fim - ini + 1).join(' ') + s.slice(fim);
+    }
     // prioridade
     if (usar(/\s*!+\s*$/)) alta = 'alta';
     if (usar(/\s*\b(?:prioridade alta|alta prioridade)\b/)) alta = 'alta';
@@ -168,7 +184,9 @@
       t = orig; cortes.sort(function (a, b) { return b[0] - a[0]; }).forEach(function (c) { t = t.slice(0, c[0]) + ' ' + t.slice(c[1]); });
       t = t.replace(/\s+/g, ' ').trim().replace(/(?:\s+(?:para|pra|em|na|no|a|as|às|de|do|da|ate|até|dia|todo|toda|todos|todas|e))+[\s,;:.]*$/, '').replace(/^[\s,;:.\-–]+|[\s,;:.\-–]+$/g, '');
     }
-    return { texto: maiuscula(t), data: d ? ds(d) : '', hora: hr, repete: rep, prioridade: alta };
+    var saida = { texto: maiuscula(t), data: d ? ds(d) : '', hora: hr, repete: rep, prioridade: alta }, et = normalizarTags(tags.join(' '));
+    if (et) saida.etiquetas = et;
+    return saida;
   }
 
   // consultas por voz: "tarefas de amanhã", "agenda de segunda", "o que tenho esta semana", "tarefas atrasadas"…
@@ -273,9 +291,9 @@
   }
   function sv(f, k) { return (f[k] || {}).stringValue || ''; }
   // itens antigos (sem data, hora, repete e prioridade) continuam valendo: os campos novos vêm vazios
-  function doc(d) { var f = d.fields || {}; return { id: d.name.split('/').pop(), texto: sv(f, 'texto'), lista: sv(f, 'lista') || 'compras', feito: !!(f.feito || {}).booleanValue, criado: Number((f.criado || {}).integerValue || 0), data: /^\d{4}-\d{2}-\d{2}$/.test(sv(f, 'data')) ? sv(f, 'data') : '', hora: /^\d{2}:\d{2}$/.test(sv(f, 'hora')) ? sv(f, 'hora') : '', repete: repeteValido(sv(f, 'repete')) ? sv(f, 'repete') : '', prioridade: sv(f, 'prioridade') === 'alta' ? 'alta' : '' }; }
-  var CAMPOS_ED = ['texto', 'data', 'hora', 'repete', 'prioridade'];
-  function camposEdicao(it) { return { texto: { stringValue: it.texto }, data: { stringValue: it.data || '' }, hora: { stringValue: it.hora || '' }, repete: { stringValue: it.repete || '' }, prioridade: { stringValue: it.prioridade || '' } }; }
+  function doc(d) { var f = d.fields || {}; return { id: d.name.split('/').pop(), texto: sv(f, 'texto'), lista: sv(f, 'lista') || 'compras', feito: !!(f.feito || {}).booleanValue, criado: Number((f.criado || {}).integerValue || 0), data: /^\d{4}-\d{2}-\d{2}$/.test(sv(f, 'data')) ? sv(f, 'data') : '', hora: /^\d{2}:\d{2}$/.test(sv(f, 'hora')) ? sv(f, 'hora') : '', repete: repeteValido(sv(f, 'repete')) ? sv(f, 'repete') : '', prioridade: sv(f, 'prioridade') === 'alta' ? 'alta' : '', etiquetas: normalizarTags(sv(f, 'etiquetas')), detalhes: limparDetalhes(sv(f, 'detalhes')) }; }
+  var CAMPOS_ED = ['texto', 'data', 'hora', 'repete', 'prioridade', 'etiquetas', 'detalhes'];
+  function camposEdicao(it) { return { texto: { stringValue: it.texto }, data: { stringValue: it.data || '' }, hora: { stringValue: it.hora || '' }, repete: { stringValue: it.repete || '' }, prioridade: { stringValue: it.prioridade || '' }, etiquetas: { stringValue: it.etiquetas || '' }, detalhes: { stringValue: it.detalhes || '' } }; }
   function campos(it) { var c = camposEdicao(it); c.lista = { stringValue: it.lista }; c.feito = { booleanValue: !!it.feito }; c.criado = { integerValue: String(it.criado || Date.now()) }; return c; }
   function porCriado(a, b) { return a.criado - b.criado; }
 
@@ -340,7 +358,7 @@
   function situacao(it) { return it._segura > Date.now() ? !it.feito : it.feito; }   // por ~0,5 s a linha concluída fica no lugar, para o clique dar retorno visual
   function pendentesDe(destino) { var n = 0; for (var i = 0; i < itens.length; i++) if (itens[i].lista === destino && !itens[i].feito) n++; return n; }
   function novoId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
-  function copiaDe(i) { return { id: i.id, texto: i.texto, lista: i.lista, feito: i.feito, criado: i.criado, data: i.data || '', hora: i.hora || '', repete: i.repete || '', prioridade: i.prioridade || '' }; }
+  function copiaDe(i) { return { id: i.id, texto: i.texto, lista: i.lista, feito: i.feito, criado: i.criado, data: i.data || '', hora: i.hora || '', repete: i.repete || '', prioridade: i.prioridade || '', etiquetas: i.etiquetas || '', detalhes: i.detalhes || '' }; }
   // textos → { texto, data, hora, repete, prioridade }. Só tarefas têm prazo: "ligar para a escola amanhã às 14h" vira texto + data + hora.
   function defsDe(textos, destino) {
     return textos.map(function (t) {
@@ -354,11 +372,11 @@
     itens.forEach(function (i) { if (i.lista === destino && !i.feito) vistos[chave(i) + '|' + (i.data || '')] = 1; });
     return defs.filter(function (d) { var k = simples(d.texto) + '|' + (d.data || ''); if (vistos[k]) return false; vistos[k] = 1; return true; });
   }
-  function extras(i, hoje) { return [prazoTexto(i, hoje), i.repete ? rotuloRepete(i.repete) : '', i.prioridade === 'alta' ? 'urgente' : ''].filter(Boolean); }
+  function extras(i, hoje) { return [prazoTexto(i, hoje), i.repete ? rotuloRepete(i.repete) : '', i.prioridade === 'alta' ? 'urgente' : '', i.etiquetas ? i.etiquetas.split(' ').map(function (t) { return '#' + t; }).join(' ') : ''].filter(Boolean); }
   function descrever(d, hoje) { var e = extras(d, hoje); return d.texto + (e.length ? ' (' + e.join(', ') + ')' : ''); }
   function juntar(lst, hoje) { var com = lst.some(function (i) { return extras(i, hoje).length; }); return lst.map(function (i) { return descrever(i, hoje); }).join(com ? '; ' : ', '); }
   function adicionarItens(defs, destino) {
-    var base = Date.now(), novos = defs.map(function (d, i) { return { id: novoId(), texto: d.texto, lista: destino, feito: false, criado: base + i, data: d.data || '', hora: d.hora || '', repete: d.repete || '', prioridade: d.prioridade || '' }; });
+    var base = Date.now(), novos = defs.map(function (d, i) { return { id: novoId(), texto: d.texto, lista: destino, feito: false, criado: base + i, data: d.data || '', hora: d.hora || '', repete: d.repete || '', prioridade: d.prioridade || '', etiquetas: d.etiquetas || '', detalhes: d.detalhes || '' }; });
     itens.push.apply(itens, novos); ultimoNovo = novos[novos.length - 1].id; agendar();
     return lote('criar', novos).then(function () { return novos; }, function (e) { var s = new Set(novos); itens = itens.filter(function (x) { return !s.has(x); }); agendar(); throw e; });
   }
@@ -397,6 +415,8 @@
     if (c.hora !== undefined) novo.hora = /^\d{2}:\d{2}$/.test(c.hora) ? c.hora : '';
     if (c.repete !== undefined) novo.repete = repeteValido(c.repete) ? c.repete : '';
     if (c.prioridade !== undefined) novo.prioridade = c.prioridade === 'alta' ? 'alta' : '';
+    if (c.etiquetas !== undefined) novo.etiquetas = normalizarTags(c.etiquetas);
+    if (c.detalhes !== undefined) novo.detalhes = limparDetalhes(c.detalhes);
     var mudou = Object.keys(novo).some(function (k) { return (it[k] || '') !== novo[k]; });
     if (!mudou) return Promise.resolve(false);
     return mudar([it], function (i) { Object.keys(novo).forEach(function (k) { i[k] = novo[k]; }); i._ant = null; }).then(function () { return true; });
@@ -585,8 +605,12 @@
   function marcarFs() { if (!P.fs) return; var a = fsAtivo(); if (!a) fsProprio = false; P.fs.setAttribute('aria-pressed', String(a)); P.fs.innerHTML = icone(a ? 'reduzir' : 'expandir'); P.fs.title = a ? 'Sair da tela cheia do navegador' : 'Tela cheia do navegador'; }
 
   function marcarLinha(r, feito) {   // checkbox, toque no texto e deslize passam por aqui
+    var it = r._it;
     r._f = feito; r._c.checked = feito; r.classList.toggle('feito', feito); vibrar(8);
-    return alternar(r._it, feito).then(function (m) { status(m || ''); }, erro);
+    return alternar(it, feito).then(function (m) {
+      if (feito && it.lista === 'tarefas') status(m || 'Concluída: ' + it.texto + '.', false, { rotulo: 'Desfazer', fazer: function () { return alternar(it, false).then(function () { return 'Desfeito.'; }); } });
+      else status(m || '');
+    }, erro);
   }
   // Deslizar a linha: para a direita conclui (ou reabre), para a esquerda apaga (com Desfazer). Só dedo; a rolagem vertical segue normal.
   function ligarDeslize() {
@@ -629,10 +653,10 @@
 
   function criarLinha(it) {
     var r = el('div', { class: 'ni-l', role: 'listitem' });
-    r.innerHTML = '<input type="checkbox" class="nk"><label class="np-box"></label><label class="nt"><span class="nt-t"></span><span class="nm"></span></label><button type="button" class="na" data-a="adiar" hidden>' + icone('relogio') + '</button><button type="button" class="ne" data-a="editar">' + icone('lapis') + '</button><button type="button" class="nx" data-a="apagar">' + icone('lixo') + '</button>';
+    r.innerHTML = '<input type="checkbox" class="nk"><label class="np-box"></label><label class="nt"><span class="nt-t"></span><span class="nt-d"></span><span class="nm"></span></label><button type="button" class="na" data-a="adiar" hidden>' + icone('relogio') + '</button><button type="button" class="ne" data-a="editar">' + icone('lapis') + '</button><button type="button" class="nx" data-a="apagar">' + icone('lixo') + '</button>';
     var cx = r.firstChild, id = 'nk-' + it.id;
     cx.id = id; r.children[1].htmlFor = id; r.children[2].htmlFor = id;
-    r._c = cx; r._n = r.children[2].firstChild; r._m = r.children[2].lastChild; r._a = r.children[3]; r._e = r.children[4]; r._x = r.children[5];
+    r._c = cx; r._n = r.children[2].firstChild; r._d = r.children[2].children[1]; r._m = r.children[2].lastChild; r._a = r.children[3]; r._e = r.children[4]; r._x = r.children[5];
     return r;
   }
   function chipsDe(it, ref) {
@@ -640,6 +664,7 @@
     if (pz) out.push([atrasada(it, ref) ? 'nm-d atr' : (it.data === ds(hoje) ? 'nm-d hj' : 'nm-d'), pz]);
     if (it.repete) out.push(['nm-r', '↻ ' + rotuloRepete(it.repete)]);
     if (it.prioridade === 'alta') out.push(['nm-p', 'urgente']);
+    if (it.etiquetas) it.etiquetas.split(' ').forEach(function (t) { out.push(['nm-t', '#' + t]); });
     return out;
   }
   function atualizarLinha(r, it) {
@@ -650,34 +675,51 @@
       r._e.setAttribute('aria-label', 'Editar ' + it.texto); r._x.setAttribute('aria-label', 'Apagar ' + it.texto); r._a.setAttribute('aria-label', 'Adiar ' + it.texto);
       r._e.title = 'Editar'; r._x.title = 'Apagar'; r._a.title = 'Adiar';
     }
+    var det = it.lista === 'tarefas' ? (it.detalhes || '') : '';
+    if (r._dt !== det) { r._dt = det; r._d.textContent = det; }
     var ch = it.lista === 'tarefas' ? chipsDe(it, agora()) : [], sig = ch.map(function (c) { return c[0] + c[1]; }).join('|');
     if (r._ms !== sig) { r._ms = sig; r._m.textContent = ''; ch.forEach(function (c) { r._m.appendChild(el('span', { class: c[0], text: c[1] })); }); }
     var podeAdiar = it.lista === 'tarefas' && !it.feito; if (r._a.hidden === podeAdiar) r._a.hidden = !podeAdiar;
   }
-  function cabeca(chave, titulo, n) {
+  function cabeca(chave, titulo, n, aberta) {
     var h = cabecas.get(chave);
-    if (!h) { h = el('div', { class: 'ng' + (chave === 'atrasadas' ? ' atr' : chave === 'concluidas' ? ' ok' : ''), role: 'presentation' }); cabecas.set(chave, h); }
+    if (!h) {
+      h = chave === 'concluidas' ? el('button', { type: 'button', class: 'ng ok ng-bt', 'data-a': 'conc', 'aria-expanded': 'false' }) : el('div', { class: 'ng' + (chave === 'atrasadas' ? ' atr' : ''), role: 'presentation' });
+      cabecas.set(chave, h);
+    }
+    if (chave === 'concluidas') { var ex = String(!!aberta); if (h.getAttribute('aria-expanded') !== ex) h.setAttribute('aria-expanded', ex); }
     txt(h, titulo + ' · ' + n); return h;
   }
-  function ehTarefaPre() { return lista === 'tarefas'; }
+  var ROT_FILTRO = { todas: 'Todas', hoje: 'Hoje', atrasadas: 'Atrasadas', urgentes: 'Urgentes', pendentes: 'Pendentes', concluidas: 'Concluídas' };
   function desenhar() {
     if (!painel || !aberto) return;
-    var cont = { tarefas: 0, compras: 0 }, total = 0, feitos = 0, pend = [], conc = [], i, it, s, ref = agora(), hojeS = ds(dia0(ref)), nAtras = 0;
+    var ehTarefa = lista === 'tarefas', cont = { tarefas: 0, compras: 0 }, total = 0, feitos = 0, pend = [], conc = [], i, it, s, ref = agora(), hojeS = ds(dia0(ref)), nAtras = 0, nUrg = 0, nHoje = 0, faixa = [], tags = Object.create(null), k;
+    for (k = 0; k < 7; k++) faixa.push({ d: ds(somar(dia0(ref), k)), n: 0 });
     for (i = 0; i < itens.length; i++) {
       it = itens[i];
       if (!it.feito && cont[it.lista] !== undefined) cont[it.lista]++;
       if (it.lista !== lista) continue;
       total++; if (it.feito) feitos++;
       s = situacao(it);
-      if (it.lista === 'tarefas' && atrasada(it, ref)) nAtras++;
+      if (ehTarefa && !it.feito) {
+        if (atrasada(it, ref)) nAtras++;
+        if (it.prioridade === 'alta') nUrg++;
+        if (it.data && it.data <= hojeS) nHoje++;
+        if (it.data) { k = difDias(pd(it.data), ref); if (k >= 0 && k < 7) faixa[k].n++; }
+        if (it.etiquetas) it.etiquetas.split(' ').forEach(function (t) { tags[t] = (tags[t] || 0) + 1; });
+      }
       if (filtro === 'pendentes' && s) continue;
       if (filtro === 'hoje' && (s || !it.data || it.data > hojeS)) continue;
+      if (filtro === 'atrasadas' && (s || !atrasada(it, ref))) continue;
+      if (filtro === 'urgentes' && (s || it.prioridade !== 'alta')) continue;
       if (filtro === 'concluidas' && !s) continue;
-      if (busca && chave(it).indexOf(busca) < 0) continue;
+      if (ehTarefa && dia && it.data !== dia) continue;
+      if (ehTarefa && etq && !temTag(it, etq)) continue;
+      if (busca && (chave(it) + ' ' + simples(it.detalhes || '') + ' ' + simples(it.etiquetas || '')).indexOf(busca) < 0) continue;
       (s ? conc : pend).push(it);
     }
-    if (ehTarefaPre()) pend.sort(cmpTarefa);
-    var visiveis = pend.concat(conc), pendTotal = total - feitos, pct = total ? feitos / total : 0, ehTarefa = lista === 'tarefas';
+    if (ehTarefa) pend.sort(cmpTarefa);
+    var visiveis = pend.concat(conc), pendTotal = total - feitos, pct = total ? feitos / total : 0;
     P.visiveis = visiveis;
     if (P.busca) { var vb = !celular() || total >= 8 || !!busca; if (P.busca.hidden === vb) P.busca.hidden = !vb; }   // no celular a busca só ocupa espaço quando a lista é longa
     txt(P.h, ehTarefa ? 'Agenda e tarefas' : 'Lista de compras');
@@ -685,25 +727,56 @@
     P.tabs.forEach(function (t) { var sel = t.getAttribute('data-lista') === lista; if (t.getAttribute('aria-pressed') !== String(sel)) t.setAttribute('aria-pressed', String(sel)); txt(t.lastChild, String(cont[t.getAttribute('data-lista')])); });
     P.barra.firstChild.style.transform = 'scaleX(' + pct.toFixed(3) + ')'; P.barra.setAttribute('aria-valuenow', String(Math.round(pct * 100)));
     txt(P.pt, total ? feitos + ' de ' + total + ' concluídas (' + Math.round(pct * 100) + '%)' : 'Nada anotado ainda');
-    var ph = celular() ? (ehTarefa ? 'Nova tarefa…' : 'Novo item…') : ehTarefa ? 'Nova tarefa — ex.: ligar para a escola amanhã às 14h' : 'Novo item — ex.: leite, pão e ovos';
+    var ph = celular() ? (ehTarefa ? 'Nova tarefa…' : 'Novo item…') : ehTarefa ? 'Nova tarefa — ex.: ligar para a escola amanhã às 14h #cras' : 'Novo item — ex.: leite, pão e ovos';
     if (P.ni.placeholder !== ph) P.ni.placeholder = ph;
-    P.chips.forEach(function (c) { var fh = c.getAttribute('data-f') === 'hoje'; if (fh && c.hidden === ehTarefa) c.hidden = !ehTarefa; var on = c.getAttribute('data-f') === filtro; if (c.getAttribute('aria-pressed') !== String(on)) c.setAttribute('aria-pressed', String(on)); });
+    // filtros com contagem (Hoje, Atrasadas e Urgentes só existem nas tarefas)
+    var contFiltro = { hoje: nHoje, atrasadas: nAtras, urgentes: nUrg };
+    P.chips.forEach(function (c) {
+      var f = c.getAttribute('data-f'), soTarefa = f === 'hoje' || f === 'atrasadas' || f === 'urgentes';
+      if (soTarefa && c.hidden === ehTarefa) c.hidden = !ehTarefa;
+      txt(c, ROT_FILTRO[f] + (soTarefa && contFiltro[f] ? ' · ' + contFiltro[f] : ''));
+      var on = f === filtro; if (c.getAttribute('aria-pressed') !== String(on)) c.setAttribute('aria-pressed', String(on));
+    });
+    // faixa dos próximos 7 dias e etiquetas
+    P.faixa.hidden = !ehTarefa; P.atal.hidden = !ehTarefa;
+    if (ehTarefa) {
+      P.dias.forEach(function (b, n) {
+        var x = faixa[n], d = pd(x.d), rot = n === 0 ? 'hoje' : n === 1 ? 'amanhã' : DIA_CURTO[d.getDay()];
+        b.setAttribute('data-dia', x.d); txt(b.children[0], n === 0 ? 'hoje' : DIA_CURTO[d.getDay()]); txt(b.children[1], String(d.getDate())); txt(b.children[2], x.n ? String(x.n) : '');
+        b.classList.toggle('hj', n === 0); b.classList.toggle('tem', !!x.n);
+        var al = rot + ' ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + ': ' + plural(x.n, 'tarefa', 'tarefas'); if (b.getAttribute('aria-label') !== al) b.setAttribute('aria-label', al);
+        var on = dia === x.d; if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on));
+      });
+      if (etq && !tags[etq]) tags[etq] = 0;
+      var nomes = Object.keys(tags).sort(function (a, b2) { return tags[b2] - tags[a] || (a < b2 ? -1 : 1); }), cu = P.etqs.firstElementChild;
+      nomes.forEach(function (t) {
+        var b = P.tagBt.get(t); if (!b) { b = el('button', { type: 'button', class: 'np-et', 'data-et': t }); P.tagBt.set(t, b); }
+        txt(b, '#' + t + ' · ' + tags[t]); var on = etq === t; if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on));
+        if (b === cu) cu = cu.nextElementSibling; else P.etqs.insertBefore(b, cu);
+      });
+      while (cu) { var nx = cu.nextElementSibling; P.tagBt.delete(cu.getAttribute('data-et')); cu.remove(); cu = nx; }
+      P.etqs.hidden = !nomes.length;
+    }
     var pv = 0; pend.forEach(function (x) { if (!x.feito) pv++; });
     txt(P.todas, 'Concluir todas' + (pv ? ' (' + pv + ')' : '')); P.todas.disabled = !pv; P.limpar.disabled = !feitos;
     // reconcilia as linhas: reaproveita, move só o que mudou de lugar e remove o que sobrou (nada é recriado à toa)
-    var seq = [];
+    var seq = [], mostraConc = !ehTarefa || concAberto || filtro === 'concluidas' || !!busca;
     if (ehTarefa) {
       var cg = {}; pend.forEach(function (x) { var g = grupoDe(x, ref); cg[g] = (cg[g] || 0) + 1; });
       var ult = ''; pend.forEach(function (x) { var g = grupoDe(x, ref); if (g !== ult) { ult = g; seq.push(cabeca(g, GRUPOS.filter(function (q) { return q[0] === g; })[0][1], cg[g])); } seq.push(x); });
-      if (conc.length) { if (pend.length) seq.push(cabeca('concluidas', 'Concluídas', conc.length)); conc.forEach(function (x) { seq.push(x); }); }
+      if (conc.length) {
+        if (filtro !== 'concluidas') seq.push(cabeca('concluidas', 'Concluídas', conc.length, mostraConc));
+        if (mostraConc) conc.forEach(function (x) { seq.push(x); });
+      }
     } else seq = visiveis;
     var atrasoN = ehTarefa ? nAtras : 0;
     if (P.atraso.hidden === !!atrasoN) P.atraso.hidden = !atrasoN;
     txt(P.atrasoT, atrasoN === 1 ? '1 tarefa atrasada' : atrasoN + ' tarefas atrasadas');
-    var L = P.nl, cur = L.firstElementChild, r;
+    var L = P.nl, cur = L.firstElementChild, r, temLinha = false;
     seq.forEach(function (x) {
       if (x.nodeType) r = x;
       else {
+        temLinha = true;
         r = linhas.get(x.id);
         if (!r) { r = criarLinha(x); linhas.set(x.id, r); }
         if (!r.classList.contains('editando')) atualizarLinha(r, x); else r._it = x;
@@ -713,21 +786,57 @@
     while (cur) { var prox = cur.nextElementSibling; if (cur._it) linhas.delete(cur._it.id); cur.remove(); cur = prox; }
     if (ultimoNovo) { var nr = linhas.get(ultimoNovo); ultimoNovo = null; if (nr && nr.parentNode === L) { nr.classList.add('novo'); nr.scrollIntoView({ block: 'nearest' }); setTimeout(function () { nr.classList.remove('novo'); }, 1000); } }
     var vazio = '';
-    if (!visiveis.length) vazio = total ? (busca ? 'Nada encontrado para essa busca.' : filtro === 'concluidas' ? 'Nenhuma concluída ainda.' : 'Tudo concluído. 🎉') : (ehTarefa ? 'Ainda não há tarefas. Escreva uma acima ou diga: "anotar preparar a reunião na agenda".' : 'Nada na lista. Escreva um item acima ou diga: "adicionar leite e pão à lista".');
+    if (!temLinha) {
+      if (!total) vazio = ehTarefa ? 'Ainda não há tarefas. Escreva uma acima ou diga: "anotar preparar a reunião na agenda".' : 'Nada na lista. Escreva um item acima ou diga: "adicionar leite e pão à lista".';
+      else if (busca) vazio = 'Nada encontrado para essa busca.';
+      else if (filtro === 'concluidas') vazio = 'Nenhuma concluída ainda.';
+      else if (filtro === 'atrasadas') vazio = 'Nenhuma tarefa atrasada. 🎉';
+      else if (filtro === 'urgentes') vazio = 'Nenhuma tarefa urgente.';
+      else if (dia || etq) vazio = 'Nenhuma tarefa com esse filtro.';
+      else if (filtro === 'hoje') vazio = 'Nada para hoje. 🎉';
+      else vazio = 'Tudo concluído. 🎉';
+    }
     P.nv.hidden = !vazio; txt(P.nv, vazio);
   }
 
-  function trocarLista(l) { if (l === lista) return; lista = l; filtro = 'todas'; busca = ''; if (P.busca) P.busca.value = ''; linhasLimpar(); agendar(); if (P.ni) P.ni.focus(); }
+  // prévia ao vivo do que será anotado + atalhos de prazo (tudo no aparelho)
+  function atualizarPrevia() {
+    if (!P.prev) return;
+    var v = P.ni.value, t = '';
+    if (lista === 'tarefas' && v.trim()) {
+      var defs = defsDe(separar(v, true), 'tarefas'), hoje = dia0(agora());
+      if (defs.some(function (d) { return extras(d, hoje).length; })) t = 'Vai anotar: ' + juntar(defs, hoje);
+    }
+    P.prev.hidden = !t; txt(P.prev, t);
+  }
+  var FIM_DATA = /\s+(?:hoje|amanh[ãa]|na segunda)\s*$/i;
+  function atalho(k) {
+    var v = P.ni.value, urg = /\s*!+\s*$/.test(v), tira = '';
+    v = v.replace(/\s*!+\s*$/, '');
+    if (k === 'urg') urg = !urg;
+    else {
+      var tok = k === 'hoje' ? 'hoje' : k === 'amanha' ? 'amanhã' : 'na segunda', m = FIM_DATA.exec(v);
+      if (m) { tira = simples(m[0].trim()); v = v.slice(0, m.index); }
+      if (tira !== simples(tok)) v = v.replace(/\s+$/, '') + ' ' + tok;   // tocar no mesmo atalho de novo tira o prazo
+    }
+    if (urg) v = v.replace(/\s+$/, '') + ' !';
+    P.ni.value = v; P.ni.focus();
+    var vazioAntes = !v.replace(/\s*(?:hoje|amanh[ãa]|na segunda|!)\s*/gi, '').trim();
+    try { var pos = vazioAntes ? 0 : v.length; P.ni.setSelectionRange(pos, pos); } catch (_) { /* ok */ }   // sem texto ainda: o cursor fica antes do prazo
+    atualizarPrevia();
+  }
+
+  function trocarLista(l) { if (l === lista) return; lista = l; filtro = 'todas'; busca = ''; dia = ''; etq = ''; if (P.busca) P.busca.value = ''; linhasLimpar(); agendar(); atualizarPrevia(); if (P.ni) P.ni.focus(); }
   function linhasLimpar() { linhas.clear(); cabecas.clear(); if (P.nl) P.nl.textContent = ''; }
   function adicionarDoPainel() {
     var t = separar(P.ni.value, lista === 'tarefas'); if (!t.length) return;
-    P.ni.value = '';
+    P.ni.value = ''; atualizarPrevia();
     if (celular() && (document.activeElement === P.ni || (document.activeElement && document.activeElement.classList.contains('nb')))) P.ni.focus();   // adicionar vários seguidos sem fechar o teclado
     carregar().then(function () {
       var defs = defsDe(t, lista), novos = ineditos(defs, lista);
       if (!novos.length) { status('Já está na lista: ' + defs.map(function (d) { return d.texto; }).join(', ') + '.'); return; }
       return adicionarItens(novos, lista).then(function (criados) { status('Adicionado: ' + juntar(criados, dia0(agora())) + '.'); });
-    }).then(null, function (e) { P.ni.value = t.join('; '); erro(e); });
+    }).then(null, function (e) { P.ni.value = t.join('; '); atualizarPrevia(); erro(e); });
   }
   function desfazerCom(des, msg) { status(msg, false, des ? { rotulo: 'Desfazer', fazer: function () { return des().then(function () { return 'Desfeito.'; }); } } : null); }
   function moverAtrasadas(n) {
@@ -755,13 +864,14 @@
     var it = r._it, opcoes = [['', 'Não repete'], ['diaria', 'Todo dia'], ['uteis', 'Dias úteis'], ['semanal', 'Toda semana'], ['mensal', 'Todo mês'], ['anual', 'Todo ano']];
     if (it.repete && !opcoes.some(function (o) { return o[0] === it.repete; })) opcoes.push([it.repete, rotuloRepete(it.repete)]);
     var f = el('form', { class: 'ne-form', autocomplete: 'off' });
-    f.innerHTML = '<input type="text" class="ne-in ne-t" maxlength="120" aria-label="Texto da tarefa"><div class="ne-linha"><label>Data<input type="date" class="e-data"></label><label>Hora<input type="time" class="e-hora"></label><label>Repete<select class="e-rep"></select></label></div><label class="ne-urg"><input type="checkbox" class="e-urg"> Urgente</label><div class="ne-acoes"><button type="submit" class="nb">Salvar</button><button type="button" class="nd" data-a="ed-cancelar">Cancelar</button></div>';
+    f.innerHTML = '<input type="text" class="ne-in ne-t" maxlength="120" aria-label="Texto da tarefa"><div class="ne-linha"><label>Data<input type="date" class="e-data"></label><label>Hora<input type="time" class="e-hora"></label><label>Repete<select class="e-rep"></select></label></div><label class="ne-campo">Etiquetas<input type="text" class="e-etq" maxlength="70" placeholder="#cras #anona" autocapitalize="none"></label><label class="ne-campo">Detalhes<textarea class="e-det" maxlength="300" rows="3" placeholder="Telefone, endereço, o que levar…"></textarea></label><label class="ne-urg"><input type="checkbox" class="e-urg"> Urgente</label><div class="ne-acoes"><button type="submit" class="nb">Salvar</button><button type="button" class="nd" data-a="ed-cancelar">Cancelar</button></div>';
     var q = function (x) { return f.querySelector(x); };
     opcoes.forEach(function (o) { var op = el('option', { value: o[0], text: o[1] }); q('.e-rep').appendChild(op); });
     q('.ne-t').value = it.texto; q('.e-data').value = it.data || ''; q('.e-hora').value = it.hora || ''; q('.e-rep').value = it.repete || ''; q('.e-urg').checked = it.prioridade === 'alta';
+    q('.e-etq').value = it.etiquetas ? it.etiquetas.split(' ').map(function (t) { return '#' + t; }).join(' ') : ''; q('.e-det').value = it.detalhes || '';
     f.addEventListener('submit', function (e) {
       e.preventDefault();
-      var c = { texto: q('.ne-t').value, data: q('.e-data').value, hora: q('.e-hora').value, repete: q('.e-rep').value, prioridade: q('.e-urg').checked ? 'alta' : '' };
+      var c = { texto: q('.ne-t').value, data: q('.e-data').value, hora: q('.e-hora').value, repete: q('.e-rep').value, prioridade: q('.e-urg').checked ? 'alta' : '', etiquetas: q('.e-etq').value, detalhes: q('.e-det').value };
       fecharEdicaoCompleta(r); editarCampos(it, c).then(null, erro);
     });
     f.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fecharEdicaoCompleta(r); } });
@@ -789,22 +899,29 @@
       '<div class="np-corpo"><div class="np-lado">' +
       '<div class="np-tabs" role="group" aria-label="Tipo de anotação"><button type="button" class="np-tab" data-lista="tarefas" aria-pressed="true"><span>Agenda e tarefas</span><b>0</b></button><button type="button" class="np-tab" data-lista="compras" aria-pressed="false"><span>Lista de compras</span><b>0</b></button></div>' +
       '<div class="np-prog"><div class="np-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Progresso das concluídas"><i></i></div><p class="np-pt"></p></div>' +
-      '<p class="np-dica">Enter adiciona · em tarefas, escreva o prazo junto (ex.: "ligar para a escola amanhã às 14h", "pagar a luz todo dia 10") e separe várias com ponto e vírgula (;) · clique no texto para concluir · o relógio adia · Esc fecha</p></div>' +
+      '<p class="np-dica">Enter adiciona · em tarefas, escreva o prazo junto (ex.: "ligar para a escola amanhã às 14h #cras", "pagar a luz todo dia 10"), use ! no fim para urgente e separe várias com ponto e vírgula (;) · clique no texto para concluir · o relógio adia · Esc fecha</p></div>' +
       '<div class="np-main"><form class="np-add" autocomplete="off"><input type="text" class="ni" maxlength="400" enterkeyhint="send" autocapitalize="sentences" autocomplete="off" aria-label="Nova tarefa ou item de compras"><button type="submit" class="nb">Adicionar</button>' +
       '<button type="button" class="nd" data-a="ditar" title="Dite uma tarefa ou um item da categoria selecionada">' + icone('mic') + '<span>Ditar</span></button></form>' +
-      '<div class="np-filtros"><div class="np-chips" role="group" aria-label="Filtrar"><button type="button" class="np-chip" data-f="todas" aria-pressed="true">Todas</button><button type="button" class="np-chip" data-f="hoje" aria-pressed="false">Hoje</button><button type="button" class="np-chip" data-f="pendentes" aria-pressed="false">Pendentes</button><button type="button" class="np-chip" data-f="concluidas" aria-pressed="false">Concluídas</button></div>' +
+      '<p class="np-prev" aria-live="polite" hidden></p>' +
+      '<div class="np-atal" role="group" aria-label="Atalhos de prazo"><button type="button" class="np-at" data-at="hoje">Hoje</button><button type="button" class="np-at" data-at="amanha">Amanhã</button><button type="button" class="np-at" data-at="seg">Segunda</button><button type="button" class="np-at" data-at="urg">Urgente</button></div>' +
+      '<div class="np-filtros"><div class="np-chips" role="group" aria-label="Filtrar"><button type="button" class="np-chip" data-f="todas" aria-pressed="true">Todas</button><button type="button" class="np-chip" data-f="hoje" aria-pressed="false">Hoje</button><button type="button" class="np-chip" data-f="atrasadas" aria-pressed="false">Atrasadas</button><button type="button" class="np-chip" data-f="urgentes" aria-pressed="false">Urgentes</button><button type="button" class="np-chip" data-f="pendentes" aria-pressed="false">Pendentes</button><button type="button" class="np-chip" data-f="concluidas" aria-pressed="false">Concluídas</button></div>' +
       '<input type="search" class="np-busca" maxlength="60" placeholder="Buscar…" aria-label="Buscar nas anotações" enterkeyhint="search"></div>' +
+      '<div class="np-faixa"><div class="np-dias" role="group" aria-label="Próximos 7 dias"><button type=\"button\" class=\"np-dia\" aria-pressed=\"false\"><span class=\"d1\"></span><span class=\"d2\"></span><b class=\"d3\"></b></button><button type=\"button\" class=\"np-dia\" aria-pressed=\"false\"><span class=\"d1\"></span><span class=\"d2\"></span><b class=\"d3\"></b></button><button type=\"button\" class=\"np-dia\" aria-pressed=\"false\"><span class=\"d1\"></span><span class=\"d2\"></span><b class=\"d3\"></b></button><button type=\"button\" class=\"np-dia\" aria-pressed=\"false\"><span class=\"d1\"></span><span class=\"d2\"></span><b class=\"d3\"></b></button><button type=\"button\" class=\"np-dia\" aria-pressed=\"false\"><span class=\"d1\"></span><span class=\"d2\"></span><b class=\"d3\"></b></button><button type=\"button\" class=\"np-dia\" aria-pressed=\"false\"><span class=\"d1\"></span><span class=\"d2\"></span><b class=\"d3\"></b></button><button type=\"button\" class=\"np-dia\" aria-pressed=\"false\"><span class=\"d1\"></span><span class=\"d2\"></span><b class=\"d3\"></b></button></div><div class="np-etqs" role="group" aria-label="Etiquetas" hidden></div></div>' +
       '<div class="np-atraso" role="status" hidden><span class="np-atraso-t"></span><span class="np-atraso-b"><button type="button" class="nd" data-a="atraso-hoje">Para hoje</button><button type="button" class="nd" data-a="atraso-amanha">Para amanhã</button></span></div>' +
       '<div class="nl" role="list"></div><p class="nv" hidden></p>' +
       '<div class="np-rodape"><button type="button" class="nd" data-a="todas">' + '</button><button type="button" class="nd" data-a="limpar">Apagar concluídas</button><p class="ns" role="status" aria-live="polite"></p></div></div></div>';
     var q = function (s) { return painel.querySelector(s); };
-    P = { h: q('.np-h'), sub: q('.np-sub'), fs: q('[data-a=fs]'), tabs: [].slice.call(painel.querySelectorAll('.np-tab')), barra: q('.np-barra'), pt: q('.np-pt'), ni: q('.ni'), chips: [].slice.call(painel.querySelectorAll('.np-chip')), busca: q('.np-busca'), atraso: q('.np-atraso'), atrasoT: q('.np-atraso-t'), nl: q('.nl'), nv: q('.nv'), todas: q('[data-a=todas]'), limpar: q('[data-a=limpar]'), ns: q('.ns'), visiveis: [] };
+    P = { h: q('.np-h'), sub: q('.np-sub'), fs: q('[data-a=fs]'), tabs: [].slice.call(painel.querySelectorAll('.np-tab')), barra: q('.np-barra'), pt: q('.np-pt'), ni: q('.ni'), chips: [].slice.call(painel.querySelectorAll('.np-chip')), busca: q('.np-busca'), faixa: q('.np-faixa'), dias: [].slice.call(painel.querySelectorAll('.np-dia')), etqs: q('.np-etqs'), tagBt: new Map(), prev: q('.np-prev'), atal: q('.np-atal'), atraso: q('.np-atraso'), atrasoT: q('.np-atraso-t'), nl: q('.nl'), nv: q('.nv'), todas: q('[data-a=todas]'), limpar: q('[data-a=limpar]'), ns: q('.ns'), visiveis: [] };
     marcarFs();
     painel.addEventListener('click', function (e) {
-      var b = e.target.closest && e.target.closest('[data-a],[data-lista],[data-f],[data-d]'); if (!b || !painel.contains(b)) return;
+      var b = e.target.closest && e.target.closest('[data-a],[data-lista],[data-f],[data-d],[data-at],[data-dia],[data-et]'); if (!b || !painel.contains(b)) return;
       var a = b.getAttribute('data-a');
       if (b.hasAttribute('data-lista')) return trocarLista(b.getAttribute('data-lista'));
-      if (b.hasAttribute('data-f')) { filtro = b.getAttribute('data-f'); return agendar(); }
+      if (b.hasAttribute('data-f')) { filtro = b.getAttribute('data-f'); dia = ''; return agendar(); }
+      if (b.hasAttribute('data-dia')) { var dd = b.getAttribute('data-dia'); dia = dia === dd ? '' : dd; if (dia && filtro !== 'todas' && filtro !== 'pendentes') filtro = 'todas'; return agendar(); }
+      if (b.hasAttribute('data-et')) { var te = b.getAttribute('data-et'); etq = etq === te ? '' : te; return agendar(); }
+      if (b.hasAttribute('data-at')) return atalho(b.getAttribute('data-at'));
+      if (a === 'conc') { concAberto = !concAberto; return agendar(); }
       var r = b.closest('.ni-l');
       if (b.hasAttribute('data-d') && r) return adiarPara(r._it, b.getAttribute('data-d'), r);
       if (a === 'adiar' && r) return menuAdiar(r);
@@ -824,7 +941,8 @@
     painel.addEventListener('change', function (e) { var c = e.target; if (!c.classList || !c.classList.contains('nk')) return; var r = c.closest('.ni-l'); if (!r) return; marcarLinha(r, c.checked); });   // o risco no texto aparece no mesmo instante do clique
     ligarDeslize();
     // tocar num filtro/aba não tira o foco do campo: sem isso o teclado fecha, o layout muda e o primeiro toque se perde
-    painel.addEventListener('mousedown', function (e) { if (e.target.closest && e.target.closest('.np-chip,.np-tab') && document.activeElement === P.ni) e.preventDefault(); });
+    painel.addEventListener('mousedown', function (e) { if (e.target.closest && e.target.closest('.np-chip,.np-tab,.np-at,.np-dia,.np-et') && document.activeElement === P.ni) e.preventDefault(); });
+    P.ni.addEventListener('input', atualizarPrevia);
     P.busca.addEventListener('input', function () { busca = simples(P.busca.value.trim()); agendar(); });
     painel.querySelector('.np-add').addEventListener('submit', function (e) { e.preventDefault(); adicionarDoPainel(); });
     document.body.appendChild(painel);
@@ -840,7 +958,7 @@
         mostrar(false); return;
       }
       if (e.key === 'Tab') {   // o foco fica preso no painel
-        var f = [].filter.call(painel.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex="0"]'), function (x) { return x.offsetParent !== null; });
+        var f = [].filter.call(painel.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]'), function (x) { return x.offsetParent !== null; });
         if (!f.length) return;
         var p = f.indexOf(document.activeElement);
         if (e.shiftKey && p <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (p < 0 || p === f.length - 1)) { e.preventDefault(); f[0].focus(); }
@@ -877,5 +995,5 @@
     carregar().then(null, function () { /* a consola continua utilizável; o painel pode tentar carregar novamente */ });
   }
 
-  window.PaulusNotas = { itens: function () { return itens.map(function (i) { return { texto: i.texto, lista: i.lista, feito: !!i.feito, data: i.data || '', hora: i.hora || '', repete: i.repete || '', prioridade: i.prioridade || '' }; }); }, recibo: function () { return reciboAtual; }, init: init, interpretar: interpretar, executar: executar, abrir: mostrar, _simples: simples, _relogio: function (f) { relogio = f; }, _editar: function (id, c) { var it = itens.filter(function (x) { return x.id === id; })[0]; return it ? editarCampos(it, c) : Promise.resolve(false); }, _x: { extrairPrazo: extrairPrazo, proximaData: proximaData, rotuloRepete: rotuloRepete, filtroDeFala: filtroDeFala, pd: pd, ds: ds, dia0: dia0 } };
+  window.PaulusNotas = { itens: function () { return itens.map(function (i) { return { texto: i.texto, lista: i.lista, feito: !!i.feito, data: i.data || '', hora: i.hora || '', repete: i.repete || '', prioridade: i.prioridade || '', etiquetas: i.etiquetas || '', detalhes: i.detalhes || '' }; }); }, recibo: function () { return reciboAtual; }, init: init, interpretar: interpretar, executar: executar, abrir: mostrar, _simples: simples, _relogio: function (f) { relogio = f; }, _editar: function (id, c) { var it = itens.filter(function (x) { return x.id === id; })[0]; return it ? editarCampos(it, c) : Promise.resolve(false); }, _x: { extrairPrazo: extrairPrazo, proximaData: proximaData, rotuloRepete: rotuloRepete, filtroDeFala: filtroDeFala, pd: pd, ds: ds, dia0: dia0, normalizarTags: normalizarTags } };
 })();
