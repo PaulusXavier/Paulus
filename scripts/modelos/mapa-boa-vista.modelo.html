@@ -374,6 +374,7 @@
   <div class="ferr glass" id="ferr" role="group" aria-label="Ferramentas do mapa">
     <div class="seg"><button class="btn on" id="bRotulos" aria-pressed="true" title="Mostra ou esconde os nomes dos bairros">Nomes</button><button class="btn" id="bNum" aria-pressed="false" title="Mostra o valor de cada bairro ao lado do nome">Números</button></div>
     <div class="seg"><button class="btn" id="bPlano" aria-pressed="false" title="Achata o mapa: todos os bairros na mesma altura">Plano</button><button class="btn" id="bVista" title="Troca o ângulo da câmera: inclinada, de cima ou de lado">Vista: inclinada</button><label class="alt" title="Quanto a altura é exagerada. Em 0 o mapa fica plano.">Altura <input type="range" id="rAltura" min="0" max="150" value="100" aria-label="Exagero da altura"></label></div>
+    <div class="seg"><button class="btn on" id="bVias" aria-pressed="true" title="Vias principais do OpenStreetMap (tronco, primária e secundária); rua de bairro não está no arquivo. Ordem: mostre as vias">Vias</button><button class="btn on" id="bRios" aria-pressed="true" title="Rios, igarapés, lagos e açudes do OpenStreetMap. Ordem: mostre os rios">Rios e lagos</button><button class="btn on" id="bParques" aria-pressed="true" title="Parques, praças e jardins mapeados no OpenStreetMap. Ordem: mostre os parques">Parques</button></div>
     <div class="seg"><button class="btn" id="bHolo" aria-pressed="false" title="Projeção holográfica 3D: linhas de nível, grade e varredura de scanner. Atalho: tecla H. Ordem: modo holograma">Holograma</button><button class="btn" id="bAneis" aria-pressed="false" title="Anéis de 1 em 1 km em linha reta a partir do Centro">Anéis</button><button class="btn" id="bGirar" aria-pressed="false" title="Gira o mapa sozinho">Girar</button><button class="btn on" id="bFocar" aria-pressed="true" title="Ao escolher um bairro, aproxima a câmera nele">Focar</button></div>
     <div class="seg"><button class="btn" id="bRedef" title="Volta a câmera para a cidade inteira">Redefinir</button><button class="btn" id="bApres" title="Passa as cenas salvas em tela cheia (setas do teclado; Esc sai)">Apresentar</button><button class="btn" id="bImg" title="Salva o mapa como imagem PNG, com título e fonte">Salvar imagem</button><button class="btn" id="bLink" title="Copia um endereço que reabre este mesmo mapa: camada, bairro, comparação e vista">Copiar link</button></div>
   </div>
@@ -420,6 +421,13 @@
         <button class="btn opcao" data-metrica="area" aria-pressed="false"><b>Área do bairro</b><span>Tamanho do contorno, em km²</span></button>
         <button class="btn opcao" data-metrica="dcentro" aria-pressed="false"><b>Distância do Centro</b><span>Em linha reta, medida no desenho (≈)</span></button>
         <button class="btn opcao" data-metrica="zona" aria-pressed="false"><b>Zonas de Boa Vista</b><span>Centro, Norte, Sul, Leste e Oeste (divisão histórica)</span></button></div>
+      <div class="cgrupo" id="cgFis"><h3>Vias, rios e parques <span>· OpenStreetMap, medidos no desenho</span></h3>
+        <button class="btn opcao" data-metrica="vias" aria-pressed="false"><b>Vias principais</b><span>Km de pista de tronco, primária e secundária no bairro</span></button>
+        <button class="btn opcao" data-metrica="viaskm2" aria-pressed="false"><b>Vias principais por km²</b><span>Quanto de via principal cabe em cada km² do bairro</span></button>
+        <button class="btn opcao" data-metrica="verde" aria-pressed="false"><b>Parques e praças</b><span>% da área do bairro que é parque ou jardim mapeado</span></button>
+        <button class="btn opcao" data-metrica="lagos" aria-pressed="false"><b>Água (lagos, açudes, rio largo)</b><span>% da área do bairro coberta por lâmina de água</span></button>
+        <button class="btn opcao" data-metrica="igara" aria-pressed="false"><b>Rios e igarapés</b><span>Km de curso d'água que passa pelo bairro</span></button>
+        <div class="dica">Desenho no mapa: botões <b>Vias</b>, <b>Rios e lagos</b> e <b>Parques</b> em Ferramentas. Cores: via de tronco (BR) âmbar, primária amarela, secundária branca; água azul; parque verde. O export traz só vias de 3 classes: rua de bairro não aparece, então «sem via» não é «sem rua». Pista dupla conta duas vezes no km.</div></div>
       <div class="cgrupo"><h3>Territórios de atendimento <span>· listas do diretório do Argo SUAS</span></h3>
         <button class="btn opcao" data-metrica="ct" aria-pressed="false"><b>Conselho Tutelar</b><span>Território de cada um dos 3 Conselhos</span></button>
         <button class="btn opcao" data-metrica="dp" aria-pressed="false"><b>Distrito Policial</b><span>Circunscrição dos 5 distritos</span></button>
@@ -516,6 +524,7 @@ M.forEach((m) => {
   m.env = ix && ix[0] > 0 ? 100 * ix[1] / ix[0] : null;                                                         // idosos (60+) por 100 crianças (0 a 14)
   m.rdep = ix && ix[0] + ix[1] < 100 ? 100 * (ix[0] + ix[1]) / (100 - ix[0] - ix[1]) : null;                    // (0 a 14 + 60+) por 100 pessoas de 15 a 59
   const rc = IBGE_COR[m.id], rt = rc ? rc.reduce((a, b) => a + b, 0) : 0; m.raca = rc || null; m.indig = rc ? rc[4] : null; m.pIndig = rc ? 100 * rc[4] / rt : null; m.pPP = rc ? 100 * (rc[1] + rc[3]) / rt : null; m.pBr = rc && rt ? 100 * rc[0] / rt : null;   // densidade com a área do IBGE, não a do contorno do OSM
+  const fs0 = m.fis || null; m.viasKm = fs0 ? fs0[0] : null; m.riosKm = fs0 ? fs0[1] : null; m.verde = fs0 ? fs0[2] : null; m.lagos = fs0 ? fs0[3] : null; m.viasKm2 = fs0 && m.areaKm2 > 0 ? fs0[0] / m.areaKm2 : null;   // vias, rios, parques e água (OpenStreetMap)
   m.eq = m.eq || []; m.eqc = {}; m.eq.forEach((e) => { m.eqc[e[1]] = (m.eqc[e[1]] || 0) + 1; });
   m.h = 0.05; m.ht = 0.05; m.lift = 0; m.glow = 0; m.dim = 1; m.cor = [0.29, 0.32, 0.38]; m.corAlvo = m.cor.slice();
 });
@@ -564,6 +573,11 @@ const METRICAS = {
   rendaMed: { nome: "Renda mediana do responsável pelo domicílio (Censo 2022)", curto: "renda mediana do responsável", get: (m) => m.rendaMed, fmt: (v) => fmtRs(v) + " (≈ " + nd(v / SM_2022, 1) + " salários mínimos)", esc: "raiz", sem: "sem dado de renda do IBGE para este contorno" },
   equip:  { nome: "Equipamentos públicos", curto: "equipamentos", get: (m) => nEq(m) || null, fmt: (v) => nf(v) + (v === 1 ? " equipamento" : " equipamentos"), esc: "raiz", sem: "nenhum equipamento do diretório ligado" },
   eqkm:   { nome: "Equipamentos por km²", curto: "equipamentos por km²", get: (m) => (nEq(m) ? nEq(m) / m.areaKm2 : null), fmt: (v) => nd(v, 1) + " por km²", esc: "raiz", sem: "nenhum equipamento do diretório ligado" },
+  vias:   { nome: "Vias principais (km de pista, OpenStreetMap)", curto: "km de vias principais", get: (m) => m.viasKm || null, fmt: (v) => nd(v, 1) + " km de pista", esc: "raiz", sem: "nenhuma via principal mapeada dentro do contorno (o export só traz tronco, primária e secundária)" },
+  viaskm2:{ nome: "Vias principais por km² (OpenStreetMap)", curto: "km de via por km²", get: (m) => m.viasKm2 || null, fmt: (v) => nd(v, 1) + " km de pista por km²", esc: "raiz", sem: "nenhuma via principal mapeada dentro do contorno" },
+  verde:  { nome: "% da área em parques e praças (OpenStreetMap)", curto: "% em parques e praças", get: (m) => m.verde || null, fmt: (v) => nd(v, 1) + "% da área", esc: "raiz", sem: "nenhum parque ou praça mapeado no OpenStreetMap (não quer dizer que não exista)" },
+  lagos:  { nome: "% da área em água: rios largos, lagos e açudes (OpenStreetMap)", curto: "% em água", get: (m) => m.lagos || null, fmt: (v) => nd(v, 1) + "% da área", esc: "raiz", sem: "nenhuma lâmina de água mapeada dentro do contorno" },
+  igara:  { nome: "Rios e igarapés (km, OpenStreetMap)", curto: "km de rios e igarapés", get: (m) => m.riosKm || null, fmt: (v) => nd(v, 1) + " km de curso d'água", esc: "raiz", sem: "nenhum rio ou igarapé mapeado dentro do contorno" },
   razao:  { nome: "Meus dados por equipamento", curto: "dados por equipamento", get: (m) => (m.meus != null && nEq(m) ? m.meus / nEq(m) : null), fmt: (v) => fmtNum(v) + " por equipamento", esc: "raiz", sem: "sem valor na tabela ou sem equipamento no bairro" },
   meus:   { nome: "Meus dados", curto: "meus dados", get: (m) => m.meus, fmt: (v) => fmtNum(v) + (TAB.sufixo || ""), esc: "meus", sem: "sem valor na tabela" }
 };
@@ -763,7 +777,7 @@ M.forEach((m) => { m.g = geometria(m); });
 let gl = null, GLOK = false, PG = {}, FB = null, GQ = null, RAIO = null, PC = [0, 0];
 const VS_CORPO = "attribute vec3 a_p; attribute vec3 a_n; uniform mat4 u_vp; uniform float u_h; uniform float u_bias; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
   + "void main() { float z = a_p.z * u_h + a_p.z * u_bias; v_w = vec3(a_p.xy, z); v_n = a_n; v_z = a_p.z; gl_Position = u_vp * vec4(v_w, 1.0); }";
-const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; uniform float u_dim; uniform float u_glow; uniform float u_modo; uniform vec3 u_idc; uniform float u_holo; uniform float u_t; uniform float u_dist; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
+const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; uniform float u_dim; uniform float u_glow; uniform float u_modo; uniform vec3 u_idc; uniform float u_holo; uniform float u_t; uniform float u_dist; uniform sampler2D u_fis; uniform vec3 u_fbox; uniform float u_fon; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
   + "void main() {\n"
   + "  if (u_modo > 0.5) { gl_FragColor = vec4(u_idc, 1.0); return; }\n"
   + "  vec3 N = normalize(v_n), V = normalize(u_eye - v_w);\n"
@@ -788,6 +802,10 @@ const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; unif
   + "  float spec = pow(max(dot(N, Hh), 0.0), 40.0) * (0.05 + 0.10 * topo);\n"
   + "  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);\n"
   + "  c += vec3(0.70, 0.92, 0.82) * fres * 0.10 + spec + u_glow * vec3(1.0, 0.96, 0.86) * 0.26;\n"
+  + "  vec2 fuv = vec2((v_w.x - u_fbox.x) / u_fbox.z, (u_fbox.y - v_w.y) / u_fbox.z);\n"      // mapa físico (vias, água, parques) pintado no topo
+  + "  vec4 ft = texture2D(u_fis, fuv);\n"
+  + "  float fm = topo * step(0.0, fuv.x) * step(fuv.x, 1.0) * step(0.0, fuv.y) * step(fuv.y, 1.0);\n"
+  + "  c = c * (1.0 - ft.a * u_fon * fm) + ft.rgb * u_fon * fm * (0.80 + 0.20 * lam);\n"
   + "  c *= u_dim;\n"
   + "  float de = length(u_eye - v_w);\n"
   + "  float neb = smoothstep(1.15 * u_dist, 3.0 * u_dist, de) * 0.55;\n"                  // névoa de distância: o fundo da cidade esmaece
@@ -795,7 +813,7 @@ const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; unif
   + "  gl_FragColor = vec4(c, 1.0);\n"
   + "}";
 const VS_CHAO = "attribute vec3 a_p; uniform mat4 u_vp; varying vec2 v_xy; void main() { v_xy = a_p.xy; gl_Position = u_vp * vec4(a_p.xy, -0.012, 1.0); }";
-const FS_CHAO = "uniform vec2 u_c; uniform float u_px; uniform float u_aneis; uniform vec3 u_eye; uniform float u_dist; uniform float u_holo; uniform float u_t; uniform float u_raio; uniform vec2 u_pc; varying vec2 v_xy;\n"
+const FS_CHAO = "uniform vec2 u_c; uniform float u_px; uniform float u_aneis; uniform vec3 u_eye; uniform float u_dist; uniform float u_holo; uniform float u_t; uniform float u_raio; uniform vec2 u_pc; uniform sampler2D u_fis; uniform vec3 u_fbox; uniform float u_fon; varying vec2 v_xy;\n"
   + "void main() {\n"
   + "  float r = length(v_xy);\n"
   + "  vec3 col = mix(vec3(0.070, 0.128, 0.104), vec3(0.030, 0.058, 0.046), smoothstep(0.0, 17.0, r));\n"
@@ -813,6 +831,10 @@ const FS_CHAO = "uniform vec2 u_c; uniform float u_px; uniform float u_aneis; un
   + "  float borda = (1.0 - smoothstep(u_px * 0.8, u_px * 2.6, abs(dc - u_raio))) * 0.7;\n"
   + "  col = mix(col, vec3(0.090, 0.160, 0.125) * (1.0 - 0.35 * dc / u_raio), placa * 0.85);\n"
   + "  col += vec3(0.32, 0.70, 0.52) * borda * 0.8 + vec3(0.04, 0.09, 0.07) * (1.0 - smoothstep(0.0, u_raio * 1.25, dc));\n"
+  + "  vec2 fuv = vec2((v_xy.x - u_fbox.x) / u_fbox.z, (u_fbox.y - v_xy.y) / u_fbox.z);\n"      // mapa físico também no chão, fora dos bairros
+  + "  vec4 ft = texture2D(u_fis, fuv);\n"
+  + "  float fm = step(0.0, fuv.x) * step(fuv.x, 1.0) * step(0.0, fuv.y) * step(fuv.y, 1.0);\n"
+  + "  col = col * (1.0 - ft.a * u_fon * fm * 0.9) + ft.rgb * u_fon * fm * 0.72;\n"
   + "  alfa *= 1.0 - smoothstep(2.6 * u_dist, 4.5 * u_dist, de);\n"
   + "  if (u_holo > 0.5) {\n"
   + "    vec3 cy = vec3(0.16, 0.86, 1.0);\n"
@@ -843,18 +865,89 @@ function programa(vs, fs, attrs, unifs) {
   const o = { p: p, u: {} }; unifs.forEach((n) => { o.u[n] = gl.getUniformLocation(p, n); }); return o;
 }
 function buf(alvo, dados) { const b = gl.createBuffer(); gl.bindBuffer(alvo, b); gl.bufferData(alvo, dados, gl.STATIC_DRAW); return b; }
+// ------------------------------------------------------------------ mapa físico: vias, rios e lagos, parques (OpenStreetMap, ODbL)
+// Pintado numa textura (canvas 2D) que o 3D lê no topo de cada bairro e no chão: assim a via, o rio e o parque ficam colados no bairro, na altura que ele tiver.
+// O export traz só vias de 3 classes (tronco, primária, secundária): rua de bairro não aparece. Nada aqui é dado de pessoa ou de família.
+const FIS = DADOS.fisico || null, FISON = { vias: true, rios: true, parques: true };
+let TEXFIS = null, FISCAN = null, FISBOX = [0, 0, 1], FISOK = false;
+const fisAtivo = () => FISOK && (FISON.vias || FISON.rios || FISON.parques) && !holo;
+function unifFis(u, modoId) {
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, TEXFIS); gl.uniform1i(u.u_fis, 0);
+  gl.uniform3f(u.u_fbox, FISBOX[0], FISBOX[1], FISBOX[2]); gl.uniform1f(u.u_fon, !modoId && fisAtivo() ? 1 : 0);
+}
+function pintaFis() {
+  const S = FISCAN.width, g = FISCAN.getContext("2d"), lado = FISBOX[2], k = S / lado, mpp = 1000 / k, KMP = FIS.km;
+  const X = (v) => ((v - FIS.c[0]) * KMP - FISBOX[0]) * k, Y = (v) => (FISBOX[1] + (v - FIS.c[1]) * KMP) * k;
+  const larg = (m, minimo) => Math.max(minimo, m / mpp);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S); g.lineJoin = "round"; g.lineCap = "round";
+  const traco = (a) => { for (let i = 0; i + 1 < a.length; i += 2) { if (i) g.lineTo(X(a[i]), Y(a[i + 1])); else g.moveTo(X(a[i]), Y(a[i + 1])); } };
+  const poli = (aneis) => { g.beginPath(); aneis.forEach((a) => { traco(a); g.closePath(); }); };
+  if (FISON.parques) FIS.p.forEach((q) => { poli(q[1]); g.fillStyle = "rgba(86,196,118,0.58)"; g.fill("evenodd"); g.strokeStyle = "rgba(160,235,180,0.75)"; g.lineWidth = larg(4, 1); g.stroke(); });
+  if (FISON.rios) {
+    FIS.a.forEach((aneis) => { poli(aneis); g.fillStyle = "rgba(70,150,255,0.88)"; g.fill("evenodd"); g.strokeStyle = "rgba(150,205,255,0.9)"; g.lineWidth = larg(3, 1); g.stroke(); });
+    FIS.r.forEach((r) => { g.beginPath(); traco(r[3]); g.strokeStyle = r[1] ? "rgba(120,185,255,0.42)" : "rgba(104,176,255,0.92)"; g.lineWidth = r[0] === "r" ? larg(20, 2.2) : larg(7, 1.25); g.setLineDash(r[1] ? [4, 3] : []); g.stroke(); });
+    g.setLineDash([]);
+  }
+  if (FISON.vias) {
+    const COR = ["#ffb347", "#ffe08a", "#ffffff"], LM = [30, 24, 17], LP = [3.4, 2.8, 2.1];
+    const lista = FIS.v.filter((v) => !v[2]);
+    [2, 1, 0].forEach((cl) => lista.forEach((v) => { if (v[0] !== cl) return; g.beginPath(); traco(v[4]); g.strokeStyle = "rgba(8,16,13,0.62)"; g.lineWidth = larg(LM[cl], LP[cl]) + 1.6; g.stroke(); }));
+    [2, 1, 0].forEach((cl) => lista.forEach((v) => { if (v[0] !== cl) return; g.beginPath(); traco(v[4]); g.strokeStyle = COR[cl]; g.lineWidth = larg(LM[cl], LP[cl]); g.stroke(); }));
+    lista.forEach((v) => { if (!v[1]) return; g.beginPath(); traco(v[4]); g.strokeStyle = "rgba(8,16,13,0.9)"; g.lineWidth = larg(LM[v[0]], LP[v[0]]) + 3.2; g.stroke(); g.strokeStyle = "#fff4cf"; g.lineWidth = larg(LM[v[0]], LP[v[0]]) + 0.6; g.stroke(); });   // ponte e viaduto: realçados
+  }
+}
+function sobeTexFis() {
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, TEXFIS);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, FISCAN); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+}
+function atualizaFis() { if (!FISOK) return; try { pintaFis(); sobeTexFis(); } catch (e) { FISOK = false; } sujo = true; }
+function iniciaTexFis() {
+  FISOK = false;
+  try {
+    if (!FIS) return;
+    const toque = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches), S = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), toque ? 2048 : 4096);
+    if (S < 1024) return;
+    const meio = FIS.caixa, lado = Math.max(meio[2] - meio[0], meio[3] - meio[1]) * FIS.km;              // quadrado que cobre a cidade e uma margem
+    FISBOX = [-lado / 2, lado / 2, lado];
+    FISCAN = document.createElement("canvas"); FISCAN.width = FISCAN.height = S;
+    TEXFIS = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, TEXFIS);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const an = gl.getExtension("EXT_texture_filter_anisotropic");
+    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    FISOK = true; atualizaFis();
+  } catch (e) { FISOK = false; } finally { marcaBotoesFis(); }
+}
+const BTN_FIS = [["vias", "bVias"], ["rios", "bRios"], ["parques", "bParques"]];
+function marcaBotoesFis() {                                                         // sem os dados ou sem textura, os botões ficam desligados em vez de fingir que fazem algo
+  BTN_FIS.forEach(([k, id]) => {
+    const b = $(id); if (!b) return;
+    b.disabled = !FISOK; b.classList.toggle("on", FISOK && FISON[k]); b.setAttribute("aria-pressed", String(FISOK && FISON[k]));
+    if (!FISOK) b.title = "Sem os dados do mapa físico ou sem textura WebGL neste aparelho";
+  });
+}
+function ligarFis() {
+  BTN_FIS.forEach(([k, id]) => {
+    const b = $(id); if (!b) return;
+    b.addEventListener("click", () => { if (!FISOK) return; FISON[k] = !FISON[k]; b.classList.toggle("on", FISON[k]); b.setAttribute("aria-pressed", FISON[k]); atualizaFis(); });
+  });
+}
+
 function iniciaGL() {
   try {
     const op = { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, powerPreference: "high-performance" };
     gl = cv.getContext("webgl", op) || cv.getContext("experimental-webgl", op);
     if (!gl) throw new Error("sem WebGL");
-    PG.corpo = programa(VS_CORPO, FS_CORPO, ["a_p", "a_n"], ["u_vp", "u_h", "u_bias", "u_col", "u_L", "u_eye", "u_dim", "u_glow", "u_modo", "u_idc", "u_holo", "u_t", "u_dist"]);
-    PG.chao = programa(VS_CHAO, FS_CHAO, ["a_p"], ["u_vp", "u_c", "u_px", "u_aneis", "u_eye", "u_dist", "u_holo", "u_t", "u_raio", "u_pc"]);
+    PG.corpo = programa(VS_CORPO, FS_CORPO, ["a_p", "a_n"], ["u_vp", "u_h", "u_bias", "u_col", "u_L", "u_eye", "u_dim", "u_glow", "u_modo", "u_idc", "u_holo", "u_t", "u_dist", "u_fis", "u_fbox", "u_fon"]);
+    PG.chao = programa(VS_CHAO, FS_CHAO, ["a_p"], ["u_vp", "u_c", "u_px", "u_aneis", "u_eye", "u_dist", "u_holo", "u_t", "u_raio", "u_pc", "u_fis", "u_fbox", "u_fon"]);
     PG.sombra = programa(VS_SOMBRA, FS_SOMBRA, ["a_p"], ["u_vp", "u_off"]);
     PG.fita = programa(VS_FITA, FS_FITA, ["a_p", "a_o"], ["u_vp", "u_h", "u_w", "u_bias", "u_c"]);
     M.forEach((m) => { m.g.vb = buf(gl.ARRAY_BUFFER, m.g.v); m.g.ib = buf(gl.ELEMENT_ARRAY_BUFFER, m.g.i); m.g.rb = buf(gl.ARRAY_BUFFER, m.g.r); m.g.rib = buf(gl.ELEMENT_ARRAY_BUFFER, m.g.ri); });
     const Q = 90; GQ = buf(gl.ARRAY_BUFFER, new Float32Array([-Q, -Q, 0, Q, -Q, 0, Q, Q, 0, -Q, -Q, 0, Q, Q, 0, -Q, Q, 0]));
     gl.enableVertexAttribArray(0);
+    iniciaTexFis();
     GLOK = true; $("semgl").style.display = "none";
   } catch (e) {
     GLOK = false; gl = null; $("semgl").style.display = "block";
@@ -938,7 +1031,7 @@ function estadoCorpo(modoId) {
 }
 function desenhaCorpos(modoId) {
   estadoCorpo(modoId); gl.disable(gl.BLEND);
-  const u = PG.corpo.u;
+  const u = PG.corpo.u; unifFis(u, modoId);
   M.forEach((m, i) => {
     gl.bindBuffer(gl.ARRAY_BUFFER, m.g.vb); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.g.ib);
@@ -958,7 +1051,7 @@ function desenhaChaoGL() {
     M.forEach((m) => m.partesP.forEach((p0) => p0.forEach((p) => { RAIO = Math.max(RAIO, Math.hypot(p[0] - PC[0], p[1] - PC[1])); }))); RAIO += 0.7;
   }
   gl.uniform2f(u.u_pc, PC[0], PC[1]);
-  gl.uniform1f(u.u_raio, RAIO);
+  gl.uniform1f(u.u_raio, RAIO); unifFis(u, false);
   gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.bindBuffer(gl.ARRAY_BUFFER, GQ); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
@@ -1292,6 +1385,7 @@ function ligarHolo(on) {
 }
 ligar("bHolo", () => ligarHolo());
 window.addEventListener("keydown", (e) => { if ((e.key === "h" || e.key === "H") && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) ligarHolo(); });
+ligarFis();
 ligar("bAneis", (b) => { aneis = !aneis; b.classList.toggle("on", aneis); b.setAttribute("aria-pressed", aneis); sujo = true; legenda(); });
 const VISTAS = [{ nome: "inclinada", pitch: PITCH0 }, { nome: "de cima", pitch: 1.5 }, { nome: "de lado", pitch: 0.3 }];
 ligar("bVista", (b) => { vista = (vista + 1) % VISTAS.length; b.textContent = "Vista: " + VISTAS[vista].nome; mexeu = true; alvoCam = { tx: cam.tx, ty: cam.ty, dist: cam.dist, pitch: VISTAS[vista].pitch }; });
@@ -1311,7 +1405,7 @@ function salvarImagem() {
   c.fillStyle = "#f3f6f0"; c.font = "700 " + Math.round(17 * DPR) + "px " + FONTE_CV; c.fillText("Boa Vista 3D · " + (DEST.ativo ? "Destaque: " + DEST.termos.map((t) => t.rot).join(", ") : k.nome) + (selecionado ? " · " + selecionado.nome : ""), 16 * DPR, topo / 2);
   c.fillStyle = "#b1c3b8"; c.font = Math.round(10.5 * DPR) + "px " + FONTE_CV;
   c.fillText(DEST.ativo ? "Bairros acesos têm ao menos uma unidade do tipo buscado (cor = tipo; altura = quantidade). Cinza: nenhuma unidade ligada, o diretório não é completo." : TERR_IDS.includes(metrica) ? "Cor = " + terrDe(metrica).nome.toLowerCase() + " (lista do diretório do Argo SUAS; confirme com o órgão); a altura é igual em todos os bairros." : metrica === "zona" ? "Cor = zona histórica (Plano Diretor de 1991, tabela do Censo 2000); a altura é igual em todos os bairros." : "Altura e cor: " + k.fmt(mn) + " (menor) a " + k.fmt(mx) + " (maior). Altura exagerada para comparar; não é relevo. Cinza: sem valor, não é zero.", 16 * DPR, topo + sh + rod * 0.32);
-  c.fillText("Contornos: OpenStreetMap (ODbL), simplificados, não são o limite oficial. População: Censo 2022 (IBGE). Equipamentos: diretório público do Paulus (incompleto). Só totais por bairro.", 16 * DPR, topo + sh + rod * 0.7);
+  c.fillText("Contornos" + (fisAtivo() ? ", vias, rios e parques" : "") + ": OpenStreetMap (ODbL), simplificados, não são o limite oficial. População: Censo 2022 (IBGE). Equipamentos: diretório público do Paulus (incompleto). Só totais por bairro.", 16 * DPR, topo + sh + rod * 0.7);
   if (!DEST.ativo && !ehCat(metrica) && o.width > 640 * DPR) {                                      // barra de cor na imagem, com os extremos
     const d = dominioEscala(metrica), gw = 190 * DPR, gx = o.width - gw - 16 * DPR, gy = topo / 2 - 9 * DPR, g = c.createLinearGradient(gx, 0, gx + gw, 0);
     PALETA.forEach((p, i) => g.addColorStop(i / (PALETA.length - 1), "rgb(" + p.join(",") + ")")); c.fillStyle = g; c.fillRect(gx, gy, gw, 9 * DPR);
@@ -1331,6 +1425,7 @@ function semTxt(k) {
     : k === "haeq" ? "sem dado do IBGE ou sem equipamento do diretório (não é zero)"
     : k === "meus" || k === "razao" ? "sem valor na tabela (ou sem equipamento no bairro)"
     : k === "equip" || k === "eqkm" ? "nenhum equipamento do diretório ligado (o diretório não é completo)"
+    : ["vias", "viaskm2", "verde", "lagos", "igara"].includes(k) ? METRICAS[k].sem + " (não é zero: o OpenStreetMap é incompleto)"
     : "sem lugar mapeado (não é zero de serviço)";
 }
 function textoTick(k, v) {                                                          // número curto para a régua da legenda
@@ -1537,7 +1632,10 @@ function htmlFicha() {
     + (m.rdep != null ? dado("Dependentes (0 a 14 e 60+) por 100 de 15 a 59", nd(m.rdep, 0), true) : "") + (m.zona ? dado("Zona (divisão histórica, Censo 2000)", esc(m.zona), true) : "")
     + TERR.map((c) => dado(esc(c.nome), m.terr && m.terr[c.id] ? esc(c.itens[m.terr[c.id] - 1].nome) : "não consta na lista", true)).join("");
   h += (m.renda != null ? dado("Renda média do responsável (Censo 2022)", fmtRs(m.renda) + " · ≈ " + nd(m.renda / SM_2022, 1) + " SM") + dado("Renda mediana do responsável", fmtRs(m.rendaMed) + " · ≈ " + nd(m.rendaMed / SM_2022, 1) + " SM") + dado("Responsáveis com rendimento", nf(m.respRenda)) : dado("Renda do responsável (Censo 2022)", "sem dado para este contorno", true));
+  h += m.fis ? dado("Vias principais (km de pista)", m.viasKm ? nd(m.viasKm, 1) + " km · " + nd(m.viasKm2, 1) + " por km²" : "nenhuma mapeada", true) + dado("Rios e igarapés", m.riosKm ? nd(m.riosKm, 1) + " km" : "nenhum mapeado")
+    + dado("Parques e praças", m.verde ? nd(m.verde, 1) + "%" : "nenhum mapeado") + dado("Água (lagos, açudes, rio largo)", m.lagos ? nd(m.lagos, 1) + "%" : "nenhuma mapeada") : "";
   h += "</div>";
+  if (m.fis) h += '<div class="nota">Vias, rios e parques: OpenStreetMap (ODbL), medidos no desenho do mapa. O arquivo traz só vias de tronco, primária e secundária (rua de bairro não aparece), a pista dupla conta duas vezes e parque ou açude que ninguém mapeou não conta. Serve para comparar bairros, não é cadastro oficial.</div>';
   if (v != null && !ehCat(metrica) && !["meus", "razao"].includes(metrica)) { const vs = M.map((x) => k.get(x)).filter((x) => x != null), pos = vs.filter((x) => x > v).length + 1; h += '<div class="nota">' + pos + "º de " + vs.length + " bairros com valor em «" + esc(k.curto) + "» (1º = maior).</div>"; }
   if (m.areaIbge != null) { const q = m.areaKm2 / m.areaIbge; if (q < 0.8 || q > 1.25) h += '<div class="nota">Atenção: o contorno deste mapa (OpenStreetMap) tem ' + nd(m.areaKm2, 1) + " km², e o bairro do IBGE tem " + nd(m.areaIbge, 1) + " km². Os contornos não coincidem, então a altura no mapa e o desenho podem não representar o limite oficial. Os moradores são os do bairro do IBGE, e os habitantes por km² usam a área do IBGE.</div>"; }
   if (m.pop != null && m.raca) {                                                  // confere o IBGE embutido: moradores x soma por cor ou raça
