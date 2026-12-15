@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { MAPA_BAIRROS_GEO } from '../shared/mapa-bairros-geo.mjs';
 import { MAPA_BAIRROS } from '../shared/mapa-bairros.mjs';
+import { MAPA_FISICO } from '../shared/mapa-bairros-fisico.mjs';
 import { DIRETORIO_BOA_VISTA as DIRETORIO_COMPLETO } from '../shared/diretorio-boa-vista.mjs';
 import { ehPainelDeAtendimento } from '../shared/resposta-local.mjs';
 import { territoriosCT } from '../shared/territorio-ct.mjs';
@@ -216,6 +217,7 @@ export function montarDados(base) {
     e.t += v.t; Object.entries(v.c).forEach(([k, n]) => { e.c[k] = (e.c[k] || 0) + n; });
     lugares[i] = e; ligados += v.t;
   });
+  const fisB = fisicoPorBairro(geo);
   const bairros = geo.map((b, i) => {
     const partes = b.p.map((p) => {
       const pts = pares(p[0]).map(([x, y]) => [+((x - cx) * KM).toFixed(3), +(-(y - cy) * KM).toFixed(3)]);
@@ -229,6 +231,7 @@ export function montarDados(base) {
     if (b.a && b.a.length) o.al = b.a;                      // outras grafias, para ligar a tabela do usuário pelo nome
     const nota = base.notas[b.n]; if (nota) o.nota = nota;
     if (zonaDe[i]) o.zona = zonaDe[i];
+    if (fisB[i]) o.fis = [fisB[i].viasKm, fisB[i].riosKm, fisB[i].verde, fisB[i].agua];   // km de via, km de rio, % parque, % água (OpenStreetMap)
     const tt = {}; for (const id of Object.keys(terr.por)) if (terr.por[id][i]) tt[id] = terr.por[id][i];
     if (Object.keys(tt).length) o.terr = tt;                  // índice (1, 2, 3...) do território de cada camada em que o bairro consta
     return o;
@@ -239,8 +242,52 @@ export function montarDados(base) {
   return {
     v: 1, territorios: terr.camadas, fonte: base.fonte, dataLugares: MAPA_BAIRROS.data, cidade: base.cidade, categorias: Object.keys(MAPA_BAIRROS.categorias), totalLugares: MAPA_BAIRROS.total,
     ligados, soltos, semContorno: semContorno.sort((a, b) => b.t - a.t), foraDoQuadro: fora,
-    eqCats: EQ_CATS, eqGrupos: EQ_GRUPOS, eqPaineis: PAINEIS_ATENDIMENTO.map((e) => [e.nome, enderecoCurto(e), String(e.bairro || '').trim()]), eqTotal: DIRETORIO_BOA_VISTA.length, eqLigados: eq.reduce((n, l) => n + l.length, 0), eqSem, zonas, bairros
+    eqCats: EQ_CATS, eqGrupos: EQ_GRUPOS, eqPaineis: PAINEIS_ATENDIMENTO.map((e) => [e.nome, enderecoCurto(e), String(e.bairro || '').trim()]), eqTotal: DIRETORIO_BOA_VISTA.length, eqLigados: eq.reduce((n, l) => n + l.length, 0), eqSem, zonas, bairros,
+    fisico: { fonte: MAPA_FISICO.fonte, lido: MAPA_FISICO.lido, c: [cx, cy], km: KM, caixa: [x0 - 2500, y0 - 2500, x1 + 2500, y1 + 2500], v: MAPA_FISICO.vias.map((x) => [x.c, x.b ? 1 : 0, x.t ? 1 : 0, x.n || '', x.p]), r: MAPA_FISICO.rios.map((x) => [x.k, x.t ? 1 : 0, x.n || '', x.p]), a: MAPA_FISICO.aguas.map((x) => x.p), p: MAPA_FISICO.parques.map((x) => [x.n || '', x.p]) }
   };
+}
+
+// ------------------------------------------------------------------ camada física (vias principais, rios, lagos e parques do OpenStreetMap)
+// Estatística por bairro medida no próprio desenho: comprimento de via e de rio que cai dentro do contorno, e % da área do contorno coberta por parque ou água
+// (amostra em grade de ~28 m). Só vale para o que o export do OpenStreetMap traz (vias de 3 classes; rua de bairro não está nele).
+// Bairro que sai da área do export, ou que fica longe do quadro da cidade, fica SEM número (null): nunca vira zero.
+const EXPORT_X = [-9999, 47117];   // área coberta pelo export (plano do mapa); a leitura certa é feita pelo gerador, aqui só protege contra bairro de fora
+function anelContem(a, x, y) {
+  let c = false;
+  for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) {
+    if ((a[i + 1] > y) !== (a[j + 1] > y) && x < (a[j] - a[i]) * (y - a[i + 1]) / (a[j + 1] - a[i + 1]) + a[i]) c = !c;
+  }
+  return c;
+}
+const poligonoContem = (aneis, x, y) => anelContem(aneis[0], x, y) && !aneis.slice(1).some((h) => anelContem(h, x, y));
+function caixaDe(a) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < a.length; i += 2) { x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]); y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]); } return [x0, y0, x1, y1]; }
+function indice(polis) { return polis.map((aneis) => ({ aneis, c: caixaDe(aneis[0]) })); }
+const dentroDeAlgum = (ind, x, y) => ind.some((q) => x >= q.c[0] && x <= q.c[2] && y >= q.c[1] && y <= q.c[3] && poligonoContem(q.aneis, x, y));
+
+export function fisicoPorBairro(geo, fis = MAPA_FISICO) {
+  const bs = geo.map((b) => ({ partes: indice(b.p), caixa: caixaDe(b.p.flatMap((pt) => pt[0])), longe: !!b.f }));
+  const noBairro = (i, x, y) => bs[i].partes.some((q) => x >= q.c[0] && x <= q.c[2] && y >= q.c[1] && y <= q.c[3] && poligonoContem(q.aneis, x, y));
+  const acha = (x, y) => { for (let i = 0; i < bs.length; i++) { const c = bs[i].caixa; if (x >= c[0] && x <= c[2] && y >= c[1] && y <= c[3] && noBairro(i, x, y)) return i; } return -1; };
+  const vias = new Array(bs.length).fill(0), rios = new Array(bs.length).fill(0);
+  const ao_longo = (linhas, acc) => linhas.forEach((l) => {
+    for (let k = 0; k + 3 < l.p.length; k += 2) {
+      const ax = l.p[k], ay = l.p[k + 1], bx = l.p[k + 2], by = l.p[k + 3], len = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(len / 5)), passo = len / n;
+      for (let u = 0; u < n; u++) { const t = (u + 0.5) / n, i = acha(ax + (bx - ax) * t, ay + (by - ay) * t); if (i >= 0) acc[i] += passo * KM; }
+    }
+  });
+  ao_longo(fis.vias.filter((v) => !v.t), vias);       // via em túnel ou bueiro não entra na medida
+  ao_longo(fis.rios, rios);
+  const parques = indice(fis.parques.map((p) => p.p)), aguas = indice(fis.aguas.map((p) => p.p));
+  return bs.map((b, i) => {
+    const c = b.caixa;
+    if (b.longe || c[0] < EXPORT_X[0] || c[2] > EXPORT_X[1]) return null;
+    let n = 0, v = 0, a = 0; const G = 25;
+    for (let y = Math.ceil(c[1] / G) * G; y <= c[3]; y += G) for (let x = Math.ceil(c[0] / G) * G; x <= c[2]; x += G) {
+      if (!noBairro(i, x, y)) continue; n++;
+      if (dentroDeAlgum(parques, x, y)) v++; if (dentroDeAlgum(aguas, x, y)) a++;
+    }
+    return { viasKm: +vias[i].toFixed(2), riosKm: +rios[i].toFixed(2), verde: n ? +(100 * v / n).toFixed(2) : 0, agua: n ? +(100 * a / n).toFixed(2) : 0 };
+  });
 }
 
 // ------------------------------------------------------------------ ordens em português (caixa "Ordem" e IA do Paulus)
