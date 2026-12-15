@@ -107,6 +107,12 @@
   .dica-rodape { position: fixed; left: 12px; bottom: 12px; z-index: 14; padding: 8px 12px; font-size: .68rem; color: var(--muted); max-width: 300px; line-height: 1.4; }
   button.btn:disabled { opacity: .4; cursor: default; }
   @media (max-width: 820px) { .dica-rodape { display: none; } .controles .ex input { width: 70px; } }
+  .campo { display: block; margin: 8px 0 0; font-size: .74rem; color: var(--muted); }
+  .campo input { display: block; width: 100%; margin-top: 3px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.18); border-radius: 9px; padding: 7px 9px; color: var(--text); font: inherit; font-size: .82rem; color-scheme: dark; }
+  .campo input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .rev-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .sit { font-weight: 700; font-size: .95rem; margin: 6px 0 2px; }
+  .sit.ok { color: var(--emerald); } .sit.aviso { color: var(--gold); } .sit.venc { color: var(--rose); }
 </style>
 </head>
 <body>
@@ -119,7 +125,7 @@
     <button class="btn" data-modo="raiox" aria-pressed="false">Raio-X</button>
     <button class="btn" data-modo="holo" aria-pressed="false">Holograma</button>
     <label class="ex">Explodir <input id="ex" type="range" min="0" max="100" value="0" aria-label="Explodir as peças"></label>
-    <button class="btn on" id="bTanque" aria-pressed="true">Tanque vermelho</button>
+    <button class="btn on" id="bTanque" aria-pressed="true" aria-label="Trocar a cor da moto: azul, preto, vermelho ou neutro">Cor: Azul</button>
     <button class="btn on" id="bRotulos" aria-pressed="true">Nomes</button>
     <button class="btn" id="bGirar" aria-pressed="false">Girar</button>
     <span class="rot">Vista</span><button class="btn" data-vista="tres">3/4</button><button class="btn" data-vista="dir">Direita</button><button class="btn" data-vista="esq">Esquerda</button><button class="btn" data-vista="frente">Frente</button><button class="btn" data-vista="tras">Traseira</button><button class="btn" data-vista="topo">Topo</button>
@@ -132,6 +138,7 @@
     <button class="aba" role="tab" id="aba-ficha" data-aba="ficha" aria-selected="true">Ficha</button>
     <button class="aba" role="tab" id="aba-pecas" data-aba="pecas" aria-selected="false">Peças</button>
     <button class="aba" role="tab" id="aba-licoes" data-aba="licoes" aria-selected="false">Lições</button>
+    <button class="aba" role="tab" id="aba-revisao" data-aba="revisao" aria-selected="false">Revisão</button>
     <button class="aba" role="tab" id="aba-desafio" data-aba="desafio" aria-selected="false">Desafio</button>
   </div>
   <div class="corpo" id="corpo" role="tabpanel" aria-live="polite"></div>
@@ -296,19 +303,19 @@ const mid2 = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 /* ---------- a moto: medidas em metros (x = frente, y = cima, z = direita da moto; a corrente fica do lado esquerdo, z negativo) ---------- */
 const WY = .30, FX = .67, RX = -.66, RAKE = .4538;
 const fk = (t) => [FX - Math.sin(RAKE) * t, WY + Math.cos(RAKE) * t]; // ponto do eixo do garfo, t = distância a partir do eixo da roda
-const C = { pneu: "#1c1f26", aro: "#b8c0d0", cubo: "#8f98aa", escuro: "#20242e", verm: "#d33a3a", aco: "#aeb7c7" };
+const C = { pneu: "#1c1f26", aro: "#2d313b", cubo: "#4a5160", escuro: "#20242e", verm: "#23262d", aco: "#444b5a" };
 
 function roda(idR, idD, x, frente) {
   const w = frente ? 1 : 1.38, R = frente ? .296 : .300, rw = frente ? .040 : .056;
   const tp = [[.212, .038], [.226, .048], [.262, .056], [R - .014, .046], [R, .024], [R, -.024], [R - .014, -.046], [.262, -.056], [.226, -.048], [.212, -.038]].map((q) => [q[0], q[1] * w]);
   add(idR, revolveLoop(tp, 64), [x, WY, 0], null, null, C.pneu, MAT.borracha);
-  add(idR, revolveLoop([[.196, rw + .003], [.216, rw + .003], [.216, rw - .004], [.205, rw - .008], [.205, -(rw - .008)], [.216, -(rw - .004)], [.216, -(rw + .003)], [.196, -(rw + .003)]], 56), [x, WY, 0], null, null, C.aro, MAT.cromo);
+  add(idR, revolveLoop([[.196, rw + .003], [.216, rw + .003], [.216, rw - .004], [.205, rw - .008], [.205, -(rw - .008)], [.216, -(rw - .004)], [.216, -(rw + .003)], [.196, -(rw + .003)]], 56), [x, WY, 0], null, null, C.aro, MAT.plastico);
   for (let k = 0; k < 5; k++) {
     const a0 = k * TAU / 5 + .35;
     [-1, 1].forEach((s) => {
       const a1 = a0 + s * .19, A = [Math.cos(a0) * .05, Math.sin(a0) * .05], B = [Math.cos(a1) * .206, Math.sin(a1) * .206];
       const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy);
-      add(idR, taper(L, .026, .016, .042, .016), [x + (A[0] + B[0]) / 2, WY + (A[1] + B[1]) / 2, 0], [0, 0, Math.atan2(dy, dx)], null, C.aco, MAT.metal);
+      add(idR, taper(L, .026, .016, .042, .016), [x + (A[0] + B[0]) / 2, WY + (A[1] + B[1]) / 2, 0], [0, 0, Math.atan2(dy, dx)], null, C.aco, MAT.plastico);
     });
   }
   add(idR, lathe([[.018, -.075], [.030, -.075], [.030, -.052], [.050, -.040], [.050, .040], [.030, .052], [.030, .075], [.018, .075]], 20), [x, WY, 0], [Z, 0, 0], null, C.cubo, MAT.metal);
@@ -389,19 +396,19 @@ function construir() {
   // motor
   add("motor", blob(.165, .115, .10, .5, .5, 32, 18), [0, .33, 0], null, null, null, MAT.metal);
   add("motor", blob(.09, .04, .075, .5, .5, 16, 8), [.0, .235, 0]);
-  add("motor", blob(.07, .09, .085, .5, .5, 16, 10), [-.13, .335, 0], null, null, "#6e778a");
-  add("motor", cyl(.062, .062, .045, 28), [.075, .36, -.105], [Z, 0, 0], null, "#7a8397", MAT.metal); add("motor", cyl(.038, .038, .052, 20), [.075, .36, -.105], [Z, 0, 0], null, "#4b5363", MAT.metal);
-  add("motor", cyl(.080, .080, .052, 32), [-.06, .34, .107], [Z, 0, 0], null, "#99a2b5", MAT.metal); add("motor", cyl(.03, .03, .06, 16), [-.06, .34, .107], [Z, 0, 0], null, "#5d6576", MAT.metal);
+  add("motor", blob(.07, .09, .085, .5, .5, 16, 10), [-.13, .335, 0], null, null, "#23262e");
+  add("motor", cyl(.062, .062, .045, 28), [.075, .36, -.105], [Z, 0, 0], null, "#2b2f39", MAT.plastico); add("motor", cyl(.038, .038, .052, 20), [.075, .36, -.105], [Z, 0, 0], null, "#4b5363", MAT.metal);
+  add("motor", cyl(.080, .080, .052, 32), [-.06, .34, .107], [Z, 0, 0], null, "#3a404d", MAT.plastico); add("motor", cyl(.03, .03, .06, 16), [-.06, .34, .107], [Z, 0, 0], null, "#5d6576", MAT.metal);
   for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; add("motor", cyl(.007, .007, .06, 6), [-.06 + Math.cos(a) * .065, .34 + Math.sin(a) * .065, .107], [Z, 0, 0], null, "#c3cbdb", MAT.cromo); }
   add("motor", cyl(.011, .011, .03, 8), [-.12, .395, .105], [Z, 0, 0], null, "#e3b341", MAT.plastico);
   add("motor", blob(.07, .05, .014, .5, .5, 14, 8), [-.17, .31, -.108], null, null, "#4b5363", MAT.metal);
   {
     const a = .20, d = [Math.sin(a), Math.cos(a), 0], S = [.035, .41, 0], at = (t) => [S[0] + d[0] * t, S[1] + d[1] * t, 0];
-    add("motor", cyl(.074, .074, .016, 26), at(.0), [0, 0, -a], null, "#6e778a", MAT.metal);
-    add("motor", cyl(.063, .063, .17, 24), at(.095), [0, 0, -a], null, "#59606f", MAT.metal);
-    for (let k = 0; k < 7; k++) add("motor", cyl(.084, .084, .0075, 28), at(.02 + k * .024), [0, 0, -a], null, "#8791a5", MAT.metal);
-    add("motor", blob(.105, .05, .082, .4, .4, 20, 10), at(.205), [0, 0, -a], null, "#7a8397", MAT.metal);
-    for (let k = 0; k < 3; k++) add("motor", cyl(.074, .074, .0065, 24), at(.17 + k * .02), [0, 0, -a], [1, 1, 1.0], "#8791a5", MAT.metal);
+    add("motor", cyl(.074, .074, .016, 26), at(.0), [0, 0, -a], null, "#23262e", MAT.plastico);
+    add("motor", cyl(.063, .063, .17, 24), at(.095), [0, 0, -a], null, "#1c1f26", MAT.plastico);
+    for (let k = 0; k < 7; k++) add("motor", cyl(.084, .084, .0075, 28), at(.02 + k * .024), [0, 0, -a], null, "#2e333e", MAT.plastico);
+    add("motor", blob(.105, .05, .082, .4, .4, 20, 10), at(.205), [0, 0, -a], null, "#262a33", MAT.plastico);
+    for (let k = 0; k < 3; k++) add("motor", cyl(.074, .074, .0065, 24), at(.17 + k * .02), [0, 0, -a], [1, 1, 1.0], "#2e333e", MAT.plastico);
     add("motor", blob(.09, .03, .07, .4, .4, 18, 8), at(.262), [0, 0, -a], null, "#9aa3b6", MAT.metal);
     const pf = at(.205); add("motor", cyl(.027, .027, .05, 14), [pf[0] + .1, pf[1] - .015, 0], [0, 0, -Z], null, "#8e949f", MAT.metal);
     add("motor", cyl(.022, .022, .09, 12), [.0, .62, 0], [0, 0, 1.2], null, "#2b2f3a", MAT.plastico);
@@ -419,9 +426,10 @@ function construir() {
   }
 
   // tanque, laterais e tampa
-  const SEC = [[.43, .865, .055, .05], [.36, .865, .12, .075], [.26, .865, .155, .08], [.14, .845, .16, .085], [.02, .83, .14, .075], [-.09, .81, .105, .06], [-.15, .795, .07, .04]];
+  const SEC = [[.45, .875, .06, .065], [.38, .885, .125, .105], [.26, .885, .16, .12], [.14, .865, .165, .12], [.02, .84, .14, .10], [-.09, .815, .105, .07], [-.15, .80, .07, .045]];
   add("tanque", sweep(curva(SEC.map((s) => [s[0], s[1], 0, s[3], s[2]]), 9), 56, { n: 2.6, ec: 7 }), null, null, null, null, MAT.tinta);
-  par((s) => add("tanque", sweep(curva([[.41, .80, s * .115, .075, .03], [.30, .735, s * .15, .095, .035], [.18, .685, s * .145, .085, .03], [.10, .66, s * .12, .045, .02]], 8), 28, { n: 2.4 }), null, null, null, null, MAT.tinta));
+  par((s) => add("tanque", sweep(curva([[.44, .80, s * .12, .10, .04], [.32, .74, s * .168, .125, .045], [.18, .70, s * .16, .11, .04], [.08, .67, s * .13, .06, .028]], 8), 28, { n: 2.4 }), null, null, null, null, MAT.tinta));
+  par((s) => add("tanque", blob(.15, .032, .018, .6, .6, 18, 8), [-.50, .792, s * .088], [0, 0, .10], null, null, MAT.tinta));
   add("tanque", cyl(.045, .048, .016, 22), [.21, .944, 0], null, null, "#20242e", MAT.cromo); add("tanque", cyl(.028, .028, .006, 16), [.21, .954, 0], null, null, "#8f98aa", MAT.cromo);
 
   // banco, rabeta e alça
@@ -441,9 +449,12 @@ function construir() {
   add("bateria", tubo([[-.04, .69, .03], [-.08, .72, .04], [-.12, .67, .03]], .004, 4, 6), null, null, null, "#d33a3a", MAT.borracha);
 
   // farol, painel, piscas, lanterna
-  add("farol", blob(.075, .08, .098, .5, .5, 36, 20), [.465, .915, 0], null, null, "#2c313c", MAT.plastico);
-  add("farol", blob(.05, .075, .092, .6, .9, 36, 20), [.52, .915, 0], null, null, "#b9c8e6", MAT.vidro);
-  add("farol", blob(.006, .01, .06, .7, 1, 10, 6), [.567, .955, 0], null, null, "#fff7d6", MAT.luz);
+  // farol angular (visual da família MT): carenagem escura, bico no alto, projetor e luzes diurnas em LED
+  add("farol", box(.12, .10, .20), [.47, .895, 0], null, null, "#171a20", MAT.plastico);
+  add("farol", box(.11, .03, .17), [.45, .965, 0], [0, 0, -.30], null, "#22262f", MAT.plastico);
+  add("farol", blob(.014, .046, .088, .5, .5, 18, 12), [.532, .893, 0], null, null, "#06080c", MAT.vidro);
+  add("farol", cyl(.03, .03, .010, 20), [.546, .893, 0], [0, 0, -Z], null, "#eef3ff", MAT.luz);
+  par((s) => add("farol", box(.008, .012, .06), [.538, .945, s * .06], null, null, "#f4f7ff", MAT.luz));
   add("farol", blob(.065, .04, .095, .4, .4, 28, 14), [.325, 1.02, 0], [0, 0, -.35], null, "#232733", MAT.plastico);
   add("farol", box(.07, .003, .09), [.317, 1.05, 0], [0, 0, -.35], null, "#9ed8ff", MAT.luz);
   par((s) => {
@@ -464,8 +475,8 @@ function construir() {
     add("guidao", blob(.03, .025, .04, .5, .5, 12, 8), [.345, .998, s * .185], null, null, "#2c303a", MAT.plastico);
     add("guidao", tubo([[.35, .99, s * .25], [.43, .985, s * .30], [.485, .965, s * .322]], .0065, 4, 6), null, null, null, "#c3cbdb", MAT.metal);
     add("guidao", tubo([[.335, 1.018, s * .245], [.31, 1.10, s * .30], [.29, 1.155, s * .335]], .006, 4, 6), null, null, null, "#20242e", MAT.plastico);
-    add("guidao", blob(.012, .042, .062, .8, .8, 24, 14), [.285, 1.17, s * .345], [0, 0, .2], null, "#20242e", MAT.plastico);
-    add("guidao", blob(.004, .036, .054, .9, .9, 24, 14), [.272, 1.17, s * .345], [0, 0, .2], null, "#b8c8e8", MAT.vidro);
+    add("guidao", blob(.010, .030, .046, .8, .8, 24, 14), [.285, 1.17, s * .345], [0, 0, .2], null, "#20242e", MAT.plastico);
+    add("guidao", blob(.004, .026, .040, .9, .9, 24, 14), [.274, 1.17, s * .345], [0, 0, .2], null, "#b8c8e8", MAT.vidro);
     add("guidao", blob(.045, .02, .02, .5, .5, 10, 6), [.355, .985, s * .09], null, null, "#2b2f3a", MAT.metal);
   });
   add("guidao", blob(.02, .022, .028, .5, .5, 10, 6), [.36, 1.02, .2], null, null, "#2c303a", MAT.plastico);
@@ -543,7 +554,10 @@ const TARGET = [0, .5, 0];
 let W = 0, H = 0, DPR = 1, vista = { cx: 0, cy: 0, f: 600 };
 const cam = { th: .9, ph: 1.3, dist: 3.1 }, CAM0 = { th: .9, ph: 1.3, dist: 3.1 };
 let alvoCam = null, ex = 0, exAlvo = 0, sujo = true;
-let modo = "solido", rotulos = window.innerWidth > 820, girar = false, tanqueRed = true;
+let modo = "solido", rotulos = window.innerWidth > 820, girar = false;
+/* cores da FZ15 ABS 2023 (Yamaha Brasil): azul Racing Blue, preto Midnight Black, vermelho Magma Red; "Neutro" é só cinza para destacar as outras peças */
+const CORES_MOTO = [{ n: "Azul", h: "#1f56c4" }, { n: "Preto", h: "#2a2d35" }, { n: "Vermelho", h: "#c4161c" }, { n: "Neutro", h: "#7f8aa0" }];
+let corMoto = 0;
 const sel = new Set(); let primaria = null, hover = null, jogoPeca = null;
 const calmo = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 let rotPos = [], visF = new Int32Array(0), visC = [], ordem = new Int32Array(0), nVis = 0, tAcum = 0;
@@ -562,7 +576,7 @@ window.addEventListener("resize", ajustar);
 
 function corRGB(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 const AMBAR = corRGB("#ffb347");
-function corDaPeca(it) { return it.cor || (it.id === "tanque" ? (tanqueRed ? "#c4161c" : "#7f8aa0") : porId(it.id).cor); }
+function corDaPeca(it) { return it.cor || (it.id === "tanque" ? CORES_MOTO[corMoto].h : porId(it.id).cor); }
 function mistura(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
 const L1 = vnorm([.52, .8, .6]), L2 = vnorm([-.7, .25, -.55]);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -675,7 +689,7 @@ function desenha() {
     const grupos = { ciano: new Path2D(), ambar: new Path2D(), verm: new Path2D() };
     for (let i = 0; i < ea.length; i++) {
       const a = ea[i], b = eb[i]; if (SZ[a] < .15 || SZ[b] < .15) continue;
-      const id = itens[EI[i]].id, g = sel.has(id) ? grupos.ambar : (id === "tanque" && tanqueRed ? grupos.verm : grupos.ciano);
+      const id = itens[EI[i]].id, g = sel.has(id) ? grupos.ambar : (id === "tanque" && corMoto < 3 ? grupos.verm : grupos.ciano);
       g.moveTo(SX[a], SY[a]); g.lineTo(SX[b], SY[b]);
     }
     const cores = { ciano: "56,225,255", ambar: "255,179,71", verm: "255,70,70" };
@@ -797,7 +811,7 @@ function liga(id, fn) { const b = $(id); b.addEventListener("click", () => { fn(
 const marca = (b, on) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); };
 marca(liga("bRotulos", (b) => { rotulos = !rotulos; marca(b, rotulos); sujo = true; }), rotulos);
 liga("bGirar", (b) => { girar = !girar; marca(b, girar); sujo = true; });
-marca(liga("bTanque", (b) => { tanqueRed = !tanqueRed; marca(b, tanqueRed); sujo = true; }), tanqueRed);
+liga("bTanque", (b) => { corMoto = (corMoto + 1) % CORES_MOTO.length; b.textContent = "Cor: " + CORES_MOTO[corMoto].n; marca(b, corMoto < 3); sujo = true; });
 liga("bRedef", () => { alvoCam = { th: CAM0.th, ph: CAM0.ph, dist: CAM0.dist }; exAlvo = 0; $("ex").value = 0; selecionar(null); });
 $("ex").addEventListener("input", (e) => { exAlvo = e.target.value / 100; sujo = true; });
 
@@ -830,9 +844,86 @@ function irParaAba(aba, manter) {
   if (aba === "ficha") { c.innerHTML = htmlFicha(); const l = $("limpaSel"); if (l) l.addEventListener("click", () => selecionar(null)); }
   else if (aba === "pecas") { c.innerHTML = htmlPecas(); c.querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", () => { selecionar(b.dataset.id === primaria ? null : b.dataset.id); irParaAba("ficha"); })); }
   else if (aba === "licoes") htmlLicoes(c);
+  else if (aba === "revisao") htmlRevisao(c);
   else if (aba === "desafio") htmlDesafio(c);
 }
 $("painel").addEventListener("dblclick", (e) => { if (e.target.closest(".abas") && window.innerWidth <= 820) $("painel").classList.toggle("baixo"); });
+
+/* ---------- aba Revisão: acompanhamento das revisões da moto (dados do dono; guardados só neste aparelho) ---------- */
+const REV_KM = 5000, REV_MESES = 6, REV_CHAVE = "fz15-revisao-v1";
+/* Tabela "Revisão a Preço Fixo" da Yamaha para a FZ15 2023 (yamaha-motor.com.br/servicos-revisoes?model=30094&year=2023), copiada da página pelo dono em 15/12/2026. A página vai só até 30.000 km; o valor da de 35.000 km não foi informado. */
+const REV_PRECOS = [
+  { km: 1000, m: 6, vista: 192, x6: 32, mo: true }, { km: 5000, m: 12, vista: 144, x6: 24, mo: true },
+  { km: 10000, m: 18, vista: 450, x6: 75 }, { km: 15000, m: 24, vista: 576, x6: 96 }, { km: 20000, m: 30, vista: 450, x6: 75 },
+  { km: 25000, m: 36, vista: 270, x6: 45 }, { km: 30000, m: 42, vista: 750, x6: 125 }
+];
+const revReais = (n) => "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+function revLer() {
+  const base = { feitas: 7, data: "", kmUlt: "", kmAtual: "" };
+  try { const j = JSON.parse(localStorage.getItem(REV_CHAVE) || "null"); if (j && typeof j === "object") return Object.assign(base, j); } catch (e) { /* sem armazenamento: usa o padrão */ }
+  return base;
+}
+function revGravar(d) { try { localStorage.setItem(REV_CHAVE, JSON.stringify(d)); } catch (e) { /* sem armazenamento: só vale nesta sessão */ } }
+function revSomaMeses(iso, n) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); if (!m) return null;
+  const y = +m[1], mo = +m[2] - 1, di = +m[3], alvo = new Date(y, mo + n, 1);
+  const ult = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+  return new Date(alvo.getFullYear(), alvo.getMonth(), Math.min(di, ult));
+}
+const revFmt = (d) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
+const revKm = (n) => Math.round(n).toLocaleString("pt-BR") + " km";
+function revCalcula(d) {
+  const r = { texto: [], nivel: "" };
+  const lim = revSomaMeses(d.data, REV_MESES);
+  const kmU = d.kmUlt === "" ? NaN : +d.kmUlt, kmA = d.kmAtual === "" ? NaN : +d.kmAtual;
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  let usoT = null, usoK = null;
+  if (lim) {
+    const ini = revSomaMeses(d.data, 0), total = lim - ini, gasto = hoje - ini;
+    usoT = Math.max(0, gasto / total); r.dias = Math.round((lim - hoje) / 864e5); r.lim = lim;
+  }
+  if (isFinite(kmU)) { r.kmLim = kmU + REV_KM; if (isFinite(kmA)) { r.kmRest = r.kmLim - kmA; usoK = Math.max(0, (kmA - kmU) / REV_KM); } }
+  const uso = Math.max(usoT == null ? 0 : usoT, usoK == null ? 0 : usoK);
+  r.usoT = usoT; r.usoK = usoK;
+  r.nivel = uso >= 1 ? "venc" : uso >= .85 ? "aviso" : (usoT != null || usoK != null) ? "ok" : "";
+  return r;
+}
+function htmlRevisao(c) {
+  const d = revLer();
+  c.innerHTML = `<p><b>Revisões da sua FZ15</b><span class="selo">acompanhamento</span></p>
+  <p>Intervalo: a cada <b>5.000 km ou 6 meses</b>, o que vier primeiro. A última foi em <b>outubro de 2026</b>; falta o dia e o km exatos para a conta ficar certa.</p>
+  <div class="rev-grade">
+    <label class="campo">Revisões feitas<input id="revFeitas" type="number" min="0" step="1" inputmode="numeric" value="${d.feitas}"></label>
+    <label class="campo">Data da última revisão<input id="revData" type="date" value="${d.data}"></label>
+    <label class="campo">Km na última revisão<input id="revKmU" type="number" min="0" step="1" inputmode="numeric" placeholder="ex.: 35000" value="${d.kmUlt}"></label>
+    <label class="campo">Km de hoje (hodômetro)<input id="revKmA" type="number" min="0" step="1" inputmode="numeric" placeholder="ex.: 36200" value="${d.kmAtual}"></label>
+  </div>
+  <div id="revSaida" aria-live="polite"></div>
+  <p style="margin-top:12px"><b>Preços da Yamaha</b><span class="selo">Revisão Preço Fixo</span></p>
+  ${REV_PRECOS.map((q) => `<div class="dado" style="margin-bottom:6px"><b>${q.km.toLocaleString("pt-BR")} km</b> ou <b>${q.m} meses</b><br>${q.mo ? "Mão de obra paga pela Yamaha. " : ""}${revReais(q.vista)} à vista ou 6x de ${revReais(q.x6)}</div>`).join("")}
+  <div class="dado" style="margin-bottom:6px"><b>35.000 km</b> ou <b>48 meses</b> (pela sequência da tabela)<br>Valor não consta na tabela copiada: veja na página da Yamaha ou na concessionária.</div>
+  <div class="nota">Preços copiados da página da Yamaha (FZ15 2023) em 15/12/2026; podem mudar, confira na concessionária. A lista de itens de cada revisão não está na base: veja o plano de revisão no manual. Os dados desta aba ficam só neste aparelho.</div>`;
+  const saida = $("revSaida");
+  function atualiza() {
+    d.feitas = Math.max(0, Math.floor(+$("revFeitas").value || 0)); d.data = $("revData").value; d.kmUlt = $("revKmU").value; d.kmAtual = $("revKmA").value;
+    revGravar(d);
+    const r = revCalcula(d), prox = d.feitas + 1;
+    const rotulo = { ok: "Em dia", aviso: "Marque a revisão agora", venc: "Revisão vencida" }[r.nivel] || "";
+    let h = "";
+    if (rotulo) h += `<div class="sit ${r.nivel}">${rotulo}</div>`;
+    h += `<p>Já feitas: <b>${d.feitas}</b>. A próxima é a <b>${prox}ª</b>.</p>`;
+    if (r.lim) {
+      h += `<div class="dado">Pelo tempo: até <b>${revFmt(r.lim)}</b> (${r.dias >= 0 ? "faltam " + r.dias + " dias" : "passou há " + (-r.dias) + " dias"})<div class="barra"><i style="width:${Math.min(100, Math.round(r.usoT * 100))}%"></i></div></div>`;
+    } else h += `<div class="dado">Pelo tempo: informe o dia da última revisão. Se foi em outubro de 2026, o prazo cai em abril de 2027.</div>`;
+    if (r.kmLim != null) {
+      h += `<div class="dado" style="margin-top:8px">Pela quilometragem: até <b>${revKm(r.kmLim)}</b>${r.kmRest != null ? " (" + (r.kmRest >= 0 ? "faltam " + revKm(r.kmRest) : "passou " + revKm(-r.kmRest)) + ")" : ""}${r.usoK != null ? `<div class="barra"><i style="width:${Math.min(100, Math.round(r.usoK * 100))}%"></i></div>` : ""}</div>`;
+    } else h += `<div class="dado" style="margin-top:8px">Pela quilometragem: informe o km da última revisão.</div>`;
+    h += `<p style="margin-top:8px">Vale o que chegar primeiro: o tempo ou os 5.000 km.</p>`;
+    saida.innerHTML = h;
+  }
+  ["revFeitas", "revData", "revKmU", "revKmA"].forEach((id) => $(id).addEventListener("input", atualiza));
+  atualiza();
+}
 
 const AVISO = "Desenho esquemático, só para estudo: as proporções são aproximadas e não é o projeto da Yamaha. Os números vêm do manual do proprietário da FZ15 ABS 2023 (páginas indicadas). Para decisão de segurança (freio, pneu, corrente), confira o manual da sua moto ou uma oficina autorizada.";
 function htmlFicha() {
