@@ -760,10 +760,10 @@ achaFuros(M);
 M.forEach((m) => { m.g = geometria(m); });
 
 // ------------------------------------------------------------------ WebGL: programas e buffers
-let gl = null, GLOK = false, PG = {}, FB = null, GQ = null;
+let gl = null, GLOK = false, PG = {}, FB = null, GQ = null, RAIO = null, PC = [0, 0];
 const VS_CORPO = "attribute vec3 a_p; attribute vec3 a_n; uniform mat4 u_vp; uniform float u_h; uniform float u_bias; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
   + "void main() { float z = a_p.z * u_h + a_p.z * u_bias; v_w = vec3(a_p.xy, z); v_n = a_n; v_z = a_p.z; gl_Position = u_vp * vec4(v_w, 1.0); }";
-const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; uniform float u_dim; uniform float u_glow; uniform float u_modo; uniform vec3 u_idc; uniform float u_holo; uniform float u_t; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
+const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; uniform float u_dim; uniform float u_glow; uniform float u_modo; uniform vec3 u_idc; uniform float u_holo; uniform float u_t; uniform float u_dist; varying vec3 v_n; varying vec3 v_w; varying float v_z;\n"
   + "void main() {\n"
   + "  if (u_modo > 0.5) { gl_FragColor = vec4(u_idc, 1.0); return; }\n"
   + "  vec3 N = normalize(v_n), V = normalize(u_eye - v_w);\n"
@@ -779,16 +779,23 @@ const FS_CORPO = "uniform vec3 u_col; uniform vec3 u_L; uniform vec3 u_eye; unif
   + "    gl_FragColor = vec4(cb * luz * (1.0 - 0.38 * clamp(u_glow * 1.5, 0.0, 0.85)) * u_dim, 1.0); return;\n"
   + "  }\n"
   + "  float lam = max(dot(N, u_L), 0.0), hemi = 0.5 + 0.5 * N.z, topo = step(0.5, N.z);\n"
-  + "  float base = mix(0.52 + 0.48 * smoothstep(0.0, 1.0, v_z), 1.0, topo);\n"
-  + "  vec3 c = u_col * (0.30 + 0.60 * lam + 0.16 * hemi) * base;\n"
+  + "  float fill = max(dot(N, normalize(vec3(-u_L.x, -u_L.y, 0.35))), 0.0);\n"           // luz de preenchimento fria, do lado oposto
+  + "  float ao = mix(0.34 + 0.66 * smoothstep(0.0, 0.9, v_z), 1.0, topo);\n"             // sombra de contato: a lateral escurece perto do chão
+  + "  vec3 c = u_col * (0.24 + 0.58 * lam + 0.13 * fill + 0.16 * hemi) * ao;\n"
+  + "  c *= mix(vec3(1.0), vec3(1.07, 1.02, 0.93), lam * topo);\n"                         // luz principal levemente quente nos topos
+  + "  c += vec3(0.08, 0.18, 0.20) * fill * (1.0 - topo) * 0.35;\n"
   + "  vec3 Hh = normalize(u_L + V);\n"
   + "  float spec = pow(max(dot(N, Hh), 0.0), 40.0) * (0.05 + 0.10 * topo);\n"
   + "  float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);\n"
   + "  c += vec3(0.70, 0.92, 0.82) * fres * 0.10 + spec + u_glow * vec3(1.0, 0.96, 0.86) * 0.26;\n"
-  + "  gl_FragColor = vec4(c * u_dim, 1.0);\n"
+  + "  c *= u_dim;\n"
+  + "  float de = length(u_eye - v_w);\n"
+  + "  float neb = smoothstep(1.15 * u_dist, 3.0 * u_dist, de) * 0.55;\n"                  // névoa de distância: o fundo da cidade esmaece
+  + "  c = mix(c, vec3(0.040, 0.075, 0.060), neb);\n"
+  + "  gl_FragColor = vec4(c, 1.0);\n"
   + "}";
 const VS_CHAO = "attribute vec3 a_p; uniform mat4 u_vp; varying vec2 v_xy; void main() { v_xy = a_p.xy; gl_Position = u_vp * vec4(a_p.xy, -0.012, 1.0); }";
-const FS_CHAO = "uniform vec2 u_c; uniform float u_px; uniform float u_aneis; uniform vec3 u_eye; uniform float u_dist; uniform float u_holo; uniform float u_t; varying vec2 v_xy;\n"
+const FS_CHAO = "uniform vec2 u_c; uniform float u_px; uniform float u_aneis; uniform vec3 u_eye; uniform float u_dist; uniform float u_holo; uniform float u_t; uniform float u_raio; uniform vec2 u_pc; varying vec2 v_xy;\n"
   + "void main() {\n"
   + "  float r = length(v_xy);\n"
   + "  vec3 col = mix(vec3(0.070, 0.128, 0.104), vec3(0.030, 0.058, 0.046), smoothstep(0.0, 17.0, r));\n"
@@ -801,6 +808,11 @@ const FS_CHAO = "uniform vec2 u_c; uniform float u_px; uniform float u_aneis; un
   + "  float rc = length(v_xy - u_c), rr = abs(rc - floor(rc + 0.5));\n"
   + "  float anel = (1.0 - smoothstep(w * 0.9, w * 2.4, rr)) * step(0.75, rc) * step(rc, 10.5) * u_aneis * fadeL;\n"
   + "  col = mix(col, vec3(1.0, 0.79, 0.42), anel * 0.50);\n"
+  + "  float dc = length(v_xy - u_pc);\n"
+  + "  float placa = 1.0 - smoothstep(u_raio - 0.05, u_raio + 0.05, dc);\n"                  // base em disco sob a cidade (maquete)
+  + "  float borda = (1.0 - smoothstep(u_px * 0.8, u_px * 2.6, abs(dc - u_raio))) * 0.7;\n"
+  + "  col = mix(col, vec3(0.090, 0.160, 0.125) * (1.0 - 0.35 * dc / u_raio), placa * 0.85);\n"
+  + "  col += vec3(0.32, 0.70, 0.52) * borda * 0.8 + vec3(0.04, 0.09, 0.07) * (1.0 - smoothstep(0.0, u_raio * 1.25, dc));\n"
   + "  alfa *= 1.0 - smoothstep(2.6 * u_dist, 4.5 * u_dist, de);\n"
   + "  if (u_holo > 0.5) {\n"
   + "    vec3 cy = vec3(0.16, 0.86, 1.0);\n"
@@ -836,8 +848,8 @@ function iniciaGL() {
     const op = { antialias: true, alpha: true, stencil: true, premultipliedAlpha: true, powerPreference: "high-performance" };
     gl = cv.getContext("webgl", op) || cv.getContext("experimental-webgl", op);
     if (!gl) throw new Error("sem WebGL");
-    PG.corpo = programa(VS_CORPO, FS_CORPO, ["a_p", "a_n"], ["u_vp", "u_h", "u_bias", "u_col", "u_L", "u_eye", "u_dim", "u_glow", "u_modo", "u_idc", "u_holo", "u_t"]);
-    PG.chao = programa(VS_CHAO, FS_CHAO, ["a_p"], ["u_vp", "u_c", "u_px", "u_aneis", "u_eye", "u_dist", "u_holo", "u_t"]);
+    PG.corpo = programa(VS_CORPO, FS_CORPO, ["a_p", "a_n"], ["u_vp", "u_h", "u_bias", "u_col", "u_L", "u_eye", "u_dim", "u_glow", "u_modo", "u_idc", "u_holo", "u_t", "u_dist"]);
+    PG.chao = programa(VS_CHAO, FS_CHAO, ["a_p"], ["u_vp", "u_c", "u_px", "u_aneis", "u_eye", "u_dist", "u_holo", "u_t", "u_raio", "u_pc"]);
     PG.sombra = programa(VS_SOMBRA, FS_SOMBRA, ["a_p"], ["u_vp", "u_off"]);
     PG.fita = programa(VS_FITA, FS_FITA, ["a_p", "a_o"], ["u_vp", "u_h", "u_w", "u_bias", "u_c"]);
     M.forEach((m) => { m.g.vb = buf(gl.ARRAY_BUFFER, m.g.v); m.g.ib = buf(gl.ELEMENT_ARRAY_BUFFER, m.g.i); m.g.rb = buf(gl.ARRAY_BUFFER, m.g.r); m.g.rib = buf(gl.ELEMENT_ARRAY_BUFFER, m.g.ri); });
@@ -921,7 +933,7 @@ const tHolo = () => (reduzir ? 0 : (performance.now() / 1000) % 3600);
 function estadoCorpo(modoId) {
   const u = PG.corpo.u;
   gl.useProgram(PG.corpo.p); gl.enableVertexAttribArray(1);
-  gl.uniformMatrix4fv(u.u_vp, false, VP); gl.uniform3fv(u.u_L, LUZ3); gl.uniform3fv(u.u_eye, EYE); gl.uniform1f(u.u_modo, modoId ? 1 : 0); gl.uniform1f(u.u_holo, holo && !modoId ? 1 : 0); gl.uniform1f(u.u_t, tHolo());
+  gl.uniformMatrix4fv(u.u_vp, false, VP); gl.uniform3fv(u.u_L, LUZ3); gl.uniform3fv(u.u_eye, EYE); gl.uniform1f(u.u_dist, cam.dist); gl.uniform1f(u.u_modo, modoId ? 1 : 0); gl.uniform1f(u.u_holo, holo && !modoId ? 1 : 0); gl.uniform1f(u.u_t, tHolo());
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
 }
 function desenhaCorpos(modoId) {
@@ -940,6 +952,13 @@ function desenhaChaoGL() {
   const u = PG.chao.u;
   gl.useProgram(PG.chao.p); gl.disableVertexAttribArray(1); gl.uniformMatrix4fv(u.u_vp, false, VP); gl.uniform2f(u.u_c, CENTRO.rx, CENTRO.ry); gl.uniform1f(u.u_px, pxKm);
   gl.uniform1f(u.u_aneis, aneis ? 1 : 0); gl.uniform1f(u.u_holo, holo ? 1 : 0); gl.uniform1f(u.u_t, tHolo()); gl.uniform3fv(u.u_eye, EYE); gl.uniform1f(u.u_dist, cam.dist);
+  if (RAIO == null) {                                                               // círculo que envolve a cidade: centro do retângulo + maior distância
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; M.forEach((m) => m.partesP.forEach((p0) => p0.forEach((p) => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); })));
+    PC = [(x0 + x1) / 2, (y0 + y1) / 2]; RAIO = 0;
+    M.forEach((m) => m.partesP.forEach((p0) => p0.forEach((p) => { RAIO = Math.max(RAIO, Math.hypot(p[0] - PC[0], p[1] - PC[1])); }))); RAIO += 0.7;
+  }
+  gl.uniform2f(u.u_pc, PC[0], PC[1]);
+  gl.uniform1f(u.u_raio, RAIO);
   gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.bindBuffer(gl.ARRAY_BUFFER, GQ); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
