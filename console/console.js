@@ -1773,12 +1773,13 @@
     P.registrarAcao({ id: 'painel-relatorios', titulo: 'Relatórios locais', rotulos: ['relatorios', 'relatorio', 'relatorios locais', 'gerar relatorios', 'tabelas e relatorios'], nome: true, executar: clicar('rb') });
     P.registrarAcao({ id: 'painel-mapa', titulo: 'Mapa e rotas', rotulos: ['mapa', 'mapa e rotas', 'mapas', 'rotas', 'rota', 'rota de visita', 'rotas de visita', 'gps'], nome: true, executar: clicar('mr') });
     P.registrarAcao({ id: 'painel-agenda', titulo: 'Agenda', rotulos: ['agenda', 'minha agenda', 'agenda do paulus', 'compromissos', 'meus compromissos', 'lembretes'], nome: true, executar: function () { if (window.PaulusAgenda && window.PaulusAgenda.abrir) window.PaulusAgenda.abrir(true); else clicar('nt')(); } });
-    // Modelos 3D didáticos (Sistema Solar, Roraima, Boa Vista): abrem a própria página do modelo em outra aba.
+    // Modelos 3D didáticos (Sistema Solar, Roraima, Boa Vista, moto FZ15): abrem a própria página do modelo em outra aba.
     (function () {
       var M3 = [
         { id: 'modelo-sistema-solar', k: 'sistema-solar', t: 'Sistema Solar 3D', r: ['sistema solar', 'sistema solar 3d', 'modelo do sistema solar', 'planetas 3d'] },
         { id: 'modelo-mapa-roraima', k: 'mapa-roraima', t: 'Mapa 3D de Roraima', r: ['mapa 3d de roraima', 'mapa de roraima 3d', 'roraima 3d', 'roraima em 3d', 'mapa 3d roraima'] },
-        { id: 'modelo-mapa-boa-vista', k: 'mapa-boa-vista', t: 'Mapa 3D de Boa Vista', r: ['mapa 3d de boa vista', 'mapa de boa vista 3d', 'boa vista 3d', 'boa vista em 3d', 'mapa 3d boa vista', 'mapa 3d bv'] }
+        { id: 'modelo-mapa-boa-vista', k: 'mapa-boa-vista', t: 'Mapa 3D de Boa Vista', r: ['mapa 3d de boa vista', 'mapa de boa vista 3d', 'boa vista 3d', 'boa vista em 3d', 'mapa 3d boa vista', 'mapa 3d bv'] },
+        { id: 'modelo-fz15', k: 'fz15', t: 'Moto FZ15 3D', r: ['fz15 3d', 'fz15 em 3d', 'moto 3d', 'moto em 3d', 'modelo 3d da fz15', 'modelo 3d da moto', 'fz15 holografica', 'moto holografica'] }
       ];
       M3.forEach(function (m) {
         P.registrarAcao({ id: m.id, titulo: m.t, rotulos: m.r, nome: true, executar: function () {
