@@ -469,7 +469,7 @@ const fzHtml = () => html(MODELOS_3D.find((m) => m.id === 'fz15'));
 const fzInfo = () => { const t = fzHtml(), i = t.indexOf('const INFO = '), f = t.indexOf('};', i); return JSON.parse(t.slice(i + 'const INFO = '.length, f + 1)); };
 
 test('FZ15 3D: pedido da moto vira o modelo certo e não rouba mapa, Sistema Solar nem pergunta técnica', () => {
-  for (const t of ['me manda o modelo 3d da moto fz15', 'quero a fz15 em 3d', 'modelo 3d da fz15 holografica', 'maquete 3d da moto']) {
+  for (const t of ['me manda o modelo 3d da moto fz15', 'quero a fz15 em 3d', 'modelo fz15 3d', 'fz15 modelo 3d', 'modelo 3d da fz15 holografica', 'maquete 3d da moto']) {
     const p = lerPedidoDeModelo(t); assert.ok(p, t); assert.equal(p.modelo.id, 'fz15', t); assert.equal(p.novoTema, '');
   }
   assert.equal(lerPedidoDeModelo('mapa 3d de boa vista').modelo.id, 'mapa-boa-vista');
