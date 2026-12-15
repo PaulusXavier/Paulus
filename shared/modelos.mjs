@@ -70,12 +70,13 @@ export const MODELOS_3D = [
   {
     id: 'fz15',
     nome: 'Yamaha FZ15 3D · Edição Didática',
-    versao: 'v1',
-    arquivo: 'fz15-3d-didatico-v1.html',
-    resumo: 'Modelo 3D da Yamaha Fazer FZ15 ABS 2023 em 16 conjuntos (motor, tanque, rodas, freios, corrente, bateria...), em modo sólido ou holograma, com vista explodida, ficha de cada peça com os dados do manual do proprietário, lições guiadas e desafio.',
+    versao: 'v2',
+    arquivo: 'fz15-3d-didatico-v2.html',
+    resumo: 'Modelo 3D da Yamaha Fazer FZ15 ABS 2023, com formas detalhadas (tanque, quadro, motor com aletas, escapamento, corrente, rodas de 5 raios), em 16 conjuntos (motor, tanque, rodas, freios, corrente, bateria...), em modo sólido ou holograma, com vista explodida, ficha de cada peça com os dados do manual do proprietário, lições guiadas e desafio.',
     recursos: [
       'moto 3D com arraste, giro e zoom (mouse, toque e teclado)',
-      'modo sólido e modo holograma (tecla H)',
+      'modo sólido, raio-X (tecla X) e holograma (tecla H)',
+      'botões de vista: 3/4, direita, esquerda, frente, traseira e topo',
       'vista explodida: o controle afasta as peças',
       'tanque vermelho ligado ou desligado',
       'ficha de cada peça com os números do manual (pneus, óleo, corrente, vela, bateria, freios)',
