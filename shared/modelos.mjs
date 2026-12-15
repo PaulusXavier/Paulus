@@ -66,6 +66,23 @@ export const MODELOS_3D = [
       'modo plano, nomes ligados ou desligados, grade de 2 km e bússola'
     ],
     assuntos: ['boa vista', 'bairros', 'bairro', 'cidade de boa vista']
+  },
+  {
+    id: 'fz15',
+    nome: 'Yamaha FZ15 3D · Edição Didática',
+    versao: 'v1',
+    arquivo: 'fz15-3d-didatico-v1.html',
+    resumo: 'Modelo 3D da Yamaha Fazer FZ15 ABS 2023 em 16 conjuntos (motor, tanque, rodas, freios, corrente, bateria...), em modo sólido ou holograma, com vista explodida, ficha de cada peça com os dados do manual do proprietário, lições guiadas e desafio.',
+    recursos: [
+      'moto 3D com arraste, giro e zoom (mouse, toque e teclado)',
+      'modo sólido e modo holograma (tecla H)',
+      'vista explodida: o controle afasta as peças',
+      'tanque vermelho ligado ou desligado',
+      'ficha de cada peça com os números do manual (pneus, óleo, corrente, vela, bateria, freios)',
+      'lições guiadas (motor e vela, tanque, pneus, freios e ABS, corrente, bateria, escapamento)',
+      'desafio com perguntas e jogo de achar a peça na moto'
+    ],
+    assuntos: ['fz15', 'fz 15', 'fazer 15', 'moto', 'yamaha']
   }
 ];
 
@@ -93,6 +110,9 @@ function achaTema(norm) {
 const MODELO_SOLAR = () => MODELOS_3D.find((m) => m.id === 'sistema-solar');
 const MODELO_MAPA = () => MODELOS_3D.find((m) => m.id === 'mapa-roraima');
 const MODELO_MAPA_BV = () => MODELOS_3D.find((m) => m.id === 'mapa-boa-vista');
+const MODELO_FZ15 = () => MODELOS_3D.find((m) => m.id === 'fz15');
+// "modelo 3d da moto fz15", "fz15 em 3d", "maquete da fz15", "fz15 holográfica": a moto do Paulo (o pedido precisa citar a moto)
+const RE_MOTO = /\b(fz ?15|fazer ?15|moto|motos|motocicleta|yamaha)\b/;
 // "mapa 3d de boa vista" e "maquete 3d dos bairros" são a cidade; "mapa 3d de roraima" (ou dos municípios) segue sendo o estado
 // ("mapa 3d dos bairros" sem outra cidade também é Boa Vista; "bairros de Manaus" não)
 function ehBoaVista(norm, tema) { return (/\bboa vista\b/.test(norm) && !/\b(roraima|municipio|municipios)\b/.test(norm)) || /^(?:(?:os|as)\s+)?bairros?$/.test(tema) || (/\bbairros?\b/.test(norm) && !/\b(roraima|municipio|municipios)\b/.test(norm) && !/\bbairros? (?:de|do|da|dos|das) /.test(norm)); }
@@ -121,6 +141,10 @@ export function lerPedidoDeModelo(texto) {
   if (RE_AJUDA.test(semComparacao)) return null;
   const tem3d = RE_3D.test(norm), temModelo = RE_MODELO.test(norm), solar = RE_SISTEMA_SOLAR.test(norm);
   const temVerbo = RE_ENVIO.test(norm), curto = norm.split(' ').length <= 8;
+  // a moto: precisa de "3d" (ou maquete, ou holograma) e de uma palavra da moto; mapa e Sistema Solar não entram aqui
+  if (RE_MOTO.test(norm) && (tem3d || RE_MAQUETE.test(norm) || /\bholograma|hologr\w+\b/.test(norm)) && !/\b(mapa|mapas|roraima|boa vista|bairros?|municipios?|sistema solar)\b/.test(norm) && (temVerbo || curto)) {
+    return { modelo: MODELO_FZ15(), tema: '', novoTema: '' };
+  }
   // "faça um mapa 3d de roraima como o do sistema solar" é mapa; "mapa do sistema solar 3d" continua sendo o Sistema Solar
   const ehMapa = (tem3d || RE_MAQUETE.test(norm)) && !/\b(mental|mentais|conceitual|conceituais)\b/.test(norm)
     && (/\b(roraima|municipio|municipios|boa vista|bairros?)\b/.test(norm) || (RE_MAPA.test(norm) && !solar));
@@ -165,6 +189,12 @@ export function respostaDeModelo(texto) {
   const base = 'Tenho um modelo-base pronto: ' + m.nome + ' (' + m.versao + '). ' + m.resumo + '\n\n'
     + 'É um arquivo único (.html): abre no navegador do celular ou do computador, sem internet e sem instalar nada. '
     + 'Ele traz: ' + m.recursos.join('; ') + '.';
+  if (m.id === 'fz15') {
+    return {
+      texto: base + '\n\nUse o botão para baixar. Os números (pneus, óleo, corrente, vela, bateria, freios, fusíveis) vêm do manual do proprietário da FZ15 ABS 2023, com a página em cada ficha. O desenho é esquemático: as proporções são aproximadas e não são o projeto da Yamaha. Aperte H para alternar entre sólido e holograma.',
+      modelo: m, novoTema: '', avisos: ['O arquivo é entregue pronto, direto do Paulus, sem passar pela IA. Para decisão de segurança (freio, pneu, corrente), confira o manual da moto ou uma oficina autorizada.']
+    };
+  }
   if (!p.novoTema) {
     if (m.id === 'mapa-boa-vista') {
       return {

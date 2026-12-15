@@ -104,6 +104,7 @@ const NAV_DICAS = {
   'modelo-sistema-solar': { d: ['sistema solar', 'planetas', 'planeta', 'sol e planetas', 'orbitas', 'astronomia'], f: [] },
   'modelo-mapa-roraima': { d: ['mapa 3d de roraima', 'roraima 3d', 'roraima em 3d', 'mapa de roraima em 3d', 'municipios de roraima 3d', 'estado de roraima 3d'], f: [] },
   'modelo-mapa-boa-vista': { d: ['mapa 3d de boa vista', 'mapa 3d boa vista', 'mapa 3d bv', 'boa vista 3d', 'boa vista em 3d', 'bairros em 3d', 'mapa de boa vista em 3d', 'cidade em 3d'], f: [] },
+  'modelo-fz15': { d: ['fz15 3d', 'fz15 em 3d', 'moto 3d', 'moto em 3d', 'modelo 3d da fz15', 'modelo 3d da moto', 'fz15 holografica', 'moto holografica'], f: [] },
   // Etapas (abas internas) de Relatórios locais
   'rel-comparar': { d: ['comparar meses', 'comparar mes anterior', 'mes anterior e atual', 'etapa 1 relatorios', 'comparar planilhas de bolsa familia'], f: [] },
   'rel-dividir': { d: ['dividir por tecnico', 'divisao por tecnico', 'territorio volante', 'etapa 2 relatorios', 'distribuir familias', 'dividir familias'], f: [] },
@@ -140,6 +141,7 @@ const NAV_DESCRICOES = {
   'modelo-sistema-solar': 'modelo 3D didático do Sistema Solar',
   'modelo-mapa-roraima': 'mapa 3D de Roraima por município',
   'modelo-mapa-boa-vista': 'mapa 3D de Boa Vista por bairro',
+  'modelo-fz15': 'modelo 3D da moto Yamaha FZ15 (sólido, holograma e vista explodida)',
   'rel-comparar': 'Relatórios, etapa 1: comparar a planilha do mês anterior com a do atual',
   'rel-dividir': 'Relatórios, etapa 2: dividir as famílias por técnico (Território Volante)',
   'rel-pdf-individual': 'Relatórios, etapa 3: PDF individual por família',
