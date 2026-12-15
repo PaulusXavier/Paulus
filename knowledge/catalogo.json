@@ -825,6 +825,26 @@
     "caracteres": 2327
   },
   {
+    "doc": "moto-3d-modelagem-guia-apoio",
+    "titulo": "Modelagem 3D de moto: medidas, proporções, técnicas e o modelo FZ15 do Paulus (guia de apoio, não é norma)",
+    "norma": "Síntese própria de boas práticas de modelagem 3D aplicadas a motocicletas, escrita para o Paulo melhorar o modelo modelos/fz15-3d-didatico-v2.html. Medidas da FZ15 2023 vêm dos guias yamaha-fz15-2023-ficha-tecnica e yamaha-fz15-2023-manual-proprietario; valores marcados \"calculado\" são contas feitas aqui a partir deles; valores marcados \"estimativa\" são escolhas de modelagem e NÃO constam do manual. Não é projeto de engenharia.",
+    "ano": 2026,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 23,
+    "caracteres": 10269
+  },
+  {
+    "doc": "moto-guia-apoio",
+    "titulo": "Motocicletas: anatomia, mecânica, geometria e física (guia de apoio geral, não é norma nem manual)",
+    "norma": "Síntese própria de conhecimento geral de engenharia de motocicletas (mecânica do motor, ciclística, dinâmica do veículo e nomenclatura de pneus), escrita para ajudar o Paulo a montar e conferir o modelo 3D da moto dele. Não reproduz livro nem manual. Números da FZ15 2023 vêm só dos guias yamaha-fz15-2023-ficha-tecnica e yamaha-fz15-2023-manual-proprietario; faixa \"geral\" ou \"típica\" é referência de projeto e NÃO é dado da FZ15.",
+    "ano": 2026,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 31,
+    "caracteres": 13408
+  },
+  {
     "doc": "nob-rh-suas-anotada-2011",
     "titulo": "NOB-RH/SUAS Anotada e Comentada",
     "norma": "MDS/SNAS, NOB-RH/SUAS: Anotada e Comentada, Brasília, dezembro de 2011 (inclui a Resolução CNAS nº 269, de 13 de dezembro de 2006, que aprova a NOB-RH/SUAS)",
