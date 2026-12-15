@@ -57,9 +57,9 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 function ambiente({ semLote = false, paginas = 1, falha = false } = {}) {
   const db = new Map(), chamadas = [];
   const sv = (f, k) => (f[k] || {}).stringValue || '';
-  const campos = (o) => ({ texto: { stringValue: o.texto }, lista: { stringValue: o.lista }, feito: { booleanValue: !!o.feito }, criado: { integerValue: String(o.criado) }, data: { stringValue: o.data || '' }, hora: { stringValue: o.hora || '' }, repete: { stringValue: o.repete || '' }, prioridade: { stringValue: o.prioridade || '' } });
-  const ler = (id, f) => ({ id, texto: f.texto.stringValue, lista: f.lista.stringValue, feito: !!(f.feito || {}).booleanValue, criado: Number(f.criado.integerValue), data: sv(f, 'data'), hora: sv(f, 'hora'), repete: sv(f, 'repete'), prioridade: sv(f, 'prioridade') });
-  const aplicar = (o, f) => { for (const k of ['texto', 'data', 'hora', 'repete', 'prioridade']) if (f[k]) o[k] = f[k].stringValue; if (f.feito) o.feito = !!f.feito.booleanValue; };
+  const campos = (o) => ({ texto: { stringValue: o.texto }, lista: { stringValue: o.lista }, feito: { booleanValue: !!o.feito }, criado: { integerValue: String(o.criado) }, data: { stringValue: o.data || '' }, hora: { stringValue: o.hora || '' }, repete: { stringValue: o.repete || '' }, prioridade: { stringValue: o.prioridade || '' }, etiquetas: { stringValue: o.etiquetas || '' }, detalhes: { stringValue: o.detalhes || '' } });
+  const ler = (id, f) => ({ id, texto: f.texto.stringValue, lista: f.lista.stringValue, feito: !!(f.feito || {}).booleanValue, criado: Number(f.criado.integerValue), data: sv(f, 'data'), hora: sv(f, 'hora'), repete: sv(f, 'repete'), prioridade: sv(f, 'prioridade'), etiquetas: sv(f, 'etiquetas'), detalhes: sv(f, 'detalhes') });
+  const aplicar = (o, f) => { for (const k of ['texto', 'data', 'hora', 'repete', 'prioridade', 'etiquetas', 'detalhes']) if (f[k]) o[k] = f[k].stringValue; if (f.feito) o.feito = !!f.feito.booleanValue; };
   const resp = (code, obj) => Promise.resolve({ status: code, ok: code < 300, json: () => Promise.resolve(obj || {}) });
   const fetchSim = (url, opt = {}) => {
     const m = opt.method || 'GET', corpo = opt.body ? JSON.parse(opt.body) : null;
@@ -275,4 +275,35 @@ test('notas: itens antigos (sem campos novos) continuam funcionando', async () =
   const a = ambiente(); a.semear(2);
   const txt = await a.N.executar({ acao: 'ver', lista: 'tarefas' });
   assert.match(txt, /Sem data \(2\):\n- Item 0\n- Item 1/);
+});
+
+// ---------------------------------------------------------------- etiquetas (#cras) e detalhes
+test('etiquetas: #tag sai do texto e convive com prazo e urgência', () => {
+  assert.deepEqual(prazo('Ligar para a escola amanhã às 14h #cras'), { texto: 'Ligar para a escola', data: '2026-12-12', hora: '14:00', repete: '', prioridade: '', etiquetas: 'cras' });
+  const r = prazo('#anona Revisar o relatório #CRAS sexta !');
+  assert.equal(r.texto, 'Revisar o relatório'); assert.equal(r.etiquetas, 'anona cras'); assert.equal(r.prioridade, 'alta'); assert.equal(r.data, '2026-12-18');
+  assert.equal(prazo('Pagar a luz').etiquetas, undefined);   // sem etiqueta, nada muda no resultado
+});
+
+test('etiquetas: normalização (minúsculas, sem repetir, no máximo 3, só letras/números)', () => {
+  const n = X.normalizarTags;
+  assert.equal(n('#CRAS #cras #Anona, saúde; extra'), 'cras anona saúde');
+  assert.equal(n('#a #1 ok'), 'ok');   // muito curta ou começando por número não vale
+  assert.equal(n(''), '');
+  assert.equal(n(undefined), '');
+});
+
+test('etiquetas: "#" no meio de palavra ou valor não vira etiqueta', () => {
+  assert.equal(prazo('Pagar boleto C#3 amanhã').etiquetas, undefined);
+  assert.equal(prazo('Ligar para a escola amanhã').data, '2026-12-12');
+});
+
+test('etiquetas e detalhes: salvam, editam e voltam do Firestore', async () => {
+  const a = ambiente();
+  await a.N.executar({ acao: 'add', lista: 'tarefas', itens: ['Reunião da rede amanhã às 9h #cras'] });
+  let it = a.db.get([...a.db.keys()][0]);
+  assert.equal(it.texto, 'Reunião da rede'); assert.equal(it.etiquetas, 'cras'); assert.equal(it.data, '2026-12-12');
+  await a.N._editar(it.id, { detalhes: '  Sala 2\nlevar a lista de presença  ', etiquetas: '#cras #scfv #idosos #extra' });
+  it = a.db.get(it.id);
+  assert.equal(it.detalhes, 'Sala 2\nlevar a lista de presença'); assert.equal(it.etiquetas, 'cras scfv idosos');
 });
