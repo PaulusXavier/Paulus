@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yamaha FZ15 3D · Edição Didática</title>
+<style>
+  :root {
+    --bg: #03060d;
+    --panel: rgba(10, 15, 27, 0.82);
+    --panel-border: rgba(255, 255, 255, 0.15);
+    --text: #f6f8fd;
+    --muted: #9eb0cf;
+    --accent: #7ab8ff;
+    --gold: #ffca6b;
+    --emerald: #6ee7b7;
+    --rose: #fda4af;
+    --radius: 16px;
+    --painel-w: 348px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; }
+  body { background: radial-gradient(ellipse at 40% 35%, #0d1830 0%, #050913 60%, #02040a 100%); }
+  canvas#moto { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: grab; touch-action: none; outline: none; }
+  canvas#moto:active { cursor: grabbing; }
+  .glass { background: var(--panel); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid var(--panel-border); border-radius: var(--radius); box-shadow: 0 16px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); }
+  .topbar { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; pointer-events: none; z-index: 20; }
+  .brand, .controles { pointer-events: auto; padding: 9px 13px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand i { width: 13px; height: 13px; border-radius: 4px; background: linear-gradient(135deg, #6ee7b7, #7ab8ff); box-shadow: 0 0 16px rgba(110,231,183,.7); flex: none; }
+  .brand h1 { font-size: .92rem; font-weight: 700; letter-spacing: .02em; }
+  .brand small { display: block; font-size: .68rem; color: var(--muted); font-weight: 400; }
+  .controles { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: flex-end; max-width: calc(100% - 250px); }
+  .controles .rot { font-size: .68rem; color: var(--muted); margin-right: 2px; }
+  button { font: inherit; color: inherit; }
+  button.btn { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); border-radius: 10px; padding: 6px 10px; font-size: .73rem; font-weight: 500; cursor: pointer; min-height: 30px; }
+  button.btn:hover { background: rgba(255,255,255,.12); }
+  button.btn:focus-visible, .aba:focus-visible, .linha:focus-visible, .op:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.btn.on { background: rgba(122,184,255,.22); border-color: rgba(122,184,255,.7); color: #e8f2ff; }
+  .painel { position: fixed; top: 112px; right: 12px; bottom: 12px; width: var(--painel-w); z-index: 15; display: flex; flex-direction: column; overflow: hidden; }
+  .abas { display: flex; border-bottom: 1px solid rgba(255,255,255,.1); flex: none; }
+  .aba { flex: 1; padding: 11px 4px; background: none; border: 0; font-size: .75rem; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  .aba[aria-selected="true"] { color: #fff; border-bottom-color: var(--accent); }
+  .corpo { flex: 1; overflow-y: auto; padding: 14px 15px 16px; -webkit-user-select: text; user-select: text; }
+  .corpo h2 { font-size: 1.15rem; line-height: 1.2; margin-bottom: 2px; }
+  .corpo h3 { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
+  .sub { font-size: .76rem; color: var(--muted); margin-bottom: 10px; }
+  .selo { display: inline-block; font-size: .64rem; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: rgba(255,202,107,.18); color: var(--gold); border: 1px solid rgba(255,202,107,.45); margin-left: 6px; vertical-align: middle; }
+  .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dado { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 8px 10px; }
+  .dado b { display: block; font-size: 1.02rem; font-weight: 700; }
+  .dado span { font-size: .66rem; color: var(--muted); }
+  .dado.larga { grid-column: 1 / -1; }
+  .barra { height: 8px; border-radius: 99px; background: rgba(255,255,255,.09); overflow: hidden; margin-top: 5px; }
+  .barra > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #3b8bbd, #6ee7b7); }
+  .nota { font-size: .78rem; line-height: 1.45; color: #dbe6fa; background: rgba(122,184,255,.09); border-left: 3px solid var(--accent); padding: 8px 10px; border-radius: 0 10px 10px 0; margin-top: 10px; }
+  .aviso { font-size: .7rem; line-height: 1.4; color: var(--muted); margin-top: 12px; }
+  p { font-size: .8rem; line-height: 1.5; color: #dbe6fa; margin-bottom: 8px; }
+  .linha { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-radius: 10px; padding: 6px 6px; cursor: pointer; }
+  .linha:hover, .linha.sel { background: rgba(255,255,255,.08); }
+  .linha .n { font-size: .7rem; color: var(--muted); text-align: right; }
+  .linha .nome { font-size: .8rem; font-weight: 600; }
+  .linha .val { font-size: .74rem; color: #cfe0ff; font-variant-numeric: tabular-nums; }
+  .linha .barra { grid-column: 2 / 4; margin-top: 0; height: 6px; }
+  .passos { display: flex; gap: 6px; margin: 10px 0; }
+  .passos button { flex: 1; }
+  .ponto { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.2); display: inline-block; margin: 0 2px; }
+  .ponto.on { background: var(--accent); }
+  .op { display: block; width: 100%; text-align: left; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.13); border-radius: 11px; padding: 9px 11px; font-size: .8rem; margin-bottom: 7px; cursor: pointer; }
+  .op:hover:not(:disabled) { background: rgba(255,255,255,.12); }
+  .op.certa { background: rgba(110,231,183,.22); border-color: var(--emerald); }
+  .op.errada { background: rgba(253,164,175,.2); border-color: var(--rose); }
+  .op:disabled { cursor: default; }
+  .placar { font-size: .74rem; color: var(--muted); display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .feedback { font-size: .8rem; line-height: 1.45; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.06); }
+  .modo { display: flex; gap: 6px; margin-bottom: 10px; }
+  .modo .btn { flex: 1; }
+  .legenda { position: fixed; left: 12px; bottom: 12px; z-index: 14; padding: 9px 12px; width: 250px; }
+  .legenda .tit { font-size: .7rem; font-weight: 600; margin-bottom: 5px; }
+  .legenda .gr { height: 9px; border-radius: 99px; background: linear-gradient(90deg, #24476b, #3b8bbd, #6ee7b7, #ffca6b); }
+  .legenda .fx { display: flex; justify-content: space-between; font-size: .66rem; color: var(--muted); margin-top: 3px; }
+  .legenda .sd { font-size: .66rem; color: var(--muted); margin-top: 5px; display: flex; align-items: center; gap: 6px; }
+  .legenda .sd i { width: 10px; height: 10px; border-radius: 3px; background: #4a5160; display: inline-block; }
+  .legenda .dica { font-size: .64rem; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+  #dica { position: fixed; z-index: 30; pointer-events: none; padding: 6px 9px; font-size: .74rem; border-radius: 9px; display: none; white-space: nowrap; }
+  #dica b { display: block; font-size: .8rem; }
+  @media (max-width: 820px) {
+    .painel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; height: 44vh; }
+    .controles button.btn { padding: 4px 8px; font-size: .68rem; min-height: 28px; }
+    .controles .rot { display: none; }
+    .painel.baixo { height: 46px; }
+    .painel.baixo .corpo { display: none; }
+    .topbar { top: 8px; left: 8px; right: 8px; flex-direction: column; gap: 6px; }
+    .controles { max-width: 100%; justify-content: flex-start; }
+    .legenda { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+  body.holo { background: radial-gradient(ellipse at 50% 70%, #0c2346 0%, #050a18 65%, #02050d 100%); }
+  body.holo::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 5; background: repeating-linear-gradient(0deg, rgba(56,225,255,.045) 0 1px, transparent 1px 4px); }
+  .brand i { background: linear-gradient(135deg, #ff6b6b, #ffca6b) !important; box-shadow: 0 0 16px rgba(255,107,107,.6) !important; }
+  .controles .ex { display: inline-flex; align-items: center; gap: 6px; font-size: .72rem; color: var(--muted); }
+  .controles .ex input { width: 96px; accent-color: var(--accent); }
+  .controles .ex input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dica-rodape { position: fixed; left: 12px; bottom: 12px; z-index: 14; padding: 8px 12px; font-size: .68rem; color: var(--muted); max-width: 300px; line-height: 1.4; }
+  button.btn:disabled { opacity: .4; cursor: default; }
+  @media (max-width: 820px) { .dica-rodape { display: none; } .controles .ex input { width: 70px; } }
+</style>
+</head>
+<body>
+<canvas id="moto" tabindex="0" role="img" aria-label="Modelo 3D da Yamaha Fazer FZ15 ABS 2023. Arraste para girar, use as setas do teclado para girar e + e - para o zoom, H para o modo holograma, X para o raio-X e E para explodir as peças. A lista da aba Peças permite escolher cada peça sem o mouse."></canvas>
+
+<div class="topbar">
+  <div class="brand glass"><i></i><div><h1>Yamaha FZ15 3D · Edição Didática</h1><small>FZ15 ABS 2023 · dados do manual</small></div></div>
+  <div class="controles glass" role="group" aria-label="Controles do modelo">
+    <button class="btn on" data-modo="solido" aria-pressed="true">Sólido</button>
+    <button class="btn" data-modo="raiox" aria-pressed="false">Raio-X</button>
+    <button class="btn" data-modo="holo" aria-pressed="false">Holograma</button>
+    <label class="ex">Explodir <input id="ex" type="range" min="0" max="100" value="0" aria-label="Explodir as peças"></label>
+    <button class="btn on" id="bTanque" aria-pressed="true">Tanque vermelho</button>
+    <button class="btn on" id="bRotulos" aria-pressed="true">Nomes</button>
+    <button class="btn" id="bGirar" aria-pressed="false">Girar</button>
+    <span class="rot">Vista</span><button class="btn" data-vista="tres">3/4</button><button class="btn" data-vista="dir">Direita</button><button class="btn" data-vista="esq">Esquerda</button><button class="btn" data-vista="frente">Frente</button><button class="btn" data-vista="tras">Traseira</button><button class="btn" data-vista="topo">Topo</button>
+    <button class="btn" id="bRedef">Redefinir</button>
+  </div>
+</div>
+
+<aside class="painel glass" id="painel" aria-label="Painel de estudo">
+  <div class="abas" role="tablist">
+    <button class="aba" role="tab" id="aba-ficha" data-aba="ficha" aria-selected="true">Ficha</button>
+    <button class="aba" role="tab" id="aba-pecas" data-aba="pecas" aria-selected="false">Peças</button>
+    <button class="aba" role="tab" id="aba-licoes" data-aba="licoes" aria-selected="false">Lições</button>
+    <button class="aba" role="tab" id="aba-desafio" data-aba="desafio" aria-selected="false">Desafio</button>
+  </div>
+  <div class="corpo" id="corpo" role="tabpanel" aria-live="polite"></div>
+</aside>
+
+<div class="dica-rodape glass">Arraste para girar · roda ou pinça para aproximar · toque numa peça · H holograma · X raio-X · E explodir</div>
+<div class="glass" id="dica"></div>
+
+<script>
+"use strict";
+const INFO = {"motor":["Motor","Monocilíndrico 4 tempos, SOHC, arrefecido a ar, injeção eletrônica, 149,3 cm³. Óleo Yamalube 10W-40 ou 20W-50 (JASO MA): 1,00 L na troca e 1,10 L com filtro. Marcha lenta em 1.400 rpm.","Manual, pp. 6-15 e 8-1"],"vela":["Vela de ignição","NGK MR8D, folga de 0,8 a 0,9 mm, aperto de 13 N·m. Isolador marrom claro indica motor saudável. Troca a cada 10.000 km.","Manual, pp. 6-4 e 6-12"],"tanque":["Tanque","11,9 L, com 3,0 L de reserva. Aceita gasolina aditivada, etanol ou mistura. Se a luz BlueFlex acender ao ligar, abasteça com ao menos 3,0 L de gasolina.","Manual, pp. 3-12 e 3-13"],"banco":["Banco","Altura de 790 mm do chão. Sob ele ficam a bateria e os fusíveis, atrás do painel lateral B.","Manual, cap. 8 e p. 6-10"],"bateria":["Bateria e fusíveis","Bateria XTZ6L, 12 V, 5,0 Ah, tipo VRLA: não carregue com carregador convencional. Fusíveis: principal 15 A, bomba do ABS 10 A, solenoide do ABS 7,5 A.","Manual, pp. 6-32 a 6-34"],"farol":["Farol e painel","Farol, luz auxiliar e lanterna em LED. Painel LCD com velocidade, conta-giros, marcha e função ECO. Piscas de 10 W.","Manual, p. 8-2"],"guidao":["Guidão e direção","Rolamentos da direção: verificar folga e aspereza, graxa de sabão de lítio a cada 15.000 km.","Manual, p. 6-7"],"garfo":["Garfo dianteiro","Garfo telescópico, curso de 130 mm. Verificar funcionamento e vazamento de óleo nas revisões.","Manual, p. 6-7"],"rodaD":["Roda e pneu dianteiros","Pirelli Diablo Rosso 2, 100/80 R17 52H, sem câmara. Pressão com pneu frio: 29 psi (200 kPa). Sulco mínimo de 1,0 mm.","Manual, pp. 6-19 e 6-20"],"rodaT":["Roda e pneu traseiros","Pirelli Diablo Rosso 2, 140/60 R17 63H, sem câmara. Pressão com pneu frio: 33 psi (225 kPa). Carga máxima da moto: 157 kg.","Manual, pp. 6-19 e 8-1"],"discoD":["Freio dianteiro com ABS","Disco hidráulico de 282 mm com ABS. Fluido DOT 4, trocado a cada 2 anos; mangueira a cada 4 anos. Troque a pastilha no limite de desgaste.","Manual, pp. 6-6 e 6-25"],"discoT":["Freio traseiro","Disco hidráulico de 220 mm, sem ABS: a roda traseira pode travar numa frenagem forte, então dose o pedal. Mesmo fluido DOT 4.","Manual, pp. 6-6 e 8-2"],"quadro":["Quadro","Chassi tipo diamante em aço. Conferir porcas, cupilhas e parafusos na revisão.","Manual, p. 6-7"],"balanca":["Balança e amortecedor","Balança traseira com amortecedor único (Monocross), curso de 120 mm. Graxa de sabão de lítio na balança a cada 15.000 km.","Manual, p. 6-6"],"corrente":["Corrente e coroa","Folga de 25 a 35 mm, medida com a moto no cavalete e câmbio em neutro. Lubrifique a cada 500 km e depois de chuva ou lavagem, com lubrificante para corrente com O-ring, nunca óleo de motor. Porca do eixo: 59 N·m.","Manual, pp. 6-26 e 6-27"],"escape":["Escapamento","Tem catalisador e esquenta muito: não estacione sobre grama ou material inflamável. Verificar o aperto da fixação e da abraçadeira.","Manual, pp. 3-14 e 6-4"]};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* ---------- peças: dados do manual (texto do holograma) + números-chave + cor + direção ao explodir ---------- */
+const EXTRA = {
+  motor: { cor: "#8791a5", ex: [0, -.5, 0], n: [["149,3 cm³", "cilindrada"], ["1,00 L", "óleo na troca"], ["1,10 L", "óleo com filtro"], ["1.400 rpm", "marcha lenta"]] },
+  vela: { cor: "#e6e9f0", ex: [.3, .6, .3], n: [["NGK MR8D", "modelo"], ["0,8 a 0,9 mm", "folga"], ["13 N·m", "aperto"], ["10.000 km", "troca"]] },
+  tanque: { cor: "#c4161c", ex: [.1, .7, 0], n: [["11,9 L", "capacidade"], ["3,0 L", "reserva"]] },
+  banco: { cor: "#1d2027", ex: [-.2, .6, 0], n: [["790 mm", "altura do banco"]] },
+  bateria: { cor: "#3f6fd1", ex: [-.1, .1, .55], n: [["12 V · 5,0 Ah", "XTZ6L, VRLA"], ["15 A", "fusível principal"], ["10 A", "bomba do ABS"], ["7,5 A", "solenoide do ABS"]] },
+  farol: { cor: "#dfe8ff", ex: [.45, .5, 0], n: [["LED", "farol, auxiliar e lanterna"], ["10 W", "piscas"]] },
+  guidao: { cor: "#2c303a", ex: [0, .45, 0], n: [["15.000 km", "graxa na direção"]] },
+  garfo: { cor: "#c3cbdb", ex: [.4, .3, 0], n: [["130 mm", "curso do garfo"]] },
+  rodaD: { cor: "#1c1f26", ex: [.55, 0, .35], n: [["100/80 R17", "medida"], ["29 psi", "pressão a frio"], ["1,0 mm", "sulco mínimo"]] },
+  rodaT: { cor: "#1c1f26", ex: [-.55, 0, .35], n: [["140/60 R17", "medida"], ["33 psi", "pressão a frio"], ["157 kg", "carga máxima da moto"]] },
+  discoD: { cor: "#b9c2d3", ex: [.5, .15, .5], n: [["282 mm", "disco, com ABS"], ["DOT 4", "fluido"], ["2 anos", "troca do fluido"]] },
+  discoT: { cor: "#b9c2d3", ex: [-.5, .15, .5], n: [["220 mm", "disco, sem ABS"], ["DOT 4", "fluido"]] },
+  quadro: { cor: "#5a6379", ex: [0, .3, .4], n: [["Diamante", "chassi em aço"]] },
+  balanca: { cor: "#5a6379", ex: [-.3, -.3, .5], n: [["120 mm", "curso do amortecedor"], ["15.000 km", "graxa na balança"]] },
+  corrente: { cor: "#c9a03d", ex: [0, .2, -.6], n: [["25 a 35 mm", "folga"], ["500 km", "lubrificar"], ["59 N·m", "porca do eixo"]] },
+  escape: { cor: "#a9aeb8", ex: [-.3, -.5, .5], n: [["Catalisador", "esquenta muito"]] }
+};
+const PARTES = Object.keys(INFO).map((id) => ({ id, nome: INFO[id][0], txt: INFO[id][1], ref: INFO[id][2], cor: EXTRA[id].cor, ex: EXTRA[id].ex, n: EXTRA[id].n }));
+const porId = (id) => PARTES.find((p) => p.id === id);
+
+/* ---------- álgebra mínima ---------- */
+const PI = Math.PI, TAU = PI * 2, Z = PI / 2;
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], vadd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], vmul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vlen = (a) => Math.hypot(a[0], a[1], a[2]), vnorm = (a) => { const l = vlen(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const fe = (w, m) => (w < 0 ? -1 : 1) * Math.pow(Math.abs(w), m);
+const ID3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+function matEuler(x, y, z) { // R = Rx · Ry · Rz (mesma ordem do three.js)
+  const cx = Math.cos(x), sx = Math.sin(x), cy = Math.cos(y), sy = Math.sin(y), cz = Math.cos(z), sz = Math.sin(z);
+  const r0 = [cy * cz, -cy * sz, sy], r1 = [sz, cz, 0], r2 = [-sy * cz, sy * sz, cy];
+  return [r0[0], r0[1], r0[2], cx * r1[0] - sx * r2[0], cx * r1[1] - sx * r2[1], cx * r1[2] - sx * r2[2], sx * r1[0] + cx * r2[0], sx * r1[1] + cx * r2[1], sx * r1[2] + cx * r2[2]];
+}
+function matParaY(d) { // gira o eixo Y para a direção d (unitária)
+  const kx = d[2], ky = 0, kz = -d[0], c = d[1];
+  if (c < -0.9999) return [1, 0, 0, 0, -1, 0, 0, 0, -1];
+  const k = 1 / (1 + c);
+  const K = [0, -kz, ky, kz, 0, -kx, -ky, kx, 0], K2 = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { let s = 0; for (let t = 0; t < 3; t++) s += K[i * 3 + t] * K[t * 3 + j]; K2[i * 3 + j] = s; }
+  return ID3.map((a, i) => a + K[i] + K2[i] * k);
+}
+
+/* ---------- malhas: grade de vértices (linhas x colunas) que vira faces, arestas e tampas ---------- */
+function newell(v, f) {
+  let nx = 0, ny = 0, nz = 0;
+  for (let k = 0; k < f.length; k++) { const a = v[f[k]], b = v[f[(k + 1) % f.length]]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); }
+  return [nx, ny, nz];
+}
+function grid(nr, nc, fn, o) {
+  o = o || {};
+  const wrap = !!o.wrap, rows = wrap ? nr : nr + 1, v = [], f = [], e = [];
+  for (let i = 0; i < rows; i++) for (let j = 0; j < nc; j++) v.push(fn(i, j));
+  for (let i = 0; i < nr; i++) {
+    const i2 = wrap ? (i + 1) % nr : i + 1;
+    for (let j = 0; j < nc; j++) { const j2 = (j + 1) % nc; f.push([i * nc + j, i * nc + j2, i2 * nc + j2, i2 * nc + j]); }
+  }
+  if (!wrap) {
+    [[0, 1, o.capA], [nr, 0, o.capB]].forEach(([row, inv, on]) => {
+      if (on === false) return;
+      const c = [0, 0, 0]; for (let j = 0; j < nc; j++) { const p = v[row * nc + j]; c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+      v.push([c[0] / nc, c[1] / nc, c[2] / nc]); const ci = v.length - 1;
+      for (let j = 0; j < nc; j++) { const j2 = (j + 1) % nc; f.push(inv ? [ci, row * nc + j2, row * nc + j] : [ci, row * nc + j, row * nc + j2]); }
+    });
+  }
+  const er = o.er || Math.max(1, Math.round(nr / 6)), ec = o.ec || Math.max(1, Math.round(nc / 8));
+  for (let i = 0; i < rows; i++) if (i % er === 0 || i === nr) for (let j = 0; j < nc; j++) e.push([i * nc + j, i * nc + (j + 1) % nc]);
+  for (let j = 0; j < nc; j += ec) for (let i = 0; i < nr; i++) e.push([i * nc + j, (wrap ? (i + 1) % nr : i + 1) * nc + j]);
+  return { v, f, e, cv: !!o.cv };
+}
+function orient(m) { // faces viradas para fora: peça convexa pelo centro; as outras pelo sinal do volume
+  if (m.cv) {
+    const c = [0, 0, 0]; m.v.forEach((p) => { c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }); c[0] /= m.v.length; c[1] /= m.v.length; c[2] /= m.v.length;
+    m.f = m.f.map((f) => { const n = newell(m.v, f), p = [0, 0, 0]; f.forEach((i) => { p[0] += m.v[i][0]; p[1] += m.v[i][1]; p[2] += m.v[i][2]; }); const q = [p[0] / f.length - c[0], p[1] / f.length - c[1], p[2] / f.length - c[2]]; return vdot(n, q) < 0 ? f.slice().reverse() : f; });
+  } else {
+    let vol = 0; m.f.forEach((f) => { for (let k = 1; k < f.length - 1; k++) vol += vdot(m.v[f[0]], vcross(m.v[f[k]], m.v[f[k + 1]])); });
+    if (vol < 0) m.f = m.f.map((f) => f.slice().reverse());
+  }
+}
+const hexa = (fn) => ({ v: [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]].map((k) => fn(k[0], k[1], k[2])),
+  f: [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]],
+  e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]], cv: true });
+const box = (w, h, d) => hexa((a, b, c) => [a * w / 2, b * h / 2, c * d / 2]);
+const taper = (L, y0, z0, y1, z1) => hexa((a, b, c) => [a * L / 2, b * (a < 0 ? y0 : y1) / 2, c * (a < 0 ? z0 : z1) / 2]); // afinando ao longo de x
+function lathe(prof, seg, o) { // revolução em volta de Y: perfil = [[raio, y], ...]
+  o = o || {}; const n = prof.length - 1;
+  return grid(n, seg, (i, j) => { const a = j / seg * TAU; return [prof[i][0] * Math.cos(a), prof[i][1], prof[i][0] * Math.sin(a)]; },
+    { capA: prof[0][0] > 1e-6, capB: prof[n][0] > 1e-6, cv: o.cv, er: o.er, ec: o.ec });
+}
+const cyl = (rt, rb, h, seg) => lathe([[rb, -h / 2], [rt, h / 2]], seg || 16, { cv: true, er: 1, ec: Math.max(1, Math.round((seg || 16) / 8)) });
+function blob(a, b, c, e1, e2, nu, nv) { // superelipsoide: e=1 esfera, e menor = caixa de quinas arredondadas
+  nu = nu || 20; nv = nv || 12; e1 = e1 == null ? 1 : e1; e2 = e2 == null ? 1 : e2;
+  return grid(nv, nu, (i, j) => { const ph = -Z + PI * i / nv, th = j / nu * TAU, cp = fe(Math.cos(ph), e1); return [a * cp * fe(Math.cos(th), e2), b * fe(Math.sin(ph), e1), c * cp * fe(Math.sin(th), e2)]; },
+    { capA: false, capB: false, cv: true, er: Math.max(1, Math.round(nv / 4)), ec: Math.max(1, Math.round(nu / 8)) });
+}
+function revolveLoop(prof, seg) { // perfil fechado [[distância do eixo, posição ao longo do eixo Z], ...] girado em volta de Z (pneu, aro, disco)
+  return grid(seg, prof.length, (i, j) => { const a = i / seg * TAU; return [prof[j][0] * Math.cos(a), prof[j][0] * Math.sin(a), prof[j][1]]; }, { wrap: true, er: Math.max(1, Math.round(seg / 14)), ec: 1 });
+}
+function sweep(P, nseg, o) { // seção elíptica (superelipse) arrastada por um caminho [{p, u, w}]: u = meia altura (na direção ref), w = meia largura
+  o = o || {}; const ref = o.ref || [0, 1, 0], m = P.length, ex2 = 2 / (o.n || 2);
+  const fr = P.map((q, k) => {
+    const T = vnorm(vsub(P[Math.min(m - 1, k + 1)].p, P[Math.max(0, k - 1)].p));
+    let N = vsub(ref, vmul(T, vdot(ref, T))); if (vlen(N) < 1e-3) N = vsub([1, 0, 0], vmul(T, T[0]));
+    N = vnorm(N); return { N, B: vcross(T, N) };
+  });
+  return grid(m - 1, nseg, (i, j) => { const q = P[i], F = fr[i], ph = j / nseg * TAU, cu = fe(Math.sin(ph), ex2) * q.u, cw = fe(Math.cos(ph), ex2) * q.w;
+    return [q.p[0] + F.N[0] * cu + F.B[0] * cw, q.p[1] + F.N[1] * cu + F.B[1] * cw, q.p[2] + F.N[2] * cu + F.B[2] * cw]; }, { er: o.er || Math.max(1, Math.round((m - 1) / 8)), ec: o.ec || Math.max(1, Math.round(nseg / 6)) });
+}
+function curva(ctrl, k) { // Catmull-Rom por pontos [x, y, z, u, w]; k pontos entre cada par
+  const out = [], n = ctrl.length;
+  for (let s = 0; s < n - 1; s++) {
+    const p0 = ctrl[Math.max(0, s - 1)], p1 = ctrl[s], p2 = ctrl[s + 1], p3 = ctrl[Math.min(n - 1, s + 2)];
+    for (let t = 0; t < k; t++) { const u = t / k, u2 = u * u, u3 = u2 * u; const q = p1.map((_, d) => .5 * (2 * p1[d] + (-p0[d] + p2[d]) * u + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * u2 + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * u3)); out.push({ p: [q[0], q[1], q[2]], u: q[3], w: q[4] }); }
+  }
+  const l = ctrl[n - 1]; out.push({ p: [l[0], l[1], l[2]], u: l[3], w: l[4] }); return out;
+}
+const tubo = (pts, r, k, nseg, o) => sweep(curva(pts.map((p) => [p[0], p[1], p[2], p[3] || r, p[4] || p[3] || r]), k || 6), nseg || 8, o);
+function engrenagem(rTip, rRoot, dentes, esp) { // roda dentada: prisma de contorno em estrela
+  const P = [];
+  for (let t = 0; t < dentes; t++) { const a = t / dentes * TAU, da = TAU / dentes; [[0, rRoot], [.22, rTip], [.5, rTip], [.7, rRoot]].forEach(([f, r]) => P.push([r * Math.cos(a + f * da), r * Math.sin(a + f * da)])); }
+  return grid(1, P.length, (i, j) => [P[j][0], P[j][1], i ? esp / 2 : -esp / 2], { er: 1, ec: 4 });
+}
+
+/* ---------- cena: todas as peças viram listas planas (vértices, faces, arestas) ---------- */
+const VX = [], VY = [], VZ = [], FA = [], FB = [], FC = [], FD = [], FI = [], E0 = [], E1 = [], EI = [], itens = [];
+const MAT = { // k = brilho do reflexo, sh = nitidez, m = quanto o reflexo leva a cor da peça (metal), em = luz própria
+  mate: { k: .03, sh: 6 }, borracha: { k: .06, sh: 10 }, plastico: { k: .4, sh: 26 }, tinta: { k: 1, sh: 64 }, metal: { k: .85, sh: 36, m: .8 },
+  cromo: { k: 1.15, sh: 90, m: .45 }, vidro: { k: 1.3, sh: 120 }, luz: { k: .6, sh: 40, em: .55 }
+};
+const MATD = { tanque: MAT.tinta, motor: MAT.metal, quadro: MAT.plastico, balanca: MAT.metal, escape: MAT.metal, garfo: MAT.metal, corrente: MAT.metal, vela: MAT.plastico, banco: MAT.borracha, rodaD: MAT.metal, rodaT: MAT.metal, discoD: MAT.metal, discoT: MAT.metal };
+function add(id, m, pos, rot, esc, cor, mat) {
+  const M = rot ? (rot.length === 9 ? rot : matEuler(rot[0], rot[1], rot[2])) : ID3, s = esc || [1, 1, 1], p = pos || [0, 0, 0];
+  const v = m.v.map((q) => { const a = q[0] * s[0], b = q[1] * s[1], d = q[2] * s[2]; return [M[0] * a + M[1] * b + M[2] * d + p[0], M[3] * a + M[4] * b + M[5] * d + p[1], M[6] * a + M[7] * b + M[8] * d + p[2]]; });
+  const mm = { v, f: m.f.map((f) => f.slice()), cv: m.cv }; orient(mm);
+  const k = itens.length, v0 = VX.length, f0 = FA.length;
+  v.forEach((q) => { VX.push(q[0]); VY.push(q[1]); VZ.push(q[2]); });
+  mm.f.forEach((f) => { FA.push(v0 + f[0]); FB.push(v0 + f[1]); FC.push(v0 + f[2]); FD.push(f.length > 3 ? v0 + f[3] : -1); FI.push(k); });
+  (m.e || []).forEach((e) => { E0.push(v0 + e[0]); E1.push(v0 + e[1]); EI.push(k); });
+  itens.push({ id, cor: cor || null, mat: mat || MATD[id] || MAT.plastico, v0, v1: VX.length, f0, f1: FA.length });
+}
+function rod(id, a, b, r, cor, mat, seg) {
+  const d = vsub(b, a), L = vlen(d); if (L < 1e-6) return;
+  add(id, cyl(r, r, L, seg || 10), vmul(vadd(a, b), .5), matParaY(vnorm(d)), null, cor, mat);
+}
+const par = (fn) => [-1, 1].forEach(fn);
+const mid2 = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+/* ---------- a moto: medidas em metros (x = frente, y = cima, z = direita da moto; a corrente fica do lado esquerdo, z negativo) ---------- */
+const WY = .30, FX = .67, RX = -.66, RAKE = .4538;
+const fk = (t) => [FX - Math.sin(RAKE) * t, WY + Math.cos(RAKE) * t]; // ponto do eixo do garfo, t = distância a partir do eixo da roda
+const C = { pneu: "#1c1f26", aro: "#b8c0d0", cubo: "#8f98aa", escuro: "#20242e", verm: "#d33a3a", aco: "#aeb7c7" };
+
+function roda(idR, idD, x, frente) {
+  const w = frente ? 1 : 1.38, R = frente ? .296 : .300, rw = frente ? .040 : .056;
+  const tp = [[.212, .038], [.226, .048], [.262, .056], [R - .014, .046], [R, .024], [R, -.024], [R - .014, -.046], [.262, -.056], [.226, -.048], [.212, -.038]].map((q) => [q[0], q[1] * w]);
+  add(idR, revolveLoop(tp, 64), [x, WY, 0], null, null, C.pneu, MAT.borracha);
+  add(idR, revolveLoop([[.196, rw + .003], [.216, rw + .003], [.216, rw - .004], [.205, rw - .008], [.205, -(rw - .008)], [.216, -(rw - .004)], [.216, -(rw + .003)], [.196, -(rw + .003)]], 56), [x, WY, 0], null, null, C.aro, MAT.cromo);
+  for (let k = 0; k < 5; k++) {
+    const a0 = k * TAU / 5 + .35;
+    [-1, 1].forEach((s) => {
+      const a1 = a0 + s * .19, A = [Math.cos(a0) * .05, Math.sin(a0) * .05], B = [Math.cos(a1) * .206, Math.sin(a1) * .206];
+      const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy);
+      add(idR, taper(L, .026, .016, .042, .016), [x + (A[0] + B[0]) / 2, WY + (A[1] + B[1]) / 2, 0], [0, 0, Math.atan2(dy, dx)], null, C.aco, MAT.metal);
+    });
+  }
+  add(idR, lathe([[.018, -.075], [.030, -.075], [.030, -.052], [.050, -.040], [.050, .040], [.030, .052], [.030, .075], [.018, .075]], 20), [x, WY, 0], [Z, 0, 0], null, C.cubo, MAT.metal);
+  par((s) => add(idR, cyl(.021, .021, .018, 6), [x, WY, s * .084], [Z, 0, 0], null, "#6c7384", MAT.cromo));
+  // disco (lado direito) com furos e pista interna
+  const zd = frente ? .066 : .062, rD = frente ? .141 : .110, rin = rD - .052;
+  add(idD, revolveLoop([[rin, .0035], [rD, .0035], [rD, -.0035], [rin, -.0035]], 64), [x, WY, zd], null, null, "#b9c2d3", MAT.metal);
+  add(idD, revolveLoop([[.05, .0025], [rin + .004, .0025], [rin + .004, -.0025], [.05, -.0025]], 32), [x, WY, zd], null, null, "#7b8394", MAT.metal);
+  add(idD, cyl(.05, .05, zd - .04, 16), [x, WY, (zd + .04) / 2], [Z, 0, 0], null, "#7b8394", MAT.metal);
+  const nf = frente ? 14 : 10;
+  for (let k = 0; k < nf; k++) { const a = k / nf * TAU, rh = rin + .026; add(idD, cyl(.0085, .0085, .0075, 8), [x + Math.cos(a) * rh, WY + Math.sin(a) * rh, zd + .0036], [Z, 0, 0], null, "#262a35", MAT.mate); }
+}
+
+function construir() {
+  [["rodaD", "discoD", FX, true], ["rodaT", "discoT", RX, false]].forEach((r) => roda(r[0], r[1], r[2], r[3]));
+  // pinças e mangueira de freio
+  add("discoD", blob(.04, .046, .03, .5, .5, 14, 10), [FX - .098, WY + .098, .074], [0, 0, -.25], null, C.verm, MAT.tinta);
+  add("discoD", cyl(.014, .014, .05, 10), [FX - .098, WY + .13, .09], [0, 0, 0], null, "#c3cbdb", MAT.metal);
+  add("discoD", tubo([[FX - .10, WY + .14, .088], [.55, .50, .10], [.45, .72, .12], [.38, .90, .15], [.36, 1.0, .17]], .0045, 5, 6), null, null, null, C.escuro, MAT.borracha);
+  add("discoT", blob(.036, .032, .026, .5, .5, 12, 8), [RX + .085, WY + .06, .07], [0, 0, .5], null, C.verm, MAT.tinta);
+
+  // garfo, mesas, guarda-lama
+  par((s) => {
+    const z = s * .098;
+    let a = fk(0), b = fk(.30); add("garfo", cyl(.0275, .0275, .30, 18), [...mid2(a, b), z], [0, 0, RAKE], null, "#c3cbdb", MAT.cromo);
+    a = fk(.27); b = fk(.67); add("garfo", cyl(.0215, .0215, .40, 18), [...mid2(a, b), z], [0, 0, RAKE], null, "#262a35", MAT.tinta);
+    a = fk(.30); add("garfo", cyl(.031, .031, .014, 18), [a[0], a[1], z], [0, 0, RAKE], null, "#14171d", MAT.borracha);
+    add("garfo", blob(.026, .034, .018, .6, .6, 10, 8), [FX, WY + .012, s * .112], null, null, "#8f98aa", MAT.metal);
+    a = fk(.685); add("garfo", cyl(.0235, .0235, .018, 16), [a[0], a[1], z], [0, 0, RAKE], null, "#8f98aa", MAT.cromo);
+  });
+  [.50, .665].forEach((t) => { const c = fk(t); add("garfo", blob(.036, .016, .125, .45, .45, 16, 8), [c[0], c[1], 0], [0, 0, RAKE], null, "#2b2f3a", MAT.metal); });
+  const arco = []; for (let i = 0; i <= 12; i++) { const th = (14 + i * 10.5) * PI / 180; arco.push([FX + Math.cos(th) * .332, WY + Math.sin(th) * .332, 0, .052, .007]); }
+  add("garfo", sweep(curva(arco, 2), 12, { ref: [0, 0, 1] }), null, null, null, "#2c303a", MAT.plastico);
+
+  // quadro em diamante
+  const aco = (pts, r, k) => add("quadro", tubo(pts, r, k || 5, 8), null, null, null, null, MAT.plastico);
+  let c = fk(.58); add("quadro", cyl(.027, .027, .17, 18), [c[0], c[1], 0], [0, 0, RAKE], null, null, MAT.metal);
+  aco([[.40, .815, 0], [.25, .775, 0], [.05, .735, 0], [-.12, .705, 0]], .021);
+  par((s) => {
+    aco([[-.12, .705, s * .05], [-.30, .735, s * .095], [-.50, .785, s * .10], [-.66, .83, s * .085]], .0125);
+    aco([[-.12, .705, s * .05], [-.19, .55, s * .095], [-.27, .40, s * .108]], .018);
+    aco([[.43, .78, s * .03], [.34, .62, s * .07], [.26, .47, s * .095], [.20, .38, s * .10]], .015);
+    add("quadro", blob(.045, .075, .012, .5, .5, 12, 8), [-.27, .385, s * .118], null, null, "#3a4152", MAT.metal);
+    add("quadro", blob(.05, .035, .01, .5, .5, 12, 8), [.20, .385, s * .108], null, null, "#3a4152", MAT.metal);
+    // estribos e protetores
+    add("quadro", blob(.05, .036, .009, .5, .5, 12, 8), [-.035, .262, s * .118], null, null, "#3a4152", MAT.metal);
+    add("quadro", cyl(.0105, .0105, .085, 10), [-.035, .262, s * .165], [Z, 0, 0], null, "#c3cbdb", MAT.metal);
+    add("quadro", cyl(.0125, .0125, .05, 10), [-.035, .262, s * .205], [Z, 0, 0], null, "#14171d", MAT.borracha);
+    rod("quadro", [-.27, .40, s * .12], [-.40, .325, s * .15], .011, "#3a4152", MAT.metal);
+    add("quadro", cyl(.0105, .0105, .06, 10), [-.40, .325, s * .185], [Z, 0, 0], null, "#c3cbdb", MAT.metal);
+  });
+  rod("quadro", [-.30, .735, -.095], [-.30, .735, .095], .01, null, MAT.plastico); rod("quadro", [-.52, .79, -.10], [-.52, .79, .10], .01, null, MAT.plastico);
+  add("quadro", cyl(.016, .016, .27, 12), [-.27, .385, 0], [Z, 0, 0], null, "#6c7384", MAT.cromo);
+  tuboLat();
+  function tuboLat() { // cavalete lateral (esquerdo)
+    aco([[-.06, .235, -.125], [-.02, .12, -.16], [.02, .035, -.17]], .009, 4);
+    add("quadro", box(.07, .01, .045), [.03, .03, -.17], [0, 0, 0], null, "#2b2f3a", MAT.metal);
+  }
+
+  // balança, eixo e amortecedor
+  par((s) => {
+    const A = [-.27, .385], B = [RX, WY], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy);
+    add("balanca", taper(L, .09, .032, .052, .03), [...mid2(A, B), s * .112], [0, 0, Math.atan2(dy, dx)], null, null, MAT.metal);
+    add("balanca", box(.05, .034, .012), [RX + .002, WY, s * .132], null, null, "#8f98aa", MAT.metal);
+  });
+  add("balanca", cyl(.0105, .0105, .30, 10), [RX, WY, 0], [Z, 0, 0], null, "#6c7384", MAT.cromo);
+  rod("balanca", [-.37, .345, -.11], [-.37, .345, .11], .014, null, MAT.metal);
+  {
+    const top = [-.21, .69, 0], bot = [-.35, .39, 0], d = vnorm(vsub(top, bot)), L = vlen(vsub(top, bot));
+    const e1 = [0, 0, 1], e2 = vnorm(vcross(d, e1)), pts = [], voltas = 10, n = voltas * 12;
+    for (let i = 0; i <= n; i++) { const t = .08 + .8 * i / n, ph = i / 12 * TAU, p = vadd(bot, vmul(d, L * t)); pts.push(vadd(p, vadd(vmul(e1, .034 * Math.cos(ph)), vmul(e2, .034 * Math.sin(ph))))); }
+    add("balanca", sweep(pts.map((p) => ({ p, u: .0065, w: .0065 })), 8, { er: 12, ec: 4 }), null, null, null, C.verm, MAT.tinta);
+    rod("balanca", bot, vadd(bot, vmul(d, L * .55)), .02, "#20242e", MAT.metal, 14);
+    rod("balanca", vadd(bot, vmul(d, L * .5)), top, .009, "#d8dce6", MAT.cromo);
+    add("balanca", blob(.016, .016, .02, .8, .8, 10, 8), top, null, null, "#8f98aa", MAT.metal); add("balanca", blob(.016, .016, .02, .8, .8, 10, 8), bot, null, null, "#8f98aa", MAT.metal);
+  }
+
+  // motor
+  add("motor", blob(.165, .115, .10, .5, .5, 32, 18), [0, .33, 0], null, null, null, MAT.metal);
+  add("motor", blob(.09, .04, .075, .5, .5, 16, 8), [.0, .235, 0]);
+  add("motor", blob(.07, .09, .085, .5, .5, 16, 10), [-.13, .335, 0], null, null, "#6e778a");
+  add("motor", cyl(.062, .062, .045, 28), [.075, .36, -.105], [Z, 0, 0], null, "#7a8397", MAT.metal); add("motor", cyl(.038, .038, .052, 20), [.075, .36, -.105], [Z, 0, 0], null, "#4b5363", MAT.metal);
+  add("motor", cyl(.080, .080, .052, 32), [-.06, .34, .107], [Z, 0, 0], null, "#99a2b5", MAT.metal); add("motor", cyl(.03, .03, .06, 16), [-.06, .34, .107], [Z, 0, 0], null, "#5d6576", MAT.metal);
+  for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; add("motor", cyl(.007, .007, .06, 6), [-.06 + Math.cos(a) * .065, .34 + Math.sin(a) * .065, .107], [Z, 0, 0], null, "#c3cbdb", MAT.cromo); }
+  add("motor", cyl(.011, .011, .03, 8), [-.12, .395, .105], [Z, 0, 0], null, "#e3b341", MAT.plastico);
+  add("motor", blob(.07, .05, .014, .5, .5, 14, 8), [-.17, .31, -.108], null, null, "#4b5363", MAT.metal);
+  {
+    const a = .20, d = [Math.sin(a), Math.cos(a), 0], S = [.035, .41, 0], at = (t) => [S[0] + d[0] * t, S[1] + d[1] * t, 0];
+    add("motor", cyl(.074, .074, .016, 26), at(.0), [0, 0, -a], null, "#6e778a", MAT.metal);
+    add("motor", cyl(.063, .063, .17, 24), at(.095), [0, 0, -a], null, "#59606f", MAT.metal);
+    for (let k = 0; k < 7; k++) add("motor", cyl(.084, .084, .0075, 28), at(.02 + k * .024), [0, 0, -a], null, "#8791a5", MAT.metal);
+    add("motor", blob(.105, .05, .082, .4, .4, 20, 10), at(.205), [0, 0, -a], null, "#7a8397", MAT.metal);
+    for (let k = 0; k < 3; k++) add("motor", cyl(.074, .074, .0065, 24), at(.17 + k * .02), [0, 0, -a], [1, 1, 1.0], "#8791a5", MAT.metal);
+    add("motor", blob(.09, .03, .07, .4, .4, 18, 8), at(.262), [0, 0, -a], null, "#9aa3b6", MAT.metal);
+    const pf = at(.205); add("motor", cyl(.027, .027, .05, 14), [pf[0] + .1, pf[1] - .015, 0], [0, 0, -Z], null, "#8e949f", MAT.metal);
+    add("motor", cyl(.022, .022, .09, 12), [.0, .62, 0], [0, 0, 1.2], null, "#2b2f3a", MAT.plastico);
+  }
+
+  // vela (fica sob o tanque: aparece ao explodir ou no raio-X)
+  {
+    const d = vnorm([-.1, .75, .65]), base = [.09, .70, 0.01];
+    const em = (t) => vadd(base, vmul(d, t));
+    add("vela", cyl(.0125, .0125, .014, 6), em(.006), matParaY(d), null, "#a6acb8", MAT.cromo);
+    add("vela", cyl(.0075, .0075, .034, 10), em(.031), matParaY(d), null, "#e6e9f0", MAT.plastico);
+    add("vela", cyl(.0145, .0145, .055, 12), em(.075), matParaY(d), null, "#14171d", MAT.borracha);
+    add("vela", cyl(.004, .004, .012, 6), em(.108), matParaY(d), null, "#c3cbdb", MAT.cromo);
+    add("vela", tubo([vadd(em(.11), [0, 0, 0]), vadd(em(.15), [-.04, .0, .0]), [.0, .78, .05]], .0042, 5, 6), null, null, null, "#14171d", MAT.borracha);
+  }
+
+  // tanque, laterais e tampa
+  const SEC = [[.43, .865, .055, .05], [.36, .865, .12, .075], [.26, .865, .155, .08], [.14, .845, .16, .085], [.02, .83, .14, .075], [-.09, .81, .105, .06], [-.15, .795, .07, .04]];
+  add("tanque", sweep(curva(SEC.map((s) => [s[0], s[1], 0, s[3], s[2]]), 9), 56, { n: 2.6, ec: 7 }), null, null, null, null, MAT.tinta);
+  par((s) => add("tanque", sweep(curva([[.41, .80, s * .115, .075, .03], [.30, .735, s * .15, .095, .035], [.18, .685, s * .145, .085, .03], [.10, .66, s * .12, .045, .02]], 8), 28, { n: 2.4 }), null, null, null, null, MAT.tinta));
+  add("tanque", cyl(.045, .048, .016, 22), [.21, .944, 0], null, null, "#20242e", MAT.cromo); add("tanque", cyl(.028, .028, .006, 16), [.21, .954, 0], null, null, "#8f98aa", MAT.cromo);
+
+  // banco, rabeta e alça
+  const SB = [[.12, .775, .022, .06], [.05, .785, .028, .09], [-.08, .788, .03, .125], [-.20, .792, .03, .13], [-.30, .805, .033, .115], [-.45, .828, .036, .105], [-.58, .84, .035, .095], [-.66, .84, .03, .08]];
+  add("banco", sweep(curva(SB.map((s) => [s[0], s[1], 0, s[2], s[3]]), 5), 26, { n: 3, ec: 4 }), null, null, null, null, MAT.borracha);
+  add("banco", sweep(curva([[.08, .748, 0, .016, .08], [-.20, .752, 0, .018, .115], [-.45, .79, 0, .018, .095], [-.66, .81, 0, .018, .075]], 5), 18, { n: 2.5 }), null, null, null, "#2b2f3a", MAT.plastico);
+  par((s) => {
+    add("banco", blob(.10, .06, .012, .5, .5, 14, 8), [-.34, .715, s * .113], null, null, "#2a2e38", MAT.plastico);
+    add("banco", tubo([[-.44, .85, s * .075], [-.56, .875, s * .08], [-.64, .875, s * .06]], .0095, 4, 8), null, null, null, "#3a3f4c", MAT.plastico);
+  });
+  add("banco", tubo([[-.64, .875, -.06], [-.665, .875, 0], [-.64, .875, .06]], .0095, 4, 8), null, null, null, "#3a3f4c", MAT.plastico);
+
+  // bateria e fusíveis
+  add("bateria", blob(.046, .036, .052, .3, .3, 14, 8), [-.03, .645, 0], null, null, null, MAT.plastico);
+  add("bateria", cyl(.007, .007, .014, 8), [-.015, .688, .028], null, null, "#d33a3a", MAT.metal); add("bateria", cyl(.007, .007, .014, 8), [-.015, .688, -.028], null, null, "#2b2f3a", MAT.metal);
+  add("bateria", box(.05, .03, .07), [-.115, .64, 0], null, null, "#2e3a5a", MAT.plastico);
+  add("bateria", tubo([[-.04, .69, .03], [-.08, .72, .04], [-.12, .67, .03]], .004, 4, 6), null, null, null, "#d33a3a", MAT.borracha);
+
+  // farol, painel, piscas, lanterna
+  add("farol", blob(.075, .08, .098, .5, .5, 36, 20), [.465, .915, 0], null, null, "#2c313c", MAT.plastico);
+  add("farol", blob(.05, .075, .092, .6, .9, 36, 20), [.52, .915, 0], null, null, "#b9c8e6", MAT.vidro);
+  add("farol", blob(.006, .01, .06, .7, 1, 10, 6), [.567, .955, 0], null, null, "#fff7d6", MAT.luz);
+  add("farol", blob(.065, .04, .095, .4, .4, 28, 14), [.325, 1.02, 0], [0, 0, -.35], null, "#232733", MAT.plastico);
+  add("farol", box(.07, .003, .09), [.317, 1.05, 0], [0, 0, -.35], null, "#9ed8ff", MAT.luz);
+  par((s) => {
+    rod("farol", [.40, .86, s * .10], [.47, .83, s * .15], .006, "#20242e", MAT.plastico);
+    add("farol", blob(.022, .02, .026, .7, .7, 18, 12), [.475, .83, s * .155], null, null, "#ffb347", MAT.luz);
+    rod("farol", [-.58, .76, s * .06], [-.60, .75, s * .11], .006, "#20242e", MAT.plastico);
+    add("farol", blob(.022, .02, .026, .7, .7, 18, 12), [-.605, .75, s * .115], null, null, "#ffb347", MAT.luz);
+  });
+  add("farol", blob(.04, .027, .09, .5, .6, 16, 8), [-.70, .835, 0], null, null, "#c43434", MAT.luz);
+  add("farol", box(.012, .045, .11), [-.62, .745, 0], [0, 0, .25], null, "#2b2f3a", MAT.plastico);
+  add("farol", box(.008, .125, .2), [-.725, .70, 0], [0, 0, .32], null, "#e9edf3", MAT.plastico);
+
+  // guidão e comandos
+  add("guidao", tubo([[.31, 1.02, -.37], [.335, 1.005, -.24], [.36, .995, -.10], [.36, .995, .10], [.335, 1.005, .24], [.31, 1.02, .37]], .0115, 6, 10), null, null, null, null, MAT.metal);
+  par((s) => {
+    add("guidao", cyl(.0175, .0175, .125, 14), [.315, 1.018, s * .305], [Z, 0, 0], null, "#16191f", MAT.borracha);
+    add("guidao", cyl(.01, .01, .01, 10), [.313, 1.02, s * .372], [Z, 0, 0], null, "#c3cbdb", MAT.cromo);
+    add("guidao", blob(.03, .025, .04, .5, .5, 12, 8), [.345, .998, s * .185], null, null, "#2c303a", MAT.plastico);
+    add("guidao", tubo([[.35, .99, s * .25], [.43, .985, s * .30], [.485, .965, s * .322]], .0065, 4, 6), null, null, null, "#c3cbdb", MAT.metal);
+    add("guidao", tubo([[.335, 1.018, s * .245], [.31, 1.10, s * .30], [.29, 1.155, s * .335]], .006, 4, 6), null, null, null, "#20242e", MAT.plastico);
+    add("guidao", blob(.012, .042, .062, .8, .8, 24, 14), [.285, 1.17, s * .345], [0, 0, .2], null, "#20242e", MAT.plastico);
+    add("guidao", blob(.004, .036, .054, .9, .9, 24, 14), [.272, 1.17, s * .345], [0, 0, .2], null, "#b8c8e8", MAT.vidro);
+    add("guidao", blob(.045, .02, .02, .5, .5, 10, 6), [.355, .985, s * .09], null, null, "#2b2f3a", MAT.metal);
+  });
+  add("guidao", blob(.02, .022, .028, .5, .5, 10, 6), [.36, 1.02, .2], null, null, "#2c303a", MAT.plastico);
+
+  // escapamento (lado direito)
+  add("escape", tubo([[.165, .585, .005], [.215, .545, .02], [.222, .44, .05], [.17, .31, .10], [.06, .225, .128], [-.07, .200, .142]], .0145, 5, 12), null, null, null, "#8e949f", MAT.metal);
+  add("escape", cyl(.047, .047, .014, 16), [.165, .585, .005], [0, 0, -Z], null, "#6c7384", MAT.cromo);
+  add("escape", cyl(.040, .040, .13, 18), [-.13, .20, .145], [0, 0, -Z], null, "#6e757f", MAT.metal);
+  add("escape", cyl(.045, .045, .01, 18), [-.07, .20, .145], [0, 0, -Z], null, "#9aa0ab", MAT.cromo);
+  {
+    const a = [-.19, .20, .146], b = [-.62, .345, .162], d = vnorm(vsub(b, a));
+    add("escape", lathe([[0, -.23], [.044, -.225], [.052, -.20], [.056, -.10], [.056, .15], [.052, .205], [.044, .228], [0, .232]], 28), vmul(vadd(a, b), .5), matParaY(d), null, "#a9aeb8", MAT.cromo);
+    add("escape", cyl(.03, .03, .03, 14), vadd(b, vmul(d, .004)), matParaY(d), null, "#1a1d24", MAT.mate);
+    add("escape", blob(.17, .007, .03, .6, 1, 14, 6), [-.40, .318, .205], [0, 0, -.325], null, "#2a2e38", MAT.metal);
+    rod("escape", [-.38, .30, .165], [-.36, .40, .125], .007, "#3a4152", MAT.metal);
+  }
+
+  // corrente e coroas (lado esquerdo)
+  {
+    const zc = -.115, F = [-.165, .315], rF = .05, Rr = [RX, WY], rR = .113;
+    add("corrente", engrenagem(.052, .044, 14, .008), [F[0], F[1], zc], null, null, "#9aa3b5", MAT.metal);
+    add("corrente", engrenagem(.118, .109, 38, .007), [Rr[0], Rr[1], zc], null, null, "#9aa3b5", MAT.metal);
+    add("corrente", cyl(.1, .1, .006, 24), [Rr[0], Rr[1], zc - .002], [Z, 0, 0], null, "#7b8394", MAT.metal);
+    const dx = Rr[0] - F[0], dy = Rr[1] - F[1], d = Math.hypot(dx, dy), phi = Math.atan2(dy, dx), psi = Math.acos((rF - rR) / d), nu = phi - psi, nl = phi + psi;
+    const T1u = [F[0] + rF * Math.cos(nu), F[1] + rF * Math.sin(nu)], T2u = [Rr[0] + rR * Math.cos(nu), Rr[1] + rR * Math.sin(nu)];
+    const T2l = [Rr[0] + rR * Math.cos(nl), Rr[1] + rR * Math.sin(nl)], T1l = [F[0] + rF * Math.cos(nl), F[1] + rF * Math.sin(nl)];
+    const segs = [{ t: "l", a: T1u, b: T2u }, { t: "a", c: Rr, r: rR, a0: nu, a1: nl }, { t: "l", a: T2l, b: T1l }, { t: "a", c: F, r: rF, a0: nl, a1: nu + TAU }];
+    segs.forEach((s) => { s.len = s.t === "l" ? Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) : s.r * (s.a1 - s.a0); });
+    const total = segs.reduce((q, s) => q + s.len, 0), passo = .0127, nL = Math.round(total / passo), dp = total / nL;
+    const em = (s) => { s = ((s % total) + total) % total; for (const g of segs) { if (s <= g.len) { const u = s / g.len; if (g.t === "l") return [g.a[0] + (g.b[0] - g.a[0]) * u, g.a[1] + (g.b[1] - g.a[1]) * u]; const an = g.a0 + (g.a1 - g.a0) * u; return [g.c[0] + g.r * Math.cos(an), g.c[1] + g.r * Math.sin(an)]; } s -= g.len; } return segs[0].a; };
+    for (let i = 0; i < nL; i++) {
+      const p = em(i * dp), q = em(i * dp + .004), ang = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      add("corrente", box(.0105, .0085, i % 2 ? .0095 : .0065), [p[0], p[1], zc], [0, 0, ang], null, i % 2 ? "#c9a03d" : "#a98428", MAT.metal);
+    }
+  }
+}
+
+/* ---------- acabamento da cena: normais (lisas nas curvas, duras nas quinas), centros e listas rápidas ---------- */
+let NV = 0, NF = 0, vx, vy, vz, SX, SY, SZ, fa, fb, fc, fd, fnx, fny, fnz, fsx, fsy, fsz, fcx, fcy, fcz, ea, eb;
+const CENTRO = {};
+function finaliza() {
+  NV = VX.length; NF = FA.length;
+  vx = Float64Array.from(VX); vy = Float64Array.from(VY); vz = Float64Array.from(VZ);
+  SX = new Float64Array(NV); SY = new Float64Array(NV); SZ = new Float64Array(NV);
+  fa = Int32Array.from(FA); fb = Int32Array.from(FB); fc = Int32Array.from(FC); fd = Int32Array.from(FD);
+  ea = Int32Array.from(E0); eb = Int32Array.from(E1);
+  fnx = new Float64Array(NF); fny = new Float64Array(NF); fnz = new Float64Array(NF); fsx = new Float64Array(NF); fsy = new Float64Array(NF); fsz = new Float64Array(NF);
+  fcx = new Float64Array(NF); fcy = new Float64Array(NF); fcz = new Float64Array(NF);
+  const AX = new Float64Array(NF), AY = new Float64Array(NF), AZ = new Float64Array(NF), U = new Float64Array(NF);
+  const vs = (f) => (fd[f] >= 0 ? [fa[f], fb[f], fc[f], fd[f]] : [fa[f], fb[f], fc[f]]);
+  for (let f = 0; f < NF; f++) {
+    const ix = vs(f); let nx = 0, ny = 0, nz = 0, cx = 0, cy = 0, cz = 0;
+    for (let k = 0; k < ix.length; k++) { const a = ix[k], b = ix[(k + 1) % ix.length]; nx += (vy[a] - vy[b]) * (vz[a] + vz[b]); ny += (vz[a] - vz[b]) * (vx[a] + vx[b]); nz += (vx[a] - vx[b]) * (vy[a] + vy[b]); cx += vx[a]; cy += vy[a]; cz += vz[a]; }
+    const l = Math.hypot(nx, ny, nz); AX[f] = nx; AY[f] = ny; AZ[f] = nz; U[f] = l;
+    fcx[f] = cx / ix.length; fcy[f] = cy / ix.length; fcz[f] = cz / ix.length;
+    if (l > 1e-12) { fnx[f] = nx / l; fny[f] = ny / l; fnz[f] = nz / l; }
+  }
+  for (const it of itens) {
+    const adj = new Array(it.v1 - it.v0); for (let i = 0; i < adj.length; i++) adj[i] = [];
+    for (let f = it.f0; f < it.f1; f++) for (const v of vs(f)) adj[v - it.v0].push(f);
+    for (let f = it.f0; f < it.f1; f++) {
+      let sx = 0, sy = 0, sz = 0;
+      for (const v of vs(f)) for (const g of adj[v - it.v0]) if (U[g] > 1e-12 && fnx[f] * fnx[g] + fny[f] * fny[g] + fnz[f] * fnz[g] > .64) { sx += AX[g]; sy += AY[g]; sz += AZ[g]; }
+      const l = Math.hypot(sx, sy, sz) || 1; fsx[f] = sx / l; fsy[f] = sy / l; fsz[f] = sz / l;
+    }
+  }
+  const acc = {};
+  for (const it of itens) { const c = acc[it.id] || (acc[it.id] = [0, 0, 0, 0]); for (let i = it.v0; i < it.v1; i++) { c[0] += vx[i]; c[1] += vy[i]; c[2] += vz[i]; c[3]++; } }
+  for (const id in acc) CENTRO[id] = [acc[id][0] / acc[id][3], acc[id][1] / acc[id][3], acc[id][2] / acc[id][3]];
+}
+
+/* ---------- estado ---------- */
+const cv = $("moto"), ctx = cv.getContext("2d");
+const TARGET = [0, .5, 0];
+let W = 0, H = 0, DPR = 1, vista = { cx: 0, cy: 0, f: 600 };
+const cam = { th: .9, ph: 1.3, dist: 3.1 }, CAM0 = { th: .9, ph: 1.3, dist: 3.1 };
+let alvoCam = null, ex = 0, exAlvo = 0, sujo = true;
+let modo = "solido", rotulos = window.innerWidth > 820, girar = false, tanqueRed = true;
+const sel = new Set(); let primaria = null, hover = null, jogoPeca = null;
+const calmo = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+let rotPos = [], visF = new Int32Array(0), visC = [], ordem = new Int32Array(0), nVis = 0, tAcum = 0;
+
+function ajustar() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2); W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  const estreito = W <= 820;
+  const rx1 = estreito ? W : W - 372, ry0 = estreito ? 130 : 108, ry1 = estreito ? H * .56 - 8 : H - 8;
+  const rw = rx1, rh = ry1 - ry0;
+  vista.cx = rx1 / 2; vista.cy = (ry0 + ry1) / 2;
+  vista.f = (Math.min(rh, rw / 1.15) / 2) / Math.tan(20 * Math.PI / 180);
+  sujo = true;
+}
+window.addEventListener("resize", ajustar);
+
+function corRGB(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+const AMBAR = corRGB("#ffb347");
+function corDaPeca(it) { return it.cor || (it.id === "tanque" ? (tanqueRed ? "#c4161c" : "#7f8aa0") : porId(it.id).cor); }
+function mistura(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+const L1 = vnorm([.52, .8, .6]), L2 = vnorm([-.7, .25, -.55]);
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+
+/* ---------- projeção, remoção das faces de trás, luz e ordem de desenho ---------- */
+function prepara() {
+  const sp = Math.sin(cam.ph), cp = Math.cos(cam.ph);
+  const px = TARGET[0] + cam.dist * sp * Math.sin(cam.th), py = TARGET[1] + cam.dist * cp, pz = TARGET[2] + cam.dist * sp * Math.cos(cam.th);
+  let fx = TARGET[0] - px, fy = TARGET[1] - py, fz = TARGET[2] - pz; let l = Math.hypot(fx, fy, fz); fx /= l; fy /= l; fz /= l;
+  let rx = -fz, ry = 0, rz = fx; l = Math.hypot(rx, ry, rz); rx /= l; rz /= l;
+  const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+  cam.B = { px, py, pz, fx, fy, fz, rx, ry, rz, ux, uy, uz };
+  const F = vista.f, cx0 = vista.cx, cy0 = vista.cy;
+  cam.proj = (x, y, z, out) => {
+    const dx = x - px, dy = y - py, dz = z - pz;
+    const xv = dx * rx + dy * ry + dz * rz, yv = dx * ux + dy * uy + dz * uz, zv = dx * fx + dy * fy + dz * fz;
+    out.x = cx0 + F * xv / zv; out.y = cy0 - F * yv / zv; out.z = zv; return out;
+  };
+  if (visF.length < NF) { visF = new Int32Array(NF); ordem = new Int32Array(NF); visC = new Array(NF); }
+  const chaves = prepara.k || (prepara.k = new Float64Array(NF));
+  const temSel = sel.size > 0, raiox = modo === "raiox", fundoMist = [10, 16, 30];
+  nVis = 0;
+  for (const it of itens) {
+    const e0 = porId(it.id).ex, ox = e0[0] * ex, oy = e0[1] * ex, oz = e0[2] * ex;
+    for (let i = it.v0; i < it.v1; i++) {
+      const dx = vx[i] + ox - px, dy = vy[i] + oy - py, dz = vz[i] + oz - pz, zv = dx * fx + dy * fy + dz * fz;
+      SX[i] = cx0 + F * (dx * rx + dy * ry + dz * rz) / zv; SY[i] = cy0 - F * (dx * ux + dy * uy + dz * uz) / zv; SZ[i] = zv;
+    }
+    const ehSel = sel.has(it.id), ehHov = hover === it.id, mt = it.mat;
+    let base = corRGB(corDaPeca(it));
+    if (ehSel) base = mistura(base, AMBAR, .62); else if (ehHov) base = mistura(base, [255, 255, 255], .3);
+    const esp = mt.m ? mistura([255, 255, 255], base, mt.m) : [255, 255, 255];
+    for (let f = it.f0; f < it.f1; f++) {
+      const a = fa[f], b = fb[f], c = fc[f], d = fd[f];
+      if (SZ[a] < .15 || SZ[b] < .15 || SZ[c] < .15 || (d >= 0 && SZ[d] < .15)) continue;
+      if (fnx[f] === 0 && fny[f] === 0 && fnz[f] === 0) continue;
+      const vxx = px - (fcx[f] + ox), vyy = py - (fcy[f] + oy), vzz = pz - (fcz[f] + oz), lv = Math.hypot(vxx, vyy, vzz);
+      const facing = fnx[f] * vxx + fny[f] * vyy + fnz[f] * vzz;
+      if (facing <= 0 && !raiox) continue;
+      const sg = facing < 0 ? -1 : 1, nx = fsx[f] * sg, ny = fsy[f] * sg, nz = fsz[f] * sg;
+      const wx = vxx / lv, wy = vyy / lv, wz = vzz / lv;
+      const d1 = Math.max(0, nx * L1[0] + ny * L1[1] + nz * L1[2]), d2 = Math.max(0, nx * L2[0] + ny * L2[1] + nz * L2[2]);
+      const amb = .2 + .22 * (.5 + .5 * ny);
+      let hx = L1[0] + wx, hy = L1[1] + wy, hz = L1[2] + wz; const hl = Math.hypot(hx, hy, hz) || 1;
+      const sdn = Math.max(0, (nx * hx + ny * hy + nz * hz) / hl), sc = Math.pow(sdn, mt.sh) * mt.k;
+      const rim = Math.pow(1 - Math.max(0, nx * wx + ny * wy + nz * wz), 3) * .16;
+      const luz = amb + .88 * d1 + .22 * d2 + (mt.em || 0);
+      const zf = SZ[a], fog = 1 - .16 * clamp((zf - (cam.dist - .8)) / 1.8, 0, 1);
+      const r = (base[0] * luz + esp[0] * sc * 255 / 255 * .9 + rim * 120) * fog, g = (base[1] * luz + esp[1] * sc * .9 + rim * 150) * fog, bl = (base[2] * luz + esp[2] * sc * .9 + rim * 200) * fog;
+      visF[nVis] = f;
+      visC[nVis] = "rgb(" + (r > 255 ? 255 : r | 0) + "," + (g > 255 ? 255 : g | 0) + "," + (bl > 255 ? 255 : bl | 0) + ")";
+      chaves[nVis] = (SZ[a] + SZ[b] + SZ[c] + (d >= 0 ? SZ[d] : SZ[c])) / 4;
+      ordem[nVis] = nVis; nVis++;
+    }
+  }
+  const o = Array.prototype.slice.call(ordem, 0, nVis).sort((p, q) => chaves[q] - chaves[p]);
+  for (let i = 0; i < nVis; i++) ordem[i] = o[i];
+  rotPos = [];
+  const tmp = {}; for (const id in CENTRO) { const c = CENTRO[id], e0 = porId(id).ex, q = cam.proj(c[0] + e0[0] * ex, c[1] + e0[1] * ex, c[2] + e0[2] * ex, tmp); rotPos.push({ id, x: q.x, y: q.y, z: q.z }); }
+}
+const rgb = (c) => "rgb(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + ")";
+
+function poligonoChao(cx, cz, rx, rz, n, o) {
+  const pts = []; for (let i = 0; i < n; i++) { const a = i / n * TAU, p = cam.proj(cx + Math.cos(a) * rx, 0, cz + Math.sin(a) * rz, {}); if (p.z < .2) return null; pts.push(p); } return pts;
+}
+function preenche(pts, estilo) { if (!pts) return; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.fillStyle = estilo; ctx.fill(); }
+
+function desenhaChao(holo) {
+  const o = {}, o2 = {};
+  if (!holo) { // piso de estúdio: halo suave + sombras de contato
+    const c = cam.proj(0, 0, 0, {}), r = vista.f * 1.9 / c.z;
+    const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, r); g.addColorStop(0, "rgba(40,62,104,.55)"); g.addColorStop(.6, "rgba(22,34,62,.28)"); g.addColorStop(1, "rgba(10,16,30,0)");
+    preenche(poligonoChao(0, 0, 1.9, 1.9, 48), g);
+    for (let k = 4; k >= 1; k--) preenche(poligonoChao(0, 0, .95 + k * .06, .17 + k * .035, 36), "rgba(0,0,0,.07)");
+    [[FX, .13, .03], [RX, .13, .055]].forEach(([x, rx, rz]) => { for (let k = 3; k >= 1; k--) preenche(poligonoChao(x, 0, rx + k * .02, rz + k * .012, 24), "rgba(0,0,0,.18)"); });
+  }
+  ctx.lineWidth = 1; ctx.strokeStyle = holo ? "rgba(56,225,255,.22)" : "rgba(122,184,255,.11)";
+  ctx.beginPath();
+  for (let t = -1.6; t <= 1.601; t += .2) {
+    const a = cam.proj(t, 0, -1.6, o), ax = a.x, ay = a.y, az = a.z, b = cam.proj(t, 0, 1.6, o2);
+    if (az > .2 && b.z > .2) { ctx.moveTo(ax, ay); ctx.lineTo(b.x, b.y); }
+    const c = cam.proj(-1.6, 0, t, o), cx = c.x, cy = c.y, cz = c.z, d = cam.proj(1.6, 0, t, o2);
+    if (cz > .2 && d.z > .2) { ctx.moveTo(cx, cy); ctx.lineTo(d.x, d.y); }
+  }
+  ctx.stroke();
+  ctx.font = "600 11px system-ui, sans-serif"; ctx.fillStyle = holo ? "rgba(56,225,255,.7)" : "rgba(158,176,207,.8)"; ctx.textAlign = "center";
+  const fr = cam.proj(1.3, 0, 0, o), tr = cam.proj(-1.3, 0, 0, o2);
+  if (fr.z > .2) ctx.fillText("FRENTE →", fr.x, fr.y); if (tr.z > .2) ctx.fillText("← TRASEIRA", tr.x, tr.y);
+}
+
+function desenha() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  prepara();
+  const holo = modo === "holo", raiox = modo === "raiox";
+  desenhaChao(holo);
+  const temSel = sel.size > 0;
+  if (!holo) {
+    ctx.lineJoin = "round"; let alfa = -1;
+    for (let q = 0; q < nVis; q++) {
+      const k = ordem[q], f = visF[k], it = itens[FI[f]], ehSel = sel.has(it.id);
+      const al = raiox ? (ehSel ? 1 : .22) : (temSel && !ehSel ? .42 : 1);
+      if (al !== alfa) { ctx.globalAlpha = al; alfa = al; }
+      ctx.fillStyle = visC[k]; ctx.beginPath(); ctx.moveTo(SX[fa[f]], SY[fa[f]]); ctx.lineTo(SX[fb[f]], SY[fb[f]]); ctx.lineTo(SX[fc[f]], SY[fc[f]]); if (fd[f] >= 0) ctx.lineTo(SX[fd[f]], SY[fd[f]]); ctx.closePath(); ctx.fill();
+      if (!raiox && (ehSel || Math.abs(SX[fa[f]] - SX[fc[f]]) + Math.abs(SY[fa[f]] - SY[fc[f]]) > 7)) { ctx.strokeStyle = ehSel ? "rgba(255,213,138,.9)" : visC[k]; ctx.lineWidth = .7; ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
+  } else {
+    ctx.globalCompositeOperation = "lighter";
+    const pulso = calmo ? 1 : .88 + .12 * Math.sin(performance.now() * .004);
+    const grupos = { ciano: new Path2D(), ambar: new Path2D(), verm: new Path2D() };
+    for (let i = 0; i < ea.length; i++) {
+      const a = ea[i], b = eb[i]; if (SZ[a] < .15 || SZ[b] < .15) continue;
+      const id = itens[EI[i]].id, g = sel.has(id) ? grupos.ambar : (id === "tanque" && tanqueRed ? grupos.verm : grupos.ciano);
+      g.moveTo(SX[a], SY[a]); g.lineTo(SX[b], SY[b]);
+    }
+    const cores = { ciano: "56,225,255", ambar: "255,179,71", verm: "255,70,70" };
+    for (const k in grupos) {
+      ctx.strokeStyle = "rgba(" + cores[k] + "," + .14 * pulso + ")"; ctx.lineWidth = 3.2; ctx.stroke(grupos[k]);
+      ctx.strokeStyle = "rgba(" + cores[k] + "," + .9 * pulso + ")"; ctx.lineWidth = 1; ctx.stroke(grupos[k]);
+    }
+    if (hover && !sel.has(hover)) {
+      ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1.2; ctx.beginPath();
+      for (let i = 0; i < ea.length; i++) if (itens[EI[i]].id === hover && SZ[ea[i]] > .15 && SZ[eb[i]] > .15) { ctx.moveTo(SX[ea[i]], SY[ea[i]]); ctx.lineTo(SX[eb[i]], SY[eb[i]]); }
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+  if (rotulos && !jogoPeca) desenhaRotulos();
+}
+
+function desenhaRotulos() {
+  ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  const usados = [], ord = rotPos.slice().sort((a, b) => a.z - b.z);
+  for (const r of ord) {
+    const nome = porId(r.id).nome, w = ctx.measureText(nome).width + 12, x = r.x - w / 2, y = r.y - 9;
+    if (usados.some((u) => x < u.x + u.w && x + w > u.x && y < u.y + 18 && y + 18 > u.y)) continue;
+    usados.push({ x, y, w });
+    const ativo = sel.has(r.id);
+    ctx.fillStyle = ativo ? "rgba(255,179,71,.92)" : "rgba(8,14,28,.78)"; ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, 18, 9); else ctx.rect(x, y, w, 18);
+    ctx.fill(); ctx.strokeStyle = ativo ? "#ffd58a" : "rgba(255,255,255,.18)"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = ativo ? "#1a1204" : "#e8f2ff"; ctx.fillText(nome, x + 6, y + 9.5);
+  }
+}
+
+/* ---------- escolha de peça (do mais perto para o mais longe) ---------- */
+function acha(px, py) {
+  if (!nVis) return null;
+  for (let q = nVis - 1; q >= 0; q--) {
+    const f = visF[ordem[q]], ix = fd[f] >= 0 ? [fa[f], fb[f], fc[f], fd[f]] : [fa[f], fb[f], fc[f]];
+    let dentro = false;
+    for (let i = 0, j = ix.length - 1; i < ix.length; j = i++) {
+      const xi = SX[ix[i]], yi = SY[ix[i]], xj = SX[ix[j]], yj = SY[ix[j]];
+      if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) dentro = !dentro;
+    }
+    if (dentro) return itens[FI[f]].id;
+  }
+  let melhor = null, dmin = 6;
+  for (let i = 0; i < ea.length; i++) {
+    const a = ea[i], b = eb[i]; if (SZ[a] < .15 || SZ[b] < .15) continue;
+    const dx = SX[b] - SX[a], dy = SY[b] - SY[a], l2 = dx * dx + dy * dy || 1;
+    let t = ((px - SX[a]) * dx + (py - SY[a]) * dy) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const d = Math.hypot(px - (SX[a] + t * dx), py - (SY[a] + t * dy));
+    if (d < dmin) { dmin = d; melhor = itens[EI[i]].id; }
+  }
+  return melhor;
+}
+
+function selecionar(id, soUma) {
+  sel.clear(); primaria = id || null; if (id) sel.add(id);
+  sujo = true; if (abaAtual === "ficha" || abaAtual === "pecas") irParaAba(abaAtual, true);
+}
+
+/* ---------- entrada: arrastar, pinça, roda, teclado ---------- */
+const PH_MIN = .12, PH_MAX = 1.52;
+const ptrs = new Map(); let pd = 0, movido = 0;
+cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); movido = 0; alvoCam = null; });
+cv.addEventListener("pointermove", (e) => {
+  if (!ptrs.has(e.pointerId)) {
+    if (e.pointerType === "mouse") {
+      const id = acha(e.clientX, e.clientY);
+      if (id !== hover) { hover = id; sujo = true; }
+      if (id && !jogoPeca) mostraDica(porId(id).nome, e.clientX, e.clientY); else esconderDica();
+    }
+    return;
+  }
+  const o = ptrs.get(e.pointerId);
+  if (ptrs.size === 1) {
+    cam.th -= (e.clientX - o[0]) * .008; cam.ph = Math.min(PH_MAX, Math.max(PH_MIN, cam.ph - (e.clientY - o[1]) * .008));
+    movido += Math.abs(e.clientX - o[0]) + Math.abs(e.clientY - o[1]); sujo = true; esconderDica();
+  }
+  ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pd) cam.dist = Math.min(6, Math.max(1.2, cam.dist * pd / d)); pd = d; movido = 99; sujo = true; }
+});
+function soltar(e) { const era = ptrs.size; ptrs.delete(e.pointerId); pd = 0; if (e.type === "pointerup" && movido < 6 && era === 1) clicou(e.clientX, e.clientY); }
+cv.addEventListener("pointerup", soltar); cv.addEventListener("pointercancel", soltar);
+cv.addEventListener("pointerleave", () => { hover = null; esconderDica(); sujo = true; });
+cv.addEventListener("wheel", (e) => { e.preventDefault(); cam.dist = Math.max(1.2, Math.min(6, cam.dist * Math.exp(e.deltaY * .0012))); alvoCam = null; sujo = true; }, { passive: false });
+cv.addEventListener("keydown", (e) => {
+  const k = e.key; let tratou = true;
+  if (k === "ArrowLeft") cam.th += .08; else if (k === "ArrowRight") cam.th -= .08;
+  else if (k === "ArrowUp") cam.ph = Math.max(PH_MIN, cam.ph - .06); else if (k === "ArrowDown") cam.ph = Math.min(PH_MAX, cam.ph + .06);
+  else if (k === "+" || k === "=") cam.dist = Math.max(1.2, cam.dist * .92); else if (k === "-" || k === "_") cam.dist = Math.min(6, cam.dist * 1.08);
+  else if (k === "Escape") selecionar(null); else if (k === "h" || k === "H") trocaModo(modo === "holo" ? "solido" : "holo");
+  else if (k === "x" || k === "X") trocaModo(modo === "raiox" ? "solido" : "raiox");
+  else if (k === "e" || k === "E") { exAlvo = exAlvo > .5 ? 0 : 1; $("ex").value = exAlvo * 100; }
+  else if (k === "n" || k === "N") $("bRotulos").click(); else if (k === "g" || k === "G") $("bGirar").click();
+  else tratou = false;
+  if (tratou) { e.preventDefault(); alvoCam = null; sujo = true; }
+});
+function clicou(x, y) {
+  const id = acha(x, y);
+  if (jogoPeca) { respondeJogo(id); return; }
+  selecionar(id && id === primaria ? null : id);
+}
+
+/* ---------- dica flutuante ---------- */
+const dica = $("dica");
+function mostraDica(t, x, y) { dica.textContent = t; dica.style.display = "block"; dica.style.left = Math.min(x + 14, W - 160) + "px"; dica.style.top = (y + 14) + "px"; }
+function esconderDica() { dica.style.display = "none"; }
+
+/* ---------- controles ---------- */
+function trocaModo(m) {
+  modo = m; document.body.classList.toggle("holo", m === "holo");
+  document.querySelectorAll("[data-modo]").forEach((b) => { const on = b.dataset.modo === m; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  sujo = true;
+}
+document.querySelectorAll("[data-modo]").forEach((b) => b.addEventListener("click", () => trocaModo(b.dataset.modo)));
+const VISTAS = { tres: [CAM0.th, CAM0.ph, CAM0.dist], dir: [0, 1.5, 3.0], esq: [PI, 1.5, 3.0], frente: [Z, 1.4, 3.0], tras: [-Z, 1.4, 3.0], topo: [.0, PH_MIN, 3.4] };
+document.querySelectorAll("[data-vista]").forEach((b) => b.addEventListener("click", () => { const v = VISTAS[b.dataset.vista]; alvoCam = { th: v[0], ph: v[1], dist: v[2] }; sujo = true; }));
+function liga(id, fn) { const b = $(id); b.addEventListener("click", () => { fn(b); }); return b; }
+const marca = (b, on) => { b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); };
+marca(liga("bRotulos", (b) => { rotulos = !rotulos; marca(b, rotulos); sujo = true; }), rotulos);
+liga("bGirar", (b) => { girar = !girar; marca(b, girar); sujo = true; });
+marca(liga("bTanque", (b) => { tanqueRed = !tanqueRed; marca(b, tanqueRed); sujo = true; }), tanqueRed);
+liga("bRedef", () => { alvoCam = { th: CAM0.th, ph: CAM0.ph, dist: CAM0.dist }; exAlvo = 0; $("ex").value = 0; selecionar(null); });
+$("ex").addEventListener("input", (e) => { exAlvo = e.target.value / 100; sujo = true; });
+
+/* ---------- laço de animação ---------- */
+function volta(a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; }
+function quadro() {
+  requestAnimationFrame(quadro);
+  if (girar && !calmo && !ptrs.size) { cam.th += .005; sujo = true; }
+  if (alvoCam) {
+    const dth = volta(cam.th, alvoCam.th), dph = alvoCam.ph - cam.ph, dd = alvoCam.dist - cam.dist;
+    cam.th += dth * .14; cam.ph += dph * .14; cam.dist += dd * .14; sujo = true;
+    if (Math.abs(dth) < .004 && Math.abs(dph) < .004 && Math.abs(dd) < .01) alvoCam = null;
+  }
+  if (Math.abs(exAlvo - ex) > .002) { ex += (exAlvo - ex) * .16; sujo = true; } else if (ex !== exAlvo) { ex = exAlvo; sujo = true; }
+  if (modo === "holo" && !calmo) sujo = true;
+  if (sujo) { sujo = false; desenha(); }
+}
+
+
+construir(); finaliza();
+
+/* ---------- painel: abas ---------- */
+let abaAtual = "ficha";
+document.querySelectorAll(".aba").forEach((b) => b.addEventListener("click", () => irParaAba(b.dataset.aba)));
+function irParaAba(aba, manter) {
+  abaAtual = aba;
+  document.querySelectorAll(".aba").forEach((b) => b.setAttribute("aria-selected", b.dataset.aba === aba));
+  if (!manter && aba !== "desafio" && jogoPeca) sairJogo();
+  const c = $("corpo");
+  if (aba === "ficha") { c.innerHTML = htmlFicha(); const l = $("limpaSel"); if (l) l.addEventListener("click", () => selecionar(null)); }
+  else if (aba === "pecas") { c.innerHTML = htmlPecas(); c.querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", () => { selecionar(b.dataset.id === primaria ? null : b.dataset.id); irParaAba("ficha"); })); }
+  else if (aba === "licoes") htmlLicoes(c);
+  else if (aba === "desafio") htmlDesafio(c);
+}
+$("painel").addEventListener("dblclick", (e) => { if (e.target.closest(".abas") && window.innerWidth <= 820) $("painel").classList.toggle("baixo"); });
+
+const AVISO = "Desenho esquemático, só para estudo: as proporções são aproximadas e não é o projeto da Yamaha. Os números vêm do manual do proprietário da FZ15 ABS 2023 (páginas indicadas). Para decisão de segurança (freio, pneu, corrente), confira o manual da sua moto ou uma oficina autorizada.";
+function htmlFicha() {
+  if (!primaria) {
+    return "<h2>Yamaha Fazer FZ15 ABS</h2><div class=\"sub\">Ano-modelo 2023 · modelo didático</div>"
+      + "<div class=\"grade\"><div class=\"dado\"><b>149,3 cm³</b><span>motor monocilíndrico, 4 tempos</span></div><div class=\"dado\"><b>11,9 L</b><span>tanque (3,0 L de reserva)</span></div>"
+      + "<div class=\"dado\"><b>790 mm</b><span>altura do banco</span></div><div class=\"dado\"><b>157 kg</b><span>carga máxima da moto</span></div></div>"
+      + "<div class=\"nota\">Toque numa peça da moto, ou escolha na aba <b>Peças</b>, para ver os dados do manual. Arraste para girar, use a pinça ou a roda do mouse para aproximar e o controle <b>Explodir</b> para afastar as peças.</div>"
+      + "<h3>Dica</h3><p>Aperte <b>H</b> para alternar entre o modo sólido e o holograma e <b>X</b> para o Raio-X, que deixa tudo transparente e mostra o que fica por dentro (bateria, vela, motor). Na aba <b>Lições</b> há um passeio guiado e, em <b>Desafio</b>, perguntas e um jogo de achar a peça.</p>"
+      + "<p class=\"aviso\">" + esc(AVISO) + "</p>";
+  }
+  const p = porId(primaria);
+  return "<h2>" + esc(p.nome) + "<span class=\"selo\">" + esc(p.ref) + "</span></h2><div class=\"sub\">Dados do manual do proprietário</div>"
+    + "<div class=\"grade\">" + p.n.map((d) => "<div class=\"dado\"><b>" + esc(d[0]) + "</b><span>" + esc(d[1]) + "</span></div>").join("") + "</div>"
+    + "<div class=\"nota\">" + esc(p.txt) + "</div>"
+    + "<div class=\"passos\"><button class=\"btn\" id=\"limpaSel\">Ver a moto inteira</button></div>"
+    + "<p class=\"aviso\">" + esc(AVISO) + "</p>";
+}
+function htmlPecas() {
+  let h = "<h2>Peças</h2><div class=\"sub\">" + PARTES.length + " conjuntos · escolha um para ver a ficha</div>";
+  PARTES.forEach((p, i) => { h += "<button class=\"linha" + (p.id === primaria ? " sel" : "") + "\" data-id=\"" + p.id + "\"><span class=\"n\">" + (i + 1) + "</span><span class=\"nome\">" + esc(p.nome) + "</span><span class=\"val\">" + esc(p.ref.replace("Manual, ", "")) + "</span></button>"; });
+  return h;
+}
+
+/* ---------- lições guiadas ---------- */
+const LICOES = [
+  { t: "Conheça a moto", ids: [], cam: [.9, 1.3, 3.1], ex: 0, x: "A Yamaha Fazer FZ15 ABS 2023 tem motor monocilíndrico de 149,3 cm³, 4 tempos, arrefecido a ar e com injeção eletrônica. O tanque leva 11,9 L e o banco fica a 790 mm do chão. Gire a moto e toque numa peça para ler a ficha.", q: "Quantas rodas têm freio com ABS nesta moto? (Veja a lição de freios.)" },
+  { t: "O coração: motor e vela", ids: ["motor", "vela"], cam: [.35, 1.35, 2.0], ex: .5, x: "O motor usa óleo Yamalube 10W-40 ou 20W-50 (JASO MA): 1,00 L na troca e 1,10 L quando se troca o filtro. A marcha lenta é de 1.400 rpm. A vela é a NGK MR8D, com folga de 0,8 a 0,9 mm, aperto de 13 N·m e troca a cada 10.000 km. Isolador marrom claro indica motor saudável.", q: "Por que a folga da vela precisa ser medida e não só trocada?" },
+  { t: "Tanque, reserva e BlueFlex", ids: ["tanque"], cam: [.6, 1.1, 2.2], ex: 0, x: "O tanque tem 11,9 L, com 3,0 L de reserva. Aceita gasolina aditivada, etanol ou mistura. Se a luz BlueFlex acender ao ligar, abasteça com ao menos 3,0 L de gasolina.", q: "Quantos litros fazem parte da reserva e quanto sobra para o uso normal?" },
+  { t: "Pneus: medida e pressão", ids: ["rodaD", "rodaT"], cam: [.5, 1.4, 3.0], ex: .5, x: "Os dois pneus são Pirelli Diablo Rosso 2, sem câmara. Dianteiro: 100/80 R17, 29 psi com pneu frio. Traseiro: 140/60 R17, 33 psi com pneu frio. O sulco mínimo é de 1,0 mm e a carga máxima da moto é de 157 kg.", q: "Por que a pressão deve ser medida com o pneu frio?" },
+  { t: "Freios e ABS", ids: ["discoD", "discoT"], cam: [.5, 1.4, 2.6], ex: .6, x: "Na frente há disco hidráulico de 282 mm com ABS. Atrás, disco de 220 mm sem ABS: a roda traseira pode travar numa frenagem forte, então dose o pedal. O fluido é DOT 4, trocado a cada 2 anos; a mangueira, a cada 4 anos.", q: "Em frenagem forte, qual roda pode travar nesta moto?" },
+  { t: "Corrente e coroa", ids: ["corrente"], cam: [2.6, 1.4, 2.2], ex: .3, x: "A folga da corrente é de 25 a 35 mm, medida com a moto no cavalete e o câmbio em neutro. Lubrifique a cada 500 km e depois de chuva ou lavagem, com lubrificante para corrente com O-ring, nunca óleo de motor. A porca do eixo leva 59 N·m. Gire a moto: a corrente fica do lado esquerdo.", q: "O que pode acontecer se a folga ficar fora de 25 a 35 mm?" },
+  { t: "Bateria e fusíveis", ids: ["bateria", "banco"], cam: [.8, 1.0, 2.2], ex: .8, x: "Sob o banco, atrás do painel lateral B, ficam a bateria e os fusíveis. A bateria é XTZ6L, 12 V, 5,0 Ah, tipo VRLA: não carregue com carregador convencional. Fusíveis: principal 15 A, bomba do ABS 10 A, solenoide do ABS 7,5 A.", q: "Por que não se usa carregador convencional numa bateria VRLA?" },
+  { t: "Escapamento e cuidado", ids: ["escape"], cam: [.4, 1.45, 2.4], ex: 0, x: "O escapamento tem catalisador e esquenta muito: não estacione sobre grama ou material inflamável. Verifique o aperto da fixação e da abraçadeira.", q: "Onde é seguro estacionar a moto depois de uma viagem longa?" }
+];
+let licao = 0;
+function aplicaLicao() {
+  const L = LICOES[licao];
+  sel.clear(); L.ids.forEach((i) => sel.add(i)); primaria = L.ids[0] || null;
+  alvoCam = { th: L.cam[0], ph: L.cam[1], dist: L.cam[2] }; exAlvo = L.ex; $("ex").value = L.ex * 100; sujo = true;
+  htmlLicoes($("corpo"));
+}
+function htmlLicoes(c) {
+  const L = LICOES[licao];
+  let pts = ""; LICOES.forEach((_, i) => { pts += "<span class=\"ponto" + (i === licao ? " on" : "") + "\"></span>"; });
+  c.innerHTML = "<h2>Lição " + (licao + 1) + " de " + LICOES.length + "</h2><div class=\"sub\">" + esc(L.t) + "</div><p>" + esc(L.x) + "</p>"
+    + (L.ids.length ? "<div class=\"nota\"><b>Peças em destaque:</b> " + L.ids.map((i) => esc(porId(i).nome)).join(", ") + ".</div>" : "")
+    + "<div class=\"nota\" style=\"border-left-color:var(--gold)\"><b>Pense:</b> " + esc(L.q) + "</div>"
+    + "<div class=\"passos\"><button class=\"btn\" id=\"lAnt\"" + (licao ? "" : " disabled") + ">Anterior</button><button class=\"btn on\" id=\"lProx\">" + (licao < LICOES.length - 1 ? "Próxima" : "Recomeçar") + "</button></div>"
+    + "<div style=\"text-align:center\">" + pts + "</div>"
+    + "<div class=\"passos\"><button class=\"btn\" id=\"lVer\">Ver a moto inteira</button></div>";
+  $("lAnt").addEventListener("click", () => { licao--; aplicaLicao(); });
+  $("lProx").addEventListener("click", () => { licao = licao < LICOES.length - 1 ? licao + 1 : 0; aplicaLicao(); });
+  $("lVer").addEventListener("click", () => { selecionar(null); alvoCam = { th: CAM0.th, ph: CAM0.ph, dist: CAM0.dist }; exAlvo = 0; $("ex").value = 0; });
+}
+
+/* ---------- desafio: perguntas e jogo de achar a peça ---------- */
+const PERGUNTAS = [
+  { p: "Qual a pressão do pneu dianteiro, com o pneu frio?", ops: ["25 psi", "29 psi", "33 psi", "36 psi"], c: 1, e: "Dianteiro: 29 psi (200 kPa). O traseiro leva 33 psi (225 kPa)." },
+  { p: "Qual a pressão do pneu traseiro, com o pneu frio?", ops: ["29 psi", "25 psi", "33 psi", "40 psi"], c: 2, e: "Traseiro: 33 psi (225 kPa). O dianteiro leva 29 psi." },
+  { p: "Qual a folga correta da corrente?", ops: ["5 a 10 mm", "25 a 35 mm", "45 a 55 mm", "60 a 70 mm"], c: 1, e: "De 25 a 35 mm, medida com a moto no cavalete e o câmbio em neutro." },
+  { p: "De quanto em quanto se lubrifica a corrente (e depois de chuva ou lavagem)?", ops: ["100 km", "500 km", "5.000 km", "10.000 km"], c: 1, e: "A cada 500 km, com lubrificante para corrente com O-ring, nunca óleo de motor." },
+  { p: "Qual é a vela de ignição da FZ15?", ops: ["NGK MR8D", "NGK CR9E", "Bosch WR7", "Denso U20"], c: 0, e: "NGK MR8D, folga de 0,8 a 0,9 mm e aperto de 13 N·m." },
+  { p: "Quantos litros do tanque são de reserva?", ops: ["1,0 L", "2,0 L", "3,0 L", "5,0 L"], c: 2, e: "O tanque tem 11,9 L e 3,0 L são de reserva." },
+  { p: "Qual fluido de freio a moto usa?", ops: ["DOT 4", "Óleo de motor", "Água com aditivo", "ATF"], c: 0, e: "DOT 4, trocado a cada 2 anos (a mangueira, a cada 4 anos)." },
+  { p: "Que cuidado a bateria XTZ6L (VRLA) exige?", ops: ["Pode usar qualquer carregador", "Não carregar com carregador convencional", "Precisa de água destilada todo mês", "Deve ficar sempre desligada"], c: 1, e: "Bateria VRLA de 12 V e 5,0 Ah: não carregue com carregador convencional." },
+  { p: "Qual freio da moto NÃO tem ABS?", ops: ["O dianteiro", "O traseiro", "Os dois", "Nenhum"], c: 1, e: "O disco traseiro de 220 mm é sem ABS: a roda pode travar numa frenagem forte. Dose o pedal." },
+  { p: "A que altura do chão fica o banco?", ops: ["690 mm", "740 mm", "790 mm", "840 mm"], c: 2, e: "790 mm. Sob o banco ficam a bateria e os fusíveis." },
+  { p: "Quanto óleo vai no motor na troca sem trocar o filtro?", ops: ["0,50 L", "1,00 L", "1,50 L", "2,00 L"], c: 1, e: "1,00 L na troca e 1,10 L quando se troca o filtro." },
+  { p: "Qual o sulco mínimo do pneu?", ops: ["0,2 mm", "1,0 mm", "3,0 mm", "5,0 mm"], c: 1, e: "1,0 mm. Abaixo disso, troque o pneu." }
+];
+let modoDesafio = "quiz", quiz = null, jogo = null;
+function embaralha(a) { const r = a.slice(); for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; }
+function htmlDesafio(c) {
+  const modos = "<div class=\"modo\"><button class=\"btn" + (modoDesafio === "quiz" ? " on" : "") + "\" id=\"mQuiz\">Perguntas</button><button class=\"btn" + (modoDesafio === "peca" ? " on" : "") + "\" id=\"mPeca\">Achar a peça</button></div>";
+  c.innerHTML = "<h2>Desafio</h2>" + modos + "<div id=\"areaJogo\"></div>";
+  $("mQuiz").addEventListener("click", () => { if (jogoPeca) sairJogo(); modoDesafio = "quiz"; htmlDesafio(c); });
+  $("mPeca").addEventListener("click", () => { modoDesafio = "peca"; entrarJogo(); htmlDesafio(c); });
+  if (modoDesafio === "quiz") desenhaQuiz(); else desenhaJogo();
+}
+function desenhaQuiz() {
+  const a = $("areaJogo");
+  if (!quiz) quiz = { fila: embaralha(PERGUNTAS).slice(0, 6), i: 0, ok: 0, resp: false };
+  if (quiz.i >= quiz.fila.length) {
+    a.innerHTML = "<div class=\"placar\"><span>Fim</span><span>" + quiz.ok + " de " + quiz.fila.length + "</span></div><div class=\"feedback\">Você acertou <b>" + quiz.ok + "</b> de " + quiz.fila.length + ". Releia as lições das peças que errou.</div><div class=\"passos\"><button class=\"btn on\" id=\"qNovo\">Jogar de novo</button></div>";
+    $("qNovo").addEventListener("click", () => { quiz = null; desenhaQuiz(); }); return;
+  }
+  const p = quiz.fila[quiz.i], ordem = embaralha(p.ops.map((o, k) => k));
+  a.innerHTML = "<div class=\"placar\"><span>Pergunta " + (quiz.i + 1) + " de " + quiz.fila.length + "</span><span>Acertos: " + quiz.ok + "</span></div><p><b>" + esc(p.p) + "</b></p>"
+    + ordem.map((k) => "<button class=\"op\" data-k=\"" + k + "\">" + esc(p.ops[k]) + "</button>").join("") + "<div id=\"fb\"></div>";
+  a.querySelectorAll(".op").forEach((b) => b.addEventListener("click", () => {
+    if (quiz.resp) return; quiz.resp = true;
+    const k = +b.dataset.k, ok = k === p.c; if (ok) quiz.ok++;
+    a.querySelectorAll(".op").forEach((x) => { x.disabled = true; if (+x.dataset.k === p.c) x.classList.add("certa"); else if (x === b) x.classList.add("errada"); });
+    $("fb").innerHTML = "<div class=\"feedback\">" + (ok ? "<b>Certo!</b> " : "<b>Não foi dessa vez.</b> ") + esc(p.e) + "</div><div class=\"passos\"><button class=\"btn on\" id=\"qProx\">" + (quiz.i < quiz.fila.length - 1 ? "Próxima" : "Ver resultado") + "</button></div>";
+    $("qProx").addEventListener("click", () => { quiz.i++; quiz.resp = false; desenhaQuiz(); });
+  }));
+}
+function entrarJogo() { sel.clear(); primaria = null; jogo = { fila: embaralha(PARTES.map((p) => p.id)).slice(0, 8), i: 0, ok: 0, tent: 0, msg: "" }; jogoPeca = jogo; hover = null; sujo = true; }
+function sairJogo() { jogoPeca = null; jogo = null; sel.clear(); primaria = null; sujo = true; }
+function desenhaJogo() {
+  const a = $("areaJogo"); if (!jogoPeca) entrarJogo(); const j = jogoPeca;
+  if (j.i >= j.fila.length) {
+    a.innerHTML = "<div class=\"placar\"><span>Fim</span><span>De primeira: " + j.ok + " de " + j.fila.length + "</span></div><div class=\"feedback\">Você achou " + j.ok + " de " + j.fila.length + " peças de primeira.</div><div class=\"passos\"><button class=\"btn on\" id=\"jNovo\">Jogar de novo</button></div>";
+    $("jNovo").addEventListener("click", () => { entrarJogo(); desenhaJogo(); }); return;
+  }
+  const alvo = porId(j.fila[j.i]);
+  a.innerHTML = "<div class=\"placar\"><span>" + (j.i + 1) + " de " + j.fila.length + "</span><span>De primeira: " + j.ok + "</span></div><p>Clique na moto: onde fica <b>" + esc(alvo.nome) + "</b>?</p>"
+    + (j.msg ? "<div class=\"feedback\">" + esc(j.msg) + "</div>" : "") + "<div class=\"passos\"><button class=\"btn\" id=\"jPula\">Pular</button></div>";
+  $("jPula").addEventListener("click", () => { j.msg = "Era " + alvo.nome + "."; mostraCerta(alvo.id); j.i++; j.tent = 0; desenhaJogo(); });
+}
+function mostraCerta(id) { sel.clear(); sel.add(id); sujo = true; setTimeout(() => { if (jogoPeca) { sel.clear(); sujo = true; } }, 1400); }
+function respondeJogo(id) {
+  const j = jogoPeca; if (!j || j.i >= j.fila.length) return; const alvo = porId(j.fila[j.i]);
+  if (!id) return;
+  if (id === alvo.id) { if (j.tent === 0) j.ok++; j.msg = "Certo! Essa é " + alvo.nome + "."; mostraCerta(alvo.id); j.i++; j.tent = 0; }
+  else { j.tent++; if (j.tent >= 3) { j.msg = "Era " + alvo.nome + " (destacada)."; mostraCerta(alvo.id); j.i++; j.tent = 0; } else j.msg = "Essa é " + porId(id).nome + ". Tente de novo (" + j.tent + " de 3)."; }
+  desenhaJogo();
+}
+
+/* ---------- início ---------- */
+ajustar(); trocaModo("solido"); irParaAba("ficha"); requestAnimationFrame(quadro); cv.focus({ preventScroll: true });
+
+</script>
+</body>
+</html>
