@@ -142,3 +142,26 @@ test('mapa v0.86: camada do território do CRAS traz só bairros, sem nome de t�
   assert.ok(c.itens.every((i) => i.bairros.length || i.semContorno.length));
   assert.ok(pronto.includes('Território do CRAS Cristiana Vicente Nunes'));
 });
+
+test('mapa v0.87: unidade mais próxima por tipo, pelos bairros vizinhos', () => {
+  const a = gabarito.indexOf('// <<DESTAQUE-PURA'), b = gabarito.indexOf('// DESTAQUE-PURA>>');
+  const puro = {}; vm.runInNewContext(gabarito.slice(a, b) + '\nthis.f = { dtNorm, dtCalcular };', puro);
+  const dados = montarDados(base);
+  const { rodar } = contexto({ dtCalcular: puro.f.dtCalcular, DADOS: { eqGrupos: dados.eqGrupos } });
+  const tipos = rodar('tiposProx().map((t) => [t.rot, t.por.size])');
+  assert.deepEqual(tipos.map((t) => t[0]), ['CRAS', 'CREAS', 'CAPS', 'UBS', 'Hospital', 'Delegacia', 'Abrigo']);
+  assert.ok(tipos.find((t) => t[0] === 'CRAS')[1] >= 3, 'há CRAS ligados a bairros');
+  // quem tem a unidade no próprio bairro: distância 0
+  const comCras = rodar('(() => { const t = tiposProx()[0]; return [...t.por.keys()][0]; })()');
+  const aqui = rodar(`proximaDe(porId("${comCras}"), tiposProx()[0])`);
+  assert.equal(aqui.aqui, true); assert.equal(aqui.km, 0);
+  // quem não tem: o bairro achado tem a unidade, está ligado por divisas e a distância é a do caminho (nunca menor que a linha reta)
+  const sem = rodar('M.find((m) => !tiposProx()[0].por.has(m.id) && tiposProx()[0].por.size && proximaDe(m, tiposProx()[0])).id');
+  const r = rodar(`(() => { const m = porId("${sem}"), t = tiposProx()[0], p = proximaDe(m, t); return { b: p.b.id, km: p.km, tem: t.por.has(p.b.id), reta: distanciaKm(m, p.b), meio: p.meio, cam: caminhoEntre(m, p.b).km }; })()`);
+  assert.equal(r.tem, true); assert.ok(r.km >= r.reta - 1e-9); assert.ok(Math.abs(r.km - r.cam) < 1e-9); assert.ok(r.meio >= 0);
+  // nenhum outro bairro com a unidade está mais perto pelo mesmo critério
+  assert.equal(rodar(`(() => { const m = porId("${sem}"), t = tiposProx()[0], p = proximaDe(m, t), ar = arvoreDe(m); return M.filter((x) => t.por.has(x.id) && ar.dist.has(x) && ar.dist.get(x) < p.km - 1e-9).length; })()`), 0);
+  const html = rodar(`htmlProximas(porId("${sem}"))`);
+  assert.match(html, /Unidade mais próxima/); assert.match(html, /não é rota/); assert.match(html, /data-cmp=/);
+  assert.ok(!/telefone|CPF/i.test(html));
+});
