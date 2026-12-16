@@ -11,6 +11,16 @@
     "caracteres": 49842
   },
   {
+    "doc": "acer-aspire-go-15-guia-apoio",
+    "titulo": "Notebook Acer Aspire Go 15: ficha técnica, portas, bateria, manutenção e limites (guia de apoio, não é norma)",
+    "norma": "Síntese própria, feita em 15/12/2026 a partir de páginas públicas (análise da LaptopMedia do AG15-31P, páginas da Acer, Notebookcheck, Root Nation, Mezha e iFixit). Não é o manual do usuário e o modelo exato do Paulo ainda não foi informado. O que as fontes não trazem está dito como lacuna.",
+    "ano": 2026,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 15,
+    "caracteres": 6659
+  },
+  {
     "doc": "analise-dados-guia-apoio",
     "titulo": "Análise de dados no serviço: guia de apoio (não é norma)",
     "norma": "Síntese própria de apoio ao trabalho com dados no CRAS e na rede do SUAS: da pergunta ao relatório, com planilha, SQL, R e Python. Não reproduz nenhum texto. Definições oficiais de indicadores, sistemas e prazos vêm das fontes. Prática sugerida não é norma.",
