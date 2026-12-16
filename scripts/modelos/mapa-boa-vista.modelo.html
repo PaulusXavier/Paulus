@@ -1398,7 +1398,7 @@ function desenha() {
   atualizaCamera();
   cr.setTransform(DPR, 0, 0, DPR, 0, 0); cr.clearRect(0, 0, W, H);
   if (!GLOK) return;
-  desenhaGL(); desenhaAneisRotulos(); desenhaContornos(); desenhaFeixes(); desenhaRotulos(); desenhaNomesChao(); desenhaRegua(); if (typeof desenhaComparacao === "function") desenhaComparacao(); desenhaBussola(); desenhaEscala();
+  desenhaGL(); desenhaAneisRotulos(); desenhaContornos(); desenhaFeixes(); desenhaRotulos(); desenhaNomesChao(); desenhaRegua(); if (typeof desenhaComparacao === "function") desenhaComparacao(); if (typeof desenhaRotas === "function") desenhaRotas(); desenhaBussola(); desenhaEscala();
 }
 
 // ------------------------------------------------------------------ escolher bairro por cor (exato, mesmo com um bairro na frente do outro)
@@ -2852,6 +2852,7 @@ if (DEST.ativo && DEST.ordem.length) {                             // aberto com
 /*__COMPARAR__*/
 /*__VIASROTA__*/
 /*__CENAS__*/
+/*__ROTAS__*/
 /*__ORDENS__*/
 requestAnimationFrame(laco);
 </script>
