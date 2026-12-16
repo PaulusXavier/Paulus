@@ -78,6 +78,8 @@ const EQUIP = /\b(?:cras|creas|abrigos?|caps|ubs|upa|hospitais|hospital|escolas?
 const EQUIP_PARA_CAMADA = [[/\b(?:escolas?|creches?)\b/, 'educ'], [/\b(?:ubs|upa|hospitais|hospital|postos? de saude|unidades? de saude|caps)\b/, 'saude'], [/\b(?:cras|creas|abrigos?|centros? pop|conselho tutelar)\b/, 'social']];
 
 const TOGGLES = [
+  ['regua', /\b(?:regua|medir (?:a )?distancia|medida de distancia)\b/],
+  ['nomes', /\bnomes? (?:das? |dos? )?(?:ruas?|avenidas?|vias|rios|igarapes|pracas?|pontes?)(?: e (?:ruas?|avenidas?|vias|rios|igarapes|pracas?|pontes?))*\b/],
   ['rotulos', /\b(?:rotulos?|nomes? dos bairros|nomes)\b/],
   ['numeros', /\b(?:numeros|valores)\b/],
   ['aneis', /\baneis\b/],
@@ -314,7 +316,7 @@ export function sanearAcoes(lista, ctx, opcoes) {
 
 // Decisão rápida (sem o contexto do mapa) de quem só precisa saber se vale mandar a frase para o mapa aberto.
 const RE_PARECE = new RegExp('^(?:' + VERBOS + '|proxima|proximo|anterior|cena|slide|top|ranking|vizinhos?)\\b');
-const RE_ASSUNTO = /\b(?:camada|bairros?|mapa|populacao|moradores|habitantes|idos[oa]s?|criancas?|densidade|domicilios|escolas?|creches?|cras|creas|caps|ubs|hospitais|abrigos?|delegacias?|destaque|rotulos?|numeros|aneis|vias|rios|igarapes|lagos|parques|pracas|plano|vista|zoom|cena|roteiro|apresent\w*|ranking|esgoto|agua|lixo|alfabetiz\w*|indigenas?|centro|panorama|tabela|planilha|norte|direita|esquerda|altura)\b/;
+const RE_ASSUNTO = /\b(?:regua|camada|bairros?|mapa|populacao|moradores|habitantes|idos[oa]s?|criancas?|densidade|domicilios|escolas?|creches?|cras|creas|caps|ubs|hospitais|abrigos?|delegacias?|destaque|rotulos?|numeros|aneis|vias|rios|igarapes|lagos|parques|pracas|plano|vista|zoom|cena|roteiro|apresent\w*|ranking|esgoto|agua|lixo|alfabetiz\w*|indigenas?|centro|panorama|tabela|planilha|norte|direita|esquerda|altura)\b/;
 export function pareceOrdemDoMapa(texto) {
   const s = norm(String(texto || '').slice(0, 400)); if (!s || s.split(' ').length > 40) return false;
   if (/\b(?:como|por que|porque|o que e|o que significa|explique|me explique|quando|quem|onde fica o cras de|telefone|endereco)\b/.test(s) && !/\b(?:mostre|destaque|ligue|desligue)\b/.test(s)) return false;
