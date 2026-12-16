@@ -14,6 +14,8 @@ import { montarDados as montarDadosBV, chave as chaveBV, categoriaDoGrupo as cat
 
 const RAIZ = new URL('../', import.meta.url);
 const html = (m) => readFileSync(new URL('modelos/' + m.arquivo, RAIZ), 'utf8');
+// O painel Rotas do mapa de Boa Vista (marcadores ROTAS-REDE) é o único trecho com rede e com localStorage (rotas salvas); o resto segue sem.
+const semRotasRede = (s) => { const a = s.indexOf('/*<<ROTAS-REDE*/'), b = s.indexOf('/*ROTAS-REDE>>*/'); return a >= 0 && b > a ? s.slice(0, a) + s.slice(b + 16) : s; };
 
 test('modelos: cada modelo do catálogo existe, é um .html único e não puxa nada da internet', () => {
   assert.ok(MODELOS_3D.length >= 1);
@@ -22,7 +24,7 @@ test('modelos: cada modelo do catálogo existe, é um .html único e não puxa n
     assert.ok(!ids.has(m.id), 'id repetido ' + m.id); ids.add(m.id);
     assert.match(m.arquivo, /^[a-z0-9-]+\.html$/);
     assert.ok(existsSync(new URL('modelos/' + m.arquivo, RAIZ)), m.arquivo);
-    const t = html(m);
+    const t = semRotasRede(html(m));
     assert.match(t, /^<!DOCTYPE html>/i);
     assert.ok(!/(src|href)\s*=\s*["']https?:\/\//i.test(t), m.id + ' carrega arquivo externo');
     assert.ok(!/url\(\s*["']?https?:/i.test(t) && !/@import/i.test(t), m.id + ' usa CSS externo');
@@ -234,7 +236,7 @@ function dadosDoBV() {
 test('mapa 3D de Boa Vista: arquivo único, sem rede, sem biblioteca; o catálogo o conhece', () => {
   const m = MODELOS_3D.find((x) => x.id === 'mapa-boa-vista');
   assert.ok(m && m.arquivo === 'mapa-boa-vista-3d-didatico-v1.html');
-  const t = bvHtml();
+  const t = semRotasRede(bvHtml());
   assert.ok(!/<script[^>]+src=/i.test(t), 'script externo');
   assert.ok(!/https?:\/\//.test(t.replace(/"fonte":"[^"]*"/, '')), 'endereço de internet dentro do arquivo');
   assert.match(t, /<canvas id="mapa"/);
@@ -304,7 +306,7 @@ test('mapa 3D de Boa Vista: a habilidade existe, entra no pedido de ajuda e não
 });
 
 test('mapa 3D de Boa Vista: a aba Dados lê tabela colada (separador, aspas, número brasileiro) e liga ao bairro só pelo nome', () => {
-  const src = bvHtml(), a = src.indexOf('// <<TABELA-PURA'), b = src.indexOf('// TABELA-PURA>>');
+  const src = semRotasRede(bvHtml()), a = src.indexOf('// <<TABELA-PURA'), b = src.indexOf('// TABELA-PURA>>');
   assert.ok(a > 0 && b > a, 'marcadores da parte pura');
   const ctx = {}; vm.runInNewContext(src.slice(a, b) + '\nthis.f = { chaveNome, lerTabela, numero, detectarColunas, juntarTabela };', ctx);
   const { chaveNome, lerTabela, numero, detectarColunas, juntarTabela } = ctx.f;
@@ -354,7 +356,7 @@ test('mapa 3D de Boa Vista: equipamentos do diretório ligados ao bairro só pel
 });
 
 test('mapa 3D de Boa Vista: a aba Dados abre planilha .xlsx (abas, texto, número decimal, acentos) sem biblioteca', async () => {
-  const src = bvHtml(), a = src.indexOf('// <<TABELA-PURA'), b = src.indexOf('// TABELA-PURA>>');
+  const src = semRotasRede(bvHtml()), a = src.indexOf('// <<TABELA-PURA'), b = src.indexOf('// TABELA-PURA>>');
   const ctx = { TextDecoder, DataView, Array, Math, String, Number, Map };
   vm.runInNewContext(src.slice(a, b) + '\nthis.f = { lerXlsx, lerTabela, tabelaDeMatriz, detectarColunas, juntarTabela, chaveNome, xmlTexto };', ctx);
   const { lerXlsx, tabelaDeMatriz, detectarColunas, juntarTabela, chaveNome, xmlTexto } = ctx.f;
@@ -389,7 +391,7 @@ test('modelos: formas curtas do mapa de Boa Vista ("mapa 3d bv", "mapa 3d bairro
 });
 
 test('mapa 3D de Boa Vista: planilha real (título antes do cabeçalho, bairro só em outra aba, escola, filtro e porcentagem)', () => {
-  const src = bvHtml(), a = src.indexOf('// <<TABELA-PURA'), b = src.indexOf('// TABELA-PURA>>');
+  const src = semRotasRede(bvHtml()), a = src.indexOf('// <<TABELA-PURA'), b = src.indexOf('// TABELA-PURA>>');
   const ctx = {}; vm.runInNewContext(src.slice(a, b) + '\nthis.f = { chaveNome, tabelaDeMatriz, numero, construirPontes, localizarTabela, juntarLinhas, tokensUnidade, camadasSugeridas };', ctx);
   const F = ctx.f, d = dadosDoBV(), indice = new Map();
   d.bairros.forEach((x) => [x.nome].concat(x.al || []).forEach((n) => { const k = F.chaveNome(n); if (k && !indice.has(k)) indice.set(k, x.id); }));
