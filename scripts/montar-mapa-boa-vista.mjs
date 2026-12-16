@@ -305,6 +305,7 @@ export function fisicoPorBairro(geo, fis = MAPA_FISICO) {
 export const ORDENS_MARCA = '/*__ORDENS__*/';
 export const CENAS_MARCA = '/*__CENAS__*/';
 export const VIASROTA_MARCA = '/*__VIASROTA__*/';   // rota pelas vias principais (scripts/modelos/mapa-vias-rota.js)
+export const ROTAS_MARCA = '/*__ROTAS__*/';   // painel Rotas (scripts/modelos/mapa-rotas.js; único trecho com rede, com plano B local)
 export const COMPARAR_MARCA = '/*__COMPARAR__*/';   // vizinhos, comparação entre dois bairros, distribuição na legenda e link da vista (scripts/modelos/mapa-comparar.js)
 const ORDENS_CSS = `  /* ---------- ordens em português ---------- */
   .ordem { position: relative; display: flex; align-items: center; gap: 6px; flex: 1 1 230px; max-width: 400px; min-height: 52px; padding: 6px 8px 6px 14px; border-radius: var(--radius); }
@@ -343,7 +344,8 @@ export function montarHtml(base, gabarito) {
   const h = gabarito.replace('/*__DADOS__*/null', () => JSON.stringify(montarDados(base)));
   const comComparar0 = h.includes(COMPARAR_MARCA) ? h.replace(COMPARAR_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-comparar.js'), 'utf8')) : h;
   const comComparar = comComparar0.includes(VIASROTA_MARCA) ? comComparar0.replace(VIASROTA_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-vias-rota.js'), 'utf8')) : comComparar0;
-  const comCenas = comComparar.includes(CENAS_MARCA) ? comComparar.replace(CENAS_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-cenas.js'), 'utf8')) : comComparar;   // cenas e apresentação (scripts/modelos/mapa-cenas.js)
+  const comCenas0 = comComparar.includes(CENAS_MARCA) ? comComparar.replace(CENAS_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-cenas.js'), 'utf8')) : comComparar;
+  const comCenas = comCenas0.includes(ROTAS_MARCA) ? comCenas0.replace(ROTAS_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-rotas.js'), 'utf8')) : comCenas0;   // cenas e apresentação (scripts/modelos/mapa-cenas.js)
   return comCenas.includes(ORDENS_MARCA) ? comCenas.replace(ORDENS_MARCA, () => codigoOrdens()) : comCenas;
 }
 
