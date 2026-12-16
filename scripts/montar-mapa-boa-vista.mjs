@@ -304,6 +304,7 @@ export function fisicoPorBairro(geo, fis = MAPA_FISICO) {
 // em qualquer versão do gabarito, para o caso de ele ser trocado por uma versão mais nova do mapa.
 export const ORDENS_MARCA = '/*__ORDENS__*/';
 export const CENAS_MARCA = '/*__CENAS__*/';
+export const VIASROTA_MARCA = '/*__VIASROTA__*/';   // rota pelas vias principais (scripts/modelos/mapa-vias-rota.js)
 export const COMPARAR_MARCA = '/*__COMPARAR__*/';   // vizinhos, comparação entre dois bairros, distribuição na legenda e link da vista (scripts/modelos/mapa-comparar.js)
 const ORDENS_CSS = `  /* ---------- ordens em português ---------- */
   .ordem { position: relative; display: flex; align-items: center; gap: 6px; flex: 1 1 230px; max-width: 400px; min-height: 52px; padding: 6px 8px 6px 14px; border-radius: var(--radius); }
@@ -340,7 +341,8 @@ function codigoOrdens() {
 export function montarHtml(base, gabarito) {
   if (!gabarito.includes('/*__DADOS__*/null')) throw new Error('gabarito sem o marcador /*__DADOS__*/null');
   const h = gabarito.replace('/*__DADOS__*/null', () => JSON.stringify(montarDados(base)));
-  const comComparar = h.includes(COMPARAR_MARCA) ? h.replace(COMPARAR_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-comparar.js'), 'utf8')) : h;
+  const comComparar0 = h.includes(COMPARAR_MARCA) ? h.replace(COMPARAR_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-comparar.js'), 'utf8')) : h;
+  const comComparar = comComparar0.includes(VIASROTA_MARCA) ? comComparar0.replace(VIASROTA_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-vias-rota.js'), 'utf8')) : comComparar0;
   const comCenas = comComparar.includes(CENAS_MARCA) ? comComparar.replace(CENAS_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-cenas.js'), 'utf8')) : comComparar;   // cenas e apresentação (scripts/modelos/mapa-cenas.js)
   return comCenas.includes(ORDENS_MARCA) ? comCenas.replace(ORDENS_MARCA, () => codigoOrdens()) : comCenas;
 }
