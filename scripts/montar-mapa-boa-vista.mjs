@@ -23,6 +23,7 @@ import { ehPainelDeAtendimento } from '../shared/resposta-local.mjs';
 import { territoriosCT } from '../shared/territorio-ct.mjs';
 import { distritosPoliciais } from '../shared/distrito-policial.mjs';
 import { territoriosSaudeMental } from '../shared/saude-mental-territorio.mjs';
+import { coberturaCras } from '../shared/equipe-cras-cristiana.mjs';
 // painel de atendimento (Atendimento CRAS / CAS) não é equipamento: sai da contagem e do mapa e é listado à parte
 const DIRETORIO_BOA_VISTA = DIRETORIO_COMPLETO.filter((e) => !ehPainelDeAtendimento(e));
 export const PAINEIS_ATENDIMENTO = DIRETORIO_COMPLETO.filter(ehPainelDeAtendimento);
@@ -164,7 +165,7 @@ export const APELIDO_TERR = {
   'helio campos': 'Senador Hélio Campos', 'jardim olimpico': 'Olímpico', 'dos estados': 'Estados', 'bairro dos estados': 'Estados',
   'nossa senhora da aparecida': 'Nossa Senhora Aparecida', 'aparecida': 'Nossa Senhora Aparecida', 'loteamento joao de barro': 'João de Barro',
   'governador aquilino mota duarte distrito industrial': 'Distrito Industrial', 'governador aquilino mota duarte': 'Distrito Industrial',
-  'murilo teixeira': 'Murilo Teixeira Cidade'
+  'murilo teixeira': 'Murilo Teixeira Cidade', 'araceli souto maior': 'Profª. Aracelis Souto Maior'
 };
 export function ligarTerritorios(geo, idx) {
   const achar = (n) => { const k = chave(n); let i = idx.get(k); if (i == null && APELIDO_TERR[k]) i = idx.get(chave(APELIDO_TERR[k])); return i; };
@@ -189,7 +190,14 @@ export function ligarTerritorios(geo, idx) {
       return { nome: 'Macroárea ' + k, info: 'CAPS de referência: ' + c.map((x) => x.name).join(', ') + (u.length ? ' · ' + u.length + (u.length === 1 ? ' UBS' : ' UBS') + ' com psicologia' : ' · nenhuma UBS com psicologia no cadastro'),
         det: c.map((x) => x.name + ': ' + limpa(x.address) + ' · ' + x.phone).concat(u.map((x) => x.name + ': ' + limpa(x.address.replace(/, Boa Vista-RR.*$/, '')) + (/^n[aã]o consta/i.test(x.phone) ? '' : ' · ' + x.phone))), bairros: bs };
     }));
-  return { camadas: [ct.camada, dp.camada, macro.camada], por: { ct: ct.por, dp: dp.por, macro: macro.por } };
+  // Território do CRAS Cristiana Vicente Nunes (v0.86.0): só cobertura por bairro, sem nome de técnico. Fixa e itinerante podem coincidir: três grupos exclusivos.
+  const { fixa, volante, unidade } = coberturaCras, kf = new Set(fixa.map(chave)), kv = new Set(volante.map(chave));
+  const cras = montar('cras', 'Território do ' + unidade, 'CRAS ' + unidade.replace(/^CRAS /, ''), 'Cobertura do ' + unidade + ' por bairro: lista do Argo SUAS (equipe fixa e atendimento itinerante). Só existe dado deste CRAS: bairro cinza não é "sem CRAS", é fora desta lista e pode ser de outro CRAS. Confirme com a coordenação.', [
+    { nome: 'Equipe fixa', info: 'Bairros de referência da equipe técnica fixa', det: ['Atendimento no CRAS e acompanhamento (PAIF) pela equipe fixa.'], bairros: fixa.filter((n) => !kv.has(chave(n))) },
+    { nome: 'Fixa e itinerante', info: 'Equipe fixa e atendimento itinerante', det: ['Itinerante: ' + coberturaCras.volanteDesc], bairros: fixa.filter((n) => kv.has(chave(n))) },
+    { nome: 'Só itinerante', info: 'Atendimento itinerante (áreas de difícil acesso)', det: ['Itinerante: ' + coberturaCras.volanteDesc], bairros: volante.filter((n) => !kf.has(chave(n))) }
+  ]);
+  return { camadas: [ct.camada, dp.camada, macro.camada, cras.camada], por: { ct: ct.por, dp: dp.por, macro: macro.por, cras: cras.por } };
 }
 
 export function montarDados(base) {
