@@ -378,9 +378,9 @@
   <button class="topbtn so-cel" id="bDestAbrir" aria-expanded="false" aria-controls="dest">Destacar</button>
   <button class="topbtn so-cel" id="bFerr" aria-expanded="false" aria-controls="ferr">Ferramentas</button>
   <div class="ferr glass" id="ferr" role="group" aria-label="Ferramentas do mapa">
-    <div class="seg"><button class="btn on" id="bRotulos" aria-pressed="true" title="Mostra ou esconde os nomes dos bairros">Nomes</button><button class="btn" id="bNum" aria-pressed="false" title="Mostra o valor de cada bairro ao lado do nome">Números</button></div>
+    <div class="seg"><button class="btn on" id="bRotulos" aria-pressed="true" title="Mostra ou esconde os nomes dos bairros">Nomes</button><button class="btn" id="bNum" aria-pressed="false" title="Mostra o valor de cada bairro ao lado do nome">Números</button><button class="btn" id="bRegua" aria-pressed="false" title="Régua: toque em dois ou mais pontos do mapa para ver a distância em linha reta (não é rota). Esc ou tocar no botão de novo limpa. Ordem: régua">Régua</button></div>
     <div class="seg"><button class="btn" id="bPlano" aria-pressed="false" title="Achata o mapa: todos os bairros na mesma altura">Plano</button><button class="btn" id="bVista" title="Troca o ângulo da câmera: inclinada, de cima ou de lado">Vista: inclinada</button><label class="alt" title="Quanto a altura é exagerada. Em 0 o mapa fica plano.">Altura <input type="range" id="rAltura" min="0" max="150" value="100" aria-label="Exagero da altura"></label></div>
-    <div class="seg"><button class="btn on" id="bVias" aria-pressed="true" title="Vias principais do OpenStreetMap (tronco, primária e secundária); rua de bairro não está no arquivo. Ordem: mostre as vias">Vias</button><button class="btn on" id="bRios" aria-pressed="true" title="Rios, igarapés, lagos e açudes do OpenStreetMap. Ordem: mostre os rios">Rios e lagos</button><button class="btn on" id="bParques" aria-pressed="true" title="Parques, praças e jardins mapeados no OpenStreetMap. Ordem: mostre os parques">Parques</button></div>
+    <div class="seg"><button class="btn on" id="bVias" aria-pressed="true" title="Vias principais do OpenStreetMap (tronco, primária e secundária); rua de bairro não está no arquivo. Ordem: mostre as vias">Vias</button><button class="btn on" id="bRios" aria-pressed="true" title="Rios, igarapés, lagos e açudes do OpenStreetMap. Ordem: mostre os rios">Rios e lagos</button><button class="btn on" id="bParques" aria-pressed="true" title="Parques, praças e jardins mapeados no OpenStreetMap. Ordem: mostre os parques">Parques</button><button class="btn on" id="bNomesChao" aria-pressed="true" title="Nomes de rios, pontes, avenidas e praças escritos sobre o mapa (OpenStreetMap); mais nomes aparecem ao aproximar. Ordem: nomes das ruas">Nomes das vias</button></div>
     <div class="seg"><button class="btn" id="bHolo" aria-pressed="false" title="Projeção holográfica 3D: linhas de nível, grade e varredura de scanner. Atalho: tecla H. Ordem: modo holograma">Holograma</button><button class="btn" id="bAneis" aria-pressed="false" title="Anéis de 1 em 1 km em linha reta a partir do Centro">Anéis</button><button class="btn" id="bGirar" aria-pressed="false" title="Gira o mapa sozinho">Girar</button><button class="btn on" id="bFocar" aria-pressed="true" title="Ao escolher um bairro, aproxima a câmera nele">Focar</button></div>
     <div class="seg"><button class="btn" id="bRedef" title="Volta a câmera para a cidade inteira">Redefinir</button><button class="btn" id="bApres" title="Passa as cenas salvas em tela cheia (setas do teclado; Esc sai)">Apresentar</button><button class="btn" id="bImg" title="Salva o mapa como imagem PNG, com título e fonte">Salvar imagem</button><button class="btn" id="bLink" title="Copia um endereço que reabre este mesmo mapa: camada, bairro, comparação e vista">Copiar link</button></div>
   </div>
@@ -875,7 +875,7 @@ function buf(alvo, dados) { const b = gl.createBuffer(); gl.bindBuffer(alvo, b);
 // ------------------------------------------------------------------ mapa físico: vias, rios e lagos, parques (OpenStreetMap, ODbL)
 // Pintado numa textura (canvas 2D) que o 3D lê no topo de cada bairro e no chão: assim a via, o rio e o parque ficam colados no bairro, na altura que ele tiver.
 // O export traz só vias de 3 classes (tronco, primária, secundária): rua de bairro não aparece. Nada aqui é dado de pessoa ou de família.
-const FIS = DADOS.fisico || null, FISON = { vias: true, rios: true, parques: true };
+const FIS = DADOS.fisico || null, FISON = { vias: true, rios: true, parques: true, nomes: true };
 let TEXFIS = null, FISCAN = null, FISBOX = [0, 0, 1], FISOK = false;
 const fisAtivo = () => FISOK && (FISON.vias || FISON.rios || FISON.parques) && !holo;
 function unifFis(u, modoId) {
@@ -927,7 +927,7 @@ function iniciaTexFis() {
     FISOK = true; atualizaFis();
   } catch (e) { FISOK = false; } finally { marcaBotoesFis(); }
 }
-const BTN_FIS = [["vias", "bVias"], ["rios", "bRios"], ["parques", "bParques"]];
+const BTN_FIS = [["vias", "bVias"], ["rios", "bRios"], ["parques", "bParques"], ["nomes", "bNomesChao"]];
 function marcaBotoesFis() {                                                         // sem os dados ou sem textura, os botões ficam desligados em vez de fingir que fazem algo
   BTN_FIS.forEach(([k, id]) => {
     const b = $(id); if (!b) return;
@@ -1106,7 +1106,7 @@ function desenhaGL() {
 }
 
 const valorCurto = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? nf(v) : nd(v, Math.abs(v) < 10 ? 2 : 1));
-let rotBoxes = [];
+let rotBoxes = [], visPronto = false;
 function pillTexto(txt, x, y, fonte, cor, fundo) {
   const w = cr.measureText(txt).width + 13, h = fonte + 9, bx = x - w / 2, by = y - h / 2;
   cr.fillStyle = fundo; cr.beginPath();
@@ -1144,8 +1144,9 @@ function pino(x, y, r, cor, txt) {                                              
 }
 function desenhaRotulos() {
   const bu = posBussola(); rotBoxes = [[bu[0] - 36, bu[1] - 36, 74, 72]];          // reserva o lugar da bússola
+  visPronto = false;
   if (!rotulos && !DEST.ativo) return;
-  const temVis = atualizaVisivel();
+  const temVis = atualizaVisivel(); visPronto = temVis;
   const z = distAjuste / cam.dist, fonte = clamp(11.5 * Math.sqrt(z), 11, 15.5), xmax = XMAX, ymax = YMAX;
   cr.font = "600 " + fonte + "px " + FONTE_CV; cr.textAlign = "center"; cr.textBaseline = "middle";
   const val = (m) => { const v = METRICAS[metrica].get(m); return v == null ? -1 : v; };
@@ -1226,11 +1227,178 @@ function desenhaFeixes() {                                                      
     cr.beginPath(); cr.ellipse(a[0], a[1], r * 1.8, r * 0.7, 0, 0, 6.2832); cr.stroke(); cr.restore();
   });
 }
+// ------------------------------------------------------------------ nomes no chão (v0.90.0): rios, pontes, avenidas e praças escritos ao longo do traçado
+// <<NOMES-PURA
+function juntarTracos(lista) {                                                       // une trechos do mesmo nome que se tocam na ponta (cada trecho: lista plana x0,y0,x1,y1...)
+  const chave = (x, y) => x + "," + y, pontas = new Map(), usados = new Set(), saida = [];
+  lista.forEach((t, i) => { [chave(t[0], t[1]), chave(t[t.length - 2], t[t.length - 1])].forEach((k) => { if (!pontas.has(k)) pontas.set(k, []); pontas.get(k).push(i); }); });
+  const inverte = (t) => { const r = []; for (let i = t.length - 2; i >= 0; i -= 2) r.push(t[i], t[i + 1]); return r; };
+  lista.forEach((t0, i0) => {
+    if (usados.has(i0)) return; usados.add(i0); let t = t0.slice();
+    for (let vezes = 0; vezes < 400; vezes++) {
+      let achou = false;
+      for (const fim of [1, 0]) {
+        const k = fim ? chave(t[t.length - 2], t[t.length - 1]) : chave(t[0], t[1]);
+        const viz = (pontas.get(k) || []).find((j) => !usados.has(j)); if (viz == null) continue;
+        usados.add(viz); let u = lista[viz];
+        const iniU = chave(u[0], u[1]) === k; if (fim) { t = t.concat((iniU ? u : inverte(u)).slice(2)); } else { t = (iniU ? inverte(u) : u).slice(0, -2).concat(t); }
+        achou = true; break;
+      }
+      if (!achou) break;
+    }
+    saida.push(t);
+  });
+  return saida;
+}
+function nomeCurtoVia(n) {
+  return String(n).replace(/^Avenida /, "Av. ").replace(/^Rodovia /, "Rod. ").replace(/^Ponte sobre o /, "Ponte ").replace(/^Praça e Complexo Desportivo /, "Praça ").replace(/\s*\([^)]*\)\s*$/, "");
+}
+function pontoNoTraco(t, fracao) {                                                    // ponto e direção no meio do traçado (por comprimento); devolve [x, y, dx, dy, comprimento]
+  let tot = 0; const seg = [];
+  for (let i = 0; i + 3 < t.length; i += 2) { const d = Math.hypot(t[i + 2] - t[i], t[i + 3] - t[i + 1]); seg.push(d); tot += d; }
+  let alvo = tot * fracao, i = 0; while (i < seg.length - 1 && alvo > seg[i]) { alvo -= seg[i]; i++; }
+  const k = seg[i] ? alvo / seg[i] : 0, a = i * 2;
+  const j0 = Math.max(0, a - 4), j1 = Math.min(t.length - 2, a + 6);                  // direção suavizada: dois trechos para cada lado
+  return [t[a] + (t[a + 2] - t[a]) * k, t[a + 1] + (t[a + 3] - t[a + 1]) * k, t[j1] - t[j0], t[j1 + 1] - t[j0 + 1], tot];
+}
+// NOMES-PURA>>
+let NOMESCH = null;
+function montaNomesChao() {
+  NOMESCH = [];
+  if (!FIS) return;
+  const KMP = FIS.km, W2 = (a) => { const r = new Array(a.length); for (let i = 0; i < a.length; i += 2) { r[i] = (a[i] - FIS.c[0]) * KMP; r[i + 1] = (a[i + 1] - FIS.c[1]) * KMP; } return r; };
+  const grupos = new Map();
+  const poe = (tipo, nome, pri, t) => { if (!nome) return; const k = tipo + "|" + nome; if (!grupos.has(k)) grupos.set(k, { tipo, nome, pri, tr: [] }); grupos.get(k).tr.push(t); };
+  FIS.v.forEach((v) => { if (v[2] || !v[3]) return; poe(v[1] ? "ponte" : "via" + v[0], v[3], v[1] ? 1 : v[0] === 0 ? 2 : v[0] === 1 ? 4 : 6, v[4]); });
+  FIS.r.forEach((r) => { if (!r[2] || r[1]) return; poe(/^Rio /.test(r[2]) ? "rio" : "igarape", r[2], /^Rio /.test(r[2]) ? 0 : 3, r[3]); });
+  grupos.forEach((g) => { juntarTracos(g.tr).forEach((t) => { if (t.length >= 4) NOMESCH.push({ tipo: g.tipo, txt: nomeCurtoVia(g.nome), pri: g.pri, t: W2(t) }); }); });
+  FIS.p.forEach((q) => {
+    if (!q[0] || !q[1] || !q[1][0] || q[1][0].length < 6) return;
+    const a = W2(q[1][0]); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let i = 0; i < a.length; i += 2) { x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]); y0 = Math.min(y0, a[i + 1]); y1 = Math.max(y1, a[i + 1]); }
+    NOMESCH.push({ tipo: "parque", txt: nomeCurtoVia(q[0]), pri: 5, p: [(x0 + x1) / 2, (y0 + y1) / 2], larg: Math.max(x1 - x0, 0.01) });
+  });
+  NOMESCH.forEach((n) => { n.len = n.t ? pontoNoTraco(n.t, 0.5)[4] : 0; });
+}
+function bairroEm(x, y) {                                                            // bairro que contém o ponto (o menor, se houver enclave); null = chão livre
+  let ach = null;
+  for (const m of M) {
+    if (!m._bb) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; m.partesP.forEach((r) => r.forEach((p) => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); })); m._bb = [x0, y0, x1, y1]; }
+    if (x < m._bb[0] || x > m._bb[2] || y < m._bb[1] || y > m._bb[3]) continue;
+    if (m.partesP.some((r) => dentroDoAnel([x, y], r)) && (!ach || m.areaKm2 < ach.areaKm2)) ach = m;
+  }
+  return ach;
+}
+function semCorpoEm(px, py) {                                                        // nenhum bairro na frente desse pixel (chão livre à vista)
+  const ix = Math.floor(px * VM.w / W), iy = Math.floor((H - py) * VM.h / H);
+  if (ix < 0 || iy < 0 || ix >= VM.w || iy >= VM.h) return false;
+  return vmBuf[(iy * VM.w + ix) * 4] === 0;
+}
+const COR_NOME = { rio: "#a9d4ff", igarape: "#8fc3f5", ponte: "#fff1c7", via0: "#ffe2a8", via1: "#f3e6c4", via2: "#e6dcc0", parque: "#b6f0c4" };
+function desenhaNomesChao() {
+  if (!FISON.nomes || !FISOK || holo || jogoMapa || DEST.ativo) return;
+  if (!NOMESCH) montaNomesChao();
+  if (!NOMESCH.length) return;
+  if (!visPronto) visPronto = atualizaVisivel();
+  if (!visPronto) return;
+  const z = distAjuste / cam.dist, fonte = clamp(10.5 * Math.sqrt(z), 10, 13.5), xmax = XMAX, ymax = YMAX;
+  const limite = (n) => n.tipo === "rio" ? 0 : n.tipo === "ponte" ? 0.9 : n.tipo === "via0" ? 0.9 : n.tipo === "igarape" ? 1.5 : n.tipo === "via1" ? 1.5 : n.tipo === "parque" ? 2.1 : 3.2;
+  const ligado = (n) => (n.tipo === "rio" || n.tipo === "igarape") ? FISON.rios : n.tipo === "parque" ? FISON.parques : FISON.vias;
+  const lista = NOMESCH.filter((n) => z >= limite(n) && ligado(n)).sort((a, b) => a.pri - b.pri || (b.len || 0) - (a.len || 0));
+  cr.save(); cr.font = "italic 700 " + fonte + "px " + FONTE_CV; cr.textAlign = "center"; cr.textBaseline = "middle"; cr.lineJoin = "round";
+  let n = 0; const feitos = [];
+  const reserva = W > 820 ? [0, TOPO, 372, 140 - TOPO] : null;                         // a caixa Destacar fica por cima do mapa
+  for (const it of lista) {
+    if (n >= 46) break;
+    const larg = cr.measureText(it.txt).width;
+    if (it.p) { if (it.larg / pxKm < larg * 0.8) continue; }                          // praça pequena demais para o nome: some
+    else if (it.len / pxKm < larg * (it.tipo === "ponte" || it.tipo === "rio" ? 0.55 : 1.1)) continue;     // a via precisa ter o tamanho do nome na tela
+    if (!it.bs) it.bs = {};
+    const tentativas = it.p ? [0] : [0.5, 0.43, 0.57, 0.36, 0.64, 0.29, 0.71, 0.22, 0.78, 0.15, 0.85, 0.08, 0.92];   // via comprida: procura um trecho que esteja à vista
+    for (const f of tentativas) {
+      let wx, wy, dx = 1, dy = 0;
+      if (it.p) { wx = it.p[0]; wy = it.p[1]; } else { const pt = pontoNoTraco(it.t, f); wx = pt[0]; wy = pt[1]; dx = pt[2]; dy = pt[3]; }
+      if (it.bs[f] === undefined) it.bs[f] = bairroEm(wx, wy);
+      const bb = it.bs[f], zz = bb ? bb.h + bb.lift + 0.03 : 0.02, p = proj(wx, wy, zz);
+      if (p[2] <= 0 || p[0] < 8 || p[0] > xmax - 4 || p[1] < TOPO || p[1] > ymax) continue;
+      if (bb ? !aparece(bb, p[0], p[1]) : !semCorpoEm(p[0], p[1])) continue;
+      let ang = 0;
+      if (!it.p) { const q = proj(wx + dx, wy + dy, zz); ang = Math.atan2(q[1] - p[1], q[0] - p[0]); if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI; if (Math.abs(ang) > 1.2) ang = 0; }
+      const hh = fonte + 4, bw = Math.abs(Math.cos(ang)) * larg + Math.abs(Math.sin(ang)) * hh + 6, bh = Math.abs(Math.sin(ang)) * larg + Math.abs(Math.cos(ang)) * hh + 4;
+      const box = [p[0] - bw / 2, p[1] - bh / 2, bw, bh];
+      const bate = (b) => box[0] < b[0] + b[2] && box[0] + box[2] > b[0] && box[1] < b[1] + b[3] && box[1] + box[3] > b[1];
+      if (box[0] < 4 || box[0] + box[2] > xmax + 4 || (reserva && bate(reserva)) || rotBoxes.some(bate) || feitos.some((o) => o[0] === it.txt && Math.hypot(o[1] - p[0], o[2] - p[1]) < 280)) continue;   // o mesmo nome não se repete perto
+      cr.save(); cr.translate(p[0], p[1]); cr.rotate(ang);
+      cr.lineWidth = 3.2; cr.strokeStyle = "rgba(5,13,11,0.88)"; cr.strokeText(it.txt, 0, 0); cr.fillStyle = COR_NOME[it.tipo]; cr.fillText(it.txt, 0, 0); cr.restore();
+      rotBoxes.push(box); feitos.push([it.txt, p[0], p[1]]); n++; break;
+    }
+  }
+  cr.restore();
+}
+
+// ------------------------------------------------------------------ régua (v0.90.0): distância em linha reta entre pontos tocados no mapa
+// <<REGUA-PURA
+function textoDistancia(km) {
+  if (!(km >= 0) || !isFinite(km)) return "";
+  if (km < 1) return Math.round(km * 1000 / 10) * 10 + " m";
+  return km.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " km";
+}
+function trechosDaRegua(pts) {
+  const t = []; for (let i = 1; i < pts.length; i++) t.push(Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  return { trechos: t, total: t.reduce((a, b) => a + b, 0) };
+}
+// REGUA-PURA>>
+const regua = { on: false, pts: [] };
+function chaoEmZ(px, py, z0) {                                                      // ponto do plano z = z0 sob um pixel (a régua mede no topo do bairro que se vê)
+  if (!BAS) return null;
+  const sx = (CX - W / 2) / (W / 2), sy = -(CY - H / 2) / (H / 2);
+  const xv = (px / W * 2 - 1 - sx) * TANV * (W / H), yv = (1 - py / H * 2 - sy) * TANV;
+  const dz = BAS.r[2] * xv + BAS.u[2] * yv + BAS.f[2];
+  if (dz > -1e-4) return null;
+  const t = (z0 - EYE[2]) / dz;
+  return [EYE[0] + (BAS.r[0] * xv + BAS.u[0] * yv + BAS.f[0]) * t, EYE[1] + (BAS.r[1] * xv + BAS.u[1] * yv + BAS.f[1]) * t];
+}
+function marcarRegua(px, py) {
+  atualizaCamera();
+  const b = achar(px, py);                                                          // o bairro que se vê sob o dedo (mesmo atrás de outro mais alto): a régua mede no topo dele
+  const g = chaoEmZ(px, py, b ? b.h + b.lift + 0.03 : 0.02); if (!g) return;
+  if (regua.pts.length >= 12) regua.pts.shift();
+  regua.pts.push({ x: g[0], y: g[1], b: b }); sujo = true;
+}
+function ligarRegua(on) {
+  regua.on = on; regua.pts = []; const b = $("bRegua"); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); cv.style.cursor = on ? "crosshair" : ""; sujo = true;
+}
+function desenhaRegua() {
+  if (!regua.on || holo) return;
+  const P = regua.pts.map((q) => { const z = q.b ? q.b.h + q.b.lift + 0.03 : 0.02; return proj(q.x, q.y, z); });
+  const { trechos, total } = trechosDaRegua(regua.pts), fonte = 12.5;
+  cr.save(); cr.font = "700 " + fonte + "px " + FONTE_CV; cr.textAlign = "center"; cr.textBaseline = "middle"; cr.lineJoin = "round"; cr.lineCap = "round";
+  if (P.length > 1) {
+    cr.beginPath(); P.forEach((p, i) => { if (i) cr.lineTo(p[0], p[1]); else cr.moveTo(p[0], p[1]); });
+    cr.setLineDash([9, 6]); cr.strokeStyle = "rgba(5,13,11,0.9)"; cr.lineWidth = 6; cr.stroke(); cr.strokeStyle = "#ffe08a"; cr.lineWidth = 3; cr.stroke(); cr.setLineDash([]);
+  }
+  P.forEach((p, i) => {
+    if (p[2] <= 0) return;
+    cr.beginPath(); cr.arc(p[0], p[1], 6, 0, 7); cr.fillStyle = i === 0 ? "#7bd957" : "#ffe08a"; cr.lineWidth = 2.5; cr.strokeStyle = "rgba(5,13,11,0.95)"; cr.stroke(); cr.fill();
+  });
+  if (P.length > 2 || P.length === 2) trechos.forEach((d, i) => {
+    const a = P[i], c = P[i + 1]; if (a[2] <= 0 || c[2] <= 0) return;
+    pillTexto(textoDistancia(d), (a[0] + c[0]) / 2, (a[1] + c[1]) / 2 - 12, fonte, "#fff4cf", "rgba(7,17,14,0.88)");
+  });
+  const nome = (q) => (q.b ? q.b.nomeCurto : "fora dos bairros do mapa");
+  const msg = P.length === 0 ? "Régua: toque no mapa para marcar o primeiro ponto"
+    : P.length === 1 ? "Toque no segundo ponto · " + nome(regua.pts[0])
+    : nome(regua.pts[0]) + " → " + nome(regua.pts[P.length - 1]) + " · " + textoDistancia(total) + " em linha reta (não é rota)";
+  const w = cr.measureText(msg).width + 20, cx = Math.max(XMAX / 2, (W > 820 ? 392 : 0) + w / 2 + 6), cy = TOPO + (W > 820 ? 24 : 150);
+  pillTexto(msg, Math.min(cx, XMAX - w / 2 - 6), cy, fonte, "#fff4cf", "rgba(7,17,14,0.92)");
+  cr.restore();
+}
+
 function desenha() {
   atualizaCamera();
   cr.setTransform(DPR, 0, 0, DPR, 0, 0); cr.clearRect(0, 0, W, H);
   if (!GLOK) return;
-  desenhaGL(); desenhaAneisRotulos(); desenhaContornos(); desenhaFeixes(); desenhaRotulos(); if (typeof desenhaComparacao === "function") desenhaComparacao(); desenhaBussola(); desenhaEscala();
+  desenhaGL(); desenhaAneisRotulos(); desenhaContornos(); desenhaFeixes(); desenhaRotulos(); desenhaNomesChao(); desenhaRegua(); if (typeof desenhaComparacao === "function") desenhaComparacao(); desenhaBussola(); desenhaEscala();
 }
 
 // ------------------------------------------------------------------ escolher bairro por cor (exato, mesmo com um bairro na frente do outro)
@@ -1330,7 +1498,7 @@ function soltar(e) {
 cv.addEventListener("pointerup", soltar); cv.addEventListener("pointercancel", soltar);
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
 cv.addEventListener("wheel", (e) => { e.preventDefault(); zoomEm(Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016)), e.clientX, e.clientY); }, { passive: false });
-cv.addEventListener("dblclick", (e) => { const m = achar(e.clientX, e.clientY); if (m) { selecionar(m, true); if (!focar) focarEm(m, true); } else redefinir(); });
+cv.addEventListener("dblclick", (e) => { if (regua.on) return; const m = achar(e.clientX, e.clientY); if (m) { selecionar(m, true); if (!focar) focarEm(m, true); } else redefinir(); });
 cv.addEventListener("keydown", (e) => {
   const k = e.key; let usei = true;
   if (k === "ArrowLeft") cam.yaw += 0.1; else if (k === "ArrowRight") cam.yaw -= 0.1;
@@ -1338,7 +1506,7 @@ cv.addEventListener("keydown", (e) => {
   else if (k === "+" || k === "=") zoomEm(1.15, CX, CY); else if (k === "-" || k === "_") zoomEm(1 / 1.15, CX, CY);
   else if (/^[wasdWASD]$/.test(k)) { const p = cam.dist * 0.04, s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), l = k.toLowerCase(); alvoCam = null;
     if (l === "w") { cam.tx -= s * -p; cam.ty += c * p; } else if (l === "s") { cam.tx += s * -p; cam.ty -= c * p; } else if (l === "a") { cam.tx -= c * p; cam.ty -= s * p; } else { cam.tx += c * p; cam.ty += s * p; } }
-  else if (k === "0" || k === "Home") redefinir(); else if (k === "Escape" && selecionado) selecionar(null); else usei = false;
+  else if (k === "0" || k === "Home") redefinir(); else if (k === "Escape" && regua.on && regua.pts.length) { regua.pts = []; } else if (k === "Backspace" && regua.on) { regua.pts.pop(); } else if (k === "Escape" && selecionado) selecionar(null); else usei = false;
   if (usei) { e.preventDefault(); limitaCam(); mexeu = true; sujo = true; }
 });
 cv.addEventListener("pointerleave", () => { ptr.dentro = false; ptr.pend = true; esconderDica(); });
@@ -1365,6 +1533,7 @@ function mostrarDica(m) {
   dica.style.display = "block"; posDica();
 }
 function clicou(x, y) {
+  if (regua.on && !jogoMapa) { marcarRegua(x, y); return; }
   const m = achar(x, y);
   if (jogoMapa) { responderMapa(m); return; }
   selecionar(m, true);
@@ -1393,6 +1562,8 @@ function ligarHolo(on) {
 ligar("bHolo", () => ligarHolo());
 window.addEventListener("keydown", (e) => { if ((e.key === "h" || e.key === "H") && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) ligarHolo(); });
 ligarFis();
+$("bRegua").addEventListener("click", () => ligarRegua(!regua.on));
+if (window.innerWidth < 520) $("ordemQ").placeholder = "Dê uma ordem";
 ligar("bAneis", (b) => { aneis = !aneis; b.classList.toggle("on", aneis); b.setAttribute("aria-pressed", aneis); sujo = true; legenda(); });
 const VISTAS = [{ nome: "inclinada", pitch: PITCH0 }, { nome: "de cima", pitch: 1.5 }, { nome: "de lado", pitch: 0.3 }];
 ligar("bVista", (b) => { vista = (vista + 1) % VISTAS.length; b.textContent = "Vista: " + VISTAS[vista].nome; mexeu = true; alvoCam = { tx: cam.tx, ty: cam.ty, dist: cam.dist, pitch: VISTAS[vista].pitch }; });
