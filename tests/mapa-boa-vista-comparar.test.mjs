@@ -117,3 +117,28 @@ test('mapa v0.79: ordens em português "compare X com Y" e "vizinhos do X" (A é
   const ok = sanearAcoes([{ a: 'comparar', x: 'centro', y: 'mecejana' }, { a: 'comparar', x: 'centro', y: 'nao-existe' }, { a: 'vizinhos', id: 'nao-existe' }, { a: 'vizinhos', id: 'centro' }, { a: 'comparar', x: 'centro', y: 'centro' }], ctx, { ia: true });
   assert.deepEqual(ok, [{ a: 'comparar', x: 'centro', y: 'mecejana' }, { a: 'comparar', x: 'centro', y: null }, { a: 'vizinhos', id: 'centro' }, { a: 'comparar', x: 'centro', y: null }]);
 });
+
+test('mapa v0.86: caminho por bairros vizinhos (encadeia divisas, não é rota de ruas)', () => {
+  const { rodar } = contexto();
+  const ids = (a, b) => { const c = rodar(`caminhoEntre(porId("${a}"), porId("${b}"))`); return c && c.bairros.map((m) => m.id); };
+  assert.deepEqual(ids('centro', 'mecejana'), ['centro', 'mecejana']);                           // vizinhos: dois pontos só
+  const longo = rodar('caminhoEntre(porId("centro"), porId("doutor-airton-rocha"))');
+  assert.ok(longo && longo.bairros.length >= 3, 'esperava bairros no meio');
+  assert.equal(longo.bairros[0].id, 'centro'); assert.equal(longo.bairros[longo.bairros.length - 1].id, 'doutor-airton-rocha');
+  for (let i = 1; i < longo.bairros.length; i++) assert.ok(rodar(`vizinhosDe(porId("${longo.bairros[i - 1].id}")).some((x) => x.m.id === "${longo.bairros[i].id}")`), 'cada passo é uma divisa');
+  assert.ok(longo.km >= rodar('distanciaKm(porId("centro"), porId("doutor-airton-rocha"))') - 1e-9);   // nunca menor que a linha reta
+  assert.equal(rodar('caminhoEntre(porId("centro"), porId("centro"))'), null);
+  assert.match(rodar('htmlCaminho(porId("centro"), porId("doutor-airton-rocha"))'), /Não é rota de ruas/);
+  assert.equal(rodar('htmlCaminho(porId("centro"), porId("mecejana"))'), '');
+});
+
+test('mapa v0.86: camada do território do CRAS traz só bairros, sem nome de técnico', () => {
+  const d = montarDados(base), c = d.territorios.find((x) => x.id === 'cras');
+  assert.ok(c && c.itens.length === 3);
+  assert.ok(c.itens[0].bairros.includes('Centenário') && c.itens[0].bairros.includes('Asa Branca'));
+  assert.deepEqual(c.itens[1].bairros.slice().sort(), ['13 de Setembro', 'Profª. Aracelis Souto Maior']);
+  assert.ok(!/Fernanda|Cléo|Marina|Susy|Paloma|Rafaela|Keomara|Danilo|Paulo/.test(JSON.stringify(c)));
+  assert.ok(/^cras|território do cras/i.test(c.curto) || /CRAS/.test(c.curto));
+  assert.ok(c.itens.every((i) => i.bairros.length || i.semContorno.length));
+  assert.ok(pronto.includes('Território do CRAS Cristiana Vicente Nunes'));
+});
