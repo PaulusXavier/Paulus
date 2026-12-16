@@ -43,6 +43,7 @@ const CAMADAS = [
   ['zona', /\bzonas?\b(?! rural)/],
   ['ct', /\bconselhos? tutelares?\b|\bterritorios? (?:do |dos )?conselhos?\b/],
   ['dp', /\bdistritos? policia(?:l|is)\b|\bcircunscricao\b|\bcircunscricoes\b/],
+  ['cras', /\bterritorios? (?:de atuacao |de cobertura |de atendimento )?(?:do |dos )?cras\b|\bcobertura (?:do |dos )?cras\b|\bcras cristiana\b|\bbairros (?:do|de) cras\b/],
   ['macro', /\bmacro ?areas?\b|\bmacroregioes? de saude\b/],
   ['env', /\benvelhecimento\b|\bidosos por 100\b/],
   ['rdep', /\bdependencia\b|\bdependentes\b/],

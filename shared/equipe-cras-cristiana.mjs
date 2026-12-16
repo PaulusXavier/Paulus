@@ -21,6 +21,8 @@ const EQ_CRAS = {
   volanteDesc: 'Responsável por levar serviços (PAIF, CadÚnico) a áreas de difícil acesso e populações dispersas.',
   volanteCoverage: ['Araceli Souto Maior', '13 de Setembro', 'Ocupação Nova Vida']
 };
+// Cobertura territorial (só bairros, sem nomes de técnicos): usada pelo mapa 3D de Boa Vista.
+export const coberturaCras = { unidade: EQ_CRAS.unidade, fixa: EQ_CRAS.fixedCoverage.slice(), volante: EQ_CRAS.volanteCoverage.slice(), volanteDesc: EQ_CRAS.volanteDesc };
 // Grafias que o povo usa para o mesmo bairro.
 const EQ_APELIDOS = { 'Araceli Souto Maior': ['professora araceli souto maior', 'professora aracelis souto maior', 'aracelis souto maior', 'araceli souto maior', 'aracelis', 'araceli'] };
 const eqNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\b(doutor|doutora|dr|dra)\b/g, 'dr').replace(/\b(bairro|conjunto|loteamento)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
