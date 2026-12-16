@@ -57,20 +57,51 @@ function divisaEntre(a, b) { const v = vizinhosDe(a).find((x) => x.m === b); ret
 function distanciaKm(a, b) { return Math.hypot(a.rx - b.rx, a.ry - b.ry); }          // linha reta entre os pontos de rótulo (≈), não é rota
 // Caminho por bairros vizinhos (v0.86.0): o menor encadeamento de divisas entre A e B, somando a linha reta de um ponto de rótulo ao próximo (Dijkstra).
 // NÃO é rota de ruas (o mapa não traz a malha viária): mostra por quais bairros se passa e quanto é, no mínimo, em linha reta de um centro ao outro.
-var CAMINHOS = new Map();
-function caminhoEntre(a, b) {
-  if (!a || !b || a === b) return null;
-  const chaveC = a.id + ">" + b.id; if (CAMINHOS.has(chaveC)) return CAMINHOS.get(chaveC);
+var ARVORES = new Map(), CAMINHOS = new Map();
+function arvoreDe(a) {                                       // menores distâncias de A a todos os bairros ligados por divisa (Dijkstra)
+  if (ARVORES.has(a.id)) return ARVORES.get(a.id);
   const dist = new Map([[a, 0]]), de = new Map(), feito = new Set();
   for (;;) {
     let u = null; dist.forEach((d, m) => { if (!feito.has(m) && (u === null || d < dist.get(u))) u = m; });
-    if (u === null || u === b) break;
+    if (u === null) break;
     feito.add(u);
     vizinhosDe(u).forEach((v) => { const nd2 = dist.get(u) + distanciaKm(u, v.m); if (!dist.has(v.m) || nd2 < dist.get(v.m) - 1e-9) { dist.set(v.m, nd2); de.set(v.m, u); } });
   }
-  let r = null;
-  if (dist.has(b)) { r = { bairros: [b], km: dist.get(b) }; for (let x = b; x !== a; x = de.get(x)) r.bairros.unshift(de.get(x)); }
+  const r = { dist: dist, de: de }; ARVORES.set(a.id, r); return r;
+}
+function caminhoEntre(a, b) {
+  if (!a || !b || a === b) return null;
+  const chaveC = a.id + ">" + b.id; if (CAMINHOS.has(chaveC)) return CAMINHOS.get(chaveC);
+  const t = arvoreDe(a); let r = null;
+  if (t.dist.has(b)) { r = { bairros: [b], km: t.dist.get(b) }; for (let x = b; x !== a; x = t.de.get(x)) r.bairros.unshift(t.de.get(x)); }
   CAMINHOS.set(chaveC, r); return r;
+}
+// Unidade mais próxima (v0.87.0): para cada tipo (CRAS, CREAS, CAPS, UBS...), o bairro com unidade ligada que está mais perto pelo encadeamento de divisas.
+// Só usa o que o mapa já tem (unidades públicas do diretório ligadas ao bairro pelo nome): não é endereço exato, não é rota e o diretório não é completo.
+var PROX_TIPOS = [["CRAS", "cras"], ["CREAS", "creas"], ["CAPS", "caps"], ["UBS", "ubs"], ["Hospital", "hospitais"], ["Delegacia", "delegacias"], ["Abrigo", "abrigos"]], PROX = null;
+function tiposProx() {
+  if (!PROX) PROX = PROX_TIPOS.map((t) => { const r = dtCalcular(M, [], DADOS.eqGrupos, t[1]); return { rot: t[0], q: t[1], por: r.por }; });
+  return PROX;
+}
+function proximaDe(m, tipo) {
+  const por = tipo.por, aqui = por.get(m.id);
+  if (aqui) return { b: m, km: 0, aqui: true, itens: aqui.itens, n: aqui.n };
+  const t = arvoreDe(m); let melhor = null;
+  M.forEach((b) => { if (!por.has(b.id) || !t.dist.has(b)) return; const km = t.dist.get(b); if (!melhor || km < melhor.km - 1e-9) melhor = { b: b, km: km, aqui: false }; });
+  if (melhor) { const d = por.get(melhor.b.id); melhor.itens = d.itens; melhor.n = d.n; melhor.meio = caminhoEntre(m, melhor.b).bairros.length - 2; }
+  return melhor;
+}
+function htmlProximas(m) {
+  const linhas = tiposProx().map((t) => {
+    const r = proximaDe(m, t);
+    if (!r) return '<div class="prox-l"><b>' + esc(t.rot) + '</b><span>nenhuma unidade ligada a bairro do mapa</span></div>';
+    const nomes = r.itens.slice(0, 2).map((i) => esc(i.e[0])).join("; ") + (r.n > 2 ? " e mais " + (r.n - 2) : "");
+    if (r.aqui) return '<div class="prox-l"><b>' + esc(t.rot) + '</b><span>neste bairro (' + r.n + "): " + nomes + "</span></div>";
+    return '<div class="prox-l"><b>' + esc(t.rot) + '</b><span><button type="button" data-cmp="' + esc(r.b.id) + '" title="Comparar e mostrar o caminho até ' + esc(r.b.nome) + '">' + esc(r.b.nomeCurto) + "</button> · ≈ " + nd(r.km, 1) + " km"
+      + (r.meio > 0 ? " · " + r.meio + (r.meio === 1 ? " bairro" : " bairros") + " no meio" : " · divisa") + ": " + nomes + "</span></div>";
+  }).join("");
+  return '<div class="viz"><h3>Unidade mais próxima <small>pelos bairros vizinhos</small></h3>' + linhas
+    + '<div class="dica">Distância em linha reta entre pontos de rótulo, somada de divisa em divisa (≈, não é rota). Vale só para unidades do diretório ligadas a um bairro com contorno; o diretório não é completo. Toque no bairro para ver o caminho.</div></div>';
 }
 
 // ---------------------------------------------------------------- diferença entre dois valores
@@ -104,7 +135,7 @@ function htmlVizComp(m) {
   h += viz.length ? '<div class="chips">' + viz.map((x) => '<span class="chip2"><button type="button" data-viz="' + esc(x.m.id) + '" title="Abrir a ficha de ' + esc(x.m.nome) + '">' + esc(x.m.nomeCurto) + " · " + nd(x.km, 1) + ' km</button><button type="button" class="cx" data-cmp="' + esc(x.m.id) + '" aria-label="Comparar ' + esc(m.nomeCurto) + " com " + esc(x.m.nomeCurto) + '" title="Comparar com ' + esc(x.m.nome) + '">⇄</button></span>').join("") + "</div>"
     : '<div class="dica">Nenhum bairro faz divisa com este contorno no desenho.</div>';
   h += '<div class="dica">Número ao lado do nome: trecho de divisa em comum (≈). Não é a lista oficial da Prefeitura.</div></div>';
-  return h + htmlComparar(m);
+  return h + htmlProximas(m) + htmlComparar(m);
 }
 function htmlCaminho(a, b) {
   const c = caminhoEntre(a, b);
@@ -125,7 +156,7 @@ function htmlComparar(a) {
   const dist = distanciaKm(a, b), div = divisaEntre(a, b);
   let h = '<div class="cmp"><h3>Comparar</h3><div class="cmp-cab"><span class="tagA">A</span><b>' + esc(a.nome) + '</b><span class="tagB">B</span><b>' + esc(b.nome) + "</b></div>"
     + '<div class="cmp-esc">' + sel + '<button type="button" class="btn" id="cmpTroca">⇄ Trocar</button><button type="button" class="btn" id="cmpFecha">Fechar</button></div>'
-    + '<div class="nota">Distância em linha reta entre os pontos de rótulo: ≈ ' + nd(dist, 1) + " km (não é rota). " + (div > 0 ? "Fazem divisa (≈ " + nd(div, 1) + " km em comum)." : "Não fazem divisa neste desenho.") + "</div>" + htmlCaminho(a, b);
+    + '<div class="nota">Distância em linha reta entre os pontos de rótulo: ≈ ' + nd(dist, 1) + " km (não é rota). " + (div > 0 ? "Fazem divisa (≈ " + nd(div, 1) + " km em comum)." : "Não fazem divisa neste desenho.") + "</div>" + htmlCaminho(a, b) + (typeof htmlRotaVias === "function" ? htmlRotaVias(a, b) : "");
   LINHAS_COMP.forEach((l) => {
     const va = l[1](a), vb = l[1](b), tipo = l[3], mx = tipo === "pp" ? 100 : Math.max(va || 0, vb || 0) || 1;
     const lado = (v, cls, nome) => '<div class="cmp-v"><span class="tag' + cls + '" aria-hidden="true">' + cls + '</span><span class="num">' + (v == null ? "sem dado" : esc(l[2](v))) + '</span><div class="barra ' + cls.toLowerCase() + '" role="img" aria-label="' + esc(nome + ": " + (v == null ? "sem dado" : l[2](v))) + '"><i style="width:' + (v == null ? 0 : Math.max(1.5, Math.min(100, 100 * v / mx)).toFixed(1)) + '%"></i></div></div>';
@@ -184,6 +215,7 @@ function desenhaComparacao() {
       ps.slice(1, -1).forEach((p, i) => { cr.beginPath(); cr.arc(p[0], p[1], 5, 0, 6.2832); cr.fillStyle = "#ffd166"; cr.fill(); cr.lineWidth = 2; cr.strokeStyle = "rgba(7,17,14,0.85)"; cr.stroke(); });
     }
   }
+  if (typeof desenhaRotaVias === "function") desenhaRotaVias(a, b, Math.max(a.h + a.lift, b.h + b.lift) + 0.03);
   if (pa[2] > 0 && pb[2] > 0) {
     cr.setLineDash([9, 7]); cr.beginPath(); cr.moveTo(pa[0], pa[1]); cr.lineTo(pb[0], pb[1]);
     cr.lineWidth = 5; cr.strokeStyle = "rgba(7,17,14,0.75)"; cr.stroke(); cr.lineWidth = 2.4; cr.strokeStyle = "#f4ecd8"; cr.stroke(); cr.setLineDash([]);

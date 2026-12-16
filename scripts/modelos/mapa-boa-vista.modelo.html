@@ -333,6 +333,12 @@
   .viz h3, .cmp h3 { font-size: 1rem; margin-bottom: 6px; }
   .viz h3 small { font-size: .8125rem; font-weight: 400; color: var(--muted); margin-left: 6px; }
   .viz .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+  .prox-l { display: grid; grid-template-columns: 5.2rem 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--linha); font-size: .875rem; line-height: 1.35; }
+  .prox-l b { color: var(--text); }
+  .prox-l span { color: var(--muted); }
+  .prox-l button { background: transparent; border: 0; border-bottom: 1px dashed var(--muted); color: var(--text); font: inherit; font-weight: 600; padding: 2px 0; min-height: 28px; cursor: pointer; }
+  .rota-vias { margin: 4px 0 6px 18px; padding: 0; font-size: .875rem; line-height: 1.45; }
+  .rota-vias li { color: var(--muted); } .rota-vias b { color: var(--text); }
   .chip2 { display: inline-flex; align-items: stretch; border: 1px solid var(--linha); border-radius: 99px; background: var(--campo); overflow: hidden; }
   .chip2 button { background: transparent; border: 0; color: var(--text); font: inherit; font-size: .875rem; padding: 5px 10px; min-height: 36px; cursor: pointer; }
   .chip2 button:hover { background: var(--campo-2); }
@@ -2673,6 +2679,7 @@ if (DEST.ativo && DEST.ordem.length) {                             // aberto com
   if (intro) alvoCam = Object.assign({}, intro, { tx: alvoCam.tx, ty: alvoCam.ty, dist: alvoCam.dist });
 }
 /*__COMPARAR__*/
+/*__VIASROTA__*/
 /*__CENAS__*/
 /*__ORDENS__*/
 requestAnimationFrame(laco);
