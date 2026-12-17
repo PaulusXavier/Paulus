@@ -315,7 +315,7 @@ const ccContar = (itens) => { const m = new Map(); itens.forEach((v) => { const 
 
 export function ccCurso(ind, chaveCurso) {
   const c = ind && ind.cursos.get(chaveCurso); if (!c) return null;
-  const partic = c.partic.map((x) => { const pf = ccPerfil(ind, x.chave); return Object.assign({ chave: x.chave, nome: x.nome, situacao: x.situacao, horario: x.horario, atividade: x.atividade, papel: Array.from(ind.pessoas.get(x.chave).papeis).join(', ') }, pf); })
+  const partic = c.partic.map((x) => { const pf = ccPerfil(ind, x.chave); return Object.assign({ chave: x.chave, nome: x.nome, situacao: x.situacao, horario: x.horario, atividade: x.atividade, papel: Array.from(ind.pessoas.get(x.chave).papeis).join(', '), docs: Array.from(ind.pessoas.get(x.chave).docs) }, pf); })
     .sort((a, b) => ccOrd(a.nome, b.nome));
   const resumo = [
     ['Situação', ccContar(partic.map((x) => x.situacao))], ['Horário', ccContar(partic.map((x) => x.horario))], ['Sexo', ccContar(partic.map((x) => x.sexo ? ccTitulo(x.sexo) : ''))],
@@ -351,20 +351,20 @@ export function ccBuscarCampo(ind, campo, valor, max) {
 
 // ------------------------------------------------------------------ comando de texto
 // "ficha de Maria", "curso balé", "cursos", "cpf 123...", "bairro Pricumã" ou só o nome.
-export function ccComando(ind, texto) {
+export function ccComando(ind, texto, max) {
   const t = ccLim(texto);
   const vazio = { tipo: 'vazio', consulta: t, pessoas: [], cursos: [], campo: null };
   if (!ind || !t) return vazio;
   let m;
   if (/^(?:todos os |listar |ver |mostrar )?(?:cursos|oficinas|turmas)$/i.test(t)) return { tipo: 'cursos', consulta: t, pessoas: [], cursos: ccBuscarCursos(ind, ''), campo: null };
   if ((m = /^(?:curso|oficina|turma|atividade)s?\s*(?:de|da|do|:)?\s*(.+)$/i.exec(t))) return { tipo: 'cursos', consulta: m[1], pessoas: [], cursos: ccBuscarCursos(ind, m[1]), campo: null };
-  if ((m = /^(?:cpf|nis|rg|doc(?:umento)?)\s*:?\s*(.+)$/i.exec(t))) return { tipo: 'pessoas', consulta: m[1], pessoas: ccBuscarPessoas(ind, m[1]), cursos: [], campo: null };
-  if ((m = /^(?:ficha|dados|pessoa|nome|buscar|procurar|achar|quem [ée])\s*(?:de|da|do|:)?\s*(.+)$/i.exec(t))) return { tipo: 'pessoas', consulta: m[1], pessoas: ccBuscarPessoas(ind, m[1]), cursos: [], campo: null };
+  if ((m = /^(?:cpf|nis|rg|doc(?:umento)?)\s*:?\s*(.+)$/i.exec(t))) return { tipo: 'pessoas', consulta: m[1], pessoas: ccBuscarPessoas(ind, m[1], max), cursos: [], campo: null };
+  if ((m = /^(?:ficha|dados|pessoa|nome|buscar|procurar|achar|quem [ée])\s*(?:de|da|do|:)?\s*(.+)$/i.exec(t))) return { tipo: 'pessoas', consulta: m[1], pessoas: ccBuscarPessoas(ind, m[1], max), cursos: [], campo: null };
   if ((m = /^([^\s:=]+)\s*[:=]\s*(.+)$/.exec(t) || /^(\S+)\s+(?:(?:em|de|da|do)\s+)?(.+)$/.exec(t))) {
-    const c = ccBuscarCampo(ind, m[1], m[2]);
+    const c = ccBuscarCampo(ind, m[1], m[2], max);
     if (c && c.total) return { tipo: 'campo', consulta: t, pessoas: c.pessoas, cursos: [], campo: c };
   }
-  const pessoas = ccBuscarPessoas(ind, t), cursos = ccBuscarCursos(ind, t);
+  const pessoas = ccBuscarPessoas(ind, t, max), cursos = ccBuscarCursos(ind, t);
   return { tipo: pessoas.length ? 'pessoas' : cursos.length ? 'cursos' : 'vazio', consulta: t, pessoas, cursos: pessoas.length > 3 ? [] : cursos, campo: null };
 }
 
@@ -372,4 +372,69 @@ export function ccResumoTexto(ind) {
   if (!ind || !ind.resumo) return '';
   const r = ind.resumo, f = (n) => Number(n).toLocaleString('pt-BR');
   return f(r.pessoas) + ' pessoas, ' + f(r.registros) + ' registros e ' + f(r.cursos) + ' cursos lidos de ' + f(r.abas.length) + ' abas.';
+}
+
+// ------------------------------------------------------------------ modelos para PDF e planilha da lista
+// Cada modelo é { nomeBase, titulo, subtitulo, orientacao, secoes: [{ titulo, tipo: 'pares' | 'tabela' | 'texto', cab, linhas, texto }] }.
+// O desenho do PDF fica em console/ferramentas.js (jsPDF no aparelho); aqui só o conteúdo, para testar sem navegador.
+// op.contato = false tira documentos e telefone/contato (CPF, NIS, RG, telefone, celular, WhatsApp, e-mail).
+const ccEhDoc = (rot) => /\b(cpf|nis|rg|documentos?|identidade)\b/.test(ccNorm(rot));
+const ccEhContato = (rot) => /\b(telefone|celular|contato|whatsapp|email|e mail)\b/.test(ccNorm(rot));
+const ccOpPdf = (op) => Object.assign({ completa: true, contato: true, cpf: true }, op);
+// 11 dígitos aparecem como 000.000.000-00; outros tamanhos ficam como estão
+const ccDocFmt = (d) => (/^\d{11}$/.test(d) ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : d);
+const ccDocs = (docs) => (docs || []).map(ccDocFmt).join(', ');
+const ccTxt = (v) => (v == null ? '' : String(v));
+
+export function ccFichaPdf(f, op) {
+  op = ccOpPdf(op);
+  if (!f) return null;
+  const pf = f.perfil || {}, ok = (rot) => (op.contato || !ccEhContato(rot)) && (op.cpf || !ccEhDoc(rot));
+  const resumo = [['Papéis', f.papeis.join(', ')], op.cpf && f.docs.length ? ['CPF / documento', ccDocs(f.docs)] : null, ['Sexo', pf.sexo], ['Idade', pf.idade == null ? '' : pf.idade + ' anos'],
+    ['Nascimento', pf.nascimento], ['Bairro', pf.bairro], ['Escola', pf.escola], ['Responsável', pf.responsavel], op.contato ? ['Contato', pf.contato] : null, ['Renda familiar', pf.renda]]
+    .filter((x) => x && ccTemTexto(x[1])).map((x) => [x[0], ccTxt(x[1])]);
+  const secoes = [{ titulo: 'Resumo', tipo: 'pares', linhas: resumo }];
+  if (f.familia.length) secoes.push({ titulo: 'Família (' + f.familia.length + ')', tipo: 'tabela', cab: ['Nome', 'Relação'], linhas: f.familia.map((x) => [x.nome, x.relacao]) });
+  if (f.cursos.length) secoes.push({ titulo: 'Cursos (' + f.cursos.length + ')', tipo: 'tabela', cab: ['Curso', 'Situação', 'Horário', 'Quem'], linhas: f.cursos.map((c) => [c.curso, c.situacao, c.horario, c.quem]) });
+  if (op.completa) {
+    f.registros.forEach((r) => secoes.push({ titulo: r.papel + ' · ' + r.origem, tipo: 'pares', linhas: r.campos.filter(([k]) => ok(k)).map(([k, v]) => [k, ccTxt(v)]) }));
+    f.vinculados.forEach((r) => secoes.push({ titulo: r.papel + ' · ' + r.origem, tipo: 'pares', linhas: r.campos.filter(([k]) => ok(k)).map(([k, v]) => [k, ccTxt(v)]) }));
+  }
+  return { nomeBase: 'Ficha - ' + f.nome, titulo: f.nome, subtitulo: 'Ficha da pessoa' + (f.papeis.length ? ' · ' + f.papeis.join(', ') : '') + (op.completa ? '' : ' · versão resumida'), orientacao: 'retrato', secoes: secoes.filter((x) => x.tipo === 'texto' || x.linhas.length) };
+}
+
+export function ccCursoPdf(c, op) {
+  op = ccOpPdf(op);
+  if (!c) return null;
+  const dist = [];
+  c.resumo.forEach(([t, lista]) => lista.slice(0, 8).forEach(([k, n], i) => dist.push([i === 0 ? t : '', k, n])));
+  const cab = ['Nome'].concat(op.cpf ? ['CPF / documento'] : []).concat(['Situação', 'Horário', 'Sexo', 'Idade', 'Bairro', 'Responsável']).concat(op.contato ? ['Contato'] : []);
+  const linhas = c.participantes.map((p) => [p.nome].concat(op.cpf ? [ccDocs(p.docs)] : []).concat([p.situacao, p.horario, p.sexo, p.idade == null ? '' : p.idade, p.bairro, p.responsavel]).concat(op.contato ? [p.contato] : []).map(ccTxt));
+  const secoes = [{ titulo: 'Resumo', tipo: 'pares', linhas: [['Participantes', ccTxt(c.total)], ['Cursando', ccTxt(c.cursando)], ['Concluído', ccTxt(c.concluido)]] }];
+  if (dist.length) secoes.push({ titulo: 'Quem participa', tipo: 'tabela', cab: ['Quesito', 'Item', 'Qtd'], linhas: dist.map((l) => l.map(ccTxt)) });
+  secoes.push({ titulo: 'Participantes (' + c.participantes.length + ')', tipo: 'tabela', cab, linhas });
+  return { nomeBase: 'Curso - ' + c.nome, titulo: c.nome, subtitulo: 'Curso · ' + c.total + ' participante(s)', orientacao: 'paisagem', secoes };
+}
+
+// Lista de uma busca (pessoas, cursos ou campo) -> abas de planilha: { nome, cab, linhas }
+export function ccListaAbas(r, op) {
+  op = ccOpPdf(op);
+  if (!r || r.tipo === 'vazio') return [];
+  const abas = [];
+  if (r.pessoas && r.pessoas.length) {
+    const cab = ['Nome', 'Papéis', 'Cursos'].concat(op.cpf ? ['CPF / documento'] : []).concat(r.campo ? [r.campo.campo] : []);
+    abas.push({ nome: 'Pessoas', cab, linhas: r.pessoas.map((p) => [p.nome, p.papeis.join(', '), (p.cursos || []).join(', ')].concat(op.cpf ? [ccDocs(p.docs)] : []).concat(r.campo ? [ccTxt(p.valor)] : [])) });
+  }
+  if (r.cursos && r.cursos.length) abas.push({ nome: 'Cursos', cab: ['Curso', 'Participantes', 'Cursando', 'Concluído'], linhas: r.cursos.map((c) => [c.nome, c.total, c.cursando, c.concluido]) });
+  return abas;
+}
+export function ccListaPdf(r, op) {
+  const abas = ccListaAbas(r, op);
+  if (!abas.length) return null;
+  const total = (r.pessoas ? r.pessoas.length : 0) + (r.cursos ? r.cursos.length : 0);
+  const tit = { Pessoas: 'Pessoas', Cursos: 'Cursos' };
+  return {
+    nomeBase: 'Busca - ' + r.consulta, titulo: 'Resultado da busca', subtitulo: 'Busca: "' + r.consulta + '"' + (r.campo ? ' · ' + r.campo.campo : '') + ' · ' + total + ' resultado(s)', orientacao: 'paisagem',
+    secoes: abas.map((a) => ({ titulo: tit[a.nome] + ' (' + a.linhas.length + ')', tipo: 'tabela', cab: a.cab, linhas: a.linhas.map((l) => l.map(ccTxt)) }))
+  };
 }
