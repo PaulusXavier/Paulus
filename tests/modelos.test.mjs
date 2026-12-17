@@ -501,3 +501,85 @@ test('FZ15 3D: peças, lições e perguntas se ligam entre si', () => {
   assert.ok(perg.length >= 10);
   for (const m of perg) { const n = (m[1].match(/"[^"]*"/g) || []).length; assert.ok(n === 4 && +m[2] >= 0 && +m[2] < n, m[0].slice(0, 60)); }
 });
+
+test('FZ15 3D: aba Revisão guarda o histórico de manutenção e parte de 7 revisões e 23.000 km', () => {
+  const t = fzHtml();
+  const a = t.indexOf('const REV_KM'), b = t.indexOf('function htmlRevisao');
+  assert.ok(a > 0 && b > a);
+  const guarda = {};
+  const ctx = { localStorage: { getItem: (k) => (k in guarda ? guarda[k] : null), setItem: (k, v) => { guarda[k] = v; } }, Math, Date, JSON, isFinite, String, Number, Array };
+  vm.runInNewContext(t.slice(a, b) + '\nthis.f = { revLer, revGravar, revCalcula, revUltimo, revLimpaReg, REV_ITENS };', ctx);
+  const f = ctx.f;
+  let d = f.revLer();
+  assert.equal(d.feitas, 7); assert.equal(d.kmAtual, '23000'); assert.deepEqual(Array.from(d.hist), []);
+  // cópia da versão antiga (campos vazios gravados) volta ao ponto de partida
+  guarda['fz15-revisao-v1'] = JSON.stringify({ feitas: 0, data: '', kmUlt: '', kmAtual: '' });
+  d = f.revLer(); assert.equal(d.feitas, 7); assert.equal(d.kmAtual, '23000');
+  // dados do dono (v2) não são trocados pelo padrão
+  d.kmAtual = '24100'; d.feitas = 8; d.hist.push(f.revLimpaReg({ id: 'a', tipo: 'vela', data: '2026-10-20', km: 13500, valor: '35,50', nota: 'NGK MR8D' })); f.revGravar(d);
+  const e = f.revLer(); assert.equal(e.kmAtual, '24100'); assert.equal(e.feitas, 8); assert.equal(e.hist.length, 1); assert.equal(e.hist[0].valor, 35.5);
+  assert.equal(f.revUltimo(e.hist, 'vela').km, 13500); assert.equal(f.revUltimo(e.hist, 'oleo'), null);
+  // registro inválido é limpo
+  assert.equal(f.revLimpaReg(null), null); assert.equal(f.revLimpaReg({ tipo: 'xyz', km: -5, data: 'ontem' }).tipo, 'outro'); assert.equal(f.revLimpaReg({ km: -5 }).km, '');
+  // prazo por km: vela a cada 10.000 km feita aos 13.500 km, hodômetro em 24.100
+  const r = f.revCalcula({ data: '', kmUlt: 13500, kmAtual: 24100 }, 10000, null);
+  assert.equal(r.nivel, 'venc'); assert.equal(r.kmLim, 23500); assert.equal(r.kmRest, -600);
+  const ok = f.revCalcula({ data: '', kmUlt: 22000, kmAtual: 23000 }, 5000, null); assert.equal(ok.nivel, 'ok'); assert.equal(ok.kmRest, 4000);
+  // todo prazo vem do manual: peças existem no modelo e itens com prazo citam a página
+  const ids = Object.keys(fzInfo());
+  for (const i of f.REV_ITENS) { if (i.peca) assert.ok(ids.includes(i.peca), i.k); if (i.km || i.m) assert.match(i.ref, /^Manual, p\./, i.k); }
+});
+
+test('FZ15 3D: gastos comparam com a tabela da Yamaha e a junção entre aparelhos não perde nem ressuscita registros', () => {
+  const t = fzHtml(), a = t.indexOf('const REV_KM'), b = t.indexOf('function htmlRevisao');
+  const ctx = { localStorage: { getItem: () => null, setItem() {} }, Math, Date, JSON, isFinite, String, Number, Array, Object };
+  vm.runInNewContext(t.slice(a, b) + '\nthis.f = { revMescla, revGastos, revLimpaReg, revRefSugerida, revAssina, revMesesSeguidos, REV_PRECOS };', ctx);
+  const f = ctx.f, reg = (o) => f.revLimpaReg(o);
+  // comparação: 10.000 km pago 520 contra 450 da tabela; 15.000 km pago 560 contra 576
+  const g = f.revGastos([reg({ id: '1', tipo: 'rev', data: '2026-03-10', km: 10000, valor: 520, n: 3, ref: 10000 }), reg({ id: '2', tipo: 'rev', data: '2026-08-20', km: 15000, valor: 560, n: 4, ref: 15000 }), reg({ id: '3', tipo: 'oleo', data: '2026-10-20', km: 22500, valor: '55,5' }), reg({ id: '4', tipo: 'pneu', km: 20000 })]);
+  assert.equal(g.total, 1135.5); assert.equal(g.qtd, 3); assert.equal(g.semValor, 1);
+  assert.equal(g.totPago, 1080); assert.equal(g.totDif, 54); assert.deepEqual(Array.from(g.revs, (r) => r.dif), [70, -16]);
+  assert.deepEqual(Array.from(g.porTipo, (x) => x.k), ['rev', 'oleo']); assert.deepEqual(Array.from(g.porMes, (x) => x.m), ['2026-03', '2026-08', '2026-10']);
+  assert.equal(f.revMesesSeguidos(g.porMes).length, 8);
+  assert.equal(f.revRefSugerida(10300), 10000); assert.equal(f.revRefSugerida(23000), 25000); assert.equal(f.revRefSugerida(''), '');
+  assert.equal(reg({ tipo: 'rev', ref: 777, valor: -3 }).ref, ''); assert.equal(reg({ tipo: 'rev', valor: -3 }).valor, '');
+  // junção: lista unida, apagado em um aparelho some nos dois, campos soltos do mais novo
+  const A = { em: 100, feitas: 8, data: '2026-10-20', kmUlt: '22500', kmAtual: '23100', hist: [reg({ id: 'x', tipo: 'oleo', km: 1 }), reg({ id: 'y', tipo: 'vela', km: 2 })], tomb: {} };
+  const B = { em: 200, feitas: 9, data: '2026-12-01', kmUlt: '23900', kmAtual: '24000', hist: [reg({ id: 'y', tipo: 'vela', km: 2 }), reg({ id: 'z', tipo: 'pneu', km: 3 })], tomb: { x: 150 } };
+  const M = f.revMescla(A, B);
+  assert.deepEqual(Array.from(M.hist, (h) => h.id).sort(), ['y', 'z']); assert.equal(M.feitas, 9); assert.equal(M.kmAtual, '24000'); assert.equal(M.em, 200);
+  assert.equal(f.revAssina(f.revMescla(M, A)), f.revAssina(f.revMescla(A, M)), 'junção igual nos dois sentidos');
+  assert.equal(f.revAssina(f.revMescla(M, M)), f.revAssina(M), 'junção repetida não muda nada');
+});
+
+test('FZ15 3D: sincronização cifra com AES-GCM, não usa a senha, recusa senha errada e só roda dentro do bloco de rede', async () => {
+  const t = fzHtml();
+  const a = t.indexOf('/*<<ROTAS-REDE*/'), b = t.indexOf('/*ROTAS-REDE>>*/'), c0 = t.indexOf('const REV_KM'), c1 = t.indexOf('function htmlRevisao');
+  assert.ok(a > 0 && b > a && c0 > 0 && c1 > c0);
+  const rede = t.slice(a, b);
+  assert.ok(/fetch\s*\(/.test(rede) && !/fetch\s*\(/.test(t.slice(0, a) + t.slice(b + 16)), 'a única chamada de rede fica no bloco marcado');
+  assert.ok(!/localStorage\.setItem\([^)]*senha/i.test(rede), 'a senha não é guardada');
+  assert.ok(/agendas\//.test(rede) && /moto-fz15/.test(rede), 'documento próprio na coleção da agenda');
+  // roda o miolo com um Firestore de mentira
+  const nuvem = {}, guarda = {};
+  const resp = (status, corpo) => ({ status, ok: status >= 200 && status < 300, json: async () => corpo });
+  const fakeFetch = async (url, op) => { const k = String(url).split('?')[0]; if (op && op.method === 'PATCH') { nuvem[k] = JSON.parse(op.body).fields; return resp(200, {}); } return nuvem[k] ? resp(200, { fields: nuvem[k] }) : resp(404, {}); };
+  const mk = () => ({ localStorage: { getItem: (k) => (k in guarda ? guarda[k] : null), setItem: (k, v) => { guarda[k] = v; }, removeItem: (k) => { delete guarda[k]; } }, Math, Date, JSON, isFinite, String, Number, Array, Object, fetch: fakeFetch, crypto: globalThis.crypto, TextEncoder, TextDecoder, btoa, atob, Uint8Array, encodeURIComponent, Error });
+  const ctx = mk();
+  vm.runInNewContext(t.slice(c0, c1) + '\n' + rede + '\nthis.f = { revSyncRodar, revSyncGrava, revDerivaChave, revCifra, revDecifra, revLimpaReg, revLer, revSyncCfg };', ctx);
+  const f = ctx.f, chave = await f.revDerivaChave('segredo1'), outra = await f.revDerivaChave('errada');
+  assert.notEqual(chave, outra); assert.ok(!chave.includes('segredo'));
+  const cif = await f.revCifra({ hist: [], x: 'ação' }, chave); assert.match(cif, /^g1:/); assert.ok(!cif.includes('ação'));
+  assert.equal((await f.revDecifra(cif, chave)).x, 'ação'); assert.equal(await f.revDecifra(cif, outra), null);
+  f.revSyncGrava({ codigo: 'meu codigo', chave });
+  const d = f.revLer(); d.hist.push(f.revLimpaReg({ id: 'a1', tipo: 'oleo', km: 22000, valor: 60 })); d.em = Date.now();
+  let r = await f.revSyncRodar(d); assert.equal(r.nuvem, true); assert.equal(r.local, false);
+  assert.ok(Object.keys(nuvem)[0].includes('/agendas/meu%20codigo/notes/moto-fz15'));
+  assert.ok(!JSON.stringify(nuvem).includes('oleo'), 'nada em claro na nuvem');
+  r = await f.revSyncRodar(d); assert.equal(r.nuvem, false); assert.equal(r.local, false);
+  // outro aparelho com a senha certa recebe; com a errada não altera nada
+  const d2 = f.revLer(); d2.hist.length = 0; d2.em = 0; d2.kmAtual = ''; d2.feitas = 0;
+  r = await f.revSyncRodar(d2); assert.equal(r.local, true); assert.equal(d2.hist.length, 1);
+  f.revSyncGrava({ codigo: 'meu codigo', chave: outra });
+  await assert.rejects(() => f.revSyncRodar(f.revLer()), /senha/);
+});
