@@ -8,7 +8,8 @@ O Paulus tem um **mapa do próprio repositório** para se entender e apontar o q
 - `shared/mapa-codigo.mjs`: funções puras (sem IA, rede ou disco). `analisarModulo`, `montarMapa`, `lerModulosDoBuild`, `achadosDeSaude`, `buscarNoMapa`, `mapaComoTexto`, `compactarMapa`.
 - `scripts/mapa-codigo.mjs`: lê `shared/`, `worker/`, `client/`, `console/`, `scripts/`, `tests/` e `sw.js`, gera `knowledge/mapa-codigo.json` (não vai para o Git) e imprime o autoexame.
 - `worker/index.mjs` importa o JSON e o passa em `autoconhecimento.mapaCodigo`; `fichaComoTexto` (shared/autoconhecimento.mjs) o inclui no bloco `<voce>` quando a pergunta é sobre o código ("o que falta melhorar no seu código?", "onde fica o cálculo de rotas?").
-- Habilidades `habilidades/programacao-*.md` (8 roteiros): autoexame, depurar erro, testes com node:test, revisão, refatoração, Cloudflare Workers, PWA/service worker, git.
+- Habilidades `habilidades/programacao-*.md` (31 roteiros). Os 8 de base: autoexame, depurar erro, testes com node:test, revisão, refatoração, Cloudflare Workers, PWA/service worker, git. Os 23 de automelhoria (v0.93.0): ciclo, medir, perguntas-ouro, mudança pequena, prompt, busca, escrever habilidades, desempenho, registro de erros, segurança, bug vira teste, pedido para o Claude, prioridade e dívida, JavaScript, assíncrono e rede, compatibilidade de dados, aprender com o uso, versão e registro, acessibilidade, conferir a mudança, algoritmos, testes avançados e privacidade.
+- Guia de apoio `knowledge/documentos/programacao-automelhoria-guia-apoio.md` (33 seções de até 700 caracteres): o conceito por trás dos roteiros. O Paulus sugere; o Paulo aplica, com o Claude.
 
 ## Comandos
 - `npm run mapa`: gera o JSON e mostra o autoexame.
