@@ -95,7 +95,7 @@ test('perguntas sobre o próprio código viram ficha com o mapa', () => {
 test('habilidades de programação carregam e disparam só nos pedidos certos', () => {
   const lista = lerTodas();
   const prog = lista.filter(function (h) { return h.id.startsWith('programacao-'); });
-  assert.equal(prog.length, 8);
+  assert.ok(prog.length >= 8); // 8 de base + 23 de automelhoria (v0.93.0)
   const ids = function (q) { return escolherHabilidades(lista, q, [], 'paulus').map(function (h) { return h.id; }); };
   assert.ok(ids('me ajuda a depurar erro no node').includes('programacao-depurar-erro'));
   assert.ok(ids('preciso escrever teste para função').includes('programacao-escrever-testes-node'));
