@@ -9,4 +9,4 @@ quando: subir a versão; número de versão; versão desalinhada; registro de mu
 - Registro de mudanças: uma linha por mudança que a pessoa percebe, dizendo o que mudou e por quê, e uma linha para mudança que altera comportamento antigo.
 - Mensagem de commit: verbo no presente, curta, com o motivo: "Adiciona régua ao mapa 3D para medir distâncias". Evite "ajustes" e "correções" sem dizer quais.
 - Cache do navegador: o service worker leva a versão no nome do cache; sem subir a versão, o aparelho pode ficar com o arquivo antigo.
-- Antes de entregar: `npm test` e `npm run mapa:verificar`.
+- Antes de publicar: `npm test` e `npm run mapa:verificar`.

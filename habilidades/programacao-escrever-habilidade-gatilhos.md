@@ -8,5 +8,5 @@ quando: escrever habilidade nova; criar roteiro novo; gatilho de habilidade; hab
 - Bom gatilho tem de duas a quatro palavras específicas do assunto. Uma palavra solta comum ("melhorar", "erro") dispara em pergunta que não tem a ver; gatilho longo demais nunca dispara.
 - Entram no máximo dois roteiros por pergunta, os de gatilho mais específico. Gatilho igual em dois roteiros disputa a vaga: o autoexame avisa ("gatilho repetido").
 - Teste sempre dos dois lados: perguntas que devem chamar o roteiro e perguntas parecidas que não devem. Ponha no teste.
-- Escreva o roteiro como ordens curtas para a IA: o que perguntar, o que entregar, o que nunca fazer. Sem número de lei, telefone ou endereço dentro; sem dado pessoal; sem marcação tipo tag, que quebra o prompt.
+- Escreva o roteiro como ordens curtas para a IA: o que perguntar, o que responder, o que nunca fazer. Sem número de lei, telefone ou endereço dentro; sem dado pessoal; sem marcação tipo tag, que quebra o prompt.
 - Depois de criar: `npm run build:habilidades`, `npm test`, e atualize a contagem no README.
