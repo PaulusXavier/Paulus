@@ -36,6 +36,8 @@ import { respostaDeMapaRR } from '../shared/mapa-rr-saber.mjs';
 import { respostaDeContagem, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
 import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
+import { ntcPedido, ntcResposta } from '../shared/noticias.mjs';
+import { lgtResponder } from '../shared/logica-cotidiano.mjs';
 import { lgmResponder } from '../shared/logica-mais.mjs';
 import { lgeResponder } from '../shared/logica-enigma.mjs';
 import { lgdResponder } from '../shared/logica-deducao.mjs';
@@ -1767,11 +1769,20 @@ async function perguntarFluxo(texto, opcoes) {
   const crise = detectarCrise(t);
   if (crise) return crise;
 
+  // Notícias do dia: o Worker lê o RSS de portais; não usa a IA.
+  const ntc = !comImagem && !o.documento ? ntcPedido(t) : null;
+  if (ntc) {
+    let texto;
+    try { texto = ntcResposta(await (await pedidoAuxiliar('/noticias', ntc, { signal: o.signal })).json()); }
+    catch (e) { return { tipo: 'erro', texto: 'Não consegui buscar as notícias agora: ' + e.message }; }
+    return { tipo: 'busca', texto: texto, fontes: [], avisos: [], pergunta: '', docs: [] };
+  }
+
   // Lógica (tabela-verdade, argumento válido ou não, negação, silogismo, quem mente): no aparelho, sem IA e sem rede. Gatilhos estritos; não entra no histórico.
   if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
     // Enigma de lógica (casas, cores, quem cria os peixes): o enunciado passa de maxPergunta, então lê o texto inteiro (até 8000), só para este atalho.
     const tLongo = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim().slice(0, 8000);
-    let lg = null; try { lg = (tLongo.length > t.length ? lgeResponder(tLongo) : null) || lgeResponder(t) || lgdResponder(t) || lgsResponder(t) || lgjResponder(t) || lgqResponder(tLongo) || lgaResponder(tLongo) || lgkResponder(t) || lgbResponder(t) || lgzResponder(t) || lgrResponder(t) || lgcResponder(t) || lgmResponder(t); } catch (e) { lg = null; }
+    let lg = null; try { lg = (tLongo.length > t.length ? lgeResponder(tLongo) : null) || lgeResponder(t) || lgdResponder(t) || lgsResponder(t) || lgjResponder(t) || lgqResponder(tLongo) || lgaResponder(tLongo) || lgkResponder(t) || lgbResponder(t) || lgzResponder(t) || lgrResponder(t) || lgcResponder(t) || lgmResponder(t) || lgtResponder(t); } catch (e) { lg = null; }
     if (lg) return { tipo: 'logica', texto: lg.texto, analise: lg.analise, sensivel: true, fontes: [], avisos: lg.avisos, pergunta: '', docs: [] };
   }
 
