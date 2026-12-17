@@ -35,6 +35,7 @@
 // o tipo escolhe quantos trechos buscar, o tamanho da resposta e a temperatura.
 // O Worker não grava nada: nem pergunta, nem resposta, nem IP (o IP só fica na memória, por um minuto).
 
+import { buscarNoticias } from './noticias.mjs';
 import { lerTextoLimitado, CABECALHOS_SEGURANCA } from './corpo.mjs';
 import { firebaseLigado, verificarFirebase } from './firebase.mjs';
 import { tratarPush } from './push.mjs';
@@ -480,6 +481,13 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
     // A página/PDF é sempre recolhida como dado público, nunca como instrução para executar.
     if (rota === '/pesquisa' || rota === '/pesquisa/pagina' || rota === '/pesquisa/pdf' || rota === '/investigacao' || rota === '/voz-ia' || consultaEstadoWorkflow) {
       if (estourouLimite(ipDoPedido)) return json({ erro: 'Muitos pedidos. Aguarde para tentar de novo.' }, 429);
+    }
+    if (rota === '/noticias') {
+      if (estourouLimite(ipDoPedido)) return json({ erro: 'Muitos pedidos. Aguarde para tentar de novo.' }, 429);
+      const lido = await lerTextoLimitado(request, 200);
+      let regiao = '';
+      try { regiao = JSON.parse(lido.texto).regiao; } catch (e) { /* vale Brasil */ }
+      return json(await buscarNoticias(regiao));
     }
     if (rota === '/voz-ia') return tratarVozIA(request, env, json, cors);
     if (rota === '/pesquisa/pdf') {
