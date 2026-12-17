@@ -379,3 +379,13 @@ test('painel Gráficos: receitas, panorama, aparência e PNG em alta resolução
   assert.match(js, /text: 'Ver', 'aria-label': 'Ver '/, 'o relatório tem botão Ver');
   assert.ok(!/fetch\(|XMLHttpRequest/.test(js.slice(js.indexOf('GRÁFICOS'))), 'sem rede nos gráficos');
 });
+
+test('aba Buscar (pessoa e curso) da Central de Gráficos: abas, leitura local, comando do chat e módulo no build', () => {
+  assert.match(js, /function gfAbasMontar\(\)/);
+  assert.match(js, /Buscar pessoa ou curso/);
+  assert.match(js, /P\(\)\.cadastroBusca|p\.cadastroBusca/);
+  assert.match(js, /abrirBusca: abrirBusca, ehPedidoBusca: ehPedidoBusca/);
+  assert.match(con, /FT\.ehPedidoBusca\(texto\)/);
+  assert.match(build, /'shared\/consulta-cadastro\.mjs'/);
+  assert.doesNotMatch(js.slice(js.indexOf('BUSCAR (pessoa e curso)'), js.indexOf('LIGAÇÕES')), /innerHTML|XMLHttpRequest|fetch\(/);
+});
