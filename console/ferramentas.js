@@ -1621,7 +1621,7 @@
   // Aba "Buscar" da Central de Gráficos: lê as planilhas do CAS e da Repercussão neste aparelho e acha tudo de uma pessoa ou de um curso.
   // A lógica é Paulus.cadastroBusca (shared/consulta-cadastro.mjs, testada). Aqui: ler o arquivo, desenhar a tela e baixar o resultado.
   // As planilhas ficam só na memória desta página: fechar ou recarregar apaga. Nada vai à IA nem à rede.
-  var bu = { ui: {}, fontes: [], ind: null, vista: null, pendente: '', xlsx: null };
+  var bu = { ui: {}, fontes: [], ind: null, vista: null, pendente: '', xlsx: null, texto: '', opPdf: { completa: true, cpf: true, contato: true } };
 
   function buApi() { var p = P(); return p && p.cadastroBusca ? p.cadastroBusca : null; }
   var xlsxPromessa = null;
@@ -1665,10 +1665,14 @@
     bu.ind = null; bu.vista = null;
     if (bu.fontes.length && api) { try { bu.ind = api.indexar(bu.fontes); } catch (e) { bu.ind = null; buMsg('Li o arquivo, mas não reconheci pessoas nele (precisa de uma coluna de nome).', true); } }
     buDesenharArquivos();
-    u.resultado.textContent = '';
+    buResultadoVazio();
     u.resumo.textContent = bu.ind ? api.resumoTexto(bu.ind) : '';
     u.avisos.textContent = bu.ind && bu.ind.avisos.length ? bu.ind.avisos.join(' ') : '';
     [u.q, u.ir].forEach(function (e) { e.disabled = !bu.ind; });
+  }
+  function buResultadoVazio() {
+    var u = bu.ui; if (!u.resultado) return; u.resultado.textContent = '';
+    u.resultado.appendChild(h('p', { class: 'ft-vazio', text: 'Os resultados aparecem aqui. Toda ficha, curso ou lista pode ser baixada em PDF, planilha (.xlsx) ou .csv.' }));
   }
   function buDesenharArquivos() {
     var u = bu.ui; u.arqs.textContent = '';
@@ -1692,6 +1696,7 @@
   function buMostrarBusca(r) {
     var u = bu.ui, sec = u.resultado; sec.textContent = ''; bu.ultima = r; bu.vista = null;
     if (!r || r.tipo === 'vazio') { sec.appendChild(h('p', { class: 'ft-vazio', text: 'Nada encontrado para "' + (r ? r.consulta : '') + '". Tente só o sobrenome, o CPF/NIS, ou "cursos" para ver todos.' })); return; }
+    if (r.pessoas.length || r.cursos.length) sec.appendChild(buAcoesLista(r));
     if (r.campo) sec.appendChild(h('p', { class: 'ft-info', text: r.campo.total + ' pessoa(s) com ' + r.campo.campo + ' contendo "' + r.campo.valor + '"' + (r.campo.total > r.pessoas.length ? ' (mostrando ' + r.pessoas.length + ')' : '') + '.' }));
     if (r.pessoas.length) { sec.appendChild(buTitulo('Pessoas (' + r.pessoas.length + ')')); var l = h('div', { class: 'bu-lista' }); r.pessoas.forEach(function (p) { l.appendChild(buBotaoPessoa(p, p.valor)); }); sec.appendChild(l); }
     if (r.cursos.length) { sec.appendChild(buTitulo('Cursos (' + r.cursos.length + ')')); var l2 = h('div', { class: 'bu-lista' }); r.cursos.forEach(function (c) { l2.appendChild(buBotaoCurso(c)); }); sec.appendChild(l2); }
@@ -1734,14 +1739,126 @@
     if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(texto);
     return Promise.reject(new Error('sem área de transferência'));
   }
-  function buAcoes(abas, csvAoa, texto, base) {
+  // ---- PDF dos resultados (montado neste aparelho com o jsPDF local; nada vai à rede)
+  function buLarguras(cab, linhas, util) {
+    var n = cab ? cab.length : ((linhas[0] || []).length || 1), pesos = [], j, i;
+    for (j = 0; j < n; j++) {
+      var mx = cab ? String(cab[j]).length : 0;
+      for (i = 0; i < Math.min(linhas.length, 80); i++) mx = Math.max(mx, String(linhas[i][j] == null ? '' : linhas[i][j]).length);
+      pesos.push(Math.min(Math.max(mx, 5), 34));
+    }
+    var soma = pesos.reduce(function (a, b) { return a + b; }, 0), min = Math.min(46, util / n / 1.6);
+    var larg = pesos.map(function (q) { return Math.max(min, util * q / soma); });
+    var tot = larg.reduce(function (a, b) { return a + b; }, 0);
+    return larg.map(function (w) { return w * util / tot; });
+  }
+  function buDataArq() { var d = new Date(); return ('0' + d.getDate()).slice(-2) + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + d.getFullYear(); }
+  function buPdfGerar(m) {
+    return carregarJsPdf().then(function (JsPDF) {
+      var paisagem = m.orientacao === 'paisagem';
+      var doc = new JsPDF({ unit: 'pt', format: 'a4', orientation: paisagem ? 'landscape' : 'portrait', compress: true });
+      var W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 40, util = W - 2 * M, FIM = H - 44, y = 0, PAD = 4, LH = 11.5, TAM = 9;
+      var cel = function (v) { var t = pdfTexto(v); return t.length > 420 ? t.slice(0, 419) + '…' : t; };
+      doc.setFillColor(7, 56, 72); doc.rect(0, 0, W, 66, 'F');
+      doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(17);
+      var tl = doc.splitTextToSize(cel(m.titulo) || 'Resultado', util).slice(0, 2); doc.text(tl, M, 29);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+      var hoje = new Date(), quando = ('0' + hoje.getDate()).slice(-2) + '/' + ('0' + (hoje.getMonth() + 1)).slice(-2) + '/' + hoje.getFullYear();
+      doc.text(doc.splitTextToSize(cel(m.subtitulo) + (m.subtitulo ? ' · ' : '') + quando, util).slice(0, 1), M, tl.length > 1 ? 58 : 49);
+      y = 66 + 22;
+      function nova() { doc.addPage(); y = M; }
+      function tituloSecao(t) {
+        if (y + 46 > FIM) nova();
+        doc.setTextColor(7, 56, 72); doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+        var l = doc.splitTextToSize(cel(t), util).slice(0, 2); doc.text(l, M, y + 10); y += l.length * 14 + 2;
+        doc.setDrawColor(7, 56, 72); doc.setLineWidth(0.6); doc.line(M, y, M + util, y); y += 6;
+      }
+      (m.secoes || []).forEach(function (sec) {
+        tituloSecao(sec.titulo);
+        if (sec.tipo === 'texto') {
+          doc.setTextColor(51, 65, 85); doc.setFont('helvetica', 'normal'); doc.setFontSize(TAM);
+          doc.splitTextToSize(cel(sec.texto), util).forEach(function (l) { if (y + LH > FIM) nova(); doc.text(l, M, y + 9); y += LH; });
+          y += 10; return;
+        }
+        var pares = sec.tipo === 'pares', cab = pares ? null : sec.cab, linhas = sec.linhas || [];
+        var larg = pares ? [util * 0.3, util * 0.7] : buLarguras(cab, linhas, util);
+        function cabeca() {
+          doc.setFillColor(226, 236, 240); doc.rect(M, y, util, LH + 2 * PAD, 'F');
+          doc.setTextColor(7, 56, 72); doc.setFont('helvetica', 'bold'); doc.setFontSize(TAM);
+          var x = M; cab.forEach(function (c, j) { doc.text(doc.splitTextToSize(cel(c), larg[j] - 2 * PAD).slice(0, 1), x + PAD, y + PAD + 8.5); x += larg[j]; });
+          y += LH + 2 * PAD;
+        }
+        if (cab) { if (y + 2 * (LH + 2 * PAD) > FIM) nova(); cabeca(); }
+        doc.setFontSize(TAM);
+        linhas.forEach(function (l, i) {
+          doc.setFont('helvetica', 'normal');
+          var cols = larg.map(function (w, j) {
+            var ls = doc.splitTextToSize(cel(l[j]), w - 2 * PAD);
+            if (ls.length > 6) { ls = ls.slice(0, 6); ls[5] = ls[5].replace(/\s*\S{0,3}$/, '') + '…'; }
+            return ls;
+          });
+          var alt = Math.max.apply(null, cols.map(function (c) { return c.length; }).concat([1])) * LH + 2 * PAD;
+          if (y + alt > FIM) { nova(); if (cab) cabeca(); }
+          if (i % 2) { doc.setFillColor(245, 248, 250); doc.rect(M, y, util, alt, 'F'); }
+          var x = M;
+          cols.forEach(function (c, j) {
+            doc.setFont('helvetica', pares && j === 0 ? 'bold' : 'normal'); doc.setTextColor(pares && j === 0 ? 71 : 30, pares && j === 0 ? 85 : 41, pares && j === 0 ? 105 : 59);
+            doc.text(c, x + PAD, y + PAD + 8.5); x += larg[j];
+          });
+          y += alt;
+        });
+        doc.setDrawColor(203, 213, 225); doc.setLineWidth(0.4); doc.line(M, y, M + util, y);
+        y += 16;
+      });
+      var n = doc.getNumberOfPages();
+      for (var pg = 1; pg <= n; pg++) {
+        doc.setPage(pg); doc.setTextColor(100, 116, 139); doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+        doc.text('Gerado neste aparelho pelo Paulus · contém dados pessoais: sigilo profissional, guarde e compartilhe com cuidado', M, H - 22);
+        doc.text('Página ' + pg + ' de ' + n, W - M, H - 22, { align: 'right' });
+      }
+      return doc.output('blob');
+    });
+  }
+  function buPdfBaixar(modelo, base, btn) {
+    var rot = btn.textContent, m = null;
+    try { m = modelo(bu.opPdf); } catch (e) { m = null; }
+    if (!m) { buMsg('Não há o que colocar no PDF.', true); return; }
+    btn.disabled = true; btn.textContent = 'Gerando PDF…';
+    buPdfGerar(m).then(function (b) { buBaixarBlob(b, buNomeArquivo(base + ' ' + buDataArq(), '.pdf')); buMsg('PDF gerado neste aparelho. Ele traz dados pessoais: guarde e compartilhe com cuidado.', false); },
+      function () { buMsg('Não consegui gerar o PDF.', true); }).then(function () { btn.disabled = false; btn.textContent = rot; });
+  }
+  // opções do PDF (valem para ficha, curso e lista): ficha completa ou resumida; com ou sem documentos e contato
+  function buOpcoesPdf(comCompleta) {
+    var caixa = function (rot, chave) {
+      var c = h('input', { type: 'checkbox' }); c.checked = !!bu.opPdf[chave];
+      c.addEventListener('change', function () { bu.opPdf[chave] = c.checked; });
+      return h('label', { class: 'bu-op' }, [c, h('span', { text: rot })]);
+    };
+    return h('div', { class: 'ft-linha bu-ops', role: 'group', 'aria-label': 'Opções do PDF' }, (comCompleta ? [caixa('Ficha completa (todos os registros)', 'completa')] : []).concat([caixa('Incluir CPF e documentos', 'cpf'), caixa('Incluir telefone e contato', 'contato')]));
+  }
+  function buAcoes(abas, csvAoa, texto, base, pdf, comCompleta) {
     var falha = function () { buMsg('Não consegui gerar o arquivo.', true); };
-    return h('div', { class: 'ft-linha' }, [
-      buVoltarBtn(),
-      h('button', { type: 'button', class: 'ft-btn pri peq', text: 'Baixar planilha (.xlsx)', on: { click: function () { buBaixarXlsx(abas, buNomeArquivo(base, '.xlsx')).then(function () { buMsg('Planilha gerada neste aparelho.', false); }, falha); } } }),
+    var bpdf = h('button', { type: 'button', class: 'ft-btn pri peq', text: 'Baixar PDF' });
+    bpdf.addEventListener('click', function () { buPdfBaixar(pdf, base, bpdf); });
+    return h('div', {}, [h('div', { class: 'ft-linha' }, [
+      buVoltarBtn(), bpdf,
+      h('button', { type: 'button', class: 'ft-btn peq', text: 'Baixar planilha (.xlsx)', on: { click: function () { buBaixarXlsx(abas, buNomeArquivo(base, '.xlsx')).then(function () { buMsg('Planilha gerada neste aparelho.', false); }, falha); } } }),
       h('button', { type: 'button', class: 'ft-btn peq', text: 'Baixar .csv', on: { click: function () { buBaixarBlob(new Blob([buCsv(csvAoa)], { type: 'text/csv;charset=utf-8' }), buNomeArquivo(base, '.csv')); } } }),
       h('button', { type: 'button', class: 'ft-btn peq', text: 'Copiar texto', on: { click: function () { buCopiar(texto).then(function () { buMsg('Texto copiado.', false); }, function () { buMsg('Este navegador não deixou copiar.', true); }); } } })
-    ]);
+    ]), buOpcoesPdf(comCompleta)]);
+  }
+  // lista de uma busca: PDF, planilha e .csv da lista inteira (refaz a busca sem o limite da tela)
+  function buAcoesLista(r) {
+    var api = buApi(), falha = function () { buMsg('Não consegui gerar o arquivo.', true); };
+    var completa = function () { var c = null; try { c = api.comando(bu.ind, bu.texto || r.consulta, 5000); } catch (e) { c = null; } return c && c.tipo !== 'vazio' ? c : r; };
+    var base = 'Busca - ' + r.consulta;
+    var bpdf = h('button', { type: 'button', class: 'ft-btn pri peq', text: 'Baixar lista em PDF' });
+    bpdf.addEventListener('click', function () { buPdfBaixar(function (op) { return api.listaPdf(completa(), op); }, base, bpdf); });
+    var abas = function () { return api.listaAbas(completa(), bu.opPdf).map(function (a) { return { nome: a.nome, aoa: [a.cab].concat(a.linhas) }; }); };
+    return h('div', {}, [h('div', { class: 'ft-linha' }, [bpdf,
+      h('button', { type: 'button', class: 'ft-btn peq', text: 'Baixar planilha (.xlsx)', on: { click: function () { var a = abas(); if (!a.length) return; buBaixarXlsx(a, buNomeArquivo(base, '.xlsx')).then(function () { buMsg('Planilha gerada neste aparelho.', false); }, falha); } } }),
+      h('button', { type: 'button', class: 'ft-btn peq', text: 'Baixar .csv', on: { click: function () { var a = abas(); if (a.length) buBaixarBlob(new Blob([buCsv(a[0].aoa)], { type: 'text/csv;charset=utf-8' }), buNomeArquivo(base, '.csv')); } } })
+    ]), buOpcoesPdf(false)]);
   }
 
   function buAbrirPessoa(chave) {
@@ -1751,7 +1868,7 @@
     sec.appendChild(h('p', { class: 'ft-info', text: (f.papeis.join(', ') || 'Pessoa') + (f.docs.length ? ' · documento(s): ' + f.docs.join(', ') : '') + '. Pessoas com o mesmo nome aparecem juntas: confira CPF e nascimento.' }));
     var pf = f.perfil, resumo = [['Sexo', pf.sexo], ['Idade', pf.idade == null ? '' : pf.idade + ' anos'], ['Nascimento', pf.nascimento], ['Bairro', pf.bairro], ['Escola', pf.escola], ['Responsável', pf.responsavel], ['Contato', pf.contato], ['Renda familiar', pf.renda]].filter(function (x) { return x[1]; });
     if (resumo.length) sec.appendChild(buTabela(['Resumo', ''], resumo));
-    sec.appendChild(buAcoes([{ nome: 'Ficha', aoa: api.fichaAoa(f) }], api.fichaAoa(f), api.fichaTexto(f), 'Ficha - ' + f.nome));
+    sec.appendChild(buAcoes([{ nome: 'Ficha', aoa: api.fichaAoa(f) }], api.fichaAoa(f), api.fichaTexto(f), 'Ficha - ' + f.nome, function (op) { return api.fichaPdf(api.ficha(bu.ind, chave), op); }, true));
     if (f.familia.length) {
       sec.appendChild(buTitulo('Família (' + f.familia.length + ')')); var fam = h('div', { class: 'bu-lista' });
       f.familia.forEach(function (x) { fam.appendChild(h('button', { type: 'button', class: 'bu-item', on: { click: function () { buAbrirPessoa(x.chave); } } }, [h('strong', { text: x.nome }), h('span', { text: x.relacao })])); });
@@ -1775,7 +1892,7 @@
     sec.appendChild(h('h4', { class: 'bu-nome', text: c.nome }));
     sec.appendChild(h('p', { class: 'ft-info', text: c.total + ' participante(s): ' + c.cursando + ' cursando e ' + c.concluido + ' concluído(s). Quem se inscreveu sem nome de dependente conta como o próprio responsável.' }));
     var abas = api.cursoAbas(c);
-    sec.appendChild(buAcoes(abas, abas[0].aoa, api.cursoTexto(c), 'Curso - ' + c.nome));
+    sec.appendChild(buAcoes(abas, abas[0].aoa, api.cursoTexto(c), 'Curso - ' + c.nome, function (op) { return api.cursoPdf(api.curso(bu.ind, chave), op); }, false));
     var bloco = h('div', { class: 'bu-resumo' });
     c.resumo.forEach(function (r) { if (r[1].length) bloco.appendChild(h('div', {}, [h('strong', { text: r[0] }), h('ul', {}, r[1].slice(0, 6).map(function (x) { return h('li', { text: x[0] + ': ' + x[1] }); }))])); });
     sec.appendChild(bloco);
@@ -1790,7 +1907,7 @@
     var api = buApi(), t = String(texto || '').trim();
     if (!t) return;
     if (!bu.ind) { bu.pendente = t; buMsg('Escolha primeiro as planilhas; a busca roda assim que forem lidas.', true); return; }
-    buMsg('');
+    buMsg(''); bu.texto = t;
     buMostrarBusca(api.comando(bu.ind, t));
   }
 
@@ -1816,10 +1933,10 @@
         h('div', { class: 'ft-linha' }, [h('button', { type: 'button', class: 'ft-btn pri', text: 'Escolher planilhas (.xlsx, .xls, .csv)', on: { click: function () { entrada.click(); } } }), entrada]),
         h('p', { class: 'ft-info', text: 'Cadastro do CAS (responsáveis, dependentes, oficinas) e Relatório de Repercussão. Ficam só na memória desta página e são lidas neste aparelho: ao fechar ou recarregar, somem. Nada vai à IA nem à rede.' })]),
       h('section', { class: 'ft-sec', 'aria-label': 'Buscar' }, [h('h3', { text: '2 · Buscar' }), form, h('div', { class: 'ft-chips', role: 'group', 'aria-label': 'Exemplos de comando' }, exemplos),
-        h('p', { class: 'ft-info', text: 'Comandos: nome da pessoa (ou só o sobrenome); "curso X" ou "cursos"; "cpf" / "nis" + número; "bairro X", "escola X" ou qualquer título de coluna + valor. A ficha traz todos os dados, a família e os cursos, e baixa em .xlsx ou .csv.' }), u.estado]),
+        h('p', { class: 'ft-info', text: 'Comandos: nome da pessoa (ou só o sobrenome); "curso X" ou "cursos"; "cpf" / "nis" + número; "bairro X", "escola X" ou qualquer título de coluna + valor. A ficha traz todos os dados, a família e os cursos. Ficha, curso e lista baixam em PDF, .xlsx ou .csv.' }), u.estado]),
       h('section', { class: 'ft-sec', 'aria-label': 'Resultado' }, [h('h3', { text: 'Resultado' }), u.resultado])
     ]);
-    buDesenharArquivos();
+    buDesenharArquivos(); buResultadoVazio();
     return painel;
   }
 
@@ -1876,6 +1993,6 @@
     abrirPdf: abrirPdf, abrirGraficos: abrirGraficos, abrirBusca: abrirBusca, ehPedidoBusca: ehPedidoBusca,
     // pedido de abrir a tela, escrito no chat: "central de pdf" / "painel de gráficos"
     ehPedidoGraficos: function (t) { return /^(?:(?:por favor|paulus|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|a\s+)?(?:painel|central|tela|menu|ferramentas?)\s+(?:de\s+)?gr[aá]ficos?(?:\s+(?:aqui|agora|por favor))?$/i.test(String(t || '').trim()); },
-    _teste: { rpGerar: rpGerar, rpMedidas: rpMedidas, rpNomeArquivo: rpNomeArquivo, pdfTexto: pdfTexto, nomeGrafico: nomeGrafico, gfBaixar: gfBaixar, svgParaPng: svgParaPng, gfPrevia: gfPrevia, gfResumoTexto: gfResumoTexto, gfHistAdicionar: gfHistAdicionar,  gfPerfil: gfPerfil, gfPedido: gfPedido, gfEstado: gfEstado, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, gfCasaBusca: gfCasaBusca, gfAprFrase: gfAprFrase, gfOcultarFrase: gfOcultarFrase, gfAprAviso: gfAprAviso, gfReceitaLimpar: gfReceitaLimpar, gfReceitasAtualizar: gfReceitasAtualizar, gfPanorama: gfPanorama, APR_PALETAS_G: APR_PALETAS_G, gfRecentesAtualizar: gfRecentesAtualizar, norm: norm, nomesUnicos: nomesUnicos }
+    _teste: { buPdfGerar: buPdfGerar, buLarguras: buLarguras, rpGerar: rpGerar, rpMedidas: rpMedidas, rpNomeArquivo: rpNomeArquivo, pdfTexto: pdfTexto, nomeGrafico: nomeGrafico, gfBaixar: gfBaixar, svgParaPng: svgParaPng, gfPrevia: gfPrevia, gfResumoTexto: gfResumoTexto, gfHistAdicionar: gfHistAdicionar,  gfPerfil: gfPerfil, gfPedido: gfPedido, gfEstado: gfEstado, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, gfCasaBusca: gfCasaBusca, gfAprFrase: gfAprFrase, gfOcultarFrase: gfOcultarFrase, gfAprAviso: gfAprAviso, gfReceitaLimpar: gfReceitaLimpar, gfReceitasAtualizar: gfReceitasAtualizar, gfPanorama: gfPanorama, APR_PALETAS_G: APR_PALETAS_G, gfRecentesAtualizar: gfRecentesAtualizar, norm: norm, nomesUnicos: nomesUnicos }
   };
 })();
