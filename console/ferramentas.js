@@ -783,6 +783,7 @@
   // Entrada comum do botão e do arrastar-e-soltar: só a primeira tabela (.xlsx, .csv...).
   function gfAdicionar(lista) {
     if (!lista || !lista.length) return;
+    if (gf.aba === 'buscar') { buAdicionar(lista); return; }
     var tab = lista.filter(ehTabela)[0];
     if (!tab) { aviso('Solte uma tabela (.xlsx, .xls, .ods, .csv, .tsv ou .txt).'); return; }
     var cc = C(); if (!cc) { aviso('Entre no Paulus e tente de novo.'); return; }
@@ -892,6 +893,7 @@
       h('p', { class: 'ft-info', text: 'Aceita filtros, faixas e top N: "barras de soma de valor por bairro top 5 onde idade >= 60".' }), u.estado]));
 
     gfDesenharTipos();
+    gfAbasMontar();
   }
 
   // recolhe todos os grupos de tipos (ou expande, se já estiverem todos recolhidos)
@@ -1615,6 +1617,246 @@
     setTimeout(function () { try { gf.m.corpo.scrollTop = 0; } catch (e) { /* segue */ } }, 0);
   }
 
+  /* ================================================================= BUSCAR (pessoa e curso) */
+  // Aba "Buscar" da Central de Gráficos: lê as planilhas do CAS e da Repercussão neste aparelho e acha tudo de uma pessoa ou de um curso.
+  // A lógica é Paulus.cadastroBusca (shared/consulta-cadastro.mjs, testada). Aqui: ler o arquivo, desenhar a tela e baixar o resultado.
+  // As planilhas ficam só na memória desta página: fechar ou recarregar apaga. Nada vai à IA nem à rede.
+  var bu = { ui: {}, fontes: [], ind: null, vista: null, pendente: '', xlsx: null };
+
+  function buApi() { var p = P(); return p && p.cadastroBusca ? p.cadastroBusca : null; }
+  var xlsxPromessa = null;
+  function carregarXlsx() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (xlsxPromessa) return xlsxPromessa;
+    xlsxPromessa = new Promise(function (ok, falha) {
+      var sc = document.createElement('script');
+      sc.src = BASE + 'xlsx.bundle.js'; sc.async = true;
+      sc.onload = function () { window.XLSX ? ok(window.XLSX) : falha(new Error('xlsx')); };
+      sc.onerror = function () { falha(new Error('xlsx')); };
+      document.head.appendChild(sc);
+    }).catch(function (e) { xlsxPromessa = null; throw e; });
+    return xlsxPromessa;
+  }
+  function buLerArquivo(f) {
+    return carregarXlsx().then(function (X) {
+      var ler = /\.(csv|tsv|txt)$/i.test(f.name || '') ? f.text().then(function (t) { return X.read(t, { type: 'string', raw: true }); }) : f.arrayBuffer().then(function (b) { return X.read(b, { type: 'array', cellDates: false, raw: true }); });
+      return ler.then(function (wb) {
+        return { nome: f.name, abas: wb.SheetNames.map(function (n) { return { nome: n, linhas: X.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '', raw: true }) }; }) };
+      });
+    });
+  }
+  function buMsg(t, erro) { var u = bu.ui; if (!u.estado) return; u.estado.textContent = t; u.estado.className = 'ft-estado' + (erro === true ? ' erro' : erro === false ? ' ok' : ''); }
+
+  function buAdicionar(lista) {
+    var tabs = (lista || []).filter(ehTabela);
+    if (!tabs.length) { buMsg('Escolha planilhas (.xlsx, .xls, .ods, .csv, .tsv ou .txt).', true); return; }
+    if (!buApi()) { buMsg('Entre no Paulus e tente de novo.', true); return; }
+    buMsg('Lendo ' + tabs.length + (tabs.length === 1 ? ' planilha' : ' planilhas') + '...');
+    var feitos = [];
+    tabs.reduce(function (cadeia, f) {
+      return cadeia.then(function () {
+        if (f.size > 60 * 1048576) { buMsg(f.name + ': maior que 60 MB, ficou de fora.', true); return null; }
+        return buLerArquivo(f).then(function (d) { bu.fontes = bu.fontes.filter(function (x) { return x.nome !== d.nome; }); bu.fontes.push(d); feitos.push(d.nome); }, function () { buMsg('Não consegui ler ' + f.name + '.', true); });
+      });
+    }, Promise.resolve()).then(function () { buReindexar(); if (feitos.length) buMsg('Lido: ' + feitos.join(', ') + '.', false); if (bu.pendente && bu.ind) { var q = bu.pendente; bu.pendente = ''; buPesquisar(q); } });
+  }
+  function buReindexar() {
+    var api = buApi(), u = bu.ui;
+    bu.ind = null; bu.vista = null;
+    if (bu.fontes.length && api) { try { bu.ind = api.indexar(bu.fontes); } catch (e) { bu.ind = null; buMsg('Li o arquivo, mas não reconheci pessoas nele (precisa de uma coluna de nome).', true); } }
+    buDesenharArquivos();
+    u.resultado.textContent = '';
+    u.resumo.textContent = bu.ind ? api.resumoTexto(bu.ind) : '';
+    u.avisos.textContent = bu.ind && bu.ind.avisos.length ? bu.ind.avisos.join(' ') : '';
+    [u.q, u.ir].forEach(function (e) { e.disabled = !bu.ind; });
+  }
+  function buDesenharArquivos() {
+    var u = bu.ui; u.arqs.textContent = '';
+    if (!bu.fontes.length) { u.arqs.appendChild(h('p', { class: 'ft-vazio', text: 'Nenhuma planilha lida ainda. Escolha o cadastro do CAS e/ou o Relatório de Repercussão (pode ser mais de um arquivo).' })); return; }
+    bu.fontes.forEach(function (f, i) {
+      u.arqs.appendChild(h('div', { class: 'ft-chip' }, [h('span', { text: f.nome + ' · ' + f.abas.length + ' abas' }), h('button', { type: 'button', 'aria-label': 'Tirar ' + f.nome, text: '✕', on: { click: function () { bu.fontes.splice(i, 1); buReindexar(); } } })]));
+    });
+  }
+
+  // ---- resultado na tela
+  function buTitulo(t) { return h('h4', { class: 'bu-tit', text: t }); }
+  function buBotaoPessoa(p, extra) {
+    var sub = (p.papeis || []).join(', ') + (p.cursos && p.cursos.length ? ' · ' + p.cursos.slice(0, 3).join(', ') + (p.cursos.length > 3 ? '…' : '') : '') + (extra ? ' · ' + extra : '');
+    return h('button', { type: 'button', class: 'bu-item', on: { click: function () { buAbrirPessoa(p.chave); } } }, [h('strong', { text: p.nome }), h('span', { text: sub })]);
+  }
+  function buBotaoCurso(c) {
+    return h('button', { type: 'button', class: 'bu-item', on: { click: function () { buAbrirCurso(c.chave); } } }, [h('strong', { text: c.nome }), h('span', { text: c.total + ' participante(s) · ' + c.cursando + ' cursando · ' + c.concluido + ' concluído(s)' })]);
+  }
+  function buVoltarBtn() { return h('button', { type: 'button', class: 'ft-btn peq', text: '← Voltar à lista', on: { click: function () { if (bu.ultima) buMostrarBusca(bu.ultima); else bu.ui.resultado.textContent = ''; } } }); }
+
+  function buMostrarBusca(r) {
+    var u = bu.ui, sec = u.resultado; sec.textContent = ''; bu.ultima = r; bu.vista = null;
+    if (!r || r.tipo === 'vazio') { sec.appendChild(h('p', { class: 'ft-vazio', text: 'Nada encontrado para "' + (r ? r.consulta : '') + '". Tente só o sobrenome, o CPF/NIS, ou "cursos" para ver todos.' })); return; }
+    if (r.campo) sec.appendChild(h('p', { class: 'ft-info', text: r.campo.total + ' pessoa(s) com ' + r.campo.campo + ' contendo "' + r.campo.valor + '"' + (r.campo.total > r.pessoas.length ? ' (mostrando ' + r.pessoas.length + ')' : '') + '.' }));
+    if (r.pessoas.length) { sec.appendChild(buTitulo('Pessoas (' + r.pessoas.length + ')')); var l = h('div', { class: 'bu-lista' }); r.pessoas.forEach(function (p) { l.appendChild(buBotaoPessoa(p, p.valor)); }); sec.appendChild(l); }
+    if (r.cursos.length) { sec.appendChild(buTitulo('Cursos (' + r.cursos.length + ')')); var l2 = h('div', { class: 'bu-lista' }); r.cursos.forEach(function (c) { l2.appendChild(buBotaoCurso(c)); }); sec.appendChild(l2); }
+    if (r.pessoas.length === 1 && !r.cursos.length && !r.campo) buAbrirPessoa(r.pessoas[0].chave);
+    else if (!r.pessoas.length && r.cursos.length === 1) buAbrirCurso(r.cursos[0].chave);
+  }
+
+  function buTabela(cab, linhas) {
+    var t = h('table', { class: 'bu-tab' }), th = h('tr', {}, cab.map(function (c) { return h('th', { text: c }); }));
+    t.appendChild(h('thead', {}, [th]));
+    t.appendChild(h('tbody', {}, linhas.map(function (l) { return h('tr', {}, l.map(function (c) { return typeof c === 'object' && c ? h('td', {}, [c]) : h('td', { text: c == null ? '' : String(c) }); })); })));
+    return h('div', { class: 'bu-rola' }, [t]);
+  }
+  function buNomeArquivo(base, ext) {
+    var n = String(base || 'busca').replace(/[^\w\u00C0-\u00FF .\-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'busca';
+    return n + ext;
+  }
+  function buBaixarBlob(blob, nome) {
+    var url = URL.createObjectURL(blob), a = h('a', { href: url, download: nome, rel: 'noopener' });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function buCsv(aoa) {
+    var esc = function (v) { v = String(v == null ? '' : v).replace(/\r?\n/g, ' '); return /[";]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    return '\uFEFF' + aoa.map(function (l) { return l.map(esc).join(';'); }).join('\r\n');
+  }
+  function buBaixarXlsx(abas, nome) {
+    return carregarXlsx().then(function (X) {
+      var wb = X.utils.book_new();
+      abas.forEach(function (a) {
+        var ws = X.utils.aoa_to_sheet(a.aoa), cols = [];
+        a.aoa.forEach(function (l) { l.forEach(function (c, j) { cols[j] = Math.max(cols[j] || 8, Math.min(60, String(c == null ? '' : c).length + 2)); }); });
+        ws['!cols'] = cols.map(function (w) { return { wch: w }; });
+        X.utils.book_append_sheet(wb, ws, String(a.nome).replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31));
+      });
+      var out = X.write(wb, { bookType: 'xlsx', type: 'array' });
+      buBaixarBlob(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nome);
+    });
+  }
+  function buCopiar(texto) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(texto);
+    return Promise.reject(new Error('sem área de transferência'));
+  }
+  function buAcoes(abas, csvAoa, texto, base) {
+    var falha = function () { buMsg('Não consegui gerar o arquivo.', true); };
+    return h('div', { class: 'ft-linha' }, [
+      buVoltarBtn(),
+      h('button', { type: 'button', class: 'ft-btn pri peq', text: 'Baixar planilha (.xlsx)', on: { click: function () { buBaixarXlsx(abas, buNomeArquivo(base, '.xlsx')).then(function () { buMsg('Planilha gerada neste aparelho.', false); }, falha); } } }),
+      h('button', { type: 'button', class: 'ft-btn peq', text: 'Baixar .csv', on: { click: function () { buBaixarBlob(new Blob([buCsv(csvAoa)], { type: 'text/csv;charset=utf-8' }), buNomeArquivo(base, '.csv')); } } }),
+      h('button', { type: 'button', class: 'ft-btn peq', text: 'Copiar texto', on: { click: function () { buCopiar(texto).then(function () { buMsg('Texto copiado.', false); }, function () { buMsg('Este navegador não deixou copiar.', true); }); } } })
+    ]);
+  }
+
+  function buAbrirPessoa(chave) {
+    var api = buApi(), u = bu.ui, sec = u.resultado, f = api && bu.ind ? api.ficha(bu.ind, chave) : null; if (!f) return;
+    sec.textContent = ''; bu.vista = { tipo: 'pessoa', chave: chave };
+    sec.appendChild(h('h4', { class: 'bu-nome', text: f.nome }));
+    sec.appendChild(h('p', { class: 'ft-info', text: (f.papeis.join(', ') || 'Pessoa') + (f.docs.length ? ' · documento(s): ' + f.docs.join(', ') : '') + '. Pessoas com o mesmo nome aparecem juntas: confira CPF e nascimento.' }));
+    var pf = f.perfil, resumo = [['Sexo', pf.sexo], ['Idade', pf.idade == null ? '' : pf.idade + ' anos'], ['Nascimento', pf.nascimento], ['Bairro', pf.bairro], ['Escola', pf.escola], ['Responsável', pf.responsavel], ['Contato', pf.contato], ['Renda familiar', pf.renda]].filter(function (x) { return x[1]; });
+    if (resumo.length) sec.appendChild(buTabela(['Resumo', ''], resumo));
+    sec.appendChild(buAcoes([{ nome: 'Ficha', aoa: api.fichaAoa(f) }], api.fichaAoa(f), api.fichaTexto(f), 'Ficha - ' + f.nome));
+    if (f.familia.length) {
+      sec.appendChild(buTitulo('Família (' + f.familia.length + ')')); var fam = h('div', { class: 'bu-lista' });
+      f.familia.forEach(function (x) { fam.appendChild(h('button', { type: 'button', class: 'bu-item', on: { click: function () { buAbrirPessoa(x.chave); } } }, [h('strong', { text: x.nome }), h('span', { text: x.relacao })])); });
+      sec.appendChild(fam);
+    }
+    if (f.cursos.length) { sec.appendChild(buTitulo('Cursos (' + f.cursos.length + ')')); sec.appendChild(buTabela(['Curso', 'Situação', 'Horário', 'Quem'], f.cursos.map(function (c) { return [c.curso, c.situacao, c.horario, c.quem]; }))); }
+    sec.appendChild(buTitulo('Todos os dados (' + f.registros.length + ' registro' + (f.registros.length === 1 ? '' : 's') + ')'));
+    f.registros.forEach(function (r, i) {
+      sec.appendChild(h('details', { class: 'ft-ajustes', open: i === 0 }, [h('summary', { text: r.papel + ' · ' + r.origem }), buTabela(['Campo', 'Valor'], r.campos)]));
+    });
+    if (f.vinculados.length) {
+      sec.appendChild(buTitulo('Registros em que é o responsável (' + f.vinculados.length + ')'));
+      f.vinculados.forEach(function (r) { sec.appendChild(h('details', { class: 'ft-ajustes' }, [h('summary', { text: r.papel + ' · ' + r.origem }), buTabela(['Campo', 'Valor'], r.campos)])); });
+    }
+    try { sec.scrollIntoView({ block: 'start' }); } catch (e) { /* segue */ }
+  }
+
+  function buAbrirCurso(chave) {
+    var api = buApi(), u = bu.ui, sec = u.resultado, c = api && bu.ind ? api.curso(bu.ind, chave) : null; if (!c) return;
+    sec.textContent = ''; bu.vista = { tipo: 'curso', chave: chave };
+    sec.appendChild(h('h4', { class: 'bu-nome', text: c.nome }));
+    sec.appendChild(h('p', { class: 'ft-info', text: c.total + ' participante(s): ' + c.cursando + ' cursando e ' + c.concluido + ' concluído(s). Quem se inscreveu sem nome de dependente conta como o próprio responsável.' }));
+    var abas = api.cursoAbas(c);
+    sec.appendChild(buAcoes(abas, abas[0].aoa, api.cursoTexto(c), 'Curso - ' + c.nome));
+    var bloco = h('div', { class: 'bu-resumo' });
+    c.resumo.forEach(function (r) { if (r[1].length) bloco.appendChild(h('div', {}, [h('strong', { text: r[0] }), h('ul', {}, r[1].slice(0, 6).map(function (x) { return h('li', { text: x[0] + ': ' + x[1] }); }))])); });
+    sec.appendChild(bloco);
+    sec.appendChild(buTitulo('Participantes (' + c.participantes.length + ')'));
+    sec.appendChild(buTabela(['Nome', 'Situação', 'Horário', 'Sexo', 'Idade', 'Bairro', 'Responsável', 'Contato'], c.participantes.map(function (p) {
+      return [h('button', { type: 'button', class: 'bu-link', text: p.nome, on: { click: function () { buAbrirPessoa(p.chave); } } }), p.situacao, p.horario, p.sexo, p.idade == null ? '' : p.idade, p.bairro, p.responsavel, p.contato];
+    })));
+    try { sec.scrollIntoView({ block: 'start' }); } catch (e) { /* segue */ }
+  }
+
+  function buPesquisar(texto) {
+    var api = buApi(), t = String(texto || '').trim();
+    if (!t) return;
+    if (!bu.ind) { bu.pendente = t; buMsg('Escolha primeiro as planilhas; a busca roda assim que forem lidas.', true); return; }
+    buMsg('');
+    buMostrarBusca(api.comando(bu.ind, t));
+  }
+
+  function buMontar() {
+    var u = bu.ui;
+    var entrada = h('input', { type: 'file', multiple: true, accept: '.xlsx,.xls,.ods,.csv,.tsv,.txt', hidden: true, 'aria-label': 'Escolher planilhas para buscar' });
+    entrada.addEventListener('change', function () { var l = Array.prototype.slice.call(entrada.files || []); entrada.value = ''; buAdicionar(l); });
+    u.arqs = h('div', { class: 'ft-arq' });
+    u.resumo = h('p', { class: 'ft-resumo' });
+    u.avisos = h('p', { class: 'ft-info' });
+    u.estado = h('p', { class: 'ft-estado', role: 'status', 'aria-live': 'polite' });
+    u.q = h('input', { type: 'search', autocomplete: 'off', placeholder: 'ex.: maria da silva · curso jiu-jitsu · cpf 123.456.789-00 · bairro pricumã', 'aria-label': 'Buscar pessoa ou curso', disabled: true });
+    u.q.style.cssText = 'width:100%;min-height:42px;padding:0 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--bg);color:var(--t);font:14px var(--hud)';
+    u.ir = h('button', { type: 'submit', class: 'ft-btn pri', text: 'Buscar', disabled: true });
+    var form = h('form', { class: 'ft-linha', novalidate: true }, [h('div', { style: 'flex:1;min-width:200px' }, [u.q]), u.ir]);
+    form.addEventListener('submit', function (e) { e.preventDefault(); buPesquisar(u.q.value); });
+    u.resultado = h('div', { class: 'bu-res', 'aria-live': 'polite' });
+    var exemplos = ['cursos', 'curso balé', 'ficha de maria silva', 'nis 123.45678.90-1', 'bairro buritis', 'escola'].map(function (t) {
+      return h('button', { type: 'button', class: 'ft-chip', text: t, on: { click: function () { u.q.value = t; if (t !== 'escola') buPesquisar(t); else u.q.focus(); } } });
+    });
+    var painel = h('div', { class: 'ft-painel', id: 'gf-painel-buscar', hidden: true }, [
+      h('section', { class: 'ft-sec', 'aria-label': 'Planilhas' }, [h('h3', { text: '1 · Planilhas' }), u.arqs, u.resumo, u.avisos,
+        h('div', { class: 'ft-linha' }, [h('button', { type: 'button', class: 'ft-btn pri', text: 'Escolher planilhas (.xlsx, .xls, .csv)', on: { click: function () { entrada.click(); } } }), entrada]),
+        h('p', { class: 'ft-info', text: 'Cadastro do CAS (responsáveis, dependentes, oficinas) e Relatório de Repercussão. Ficam só na memória desta página e são lidas neste aparelho: ao fechar ou recarregar, somem. Nada vai à IA nem à rede.' })]),
+      h('section', { class: 'ft-sec', 'aria-label': 'Buscar' }, [h('h3', { text: '2 · Buscar' }), form, h('div', { class: 'ft-chips', role: 'group', 'aria-label': 'Exemplos de comando' }, exemplos),
+        h('p', { class: 'ft-info', text: 'Comandos: nome da pessoa (ou só o sobrenome); "curso X" ou "cursos"; "cpf" / "nis" + número; "bairro X", "escola X" ou qualquer título de coluna + valor. A ficha traz todos os dados, a família e os cursos, e baixa em .xlsx ou .csv.' }), u.estado]),
+      h('section', { class: 'ft-sec', 'aria-label': 'Resultado' }, [h('h3', { text: 'Resultado' }), u.resultado])
+    ]);
+    buDesenharArquivos();
+    return painel;
+  }
+
+  // abas "Gráficos" | "Buscar" no alto da janela
+  function gfAbasMontar() {
+    var c = gf.m.corpo, graf = h('div', { class: 'ft-painel', id: 'gf-painel-graficos' }), busca = buMontar(), u = gf.ui;
+    while (c.firstChild) graf.appendChild(c.firstChild);
+    var bG = h('button', { type: 'button', class: 'ft-aba on', role: 'tab', 'aria-selected': 'true', 'aria-controls': 'gf-painel-graficos', text: 'Gráficos' });
+    var bB = h('button', { type: 'button', class: 'ft-aba', role: 'tab', 'aria-selected': 'false', 'aria-controls': 'gf-painel-buscar', text: 'Buscar pessoa ou curso' });
+    function ir(buscar) {
+      graf.hidden = buscar; busca.hidden = !buscar;
+      bG.className = 'ft-aba' + (buscar ? '' : ' on'); bB.className = 'ft-aba' + (buscar ? ' on' : '');
+      bG.setAttribute('aria-selected', buscar ? 'false' : 'true'); bB.setAttribute('aria-selected', buscar ? 'true' : 'false');
+      gf.aba = buscar ? 'buscar' : 'graficos';
+      if (buscar && bu.ui.q && !bu.ui.q.disabled) { try { bu.ui.q.focus(); } catch (e) { /* segue */ } }
+    }
+    bG.addEventListener('click', function () { ir(false); }); bB.addEventListener('click', function () { ir(true); });
+    gf.irAba = ir; void u;
+    c.appendChild(h('div', { class: 'ft-abas', role: 'tablist', 'aria-label': 'Partes da janela' }, [bG, bB]));
+    c.appendChild(graf); c.appendChild(busca);
+  }
+
+  function abrirBusca(consulta, arquivos) {
+    abrirGraficos();
+    if (gf.irAba) gf.irAba(true);
+    var tabs = (arquivos || []).filter(ehTabela);
+    if (tabs.length) buAdicionar(tabs);
+    if (consulta) { bu.ui.q.value = consulta; buPesquisar(consulta); }
+  }
+  // pedido escrito no chat: "buscar no cadastro maria", "buscar curso balé", "buscar pessoa 123.456.789-00" -> o que buscar ("" = só abrir) ou null
+  function ehPedidoBusca(t) {
+    var s = String(t || '').trim(), m;
+    if ((m = /^(?:(?:por favor|paulus)\s+)*(?:buscar|busque|procurar|procure|consultar|consulte|pesquisar|pesquise)\s+(?:n[oa]s?\s+)?(?:cadastros?|planilhas?)\b\s*(?:de|do|da|:)?\s*(.*)$/i.exec(s))) return m[1].trim();
+    if ((m = /^(?:(?:por favor|paulus)\s+)*(?:buscar|busque|procurar|procure|consultar|consulte)\s+((?:pessoa|curso|oficina|turma)s?\b.*)$/i.exec(s))) return m[1].trim();
+    return null;
+  }
+
   /* ================================================================= LIGAÇÕES */
   function ligar() {
     var bp = document.getElementById('pd'), bg = document.getElementById('gf');
@@ -1631,7 +1873,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligar); else ligar();
 
   window.PaulusFerramentas = {
-    abrirPdf: abrirPdf, abrirGraficos: abrirGraficos,
+    abrirPdf: abrirPdf, abrirGraficos: abrirGraficos, abrirBusca: abrirBusca, ehPedidoBusca: ehPedidoBusca,
     // pedido de abrir a tela, escrito no chat: "central de pdf" / "painel de gráficos"
     ehPedidoGraficos: function (t) { return /^(?:(?:por favor|paulus|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|a\s+)?(?:painel|central|tela|menu|ferramentas?)\s+(?:de\s+)?gr[aá]ficos?(?:\s+(?:aqui|agora|por favor))?$/i.test(String(t || '').trim()); },
     _teste: { rpGerar: rpGerar, rpMedidas: rpMedidas, rpNomeArquivo: rpNomeArquivo, pdfTexto: pdfTexto, nomeGrafico: nomeGrafico, gfBaixar: gfBaixar, svgParaPng: svgParaPng, gfPrevia: gfPrevia, gfResumoTexto: gfResumoTexto, gfHistAdicionar: gfHistAdicionar,  gfPerfil: gfPerfil, gfPedido: gfPedido, gfEstado: gfEstado, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, gfCasaBusca: gfCasaBusca, gfAprFrase: gfAprFrase, gfOcultarFrase: gfOcultarFrase, gfAprAviso: gfAprAviso, gfReceitaLimpar: gfReceitaLimpar, gfReceitasAtualizar: gfReceitasAtualizar, gfPanorama: gfPanorama, APR_PALETAS_G: APR_PALETAS_G, gfRecentesAtualizar: gfRecentesAtualizar, norm: norm, nomesUnicos: nomesUnicos }

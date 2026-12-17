@@ -1128,6 +1128,8 @@
     var FT = window.PaulusFerramentas, CPL = P.pdf && P.pdf.centralLocal;
     if (FT && CPL && CPL.ehComando && CPL.ehComando(texto)) { vozPendente = false; FT.abrirPdf(arqs); aviso('Central de PDF aberta.'); return; }
     if (FT && FT.ehPedidoGraficos && FT.ehPedidoGraficos(texto)) { vozPendente = false; FT.abrirGraficos(arqs); aviso('Gráficos abertos.'); return; }
+    var qBusca = FT && FT.ehPedidoBusca ? FT.ehPedidoBusca(texto) : null;
+    if (qBusca !== null) { vozPendente = false; FT.abrirBusca(qBusca, arqs); aviso('Busca aberta (nas planilhas deste aparelho).'); return; }
     if (!arqs.length && notasEnviar(texto)) return;
     if (!arqs.length && L) { var lc = L.interpretar(texto); if (lc) { var lx=msgPaulus(); lx.m.setAttribute('data-k','notas'); L.executar(lc).then(function(t){ lx.corpo.textContent=t; transcricao.push({papel:'Paulus',texto:t}); },function(e){lx.corpo.textContent=e.message||'Falha nos lembretes.';}); return; } }
     if (!arqs.length && despesasEnviar(texto)) return;
