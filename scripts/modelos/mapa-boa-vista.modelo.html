@@ -124,6 +124,27 @@
   .linha .nome { font-size: .9375rem; font-weight: 650; }
   .linha .val { font-size: .875rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
   .linha .barra { grid-column: 2 / 4; margin-top: 0; height: 7px; }
+  .perfil { margin-top: 12px; }
+  .perfil .pf { background: var(--campo); border: 1px solid var(--linha); border-radius: 12px; padding: 9px 11px; margin-bottom: 8px; }
+  .perfil .pf > b { display: block; font-size: .8125rem; font-weight: 650; color: var(--muted); margin-bottom: 6px; }
+  .perfil .pl { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: baseline; margin-top: 5px; }
+  .perfil .pl span { font-size: .9375rem; font-weight: 650; }
+  .perfil .pl em { font-style: normal; font-size: .875rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .perfil .pl .barra { grid-column: 1 / -1; margin-top: 2px; height: 7px; }
+  .perfil .pr { font-size: .8125rem; color: var(--muted); margin-top: 6px; line-height: 1.4; }
+  .perfil .gr { font-size: 2.5rem; line-height: 1; }
+  .perfil .resumo { font-size: 1.0625rem; line-height: 1.55; color: var(--text); background: rgba(244,236,216,.09); border-left: 4px solid var(--accent); border-radius: 0 12px 12px 0; padding: 11px 13px; margin: 10px 0 4px; }
+  .perfil .resumo b { color: var(--accent); }
+  .perfil .pl em b { font-size: 1.125rem; color: var(--text); }
+  .perfil .pl .barra { position: relative; height: 12px; overflow: visible; }
+  .perfil .pl .barra > i { background-size: auto; border-radius: 99px; }
+  .perfil .pl .barra > u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; opacity: .85; border-radius: 2px; }
+  .perfil .cmp { grid-column: 1 / -1; font-size: .8125rem; color: var(--muted); margin-bottom: 2px; }
+  .perfil .media { font-size: 1rem; margin-bottom: 4px; } .perfil .media b { font-size: 1.75rem; } .perfil .media span { display: block; font-size: .8125rem; color: var(--muted); }
+  body.leitura { --painel-w: 560px; }
+  body.leitura .perfil .gr { font-size: 3.5rem; } body.leitura .perfil .resumo { font-size: 1.3125rem; } body.leitura .perfil .pl span { font-size: 1.25rem; }
+  body.leitura .perfil .pl em { font-size: 1.125rem; } body.leitura .perfil .pl em b { font-size: 1.5rem; } body.leitura .perfil .pl .barra { height: 16px; }
+  body.leitura .perfil .cmp, body.leitura .perfil .pr { font-size: 1rem; } body.leitura .perfil .pf > b { font-size: 1.0625rem; } body.leitura .perfil .media b { font-size: 2.5rem; }
   .passos { display: flex; gap: 8px; margin: 12px 0; }
   .passos button { flex: 1; }
   .ponto { width: 9px; height: 9px; border-radius: 50%; background: rgba(236,244,236,.25); display: inline-block; margin: 0 2px; }
@@ -638,7 +659,7 @@ const reduzir = !!(window.matchMedia && window.matchMedia("(prefers-reduced-moti
 const FOV = 0.62, TANV = Math.tan(FOV / 2), HMAX = 2.8, HMIN = 0.05, PITCH0 = 0.96;
 const cam = { yaw: 0, pitch: PITCH0, dist: 40, tx: 0, ty: 0 };
 let W = 0, H = 0, DPR = 1, CX = 0, CY = 0, LW = 0, LH = 0, distAjuste = 40, mexeu = false, TOPO = 70;
-let holo = false, girarAntesHolo = false, plano = false, girar = false, rotulos = true, numeros = false, aneis = false, exagero = 1, vista = 0;
+let leitura = false, holo = false, girarAntesHolo = false, plano = false, girar = false, rotulos = true, numeros = false, aneis = false, exagero = 1, vista = 0;
 let selecionado = null, sobre = null, sujo = true, alvoCam = null, focar = true, ultimo = 0;
 let VP = new Float32Array(16), EYE = [0, 0, 1], BAS = null, pxKm = 0.03, LUZ3 = [0, 0, 1];
 let velYaw = 0, velPitch = 0, arrastando = false, movido = 0, pinca = null;
@@ -1154,7 +1175,7 @@ function desenhaRotulos() {
   M.slice().sort((a, b) => (b === selecionado) - (a === selecionado) || (b === sobre) - (a === sobre) || dd(b) - dd(a) || val(b) - val(a) || b.areaKm2 - a.areaKm2).forEach((m) => {
     const dst = DEST.ativo ? DEST.por.get(m.id) : null;
     if (FOCO_TAB() && METRICAS[metrica].get(m) == null && m !== selecionado && m !== sobre) return;   // com tabela, nome e número só nos bairros que têm dado
-    const v = numeros && !DEST.ativo && !ehCat(metrica) ? METRICAS[metrica].get(m) : null, txt = dst ? m.nomeCurto : v == null ? m.nomeCurto : m.nomeCurto + " · " + valorCurto(v);
+    const v = (numeros || (TAB.ativa && m === selecionado)) && !DEST.ativo && !ehCat(metrica) ? METRICAS[metrica].get(m) : null, txt = dst ? m.nomeCurto : v == null ? m.nomeCurto : m.nomeCurto + " · " + valorCurto(v);
     const p = proj(m.rx, m.ry, m.h + m.lift + 0.03); if (p[2] <= 0 || p[0] < 8 || p[0] > xmax || p[1] < TOPO - 4 || p[1] > ymax) return;
     if (temVis && !aparece(m, p[0], p[1])) return;
     const w = cr.measureText(txt).width + 13, h = fonte + 9, box = [p[0] - w / 2, p[1] - h / 2, w, h];
@@ -1698,7 +1719,7 @@ function irParaAba(a) {
 }
 function renderAba() {
   const c = $("corpo");
-  if (aba === "ficha") { c.innerHTML = htmlFicha(); const l = $("limpaSel"); if (l) l.addEventListener("click", () => selecionar(null)); }
+  if (aba === "ficha") { c.innerHTML = htmlFicha(); const l = $("limpaSel"); if (l) l.addEventListener("click", () => selecionar(null)); const g = $("btnGrande"); if (g) g.addEventListener("click", () => { leitura = !leitura; document.body.classList.toggle("leitura", leitura); sujo = true; renderAba(); }); }
   else if (aba === "rank") { c.innerHTML = htmlRank(); ligaBuscaRank(c); c.querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", () => selecionar(porId(b.dataset.id), true))); }
   else if (aba === "equip") htmlEquip(c);
   else if (aba === "cenas") htmlCenas(c);
@@ -1779,6 +1800,50 @@ function htmlTerrBairro(m) {                                                    
   return "<h3>Territórios deste bairro</h3>" + l.map((c) => { const z = c.itens[m.terr[c.id] - 1]; return '<div class="nota"><b>' + esc(c.nome) + ": " + esc(z.nome) + "</b><br>" + z.det.map(esc).join("<br>") + "</div>"; }).join("")
     + '<div class="nota">Listas do diretório do Argo SUAS, ligadas ao bairro pelo nome. Confirme com o Conselho Tutelar, a Polícia Civil (emergência: 190) e a Secretaria de Saúde, principalmente para endereço na divisa entre bairros. A UBS e o CAPS listados são os de referência com psicologia no cadastro: ligue antes de encaminhar.</div>';
 }
+let PERFIL_CIDADE = { chave: "", p: null };
+function perfilCidade() {                                                          // todas as linhas ligadas a algum bairro: serve de régua para comparar
+  const k = [TAB.tab && TAB.tab.linhas.length, TAB.fCol, TAB.fVal, TAB.aba, TAB.origem].join("|");
+  if (PERFIL_CIDADE.chave !== k) PERFIL_CIDADE = { chave: k, p: perfilDoBairro(TAB.tab, TAB.loc, null, { fCol: TAB.fCol, fVal: TAB.fVal }) };
+  return PERFIL_CIDADE.p;
+}
+const COR_PF = { Feminino: "#f472b6", Masculino: "#60a5fa", "Recebe benefício": "#34d399", "Não recebe": "#94a3b8", "0 a 11 anos": "#fde68a", "12 a 17 anos": "#fcd34d", "18 a 29 anos": "#fbbf24", "30 a 59 anos": "#f59e0b", "60 anos ou mais": "#d97706" }, PAL_PF = ["#a78bfa", "#2dd4bf", "#fb923c", "#f87171", "#a3e635", "#94a3b8"];
+function htmlPerfil(m) {
+  if (!TAB.ativa || !TAB.tab || !TAB.loc) return "";
+  const t = TAB.tab, p = perfilDoBairro(t, TAB.loc, m.id, { fCol: TAB.fCol, fVal: TAB.fVal });
+  if (!p.n) return "";
+  const pct = (x) => nd(x, 0) + "%", filtro = TAB.fCol >= 0 && TAB.fVal !== "" ? " · só " + esc(t.cabec[TAB.fCol]) + " = " + esc(TAB.fVal) : "";
+  const grande = '<button class="btn" id="btnGrande" aria-pressed="' + leitura + '">' + (leitura ? "Voltar ao tamanho normal" : "Letras grandes para apresentar") + "</button>";
+  let h = '<div class="perfil"><h3>Perfil dos seus dados neste bairro</h3><div class="dado larga"><b class="gr">' + nf(p.n) + "</b><span>" + (p.n === 1 ? "registro" : "registros") + " da sua tabela em " + esc(m.nome) + filtro + "</span></div>";
+  if (!p.campos.length) return t.cabec.length <= 3 ? "" : h + '<div class="nota">Não achei colunas de sexo, idade, benefício ou nacionalidade nesta tabela. Para o perfil aparecer, os títulos precisam ser parecidos com: Sexo, Idade (ou Data de nascimento), Recebe programa (ou Bolsa Família, BPC) e Nacionalidade.</div></div>';
+  const cid = perfilCidade(), cc = (id) => cid.campos.find((x) => x.id === id), c0 = (id) => p.campos.find((x) => x.id === id);
+  // resumo em frases simples, na ordem que se fala numa apresentação
+  const fr = [], sx = c0("sexo"), id = c0("idade"), bn = c0("beneficio"), nc = c0("nacionalidade");
+  if (sx && sx.total) { const x = sx.itens.slice().sort((a, b) => b.n - a.n)[0]; fr.push("<b>" + pct(x.p) + "</b> são do sexo " + esc(x.r.toLowerCase())); }
+  if (id && id.resumo) fr.push("a idade média é <b>" + nd(id.resumo.media, 0) + " anos</b>"); else if (id && id.total) fr.push("a faixa etária mais comum é <b>" + esc(id.itens.slice().sort((a, b) => b.n - a.n)[0].r) + "</b>");
+  if (bn && bn.total) fr.push("<b>" + pct(bn.itens[0].p) + "</b> recebem algum benefício");
+  if (nc && nc.total) { const x = nc.itens[0]; fr.push("<b>" + pct(x.p) + "</b> são de nacionalidade " + esc(x.r.toLowerCase())); }
+  if (fr.length) h += '<div class="resumo">Em ' + esc(m.nome) + ", " + fr.join("; ") + ".</div>";
+  h += '<div class="pr">A marca vertical em cada barra mostra o valor da cidade toda (todos os bairros da sua tabela), para comparar.</div>';
+  let ci = 0;
+  const linha = (x, camp, cor) => {
+    const ref = cc(camp.id), r = ref && ref.itens.find((y) => y.r === x.r), dif = r ? x.p - r.p : null;
+    const cmp = r ? '<div class="cmp">Cidade: ' + pct(r.p) + (Math.abs(dif) >= 1 ? " · " + (dif > 0 ? "▲ " : "▼ ") + nd(Math.abs(dif), 0) + (Math.round(Math.abs(dif)) === 1 ? " ponto " : " pontos ") + (dif > 0 ? "acima" : "abaixo") : " · igual à cidade") + "</div>" : "";
+    return '<div class="pl"><span>' + esc(x.r) + "</span><em><b>" + pct(x.p) + "</b> · " + nf(x.n) + (x.n === 1 ? " pessoa" : " pessoas") + '</em><div class="barra"><i style="width:' + Math.max(x.n ? 3 : 0, Math.round(x.p)) + "%;background:" + cor + '"></i>' + (r ? '<u style="left:' + Math.min(99, Math.round(r.p)) + '%"></u>' : "") + "</div>" + cmp + "</div>";
+  };
+  p.campos.forEach((c) => {
+    h += '<div class="pf"><b>' + esc(c.rot) + (c.total ? " · " + nf(c.total) + " com resposta" : "") + "</b>";
+    if (!c.total) h += '<div class="pr">Nenhuma linha deste bairro tem este dado preenchido.</div>';
+    else {
+      if (c.resumo) h += '<div class="media"><b>' + nd(c.resumo.media, 1) + '</b> anos de média<span>mediana ' + nd(c.resumo.mediana, 0) + " (metade tem menos, metade tem mais) · de " + nf(c.resumo.min) + " a " + nf(c.resumo.max) + " anos</span></div>";
+      h += c.itens.filter((x) => x.n || c.id === "beneficio").map((x) => linha(x, c, COR_PF[x.r] || PAL_PF[ci++ % PAL_PF.length])).join("");
+      if (c.programas && c.programas.length) h += '<div class="pr">Dos que recebem, por programa: ' + c.programas.map((x) => "<b>" + esc(x.r) + "</b> " + nf(x.n)).join(" · ") + "</div>";
+    }
+    if (c.total && c.sem) h += '<div class="pr">' + nf(c.sem) + " sem esta informação na tabela (não entram na porcentagem).</div>";
+    h += "</div>";
+  });
+  if (p.n < 5) h += '<div class="nota">Poucos registros neste bairro (' + p.n + "): o perfil pode apontar para uma pessoa ou família. Não compartilhe esta tela.</div>";
+  return h + '<div class="passos">' + grande + "</div></div>";
+}
 function htmlFicha() {
   const m = selecionado;
   if (!m) {
@@ -1799,6 +1864,7 @@ function htmlFicha() {
   }
   const k = METRICAS[metrica], v = k.get(m), t = norm(metrica, v);
   let h = "<h2>" + esc(m.nome) + '</h2><div class="sub">' + (m.tot == null ? "sem lugar mapeado" : m.posTot + "º em lugares mapeados, de " + RANK_TOT.length + " bairros com registro") + "</div>";
+  h += htmlPerfil(m);                                                           // seus dados (sexo, idade, benefício, nacionalidade) logo no topo da ficha
   if (typeof htmlVizComp === "function") h += htmlVizComp(m);
   h += '<div class="grade">'
     + dado("Lugares mapeados", m.tot == null ? "sem registro" : nf(m.tot)) + dado("Parte dos lugares ligados a bairros", m.tot == null ? "–" : nd(100 * m.tot / TOTAL_LIG, 1) + "%")
@@ -2504,6 +2570,79 @@ function lerXls(bytes) {
   }
   if (!abas.length) throw new Error("O arquivo não tem planilha.");
   return { abas: abas };
+}
+// ---- perfil de um bairro: sexo, idade, benefício e nacionalidade (só totais e porcentagens; nunca uma pessoa ou família)
+// Acha as colunas pelo nome do título (sem acento nem caixa) e conta só as linhas que a tabela ligou ao bairro.
+function colunasDoPerfil(tab) {
+  const hs = tab.cabec.map((h) => chaveTexto(h)), acha = (re, nao) => { const i = hs.findIndex((h) => re.test(h) && !(nao && nao.test(h))); return i; };
+  const prog = [["Bolsa Família", /bolsa fam/], ["BPC", /\bbpc\b/], ["Vale-Gás", /vale ?gas|gas do povo/], ["Cesta da Família", /cesta/], ["Pé-de-Meia", /pe de meia/], ["Tarifa Social", /tarifa social/]]
+    .map((x) => ({ rot: x[0], col: acha(x[1]) })).filter((x) => x.col >= 0);
+  const recebe = acha(/\brecebe\b.*(programa|benef)|^benef|\bbeneficio\b|programa social/, /dependente/);
+  return {
+    sexo: acha(/\b(sexo|genero)\b/), nacionalidade: acha(/nacionalidade/),
+    idade: acha(/^idade\b/, /dependente|mais novo|faixa/), faixa: acha(/faixa etaria/), nasc: acha(/nascimento|^nasc\b|data nasc/),
+    recebe: recebe >= 0 ? recebe : acha(/^programas?$/), programas: prog
+  };
+}
+function idadeDaLinha(r, cols, hoje) {
+  if (cols.idade >= 0) { const m = /(\d{1,3})/.exec(String(r[cols.idade])); if (m && +m[1] <= 120) return +m[1]; }
+  if (cols.nasc >= 0) {
+    const t = String(r[cols.nasc]).trim(); let d = null, m;
+    if ((m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(t))) d = new Date(+m[3], +m[2] - 1, +m[1]);
+    else if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t))) d = new Date(+m[1], +m[2] - 1, +m[3]);
+    else if (/^\d{5}$/.test(t)) d = new Date(Date.UTC(1899, 11, 30) + (+t) * 864e5);   // data do Excel (número de dias)
+    if (d && isFinite(d.getTime())) { const a = Math.floor((hoje.getTime() - d.getTime()) / (365.25 * 864e5)); if (a >= 0 && a <= 120) return a; }
+  }
+  return null;
+}
+function tituloPalavras(s) { return String(s).trim().toLowerCase().replace(/(^|\s)(\S)/g, (_, a, b) => a + b.toUpperCase()); }
+function classeSexo(v) { const k = chaveTexto(v); if (!k) return ""; if (/^(m|masc|masculino|homem|h)$/.test(k)) return "Masculino"; if (/^(f|fem|feminino|mulher)$/.test(k)) return "Feminino"; return tituloPalavras(v); }
+function classeNacional(v) { const k = chaveTexto(v); if (!k) return null; return { k: /^brasil/.test(k) ? "brasileir" : k.replace(/[ao]s?$/, ""), rot: /^brasil/.test(k) ? "Brasileira" : tituloPalavras(v) }; }
+// recebe? true / false / null (em branco). Texto que não é sim nem não (nome do programa) conta como "recebe".
+function simNao(v) { const k = chaveTexto(v); if (!k) return null; if (/^(sim|s|1|x|true|verdadeiro|recebe)$/.test(k)) return true; if (/^(nao|n|0|false|falso|nenhum|nenhuma|sem|nao recebe)\b/.test(k)) return false; return true; }
+function perfilDoBairro(tab, loc, id, op) {
+  op = op || {}; const hoje = op.hoje || new Date(), cols = colunasDoPerfil(tab);
+  const fk = op.fCol >= 0 && op.fVal !== "" && op.fVal != null ? chaveTexto(op.fVal) : null;
+  const linhas = []; tab.linhas.forEach((r, i) => { if ((id === null ? loc.ids[i] != null : loc.ids[i] === id) && (fk == null || chaveTexto(r[op.fCol]) === fk)) linhas.push(r); });
+  const out = { n: linhas.length, campos: [], cols: cols };
+  const contagem = (map, total, ordem, topo) => {
+    let it = [...map.entries()].map((x) => ({ r: x[0], n: x[1] })); if (ordem) it.sort((a, b) => ordem.indexOf(a.r) - ordem.indexOf(b.r)); else it.sort((a, b) => b.n - a.n);
+    if (topo && it.length > topo) { const resto = it.slice(topo).reduce((a, x) => a + x.n, 0); it = it.slice(0, topo).concat([{ r: "Outras", n: resto }]); }
+    return it.map((x) => ({ r: x.r, n: x.n, p: total ? 100 * x.n / total : 0 }));
+  };
+  if (cols.sexo >= 0) {
+    const mp = new Map(); let tot = 0; linhas.forEach((r) => { const c = classeSexo(r[cols.sexo]); if (c) { mp.set(c, (mp.get(c) || 0) + 1); tot++; } });
+    out.campos.push({ id: "sexo", rot: "Sexo", total: tot, sem: linhas.length - tot, itens: contagem(mp, tot, ["Feminino", "Masculino"], 5) });
+  }
+  const FAIXAS = [["0 a 11 anos", 0, 11], ["12 a 17 anos", 12, 17], ["18 a 29 anos", 18, 29], ["30 a 59 anos", 30, 59], ["60 anos ou mais", 60, 200]];
+  if (cols.idade >= 0 || cols.nasc >= 0) {
+    const ids = linhas.map((r) => idadeDaLinha(r, cols, hoje)).filter((x) => x != null).sort((a, b) => a - b), n = ids.length;
+    const mp = new Map(); ids.forEach((a) => { const f = FAIXAS.find((x) => a >= x[1] && a <= x[2])[0]; mp.set(f, (mp.get(f) || 0) + 1); });
+    out.campos.push({ id: "idade", rot: "Idade", total: n, sem: linhas.length - n, itens: n ? contagem(mp, n, FAIXAS.map((x) => x[0])) : [],
+      resumo: n ? { media: ids.reduce((a, b) => a + b, 0) / n, mediana: n % 2 ? ids[(n - 1) / 2] : (ids[n / 2 - 1] + ids[n / 2]) / 2, min: ids[0], max: ids[n - 1] } : null });
+  } else if (cols.faixa >= 0) {
+    const mp = new Map(); let tot = 0; linhas.forEach((r) => { const v = String(r[cols.faixa]).trim(); if (v) { mp.set(v, (mp.get(v) || 0) + 1); tot++; } });
+    out.campos.push({ id: "idade", rot: "Faixa etária", total: tot, sem: linhas.length - tot, itens: contagem(mp, tot, null, 8), resumo: null });
+  }
+  if (cols.recebe >= 0 || cols.programas.length) {
+    let sim = 0, nao = 0; const progs = new Map();
+    linhas.forEach((r) => {
+      const v = cols.recebe >= 0 ? simNao(r[cols.recebe]) : null; let algum = false, negou = false;
+      cols.programas.forEach((pg) => { const b = simNao(r[pg.col]); if (b === true) { algum = true; progs.set(pg.rot, (progs.get(pg.rot) || 0) + 1); } else if (b === false) negou = true; });
+      if (v === true || algum) sim++; else if (v === false || negou) nao++;
+    });
+    const tot = sim + nao, itens = [{ r: "Recebe benefício", n: sim, p: tot ? 100 * sim / tot : 0 }, { r: "Não recebe", n: nao, p: tot ? 100 * nao / tot : 0 }];
+    out.campos.push({ id: "beneficio", rot: "Benefício", total: tot, sem: linhas.length - tot, itens: itens,
+      programas: [...progs.entries()].sort((a, b) => b[1] - a[1]).map((x) => ({ r: x[0], n: x[1], p: tot ? 100 * x[1] / tot : 0 })) });
+  }
+  if (cols.nacionalidade >= 0) {
+    const mp = new Map(), nomes = new Map(); let tot = 0;
+    linhas.forEach((r) => { const c = classeNacional(r[cols.nacionalidade]); if (!c) return; mp.set(c.k, (mp.get(c.k) || 0) + 1); const nm = nomes.get(c.k) || new Map(); nm.set(c.rot, (nm.get(c.rot) || 0) + 1); nomes.set(c.k, nm); tot++; });
+    const rotulo = (k) => { let b = "", bn = 0; nomes.get(k).forEach((n, r) => { if (n > bn) { bn = n; b = r; } }); return b; };
+    const m2 = new Map(); mp.forEach((n, k) => m2.set(rotulo(k), n));
+    out.campos.push({ id: "nacionalidade", rot: "Nacionalidade", total: tot, sem: linhas.length - tot, itens: contagem(m2, tot, null, 5) });
+  }
+  return out;
 }
 // TABELA-PURA>>
 
