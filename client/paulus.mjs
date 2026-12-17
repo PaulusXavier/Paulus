@@ -55,6 +55,7 @@ import { graficoExtraResponder, graficoExtraSVG } from '../shared/grafico-extra.
 import { graficoNovosResponder, graficoNovosSVG, graficoTituloPersonalizado, graficoSemTitulo } from '../shared/grafico-novos.mjs';
 import { tabelaLimpar, tabelaEscolherAba } from '../shared/tabela-limpa.mjs';
 import { cadastroExpandir, cadastroAbaPorTema, cadastroResumoTexto } from '../shared/cadastro-cas.mjs';
+import { ccIndexar, ccBuscarPessoas, ccBuscarCursos, ccBuscarCampo, ccComando, ccFicha, ccFichaAoa, ccFichaTexto, ccCurso, ccCursoAbas, ccCursoTexto, ccResumoTexto } from '../shared/consulta-cadastro.mjs';
 import { rmaExpandir, rmaAbaPorTema, rmaResumoTexto } from '../shared/rma-cas.mjs';
 import { repercussaoExpandir, repercussaoAbaPorTema } from '../shared/repercussao-bf.mjs';
 import { graficoMenuResponder } from '../shared/grafico-menu.mjs';
@@ -2181,6 +2182,8 @@ const Paulus = { init, perguntar, vigenciaTexto,
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
   grafico: { compreensao: graficoCompreensaoResponder, comoLer: graficoComoLer, responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba, cadastro: function (d) { return rmaExpandir(cadastroExpandir(d)); }, rma: rmaExpandir, rmaAba: rmaAbaPorTema, cadastroAba: cadastroAbaPorTema, cadastroResumo: function (d) { return d && d.rma ? rmaResumoTexto(d) : cadastroResumoTexto(d); } },
   consulta: { responder: consultaResponder },
+  // Busca por pessoa e por curso nas planilhas do CAS e da Repercussão (aba Buscar dos Gráficos), sem IA e sem rede: indexar(fontes) -> índice; comando(ind, texto); ficha(ind, chave); curso(ind, chave)
+  cadastroBusca: { indexar: ccIndexar, pessoas: ccBuscarPessoas, cursos: ccBuscarCursos, campo: ccBuscarCampo, comando: ccComando, ficha: ccFicha, fichaAoa: ccFichaAoa, fichaTexto: ccFichaTexto, curso: ccCurso, cursoAbas: ccCursoAbas, cursoTexto: ccCursoTexto, resumoTexto: ccResumoTexto },
   // Tabela agrupada no aparelho: agrupar(texto, csv) -> { tipo:'tabela', texto, csv, csvNome, tabela } ou null
   tabela: { agrupar: agruparResponder },
   // Modelos 3D didáticos (v0.20.0; mapa de Roraima v0.21.0): ler(texto) -> pedido ou null; responder(texto) -> resultado ou null; catalogo; url(modelo); baixar(modelo)
