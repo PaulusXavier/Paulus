@@ -113,6 +113,13 @@
   .rev-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   .sit { font-weight: 700; font-size: .95rem; margin: 6px 0 2px; }
   .sit.ok { color: var(--emerald); } .sit.aviso { color: var(--gold); } .sit.venc { color: var(--rose); }
+  .rev-form select { display: block; width: 100%; margin-top: 3px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.18); border-radius: 9px; padding: 7px 9px; color: var(--text); font: inherit; font-size: .82rem; color-scheme: dark; }
+  .rev-form select option { background: #0b1226; color: #e8eefc; }
+  .rev-form select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .dado .val { font-weight: 700; font-size: .8rem; } .dado .val.ok { color: var(--emerald); } .dado .val.aviso { color: var(--gold); } .dado .val.venc { color: var(--rose); }
+  .graf { margin-top: 8px; } .grafico { width: 100%; height: auto; display: block; }
+  .glegenda { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .7rem; color: var(--muted); margin-top: 4px; } .glegenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .dado.ok { color: inherit; } .dado.aviso { border-left: 3px solid var(--gold); } .dado.venc { border-left: 3px solid var(--rose); }
 </style>
 </head>
 <body>
@@ -139,6 +146,7 @@
     <button class="aba" role="tab" id="aba-pecas" data-aba="pecas" aria-selected="false">Peças</button>
     <button class="aba" role="tab" id="aba-licoes" data-aba="licoes" aria-selected="false">Lições</button>
     <button class="aba" role="tab" id="aba-revisao" data-aba="revisao" aria-selected="false">Revisão</button>
+    <button class="aba" role="tab" id="aba-gastos" data-aba="gastos" aria-selected="false">Gastos</button>
     <button class="aba" role="tab" id="aba-desafio" data-aba="desafio" aria-selected="false">Desafio</button>
   </div>
   <div class="corpo" id="corpo" role="tabpanel" aria-live="polite"></div>
@@ -845,25 +853,77 @@ function irParaAba(aba, manter) {
   else if (aba === "pecas") { c.innerHTML = htmlPecas(); c.querySelectorAll("[data-id]").forEach((b) => b.addEventListener("click", () => { selecionar(b.dataset.id === primaria ? null : b.dataset.id); irParaAba("ficha"); })); }
   else if (aba === "licoes") htmlLicoes(c);
   else if (aba === "revisao") htmlRevisao(c);
+  else if (aba === "gastos") htmlGastos(c);
   else if (aba === "desafio") htmlDesafio(c);
 }
 $("painel").addEventListener("dblclick", (e) => { if (e.target.closest(".abas") && window.innerWidth <= 820) $("painel").classList.toggle("baixo"); });
 
-/* ---------- aba Revisão: acompanhamento das revisões da moto (dados do dono; guardados só neste aparelho) ---------- */
+/* ---------- aba Revisão e aba Gastos: manutenção da moto (dados do dono; guardados neste aparelho e, se ele ligar, sincronizados) ---------- */
 const REV_KM = 5000, REV_MESES = 6, REV_CHAVE = "fz15-revisao-v1";
+/* Ponto de partida informado pelo dono em 16/12/2026: 7 revisões feitas e 23.000 km no hodômetro. */
+const REV_FEITAS_INI = 7, REV_KM_INI = "23000";
 /* Tabela "Revisão a Preço Fixo" da Yamaha para a FZ15 2023 (yamaha-motor.com.br/servicos-revisoes?model=30094&year=2023), copiada da página pelo dono em 15/12/2026. A página vai só até 30.000 km; o valor da de 35.000 km não foi informado. */
 const REV_PRECOS = [
   { km: 1000, m: 6, vista: 192, x6: 32, mo: true }, { km: 5000, m: 12, vista: 144, x6: 24, mo: true },
   { km: 10000, m: 18, vista: 450, x6: 75 }, { km: 15000, m: 24, vista: 576, x6: 96 }, { km: 20000, m: 30, vista: 450, x6: 75 },
   { km: 25000, m: 36, vista: 270, x6: 45 }, { km: 30000, m: 42, vista: 750, x6: 125 }
 ];
-const revReais = (n) => "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+/* Serviços que o dono pode registrar. Prazos só os do manual do proprietário (tabela das pp. 6-3 a 6-8 e p. 6-27); sem km/m = sem prazo no manual, só fica no histórico. peca = conjunto do modelo 3D. */
+const REV_ITENS = [
+  { k: "rev", nome: "Revisão" },
+  { k: "oleo", nome: "Óleo do motor (e filtro)", km: 5000, m: 6, peca: "motor", ref: "Manual, p. 6-8" },
+  { k: "vela", nome: "Vela de ignição", km: 10000, peca: "vela", ref: "Manual, p. 6-4" },
+  { k: "filtroAr", nome: "Filtro de ar", km: 15000, peca: "motor", ref: "Manual, p. 6-8" },
+  { k: "filtroComb", nome: "Filtro de combustível", km: 15000, peca: "tanque", ref: "Manual, p. 6-8" },
+  { k: "fluidoFreio", nome: "Fluido de freio", m: 24, peca: "discoD", ref: "Manual, p. 6-6" },
+  { k: "mangueiraFreio", nome: "Mangueira de freio", m: 48, peca: "discoD", ref: "Manual, p. 6-6" },
+  { k: "graxaBalanca", nome: "Graxa da balança", km: 15000, peca: "balanca", ref: "Manual, p. 6-6" },
+  { k: "graxaDirecao", nome: "Graxa da direção", km: 15000, peca: "guidao", ref: "Manual, p. 6-7" },
+  { k: "corrente", nome: "Lubrificação da corrente", km: 500, peca: "corrente", ref: "Manual, p. 6-26" },
+  { k: "pneu", nome: "Pneu", peca: "rodaT" },
+  { k: "pastilha", nome: "Pastilha de freio", peca: "discoD" },
+  { k: "bateria", nome: "Bateria", peca: "bateria" },
+  { k: "kitRelacao", nome: "Kit relação (corrente e coroas)", peca: "corrente" },
+  { k: "outro", nome: "Outro serviço" }
+];
+const revItem = (k) => REV_ITENS.find((i) => i.k === k) || REV_ITENS[REV_ITENS.length - 1];
+const revReais = (n) => "R$ " + n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const revHoje = () => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
+const revNum = (v) => { if (v === "" || v == null) return NaN; const n = +String(v).replace(",", "."); return isFinite(n) ? n : NaN; };
+function revLimpaReg(r) {
+  if (!r || typeof r !== "object") return null;
+  const km = revNum(r.km), valor = revNum(r.valor), ref = revNum(r.ref);
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(r.data || "") ? r.data : "";
+  return { id: String(r.id || Math.random().toString(36).slice(2)), tipo: REV_ITENS.some((i) => i.k === r.tipo) ? r.tipo : "outro", data, km: isFinite(km) && km >= 0 ? Math.round(km) : "", valor: isFinite(valor) && valor >= 0 ? Math.round(valor * 100) / 100 : "", nota: String(r.nota || "").slice(0, 300), n: Math.max(0, Math.floor(+r.n || 0)) || "", ref: REV_PRECOS.some((q) => q.km === ref) ? ref : "" };
+}
 function revLer() {
-  const base = { feitas: 7, data: "", kmUlt: "", kmAtual: "" };
-  try { const j = JSON.parse(localStorage.getItem(REV_CHAVE) || "null"); if (j && typeof j === "object") return Object.assign(base, j); } catch (e) { /* sem armazenamento: usa o padrão */ }
+  const base = { v: 2, feitas: REV_FEITAS_INI, data: "", kmUlt: "", kmAtual: REV_KM_INI, kmEm: "", em: 0, tomb: {}, hist: [] };
+  try {
+    const j = JSON.parse(localStorage.getItem(REV_CHAVE) || "null");
+    if (j && typeof j === "object") {
+      Object.assign(base, j);
+      /* cópia da versão antiga gravou os campos vazios: volta ao ponto de partida do dono */
+      if (!j.v) { if (base.kmAtual === "" || base.kmAtual == null) base.kmAtual = REV_KM_INI; if (!base.feitas) base.feitas = REV_FEITAS_INI; }
+    }
+  } catch (e) { /* sem armazenamento: usa o padrão */ }
+  base.v = 2; base.em = +base.em || 0; base.tomb = base.tomb && typeof base.tomb === "object" ? base.tomb : {};
+  base.hist = (Array.isArray(base.hist) ? base.hist : []).map(revLimpaReg).filter(Boolean);
   return base;
 }
 function revGravar(d) { try { localStorage.setItem(REV_CHAVE, JSON.stringify(d)); } catch (e) { /* sem armazenamento: só vale nesta sessão */ } }
+/* Estado único das duas abas e da sincronização. */
+let REV_D = null;
+const revDados = () => REV_D || (REV_D = revLer());
+/* Junta o registro deste aparelho com o de outro: lista unida por id, apagados (lápides) vencem, e os campos soltos (revisões feitas, última revisão, hodômetro) vêm de quem mexeu por último. */
+function revMescla(a, b) {
+  const tomb = {};
+  [a.tomb || {}, b.tomb || {}].forEach((t) => Object.keys(t).forEach((id) => { tomb[id] = Math.max(tomb[id] || 0, +t[id] || 0); }));
+  const mapa = {};
+  (a.hist || []).concat(b.hist || []).forEach((h) => { if (h && !tomb[h.id] && !mapa[h.id]) mapa[h.id] = h; });
+  const novo = (+b.em || 0) > (+a.em || 0) ? b : a;
+  return { v: 2, feitas: novo.feitas, data: novo.data || "", kmUlt: novo.kmUlt === undefined ? "" : novo.kmUlt, kmAtual: novo.kmAtual === undefined ? "" : novo.kmAtual, kmEm: novo.kmEm || "", em: Math.max(+a.em || 0, +b.em || 0), tomb, hist: Object.keys(mapa).map((id) => revLimpaReg(mapa[id])).filter(Boolean) };
+}
+const revAssina = (x) => (+x.em || 0) + "|" + (x.hist || []).map((h) => h.id + ":" + h.valor + ":" + h.km + ":" + h.data + ":" + h.ref + ":" + h.n + ":" + h.nota).sort().join(",") + "|" + Object.keys(x.tomb || {}).sort().join(",");
 function revSomaMeses(iso, n) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); if (!m) return null;
   const y = +m[1], mo = +m[2] - 1, di = +m[3], alvo = new Date(y, mo + n, 1);
@@ -871,44 +931,146 @@ function revSomaMeses(iso, n) {
   return new Date(alvo.getFullYear(), alvo.getMonth(), Math.min(di, ult));
 }
 const revFmt = (d) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "long", year: "numeric" });
+const revFmtCurta = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] : "sem data"; };
 const revKm = (n) => Math.round(n).toLocaleString("pt-BR") + " km";
-function revCalcula(d) {
-  const r = { texto: [], nivel: "" };
-  const lim = revSomaMeses(d.data, REV_MESES);
-  const kmU = d.kmUlt === "" ? NaN : +d.kmUlt, kmA = d.kmAtual === "" ? NaN : +d.kmAtual;
+/* Quanto do prazo já foi usado, pelo km (kmInt) e/ou pelo tempo (meses): vale o que chegar primeiro. */
+function revCalcula(d, kmInt, meses) {
+  if (kmInt === undefined) kmInt = REV_KM; if (meses === undefined) meses = REV_MESES;
+  const r = { nivel: "" };
+  const lim = meses ? revSomaMeses(d.data, meses) : null;
+  const kmU = revNum(d.kmUlt), kmA = revNum(d.kmAtual);
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
   let usoT = null, usoK = null;
   if (lim) {
     const ini = revSomaMeses(d.data, 0), total = lim - ini, gasto = hoje - ini;
     usoT = Math.max(0, gasto / total); r.dias = Math.round((lim - hoje) / 864e5); r.lim = lim;
   }
-  if (isFinite(kmU)) { r.kmLim = kmU + REV_KM; if (isFinite(kmA)) { r.kmRest = r.kmLim - kmA; usoK = Math.max(0, (kmA - kmU) / REV_KM); } }
+  if (kmInt && isFinite(kmU)) { r.kmLim = kmU + kmInt; if (isFinite(kmA)) { r.kmRest = r.kmLim - kmA; usoK = Math.max(0, (kmA - kmU) / kmInt); } }
   const uso = Math.max(usoT == null ? 0 : usoT, usoK == null ? 0 : usoK);
   r.usoT = usoT; r.usoK = usoK;
   r.nivel = uso >= 1 ? "venc" : uso >= .85 ? "aviso" : (usoT != null || usoK != null) ? "ok" : "";
   return r;
 }
+/* Último registro de cada tipo: o de maior km; sem km, o de data mais nova. */
+function revUltimo(hist, tipo) {
+  const l = hist.filter((h) => h.tipo === tipo);
+  l.sort((a, b) => (b.km === "" ? -1 : b.km) - (a.km === "" ? -1 : a.km) || (b.data || "").localeCompare(a.data || ""));
+  return l[0] || null;
+}
+const REV_ROTULO = { ok: "Em dia", aviso: "Perto do prazo", venc: "Vencido" };
+/* Tabela Yamaha mais próxima do km informado (até 2.500 km de diferença), para sugerir a comparação. */
+function revRefSugerida(km) {
+  const k = revNum(km); if (!isFinite(k)) return "";
+  let m = null; REV_PRECOS.forEach((q) => { if (!m || Math.abs(q.km - k) < Math.abs(m.km - k)) m = q; });
+  return m && Math.abs(m.km - k) <= 2500 ? m.km : "";
+}
+/* Contas dos gastos: total, por tipo, por mês e revisões pagas × tabela da Yamaha (à vista). */
+function revGastos(hist) {
+  const com = hist.filter((h) => h.valor !== "");
+  const g = { total: 0, qtd: com.length, semValor: hist.length - com.length, porTipo: [], porMes: [], semData: 0, revs: [], totPago: 0, totYam: 0 };
+  const tipos = {}, meses = {};
+  com.forEach((h) => {
+    g.total += h.valor; tipos[h.tipo] = (tipos[h.tipo] || 0) + h.valor;
+    if (h.data) { const m = h.data.slice(0, 7); meses[m] = (meses[m] || 0) + h.valor; } else g.semData += h.valor;
+    if (h.tipo === "rev" && h.ref !== "") { const q = REV_PRECOS.find((p) => p.km === h.ref); if (q) { g.revs.push({ id: h.id, n: h.n, ref: q.km, data: h.data, pago: h.valor, yamaha: q.vista, dif: Math.round((h.valor - q.vista) * 100) / 100 }); g.totPago += h.valor; g.totYam += q.vista; } }
+  });
+  g.total = Math.round(g.total * 100) / 100;
+  g.porTipo = Object.keys(tipos).map((k) => ({ k, nome: revItem(k).nome, v: Math.round(tipos[k] * 100) / 100 })).sort((a, b) => b.v - a.v);
+  g.porMes = Object.keys(meses).sort().map((m) => ({ m, v: Math.round(meses[m] * 100) / 100 }));
+  g.revs.sort((a, b) => a.ref - b.ref || (a.n || 0) - (b.n || 0));
+  g.totPago = Math.round(g.totPago * 100) / 100; g.totDif = Math.round((g.totPago - g.totYam) * 100) / 100;
+  return g;
+}
+
+/* ---------- gráficos em SVG (sem biblioteca) ---------- */
+const GR_COR = { pago: "#ffca6b", yamaha: "#6cb6ff", base: "#6ee7b7" };
+function revNice(max) { if (!(max > 0)) return 1; const p = Math.pow(10, Math.floor(Math.log10(max))), f = max / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+const revCurto = (n) => n >= 1000 ? (n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : String(Math.round(n));
+function svgBarras(cats, series, rotulo) {
+  const W = 300, H = 176, ml = 38, mr = 8, mt = 8, mb = 30, pw = W - ml - mr, ph = H - mt - mb;
+  const max = revNice(Math.max.apply(null, [0].concat.apply([], series.map((s) => s.v)))), gw = pw / cats.length, bw = Math.max(4, Math.min(22, (gw - 8) / series.length));
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(rotulo)}" class="grafico">`;
+  [0, .5, 1].forEach((f) => { const y = mt + ph - ph * f; s += `<line x1="${ml}" x2="${W - mr}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.14)"/><text x="${ml - 4}" y="${y + 3}" text-anchor="end" font-size="9" fill="#a9b8d8">${revCurto(max * f)}</text>`; });
+  cats.forEach((c, i) => {
+    const x0 = ml + gw * i + (gw - bw * series.length) / 2;
+    series.forEach((se, j) => { const v = se.v[i] || 0, h = ph * v / max; s += `<rect x="${x0 + bw * j}" y="${mt + ph - h}" width="${bw - 1}" height="${h}" rx="2" fill="${se.cor}"><title>${esc(c + " · " + se.nome + ": " + revReais(v))}</title></rect>`; });
+    s += `<text x="${ml + gw * i + gw / 2}" y="${H - 14}" text-anchor="middle" font-size="9" fill="#cfe0ff">${esc(c)}</text>`;
+  });
+  return s + "</svg>";
+}
+function svgLinhaH(itens, rotulo) {
+  const W = 300, rh = 24, ml = 112, mr = 62, H = itens.length * rh + 4, max = revNice(Math.max.apply(null, [0].concat(itens.map((i) => i.v)))), pw = W - ml - mr;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(rotulo)}" class="grafico">`;
+  itens.forEach((it, i) => {
+    const y = 2 + i * rh, w = Math.max(2, pw * it.v / max), nome = it.nome.length > 19 ? it.nome.slice(0, 18) + "…" : it.nome;
+    s += `<text x="${ml - 6}" y="${y + 14}" text-anchor="end" font-size="9.5" fill="#cfe0ff">${esc(nome)}</text><rect x="${ml}" y="${y + 4}" width="${w}" height="13" rx="3" fill="${GR_COR.base}"><title>${esc(it.nome + ": " + revReais(it.v))}</title></rect><text x="${ml + w + 4}" y="${y + 14}" font-size="9.5" fill="#cfe0ff">${esc(revReais(it.v).replace("R$ ", ""))}</text>`;
+  });
+  return s + "</svg>";
+}
+const revMesRot = (m) => ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][+m.slice(5, 7) - 1] + "/" + m.slice(2, 4);
+/* Preenche meses sem gasto entre o primeiro e o último, para a escala do tempo não enganar (no máximo os 18 últimos). */
+function revMesesSeguidos(porMes) {
+  if (!porMes.length) return [];
+  const mapa = {}; porMes.forEach((x) => { mapa[x.m] = x.v; });
+  let [y, m] = porMes[0].m.split("-").map(Number); const [yf, mf] = porMes[porMes.length - 1].m.split("-").map(Number), out = [];
+  while (y < yf || (y === yf && m <= mf)) { const k = y + "-" + String(m).padStart(2, "0"); out.push({ m: k, v: mapa[k] || 0 }); m++; if (m > 12) { m = 1; y++; } }
+  return out.slice(-18);
+}
+
 function htmlRevisao(c) {
-  const d = revLer();
-  c.innerHTML = `<p><b>Revisões da sua FZ15</b><span class="selo">acompanhamento</span></p>
-  <p>Intervalo: a cada <b>5.000 km ou 6 meses</b>, o que vier primeiro. A última foi em <b>outubro de 2026</b>; falta o dia e o km exatos para a conta ficar certa.</p>
+  const d = revDados();
+  c.innerHTML = `<p><b>Manutenção da sua FZ15</b><span class="selo">registro</span></p>
+  <p>Revisão a cada <b>5.000 km ou 6 meses</b>, o que vier primeiro. A última foi em <b>outubro de 2026</b>: preencha o dia e o km dela para a conta ficar certa.</p>
   <div class="rev-grade">
     <label class="campo">Revisões feitas<input id="revFeitas" type="number" min="0" step="1" inputmode="numeric" value="${d.feitas}"></label>
-    <label class="campo">Data da última revisão<input id="revData" type="date" value="${d.data}"></label>
-    <label class="campo">Km na última revisão<input id="revKmU" type="number" min="0" step="1" inputmode="numeric" placeholder="ex.: 35000" value="${d.kmUlt}"></label>
-    <label class="campo">Km de hoje (hodômetro)<input id="revKmA" type="number" min="0" step="1" inputmode="numeric" placeholder="ex.: 36200" value="${d.kmAtual}"></label>
+    <label class="campo">Km de hoje (hodômetro)<input id="revKmA" type="number" min="0" step="1" inputmode="numeric" placeholder="ex.: 23000" value="${esc(d.kmAtual)}"></label>
+    <label class="campo">Data da última revisão<input id="revData" type="date" value="${esc(d.data)}"></label>
+    <label class="campo">Km na última revisão<input id="revKmU" type="number" min="0" step="1" inputmode="numeric" placeholder="ex.: 20000" value="${esc(d.kmUlt)}"></label>
   </div>
+  <div class="dado" id="revKmEm" style="margin-top:8px"></div>
   <div id="revSaida" aria-live="polite"></div>
-  <p style="margin-top:12px"><b>Preços da Yamaha</b><span class="selo">Revisão Preço Fixo</span></p>
+
+  <p style="margin-top:14px"><b id="rfTitulo">Registrar manutenção</b><span class="selo">histórico</span></p>
+  <form id="revForm" class="rev-form" autocomplete="off">
+    <div class="rev-grade">
+      <label class="campo">Serviço<select id="rfTipo">${REV_ITENS.map((i) => `<option value="${i.k}">${esc(i.nome)}</option>`).join("")}</select></label>
+      <label class="campo">Data<input id="rfData" type="date" value="${revHoje()}"></label>
+      <label class="campo">Km<input id="rfKm" type="number" min="0" step="1" inputmode="numeric" placeholder="hodômetro"></label>
+      <label class="campo">Valor pago (R$)<input id="rfValor" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00"></label>
+    </div>
+    <div class="rev-grade" id="rfRevExtra">
+      <label class="campo">Nº da revisão<input id="rfN" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label class="campo">Comparar com a Yamaha<select id="rfRef"><option value="">Não comparar</option>${REV_PRECOS.map((q) => `<option value="${q.km}">${q.km.toLocaleString("pt-BR")} km · ${revReais(q.vista)}</option>`).join("")}</select></label>
+    </div>
+    <label class="campo">Anotação (oficina, peças, defeito achado)<input id="rfNota" type="text" maxlength="300" placeholder="ex.: Concessionária Yamaha, óleo Yamalube 10W-40"></label>
+    <div class="passos"><button class="btn on" type="submit" id="rfSalvar">Salvar no histórico</button><button class="btn" type="button" id="rfCancela" hidden>Cancelar edição</button></div>
+  </form>
+  <div id="revMsg" class="dado" role="status" style="display:none"></div>
+
+  <p style="margin-top:14px"><b>Prazos por peça</b><span class="selo">manual</span></p>
+  <div id="revPrazos"></div>
+
+  <p style="margin-top:14px"><b>Histórico</b><span class="selo" id="revTotal"></span></p>
+  <div id="revHist"></div>
+
+  <p style="margin-top:14px"><b>Sincronizar entre aparelhos</b><span class="selo" id="revSyncSel">desligada</span></p>
+  <div id="revSync"></div>
+
+  <p style="margin-top:14px"><b>Cópia de segurança</b></p>
+  <div class="passos"><button class="btn" id="revBaixar" type="button">Baixar cópia</button><button class="btn" id="revRestaurar" type="button">Restaurar cópia</button><input id="revArq" type="file" accept="application/json,.json" hidden></div>
+
+  <p style="margin-top:14px"><b>Preços da Yamaha</b><span class="selo">Revisão Preço Fixo</span></p>
   ${REV_PRECOS.map((q) => `<div class="dado" style="margin-bottom:6px"><b>${q.km.toLocaleString("pt-BR")} km</b> ou <b>${q.m} meses</b><br>${q.mo ? "Mão de obra paga pela Yamaha. " : ""}${revReais(q.vista)} à vista ou 6x de ${revReais(q.x6)}</div>`).join("")}
   <div class="dado" style="margin-bottom:6px"><b>35.000 km</b> ou <b>48 meses</b> (pela sequência da tabela)<br>Valor não consta na tabela copiada: veja na página da Yamaha ou na concessionária.</div>
-  <div class="nota">Preços copiados da página da Yamaha (FZ15 2023) em 15/12/2026; podem mudar, confira na concessionária. A lista de itens de cada revisão não está na base: veja o plano de revisão no manual. Os dados desta aba ficam só neste aparelho.</div>`;
-  const saida = $("revSaida");
-  function atualiza() {
-    d.feitas = Math.max(0, Math.floor(+$("revFeitas").value || 0)); d.data = $("revData").value; d.kmUlt = $("revKmU").value; d.kmAtual = $("revKmA").value;
-    revGravar(d);
+  <div class="nota">Preços copiados da página da Yamaha (FZ15 2023) em 15/12/2026; podem mudar, confira na concessionária. Os prazos por peça vêm do plano de manutenção do manual; serviços sem prazo no manual ficam só no histórico. A lista de itens de cada revisão está no manual. Veja a aba <b>Gastos</b> para somas, comparação e gráficos.</div>`;
+
+  let editId = null, refManual = false;
+  const msg = (t) => { const m = $("revMsg"); m.textContent = t; m.style.display = t ? "" : "none"; };
+  const salvar = () => { revGravar(d); revSyncAgendar(); };
+
+  function pintaSaida() {
     const r = revCalcula(d), prox = d.feitas + 1;
-    const rotulo = { ok: "Em dia", aviso: "Marque a revisão agora", venc: "Revisão vencida" }[r.nivel] || "";
+    const rotulo = r.nivel === "ok" ? "Em dia" : r.nivel === "aviso" ? "Marque a revisão agora" : r.nivel === "venc" ? "Revisão vencida" : "";
     let h = "";
     if (rotulo) h += `<div class="sit ${r.nivel}">${rotulo}</div>`;
     h += `<p>Já feitas: <b>${d.feitas}</b>. A próxima é a <b>${prox}ª</b>.</p>`;
@@ -916,14 +1078,266 @@ function htmlRevisao(c) {
       h += `<div class="dado">Pelo tempo: até <b>${revFmt(r.lim)}</b> (${r.dias >= 0 ? "faltam " + r.dias + " dias" : "passou há " + (-r.dias) + " dias"})<div class="barra"><i style="width:${Math.min(100, Math.round(r.usoT * 100))}%"></i></div></div>`;
     } else h += `<div class="dado">Pelo tempo: informe o dia da última revisão. Se foi em outubro de 2026, o prazo cai em abril de 2027.</div>`;
     if (r.kmLim != null) {
-      h += `<div class="dado" style="margin-top:8px">Pela quilometragem: até <b>${revKm(r.kmLim)}</b>${r.kmRest != null ? " (" + (r.kmRest >= 0 ? "faltam " + revKm(r.kmRest) : "passou " + revKm(-r.kmRest)) + ")" : ""}${r.usoK != null ? `<div class="barra"><i style="width:${Math.min(100, Math.round(r.usoK * 100))}%"></i></div>` : ""}</div>`;
+      h += `<div class="dado" style="margin-top:8px">Pela quilometragem: até <b>${revKm(r.kmLim)}</b>${r.kmRest != null ? " (" + (r.kmRest > 0 ? "faltam " + revKm(r.kmRest) : r.kmRest === 0 ? "no limite" : "passou " + revKm(-r.kmRest)) + ")" : ""}${r.usoK != null ? `<div class="barra"><i style="width:${Math.min(100, Math.round(r.usoK * 100))}%"></i></div>` : ""}</div>`;
     } else h += `<div class="dado" style="margin-top:8px">Pela quilometragem: informe o km da última revisão.</div>`;
     h += `<p style="margin-top:8px">Vale o que chegar primeiro: o tempo ou os 5.000 km.</p>`;
-    saida.innerHTML = h;
+    $("revSaida").innerHTML = h;
+    $("revKmEm").innerHTML = isFinite(revNum(d.kmAtual)) ? `Hodômetro: <b>${revKm(revNum(d.kmAtual))}</b>${d.kmEm ? " · atualizado em " + revFmtCurta(d.kmEm) : " · valor informado em 16/12/2026"}` : "Informe o km do hodômetro.";
   }
+
+  function pintaPrazos() {
+    const kmA = revNum(d.kmAtual);
+    $("revPrazos").innerHTML = REV_ITENS.filter((i) => i.km || i.m).map((i) => {
+      const u = revUltimo(d.hist, i.k);
+      const prazo = [i.km ? revKm(i.km) : "", i.m ? (i.m % 12 === 0 ? i.m / 12 + (i.m === 12 ? " ano" : " anos") : i.m + " meses") : ""].filter(Boolean).join(" ou ");
+      let corpo, nivel = "";
+      if (!u) corpo = `<span class="val">sem registro</span><div class="nota" style="margin:4px 0 0">Registre a última vez que fez este serviço.</div>`;
+      else {
+        const r = revCalcula({ data: u.data, kmUlt: u.km, kmAtual: d.kmAtual }, i.km || null, i.m || null);
+        nivel = r.nivel;
+        const partes = [];
+        if (r.kmLim != null) partes.push(r.kmRest != null ? (r.kmRest > 0 ? "faltam " + revKm(r.kmRest) : r.kmRest === 0 ? "no limite" : "passou " + revKm(-r.kmRest)) : "até " + revKm(r.kmLim));
+        if (r.lim) partes.push(r.dias >= 0 ? "faltam " + r.dias + " dias" : "passou há " + (-r.dias) + " dias");
+        const falta = (i.km && u.km === "") ? " (sem km no registro)" : (i.m && !u.data) ? " (sem data no registro)" : "";
+        corpo = `<span class="val ${nivel}">${REV_ROTULO[nivel] || "Registrado"}</span><div class="nota" style="margin:4px 0 0">Último: ${esc(revFmtCurta(u.data))}${u.km !== "" ? " · " + revKm(u.km) : ""}${partes.length ? " · " + partes.join(", ") : ""}${falta}</div>`;
+        if (r.usoK != null || r.usoT != null) corpo += `<div class="barra"><i style="width:${Math.min(100, Math.round(Math.max(r.usoK || 0, r.usoT || 0) * 100))}%"></i></div>`;
+      }
+      return `<div class="dado" style="margin-bottom:6px"><b>${esc(i.nome)}</b> <span class="nota" style="display:inline;margin:0">a cada ${prazo}</span><br>${corpo}<div class="passos" style="margin:6px 0 0"><button class="btn" type="button" data-peca="${i.peca}">Ver na moto</button><button class="btn" type="button" data-reg="${i.k}">Registrar</button></div></div>`;
+    }).join("") + (isFinite(kmA) ? "" : `<div class="nota">Informe o km do hodômetro para calcular os prazos por quilometragem.</div>`);
+    $("revPrazos").querySelectorAll("[data-peca]").forEach((b) => b.addEventListener("click", () => { selecionar(b.dataset.peca); irParaAba("ficha"); }));
+    $("revPrazos").querySelectorAll("[data-reg]").forEach((b) => b.addEventListener("click", () => { limpaForm(); $("rfTipo").value = b.dataset.reg; ajustaForm(); $("rfTipo").scrollIntoView({ block: "center" }); $("rfKm").focus(); }));
+  }
+
+  function pintaHist() {
+    const l = d.hist.slice().sort((a, b) => (b.data || "").localeCompare(a.data || "") || (b.km === "" ? -1 : b.km) - (a.km === "" ? -1 : a.km));
+    const g = revGastos(d.hist);
+    $("revTotal").textContent = d.hist.length + (d.hist.length === 1 ? " registro" : " registros") + (g.total ? " · " + revReais(g.total) : "");
+    $("revHist").innerHTML = l.length ? l.map((h) => `<div class="dado" style="margin-bottom:6px"><b>${esc(revItem(h.tipo).nome)}${h.tipo === "rev" && h.n ? " nº " + h.n : ""}</b> · ${esc(revFmtCurta(h.data))}${h.km !== "" ? " · " + revKm(h.km) : ""}${h.valor !== "" ? " · " + revReais(h.valor) : ""}${h.ref !== "" ? " · Yamaha " + revReais(REV_PRECOS.find((q) => q.km === h.ref).vista) : ""}${h.nota ? `<div class="nota" style="margin:4px 0 0">${esc(h.nota)}</div>` : ""}<div class="passos" style="margin:6px 0 0"><button class="btn" type="button" data-edit="${esc(h.id)}">Editar</button><button class="btn" type="button" data-del="${esc(h.id)}">Apagar</button></div></div>`).join("")
+      : `<div class="nota">Nada registrado ainda. Use o formulário acima para lançar a revisão, a troca de óleo e outros serviços.</div>`;
+    $("revHist").querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => {
+      const h = d.hist.find((x) => x.id === b.dataset.del); if (!h) return;
+      if (!window.confirm("Apagar este registro de " + revItem(h.tipo).nome + " (" + revFmtCurta(h.data) + ")?")) return;
+      d.hist = d.hist.filter((x) => x.id !== h.id); d.tomb[h.id] = Date.now(); d.em = Date.now(); salvar(); if (editId === h.id) limpaForm(); pinta(); msg("Registro apagado.");
+    }));
+    $("revHist").querySelectorAll("[data-edit]").forEach((b) => b.addEventListener("click", () => {
+      const h = d.hist.find((x) => x.id === b.dataset.edit); if (!h) return;
+      editId = h.id; $("rfTipo").value = h.tipo; $("rfData").value = h.data; $("rfKm").value = h.km; $("rfValor").value = h.valor; $("rfNota").value = h.nota; $("rfN").value = h.n; $("rfRef").value = h.ref; refManual = true;
+      ajustaForm(); $("rfTitulo").textContent = "Editar registro"; $("rfSalvar").textContent = "Salvar alterações"; $("rfCancela").hidden = false; $("rfTipo").scrollIntoView({ block: "center" });
+    }));
+  }
+
+  function pinta() { pintaSaida(); pintaPrazos(); pintaHist(); }
+  function lerCampos() {
+    const antes = d.feitas + "|" + d.data + "|" + d.kmUlt + "|" + d.kmAtual;
+    d.feitas = Math.max(0, Math.floor(+$("revFeitas").value || 0)); d.data = $("revData").value; d.kmUlt = $("revKmU").value;
+    if ($("revKmA").value !== d.kmAtual) d.kmEm = $("revKmA").value === "" ? "" : revHoje();
+    d.kmAtual = $("revKmA").value;
+    if (antes !== d.feitas + "|" + d.data + "|" + d.kmUlt + "|" + d.kmAtual) d.em = Date.now();
+    salvar();
+  }
+  function atualiza() { lerCampos(); pinta(); }
   ["revFeitas", "revData", "revKmU", "revKmA"].forEach((id) => $(id).addEventListener("input", atualiza));
+
+  function ajustaForm() {
+    const rev = $("rfTipo").value === "rev";
+    $("rfRevExtra").style.display = rev ? "" : "none";
+    if (!editId && !$("rfKm").value && isFinite(revNum(d.kmAtual))) $("rfKm").value = Math.round(revNum(d.kmAtual));
+    if (rev && !editId && !$("rfN").value) $("rfN").value = d.feitas + 1;
+    if (rev && !refManual) $("rfRef").value = revRefSugerida($("rfKm").value);
+    $("rfNota").placeholder = rev ? "ex.: 7ª revisão, concessionária Yamaha" : "ex.: Concessionária Yamaha, óleo Yamalube 10W-40";
+  }
+  function limpaForm() {
+    editId = null; refManual = false; $("rfKm").value = ""; $("rfValor").value = ""; $("rfNota").value = ""; $("rfN").value = ""; $("rfRef").value = ""; $("rfData").value = revHoje();
+    $("rfTitulo").textContent = "Registrar manutenção"; $("rfSalvar").textContent = "Salvar no histórico"; $("rfCancela").hidden = true;
+  }
+  $("rfTipo").addEventListener("change", () => { refManual = false; ajustaForm(); });
+  $("rfKm").addEventListener("input", () => { if ($("rfTipo").value === "rev" && !refManual) $("rfRef").value = revRefSugerida($("rfKm").value); });
+  $("rfRef").addEventListener("change", () => { refManual = true; });
+  $("rfCancela").addEventListener("click", () => { limpaForm(); ajustaForm(); msg(""); });
+  ajustaForm();
+  $("revForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const tipo = $("rfTipo").value, data = $("rfData").value, km = revNum($("rfKm").value);
+    if (!data && !isFinite(km)) { msg("Informe ao menos a data ou o km do serviço."); return; }
+    const reg = revLimpaReg({ id: editId || Date.now().toString(36) + Math.random().toString(36).slice(2, 5), tipo, data, km: isFinite(km) ? km : "", valor: $("rfValor").value, nota: $("rfNota").value.trim(), n: tipo === "rev" ? $("rfN").value : "", ref: tipo === "rev" ? $("rfRef").value : "" });
+    let aviso = editId ? "Registro alterado." : "Registro salvo no histórico.";
+    if (tipo === "rev" && reg.n) {
+      if (reg.n > d.feitas) d.feitas = reg.n;
+      const maisNova = reg.n >= d.feitas;
+      if (maisNova && reg.data) d.data = reg.data;
+      if (maisNova && reg.km !== "") d.kmUlt = String(reg.km);
+      aviso = (editId ? "Revisão nº " : "Revisão nº ") + reg.n + (editId ? " alterada." : " salva.") + (maisNova ? " Os campos da última revisão foram atualizados." : " Revisão anterior: os campos da última não mudaram.");
+    }
+    if (reg.km !== "" && !(reg.km <= revNum(d.kmAtual))) { d.kmAtual = String(reg.km); d.kmEm = revHoje(); }
+    if (editId) d.hist = d.hist.map((x) => (x.id === editId ? reg : x)); else d.hist.push(reg);
+    d.em = Date.now(); salvar();
+    $("revFeitas").value = d.feitas; $("revData").value = d.data; $("revKmU").value = d.kmUlt; $("revKmA").value = d.kmAtual;
+    limpaForm(); ajustaForm(); pinta(); msg(aviso);
+  });
+
+  /* sincronização: o texto de estado e os botões ficam aqui; a rede fica no bloco marcado mais abaixo */
+  const camposDoRegistro = () => { $("revFeitas").value = d.feitas; $("revData").value = d.data; $("revKmU").value = d.kmUlt; $("revKmA").value = d.kmAtual; };
+  REV_UI = { aoMudar: () => { camposDoRegistro(); pinta(); }, estado: revSyncPintar };
+  revSyncMontar($("revSync"));
+
+  $("revBaixar").addEventListener("click", () => {
+    try {
+      const blob = new Blob([JSON.stringify({ app: "fz15-manutencao", versao: 2, exportado: new Date().toISOString(), dados: d }, null, 2)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "fz15-manutencao-" + revHoje() + ".json";
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      msg("Cópia baixada: " + d.hist.length + " registros.");
+    } catch (e) { msg("Não foi possível baixar a cópia neste navegador."); }
+  });
+  $("revRestaurar").addEventListener("click", () => $("revArq").click());
+  $("revArq").addEventListener("change", () => {
+    const f = $("revArq").files[0]; if (!f) return;
+    const lei = new FileReader();
+    lei.onload = () => {
+      try {
+        const j = JSON.parse(lei.result), x = j && j.dados ? j.dados : j;
+        if (!x || typeof x !== "object" || !Array.isArray(x.hist)) throw new Error("formato");
+        if (!window.confirm("Substituir o registro deste aparelho pela cópia (" + x.hist.length + " registros)?")) return;
+        const nova = Object.assign({}, x, { v: 2, em: Date.now() }); revGravar(nova); REV_D = null; Object.assign(d, revDados()); REV_D = d;
+        d.hist.forEach((h) => { delete d.tomb[h.id]; }); revSyncAgendar(); camposDoRegistro(); pinta(); msg("Cópia restaurada: " + d.hist.length + " registros.");
+      } catch (e) { msg("Esse arquivo não parece uma cópia de manutenção da FZ15."); }
+      $("revArq").value = "";
+    };
+    lei.readAsText(f);
+  });
   atualiza();
+  revSyncAgora(true);
 }
+let REV_UI = null;
+
+function htmlGastos(c) {
+  REV_UI = { aoMudar: () => { if (abaAtual === "gastos") htmlGastos($("corpo")); }, estado: null };
+  const d = revDados(), g = revGastos(d.hist);
+  const legenda = (it) => `<div class="glegenda">${it.map(([cor, t]) => `<span><i style="background:${cor}"></i>${esc(t)}</span>`).join("")}</div>`;
+  let h = `<p><b>Gastos com a moto</b><span class="selo">sua conta</span></p>`;
+  if (!g.qtd) {
+    c.innerHTML = h + `<div class="nota">Ainda não há valores. Na aba <b>Revisão</b>, preencha <b>Valor pago</b> ao registrar cada serviço; em revisões, escolha também <b>Comparar com a Yamaha</b>. Aqui aparecem as somas, a comparação com a tabela da Yamaha e os gráficos.</div>`;
+    return;
+  }
+  h += `<div class="grade"><div class="dado"><b>${revReais(g.total)}</b><span>gasto total registrado</span></div><div class="dado"><b>${g.qtd}</b><span>serviços com valor${g.semValor ? " (" + g.semValor + " sem valor)" : ""}</span></div></div>`;
+  if (g.semData) h += `<div class="nota">${revReais(g.semData)} estão em registros sem data e não entram no gráfico por mês.</div>`;
+
+  h += `<p style="margin-top:14px"><b>Revisões: você × Yamaha</b><span class="selo">tabela à vista</span></p>`;
+  if (g.revs.length) {
+    const dif = g.totDif, sit = dif > 0 ? "acima" : dif < 0 ? "abaixo" : "igual à";
+    h += `<div class="dado"><b>${revReais(g.totPago)}</b> pagos em ${g.revs.length} ${g.revs.length === 1 ? "revisão" : "revisões"}, contra <b>${revReais(g.totYam)}</b> pela tabela da Yamaha.<br><span class="val ${dif > 0 ? "venc" : "ok"}">${dif === 0 ? "Igual à tabela" : revReais(Math.abs(dif)) + (dif > 0 ? " acima" : " abaixo") + " da tabela"}</span></div>`;
+    h += g.revs.map((r) => `<div class="dado" style="margin-top:6px"><b>${r.n ? r.n + "ª revisão" : "Revisão"}</b> · tabela de ${r.ref.toLocaleString("pt-BR")} km${r.data ? " · " + esc(revFmtCurta(r.data)) : ""}<br>Pago ${revReais(r.pago)} · Yamaha ${revReais(r.yamaha)} · <span class="val ${r.dif > 0 ? "venc" : "ok"}">${r.dif === 0 ? "igual" : (r.dif > 0 ? "+" : "−") + revReais(Math.abs(r.dif))}</span></div>`).join("");
+    h += `<div class="graf">${svgBarras(g.revs.map((r) => (r.n ? r.n + "ª" : "") + " " + revCurto(r.ref).replace(" mil", "k")), [{ nome: "Você pagou", cor: GR_COR.pago, v: g.revs.map((r) => r.pago) }, { nome: "Yamaha", cor: GR_COR.yamaha, v: g.revs.map((r) => r.yamaha) }], "Valor pago em cada revisão comparado com a tabela da Yamaha")}${legenda([[GR_COR.pago, "Você pagou"], [GR_COR.yamaha, "Tabela Yamaha"]])}</div>`;
+  } else h += `<div class="nota">Nenhuma revisão com valor e comparação ainda. Ao registrar uma Revisão, informe o <b>Valor pago</b> e escolha a revisão em <b>Comparar com a Yamaha</b>.</div>`;
+  h += `<div class="nota">A tabela é a Revisão Preço Fixo copiada da página da Yamaha (FZ15 2023) em 15/12/2026. A lista do que cada revisão inclui não está na base, e a página diz que nas de 1.000 e 5.000 km a mão de obra é paga pela Yamaha: confira o que a sua nota cobrou antes de comparar.</div>`;
+
+  const meses = revMesesSeguidos(g.porMes);
+  if (meses.length) h += `<p style="margin-top:14px"><b>Gasto por mês</b></p><div class="graf">${svgBarras(meses.map((x) => revMesRot(x.m)), [{ nome: "Gasto", cor: GR_COR.base, v: meses.map((x) => x.v) }], "Gasto com a moto em cada mês")}</div>`;
+  h += `<p style="margin-top:14px"><b>Gasto por tipo de serviço</b></p><div class="graf">${svgLinhaH(g.porTipo, "Gasto total por tipo de serviço")}</div>`;
+  h += `<div class="nota">Os valores vêm só do que você registrou na aba Revisão. Os dados ficam neste aparelho e, se você ligar a sincronização, também nos outros.</div>`;
+  c.innerHTML = h;
+}
+
+/*<<ROTAS-REDE*/
+/* ---------- sincronização entre aparelhos (única parte com rede) ----------
+   Usa o mesmo Firebase e o mesmo código da Agenda do Paulus (coleção agendas/{código}/notes, regras que a Agenda já usa) num documento próprio,
+   "moto-fz15", que a Agenda ignora (ela só lê dias AAAA-MM-DD). O conteúdo vai cifrado com AES-GCM, chave derivada da senha digitada;
+   o aparelho guarda só o código e a chave derivada, nunca a senha. Sem sincronização ligada, nada sai do aparelho. */
+const REV_SYNC_CHAVE = "fz15-sync-v1";
+const REV_FS = "https://firestore.googleapis.com/v1/projects/agenda-boa-vista/databases/(default)/documents/agendas/";
+const REV_FS_KEY = "AIzaSyDiqeeApAASF0GUPv940EpITwIPtkZ65jA";
+const revB64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); };
+const revDeB64 = (s) => { const x = atob(s), u = new Uint8Array(x.length); for (let i = 0; i < x.length; i++) u[i] = x.charCodeAt(i); return u; };
+function revSyncCfg() { try { const j = JSON.parse(localStorage.getItem(REV_SYNC_CHAVE) || "null"); return j && j.codigo && j.chave ? j : null; } catch (e) { return null; } }
+function revSyncGrava(c) { try { if (c) localStorage.setItem(REV_SYNC_CHAVE, JSON.stringify(c)); else localStorage.removeItem(REV_SYNC_CHAVE); } catch (e) { /* sem armazenamento */ } }
+async function revDerivaChave(senha) { const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("fz15-moto-v1:" + senha)); return revB64(new Uint8Array(h)); }
+async function revCifra(obj, chaveB64) {
+  const k = await crypto.subtle.importKey("raw", revDeB64(chaveB64), "AES-GCM", false, ["encrypt"]), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, new TextEncoder().encode(JSON.stringify(obj))));
+  return "g1:" + revB64(iv) + ":" + revB64(ct);
+}
+async function revDecifra(txt, chaveB64) {
+  try {
+    const p = String(txt).split(":"); if (p[0] !== "g1" || p.length !== 3) return null;
+    const k = await crypto.subtle.importKey("raw", revDeB64(chaveB64), "AES-GCM", false, ["decrypt"]);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: revDeB64(p[1]) }, k, revDeB64(p[2]));
+    const o = JSON.parse(new TextDecoder().decode(pt)); return o && typeof o === "object" && Array.isArray(o.hist) ? o : null;
+  } catch (e) { return null; }
+}
+const revSyncUrl = (codigo) => REV_FS + encodeURIComponent(codigo) + "/notes/moto-fz15?key=" + REV_FS_KEY;
+/* Baixa o da nuvem, junta com o daqui e, se algo mudou, envia o resultado. Devolve { local, nuvem } (o que mudou). */
+async function revSyncRodar(d) {
+  const cfg = revSyncCfg(); if (!cfg) throw new Error("desligada");
+  const r = await fetch(revSyncUrl(cfg.codigo));
+  let remoto = null;
+  if (r.status === 403) throw new Error("regra");
+  if (r.status !== 404) {
+    if (!r.ok) throw new Error("http-" + r.status);
+    const j = await r.json(), s = j && j.fields && j.fields.moto && j.fields.moto.stringValue;
+    if (s) { remoto = await revDecifra(s, cfg.chave); if (!remoto) throw new Error("senha"); }
+  }
+  const antes = revAssina(d), junto = remoto ? revMescla(d, remoto) : revMescla(d, d), depois = revAssina(junto);
+  const local = antes !== depois, nuvem = !remoto || revAssina(remoto) !== depois;
+  if (local) { Object.assign(d, junto); revGravar(d); }
+  if (nuvem) {
+    const corpo = { fields: { moto: { stringValue: await revCifra(d, cfg.chave) }, atualizado: { integerValue: String(Date.now()) } } };
+    const p = await fetch(revSyncUrl(cfg.codigo), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    if (p.status === 403) throw new Error("regra"); if (!p.ok) throw new Error("http-" + p.status);
+  }
+  return { local, nuvem };
+}
+/*ROTAS-REDE>>*/
+const REV_SYNC_ST = { texto: "", tipo: "", ocupado: false, quando: 0 };
+let revSyncTimer = null, revSyncFila = false;
+function revSyncPintar() {
+  const el = document.getElementById("revSyncSt"), sel = document.getElementById("revSyncSel"), cfg = revSyncCfg();
+  if (el) { el.textContent = REV_SYNC_ST.texto; el.className = "dado " + (REV_SYNC_ST.tipo || ""); el.style.display = REV_SYNC_ST.texto ? "" : "none"; }
+  if (sel) sel.textContent = cfg ? "ligada" : "desligada";
+}
+function revSyncDiz(texto, tipo) { REV_SYNC_ST.texto = texto; REV_SYNC_ST.tipo = tipo || ""; revSyncPintar(); }
+const revSyncErro = (e) => ({ regra: "O Firebase recusou o acesso (regras do Firestore). Salvo só neste aparelho.", senha: "A senha não confere com a dos outros aparelhos. Nada foi alterado.", desligada: "" }[e && e.message] || (navigator.onLine === false ? "Sem internet: sincronizo quando a conexão voltar." : "Não consegui falar com o Firebase (" + ((e && e.message) || "erro") + "). Salvo neste aparelho; tento de novo no próximo ajuste."));
+/* Agenda uma sincronização logo após uma mudança (junta várias em uma só). */
+function revSyncAgendar() { if (!revSyncCfg()) return; clearTimeout(revSyncTimer); revSyncTimer = setTimeout(() => revSyncAgora(true, true), 1200); }
+async function revSyncAgora(silencioso, forcar) {
+  const cfg = revSyncCfg(); if (!cfg) { revSyncPintar(); return; }
+  if (REV_SYNC_ST.ocupado) { revSyncFila = true; return; }
+  if (silencioso && !forcar && Date.now() - REV_SYNC_ST.quando < 15000 && !revSyncFila && REV_SYNC_ST.tipo === "ok") return;
+  REV_SYNC_ST.ocupado = true; revSyncDiz("Sincronizando…");
+  try {
+    const d = revDados(), r = await revSyncRodar(d);
+    REV_SYNC_ST.quando = Date.now();
+    revSyncDiz("Sincronizado às " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + (r.local ? " · dados novos de outro aparelho" : ""), "ok");
+    if (r.local && REV_UI && REV_UI.aoMudar) REV_UI.aoMudar();
+  } catch (e) { revSyncDiz(revSyncErro(e), e && e.message === "senha" ? "venc" : "aviso"); }
+  REV_SYNC_ST.ocupado = false;
+  if (revSyncFila) { revSyncFila = false; revSyncAgendar(); }
+}
+function revSyncMontar(el) {
+  const cfg = revSyncCfg(), seg = typeof crypto !== "undefined" && crypto.subtle;
+  let sugerido = ""; try { sugerido = localStorage.getItem("paulus.agenda.codigo") || ""; } catch (e) { /* sem armazenamento */ }
+  if (!seg) { el.innerHTML = `<div class="nota">Este navegador não libera a cifragem (abra por https) e por isso a sincronização fica desligada. O registro continua salvo neste aparelho.</div>`; return; }
+  el.innerHTML = (cfg
+    ? `<div class="dado">Ligada com o código <b>${esc(cfg.codigo)}</b>. Nos outros aparelhos, abra este modelo, vá em Revisão e ligue com o mesmo código e a mesma senha.</div><div class="passos"><button class="btn on" id="rsAgora" type="button">Sincronizar agora</button><button class="btn" id="rsDesliga" type="button">Desligar</button></div>`
+    : `<div class="nota">Para ver o mesmo registro no celular, no computador e em qualquer aparelho: use o <b>mesmo código</b> e a <b>mesma senha</b> em todos. Pode ser o código da sua Agenda. O registro vai cifrado com a senha; o aparelho não guarda a senha. Esqueceu a senha: não há como recuperar.</div>
+       <div class="rev-grade"><label class="campo">Código<input id="rsCod" type="text" maxlength="80" autocomplete="off" value="${esc(sugerido)}" placeholder="código da agenda"></label><label class="campo">Senha<input id="rsSen" type="password" autocomplete="new-password" placeholder="escolha ou repita a senha"></label></div>
+       <div class="passos"><button class="btn on" id="rsLiga" type="button">Ligar sincronização</button></div>`)
+    + `<div id="revSyncSt" class="dado" role="status" style="display:none"></div>`;
+  revSyncPintar();
+  const q = (id) => el.querySelector("#" + id);
+  if (q("rsLiga")) q("rsLiga").addEventListener("click", async () => {
+    const cod = q("rsCod").value.trim(), sen = q("rsSen").value;
+    if (!cod || /[\/\\]/.test(cod) || cod === "." || cod === ".." || cod.length > 80) { revSyncDiz("Código inválido: sem barras e até 80 letras.", "aviso"); return; }
+    if (sen.length < 6) { revSyncDiz("Use uma senha com pelo menos 6 caracteres.", "aviso"); return; }
+    revSyncGrava({ codigo: cod, chave: await revDerivaChave(sen) }); REV_SYNC_ST.quando = 0;
+    await revSyncAgora(false);
+    if (REV_SYNC_ST.tipo !== "ok" && REV_SYNC_ST.tipo !== "") { /* erro de senha ou regra: mantém ligada só se não for senha errada */ if (/senha não confere/.test(REV_SYNC_ST.texto)) revSyncGrava(null); }
+    revSyncMontar(el);
+  });
+  if (q("rsAgora")) q("rsAgora").addEventListener("click", () => { REV_SYNC_ST.quando = 0; revSyncAgora(false); });
+  if (q("rsDesliga")) q("rsDesliga").addEventListener("click", () => { if (!window.confirm("Desligar a sincronização neste aparelho? Os dados daqui continuam, e os da nuvem também.")) return; revSyncGrava(null); revSyncDiz("Sincronização desligada neste aparelho."); revSyncMontar(el); });
+}
+window.addEventListener("online", () => revSyncAgora(true));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) revSyncAgora(true); });
+setTimeout(() => revSyncAgora(true), 1500);
 
 const AVISO = "Desenho esquemático, só para estudo: as proporções são aproximadas e não é o projeto da Yamaha. Os números vêm do manual do proprietário da FZ15 ABS 2023 (páginas indicadas). Para decisão de segurança (freio, pneu, corrente), confira o manual da sua moto ou uma oficina autorizada.";
 function htmlFicha() {
