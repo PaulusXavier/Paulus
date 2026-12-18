@@ -92,7 +92,7 @@ export function juntarFontes(listas, maximo = 10, agora = new Date()) {
   return { itens: saida, fontes: filas.map((f) => f.nome).filter((n) => usadas.has(n)) };
 }
 
-async function lerFonte([nome, url], buscar) {
+async function lerFonte([nome, url], buscar, agora) {
   const r = await buscar(url, {
     signal: AbortSignal.timeout(6000),
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Paulus/1.0)', 'Accept': 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5' },
@@ -100,12 +100,12 @@ async function lerFonte([nome, url], buscar) {
   });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const xml = String(await r.text()).slice(0, 1500000);
-  return { nome, itens: lerFeed(xml, 12) };
+  return { nome, itens: lerFeed(xml, 12, agora) };
 }
 
 export async function buscarNoticias(regiao, buscar = fetch, agora = new Date()) {
   const chave = regiao === 'roraima' ? 'roraima' : 'brasil';
-  const lidas = await Promise.allSettled(FONTES[chave].map((f) => lerFonte(f, buscar)));
+  const lidas = await Promise.allSettled(FONTES[chave].map((f) => lerFonte(f, buscar, agora)));
   const listas = lidas.filter((x) => x.status === 'fulfilled').map((x) => x.value);
   const { itens, fontes } = juntarFontes(listas, MAX_ITENS[chave], agora);
   const atualizado = agora.toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' });
