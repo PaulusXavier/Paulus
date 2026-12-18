@@ -182,11 +182,11 @@ test('pedeAnalise: recusa da família, "e agora?", "como faço" e relato longo p
   assert.equal(pedeAnalise('o que é o serviço de convivência?', 'normal'), false);
 });
 
-test('worker: o passo de raciocínio tem espaço (1500 tokens), pede PENSAR e a resposta final fica mais firme (temperatura ≤ 0,3)', async () => {
+test('worker: o passo de raciocínio tem espaço (1500 tokens + 2000 de folga do modelo que pensa), pede PENSAR e a resposta final fica mais firme (temperatura ≤ 0,3)', async () => {
   const { env, chamadas } = ambiente();
   const m = criarManipulador({ base, apps: APPS });
   await m(pedido({ app: 'umbrella', pergunta: 'uma mãe com três filhos perdeu o benefício, devo registrar como visita ou como acolhida?', stream: false }), env);
-  assert.equal(chamadas[0].params.max_tokens, 1500);
+  assert.equal(chamadas[0].params.max_tokens, 3500);
   assert.ok(chamadas[1].params.max_tokens >= 1300, 'a resposta final com esqueleto tem espaço para cobrir conclusão, exceção e risco');
   assert.match(chamadas[0].params.messages[0].content, /PENSAR:/);
   assert.ok(chamadas[1].params.temperature <= 0.3);
