@@ -177,3 +177,31 @@ test('CAS: "dados cas", "rma cas" e "registro diário cas" abrem os sistemas', a
     assert.ok(abertos[0].includes(id), frase);
   }
 });
+
+test('universidades federais: abrem por sigla ou nome com verbo, e a sigla sozinha segue para a IA', async () => {
+  const federais = SITES.filter(a => a.n === 0 && /^site-(uf|un|furg|utfpr)/.test(a.id) && a.id !== 'site-uerr');
+  assert.ok(federais.length >= 69, 'esperava as 69 federais, achei ' + federais.length);
+  for (const [frase, id] of [['abrir ufmg', 'site-ufmg'], ['abrir a universidade federal de minas gerais', 'site-ufmg'], ['abrir unb', 'site-unb'], ['abrir universidade de brasilia', 'site-unb'], ['abrir a universidade federal de roraima', 'site-ufrr'], ['abrir ufabc', 'site-ufabc']]) {
+    const { P, abertos } = montar();
+    const r = await P.perguntar(frase);
+    assert.equal(r.tipo, 'acao', frase);
+    assert.deepEqual(abertos, [url(id)], frase);
+  }
+  const { P, abertos } = montar();
+  const r = await P.perguntar('ufmg');
+  assert.notEqual(r.tipo, 'acao');
+  assert.deepEqual(abertos, []);
+});
+
+test('institutos federais e universidades estaduais: abrem com verbo, sigla sozinha vai para a IA', async () => {
+  for (const [frase, id] of [['abrir ifrr', 'site-ifrr'], ['abrir o instituto federal de roraima', 'site-ifrr'], ['abrir usp', 'site-usp'], ['abrir a universidade estadual do amazonas', 'site-uea'], ['abrir uerr', 'site-uerr'], ['abrir universidade estadual de roraima', 'site-uerr'], ['abrir colegio pedro ii', 'site-cp2'], ['abrir cefet mg', 'site-cefetmg']]) {
+    const { P, abertos } = montar();
+    const r = await P.perguntar(frase);
+    assert.equal(r.tipo, 'acao', frase);
+    assert.deepEqual(abertos, [url(id)], frase);
+  }
+  assert.ok(SITES.filter(a => /^site-if/.test(a.id)).length >= 38);
+  const { P, abertos } = montar();
+  assert.notEqual((await P.perguntar('usp')).tipo, 'acao');
+  assert.deepEqual(abertos, []);
+});
