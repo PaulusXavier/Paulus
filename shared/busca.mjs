@@ -172,7 +172,17 @@ function textoHerdado(c, caputs) {
   return pai && pai !== c ? ' ' + pai.texto.slice(0, MAX_HERANCA) : '';
 }
 
+// Índice por lista de trechos: o mesmo array (e do mesmo tamanho) devolve o índice já montado. Em produção o Worker e o navegador montam uma vez só;
+// o ganho é nos testes, que criam um manipulador por teste sobre a mesma base (~0,8 s cada). O índice é somente leitura.
+const INDICES_PRONTOS = new WeakMap();
 export function criarIndice(trechos, pre) {
+  const guardavel = trechos !== null && typeof trechos === 'object';
+  if (guardavel) { const g = INDICES_PRONTOS.get(trechos); if (g && g.n === trechos.length) return g.indice; }
+  const indice = montarIndice(trechos, pre);
+  if (guardavel) INDICES_PRONTOS.set(trechos, { n: trechos.length, indice: indice });
+  return indice;
+}
+function montarIndice(trechos, pre) {
   const validos = trechosValidos(trechos);
   if (pre && pre.f === 2 && pre.sig === assinatura(validos) && Array.isArray(pre.v) && Array.isArray(pre.d) && pre.d.length === validos.length) {
     return restaurarIndice(validos, pre);
