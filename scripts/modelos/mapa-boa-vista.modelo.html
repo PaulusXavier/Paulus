@@ -536,7 +536,8 @@
         <button class="btn opcao" data-metrica="cras" aria-pressed="false"><b>Território do CRAS Cristiana Vicente Nunes</b><span>Bairros da equipe fixa e do atendimento itinerante</span></button></div>
       <div class="cgrupo seus"><h3>Seus dados <span>· tabela que você colou</span></h3>
         <button class="btn opcao" data-metrica="meus" id="bMeus" aria-pressed="false" hidden><b>Meus dados</b><span>O valor da sua tabela, por bairro</span></button>
-        <button class="btn opcao" data-metrica="razao" id="bRazao" aria-pressed="false" hidden><b>Meus dados por equipamento</b><span>Seus dados divididos pelo número de equipamentos do bairro</span></button></div>
+        <button class="btn opcao" data-metrica="razao" id="bRazao" aria-pressed="false" hidden><b>Meus dados por equipamento</b><span>Seus dados divididos pelo número de equipamentos do bairro</span></button>
+        <button class="btn opcao" data-metrica="porhab" id="bPorHab" aria-pressed="false" hidden><b>Meus dados por mil moradores</b><span>Seus dados divididos pela população do bairro (Censo 2022): mostra onde pesa mais, não onde há mais gente</span></button></div>
     <div class="vazio" id="camVazio" hidden>Nenhuma camada com esse nome. Tente outra palavra.</div>
   </div>
 </div>
@@ -570,7 +571,7 @@
 </aside>
 
 <div class="legenda glass" id="legenda"></div>
-<div id="solte" aria-hidden="true"><div>Solte a tabela aqui<small>.xlsx, .csv, .tsv ou .txt · uma coluna com o nome do bairro</small></div></div>
+<div id="solte" aria-hidden="true"><div>Solte a tabela aqui<small>.xls, .xlsx, .csv, .tsv ou .txt · uma coluna com o nome do bairro</small></div></div>
 <div class="glass" id="dica"></div>
 
 
@@ -682,13 +683,14 @@ const METRICAS = {
   lagos:  { nome: "% da área em água: rios largos, lagos e açudes (OpenStreetMap)", curto: "% em água", get: (m) => m.lagos || null, fmt: (v) => nd(v, 1) + "% da área", esc: "raiz", sem: "nenhuma lâmina de água mapeada dentro do contorno" },
   igara:  { nome: "Rios e igarapés (km, OpenStreetMap)", curto: "km de rios e igarapés", get: (m) => m.riosKm || null, fmt: (v) => nd(v, 1) + " km de curso d'água", esc: "raiz", sem: "nenhum rio ou igarapé mapeado dentro do contorno" },
   razao:  { nome: "Meus dados por equipamento", curto: "dados por equipamento", get: (m) => (m.meus != null && nEq(m) ? m.meus / nEq(m) : null), fmt: (v) => fmtNum(v) + " por equipamento", esc: "raiz", sem: "sem valor na tabela ou sem equipamento no bairro" },
+  porhab: { nome: "Meus dados por mil moradores", curto: "dados por mil moradores", get: (m) => (m.meus != null && m.pop > 0 && !TAB.sufixo ? 1000 * m.meus / m.pop : null), fmt: (v) => nd(v, 1) + " por mil moradores", esc: "raiz", sem: "sem valor na tabela ou sem população do IBGE para este contorno (ou a camada é uma %)" },
   meus:   { nome: "Meus dados", curto: "meus dados", get: (m) => m.meus, fmt: (v) => fmtNum(v) + (TAB.sufixo || ""), esc: "meus", sem: "sem valor na tabela" }
 };
 TERR.forEach((c) => { METRICAS[c.id] = { nome: c.nome + " (território de atendimento)", curto: c.curto.toLowerCase(), get: (m) => (m.terr && m.terr[c.id]) || null, fmt: (v) => (c.itens[v - 1] || {}).nome || "", esc: "raiz", sem: "sem território na lista do diretório do Argo (bairro novo, loteamento ou fora da lista)" }; });
 function nomeEquip() {
   const sf = EQF.cat ? " · " + EQ_NOME[EQF.cat] : "";
   METRICAS.equip.nome = "Equipamentos" + (EQF.cat ? sf : " públicos"); METRICAS.equip.curto = METRICAS.equip.nome.toLowerCase();
-  METRICAS.eqkm.nome = "Equipamentos por km²" + sf; METRICAS.razao.nome = METRICAS.meus.nome + " por equipamento" + sf;
+  METRICAS.eqkm.nome = "Equipamentos por km²" + sf; METRICAS.razao.nome = METRICAS.meus.nome + " por equipamento" + sf; METRICAS.porhab.nome = METRICAS.meus.nome + " por mil moradores";
 }
 const fmtRs = (v) => "R$ " + nf(Math.round(v));
 const fmtNum = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? nf(v) : nd(v, 2));
@@ -1107,7 +1109,7 @@ function ajustar() {
 }
 
 // ------------------------------------------------------------------ alturas e cores
-const FOCO_TAB = () => TAB.ativa && (metrica === "meus" || metrica === "razao");   // a apresentação está nos dados da tabela solta
+const FOCO_TAB = () => TAB.ativa && (metrica === "meus" || metrica === "razao" || metrica === "porhab");   // a apresentação está nos dados da tabela solta
 function definirAlturas(imediato) {
   M.forEach((m) => {
     let t, c;
@@ -1697,6 +1699,7 @@ function semTxt(k) {
   return ["pop", "dpop", "dom", "ocup", "mpd", "c14", "i60", "rsex", "alf", "agua", "esg", "lixo", "obit", "indig", "pindig", "ppp"].includes(k) ? "sem dado do IBGE para este contorno (não é zero)"
     : k === "renda" || k === "rendaMed" ? "sem dado de renda do IBGE para este contorno (não é renda zero)"
     : k === "haeq" ? "sem dado do IBGE ou sem equipamento do diretório (não é zero)"
+    : k === "porhab" ? "sem valor na tabela ou sem população do IBGE (não é zero)"
     : k === "meus" || k === "razao" ? "sem valor na tabela (ou sem equipamento no bairro)"
     : k === "equip" || k === "eqkm" ? "nenhum equipamento do diretório ligado (o diretório não é completo)"
     : ["vias", "viaskm2", "verde", "lagos", "igara"].includes(k) ? METRICAS[k].sem + " (não é zero: o OpenStreetMap é incompleto)"
@@ -1913,7 +1916,8 @@ function htmlPerfil(m) {
   const cont = contagemPorBairro(t, TAB.loc, op), tot = [...cont.values()].reduce((a, b) => a + b, 0), pos = [...cont.values()].filter((v) => v > p.n).length + 1;
   if (tot > 0 && cont.size > 1) {
     h += '<div class="grade pesos">' + dado("dos registros da tabela · " + pos + "º de " + cont.size + " bairros", nd(100 * p.n / tot, 1) + "%", false)
-      + (m.pop ? dado("registros por 100 moradores (Censo 2022: " + nf(m.pop) + ")", nd(100 * p.n / m.pop, 1), false) : "") + "</div>";
+      + (m.pop ? dado("registros por 100 moradores (Censo 2022: " + nf(m.pop) + ")", nd(100 * p.n / m.pop, 1), false) : "")
+      + (function () { const fc = colunaFamilia(t); if (fc < 0) return ""; const fk = op.fCol >= 0 && op.fVal !== "" && op.fVal != null ? chaveTexto(op.fVal) : null, S = new Set(); t.linhas.forEach((r, i) => { if (TAB.loc.ids[i] === m.id && (fk == null || chaveTexto(r[op.fCol]) === fk)) { const k = chaveTexto(r[fc]); if (k) S.add(k); } }); return S.size ? dado("famílias (cada responsável conta uma vez)", nf(S.size), false) + (m.pop ? dado("famílias por mil moradores", nd(1000 * S.size / m.pop, 1), false) : "") : ""; })() + "</div>";
   }
   // 3) o que mais se afasta da cidade (só com registros suficientes para a diferença não ser acaso)
   if (!pequeno && p.n >= 8) {
@@ -2027,7 +2031,7 @@ function htmlFicha() {
     + dado("Parques e praças", m.verde ? nd(m.verde, 1) + "%" : "nenhum mapeado") + dado("Água (lagos, açudes, rio largo)", m.lagos ? nd(m.lagos, 1) + "%" : "nenhuma mapeada") : "";
   h += "</div>";
   if (m.fis) h += '<div class="nota">Vias, rios e parques: OpenStreetMap (ODbL), medidos no desenho do mapa. O arquivo traz só vias de tronco, primária e secundária (rua de bairro não aparece), a pista dupla conta duas vezes e parque ou açude que ninguém mapeou não conta. Serve para comparar bairros, não é cadastro oficial.</div>';
-  if (v != null && !ehCat(metrica) && !["meus", "razao"].includes(metrica)) { const vs = M.map((x) => k.get(x)).filter((x) => x != null), pos = vs.filter((x) => x > v).length + 1; h += '<div class="nota">' + pos + "º de " + vs.length + " bairros com valor em «" + esc(k.curto) + "» (1º = maior).</div>"; }
+  if (v != null && !ehCat(metrica) && !["meus", "razao", "porhab"].includes(metrica)) { const vs = M.map((x) => k.get(x)).filter((x) => x != null), pos = vs.filter((x) => x > v).length + 1; h += '<div class="nota">' + pos + "º de " + vs.length + " bairros com valor em «" + esc(k.curto) + "» (1º = maior).</div>"; }
   if (m.areaIbge != null) { const q = m.areaKm2 / m.areaIbge; if (q < 0.8 || q > 1.25) h += '<div class="nota">Atenção: o contorno deste mapa (OpenStreetMap) tem ' + nd(m.areaKm2, 1) + " km², e o bairro do IBGE tem " + nd(m.areaIbge, 1) + " km². Os contornos não coincidem, então a altura no mapa e o desenho podem não representar o limite oficial. Os moradores são os do bairro do IBGE, e os habitantes por km² usam a área do IBGE.</div>"; }
   if (m.pop != null && m.raca) {                                                  // confere o IBGE embutido: moradores x soma por cor ou raça
     const rs = m.raca.reduce((a, b) => a + b, 0);
@@ -2049,6 +2053,8 @@ function htmlFicha() {
   }
   if (TAB.ativa) {
     h += '<div class="dado larga" style="margin-top:8px"><b>' + (m.meus == null ? "sem valor na tabela" : esc(fmtNum(m.meus))) + "</b><span>" + esc(METRICAS.meus.nome) + " (seus dados)</span></div>";
+    const ph = METRICAS.porhab.get(m);
+    if (ph != null) h += '<div class="dado larga" style="margin-top:6px"><b>' + esc(nd(ph, 1)) + "</b><span>seus dados por mil moradores (" + nf(m.pop) + " moradores, Censo 2022)</span></div>";
     const rz = METRICAS.razao.get(m);
     if (rz != null) h += '<div class="dado larga" style="margin-top:6px"><b>' + esc(fmtNum(rz)) + "</b><span>seus dados por equipamento (" + nf(nEq(m)) + (EQF.cat ? " de " + esc(EQ_NOME[EQF.cat]) : "") + ")</span></div>";
   }
@@ -2582,9 +2588,14 @@ function juntarLinhas(tab, loc, op) {
   return { valores: valores, nao: nao, usadas: usadas, ignoradas: ignoradas, filtradas: filtradas, escondidos: escondidos };
 }
 // camadas prontas: colunas com poucos valores viram "coluna = valor"; colunas numéricas viram média
-const RE_NAO_CAMADA = /carimbo|nome|respons|document|cpf|rg\b|rnm|contato|telefone|endere|condom|bairro|munic[ií]pio|data|nasc|servidor|termo|total|num_documento/i;
+const RE_NAO_CAMADA = /^coluna|n[ºo°] da linha|\bcep\b|c[oó]digo|nis\b|carimbo|nome|respons|document|cpf|rg\b|rnm|contato|telefone|endere|condom|bairro|munic[ií]pio|data|nasc|servidor|termo|total|num_documento/i;
+// coluna que identifica a família (NIS/CPF do responsável): quando existe, as camadas contam famílias, não linhas (uma família pode ter vários integrantes)
+const RE_FAMILIA = /^(?:nis|cpf)\b.*respons|respons.*\b(?:nis|cpf)\b/i;
+function colunaFamilia(tab) { let i = tab.cabec.findIndex((h) => /^nis\b.*respons/i.test(h)); if (i < 0) i = tab.cabec.findIndex((h) => RE_FAMILIA.test(h)); return i; }
 function camadasSugeridas(tab, max) {
-  const out = [], nl = tab.linhas.length;
+  const out = [], nl = tab.linhas.length, fam = colunaFamilia(tab);
+  if (fam >= 0) out.push({ rot: "Famílias (todas)", colV: fam, modo: "distintos", fCol: -1, fVal: "" });
+  const modoC = fam >= 0 ? "distintos" : "contar", colC = fam >= 0 ? fam : -1, un = fam >= 0 ? "famílias · " : "";
   tab.cabec.forEach((h, c) => {
     if (RE_NAO_CAMADA.test(h)) return;
     const f = new Map(); let cheias = 0, nums = 0;
@@ -2592,7 +2603,7 @@ function camadasSugeridas(tab, max) {
     if (cheias < Math.max(5, 0.15 * nl)) return;
     if (nums >= 0.8 * cheias && f.size > 6) { out.push({ rot: "Média de " + h, colV: c, modo: "media", fCol: -1, fVal: "" }); return; }
     if (f.size < 2 || f.size > 25) return;
-    [...f.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).forEach((x) => { if (x[1] >= 3) out.push({ rot: h + ": " + (x[0].length > 40 ? x[0].slice(0, 38) + "…" : x[0]), colV: -1, modo: "contar", fCol: c, fVal: x[0], n: x[1] }); });
+    [...f.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).forEach((x) => { if (x[1] >= 3) out.push({ rot: un + h + ": " + (x[0].length > 40 ? x[0].slice(0, 38) + "…" : x[0]), colV: colC, modo: modoC, fCol: c, fVal: x[0], n: x[1] }); });
   });
   return out.slice(0, max || 40);
 }
@@ -2988,7 +2999,7 @@ const RE_PESSOA = /\b(cpf|nis|rg|telefone|celular|endereco|endereço|rua|nome (?
 function modoEfetivo() { return TAB.modo === "pct" && !(TAB.fCol >= 0 && TAB.fVal !== "") ? "contar" : TAB.colV < 0 && TAB.modo !== "pct" ? "contar" : TAB.modo; }
 function rotuloCamada(t) {
   const m = modoEfetivo(), col = t.cabec[TAB.colV] || "", f = TAB.fCol >= 0 && TAB.fVal !== "" ? t.cabec[TAB.fCol] + " = " + TAB.fVal : "";
-  const b = m === "contar" ? "Linhas por bairro" : m === "pct" ? "% das linhas" : m === "distintos" ? "Valores diferentes de " + col : col + { soma: " (soma)", media: " (média)", maior: " (maior)", menor: " (menor)" }[m];
+  const b = m === "contar" ? "Linhas por bairro" : m === "pct" ? "% das linhas" : m === "distintos" ? (TAB.colV >= 0 && TAB.colV === colunaFamilia(t) ? "Famílias" : "Valores diferentes de " + col) : col + { soma: " (soma)", media: " (média)", maior: " (maior)", menor: " (menor)" }[m];
   return b + (f ? " · " + f : "");
 }
 function aplicarTabela() {
@@ -2999,8 +3010,8 @@ function aplicarTabela() {
   M.forEach((x) => { x.meus = r.valores.has(x.id) ? r.valores.get(x.id) : null; });
   const rot = rotuloCamada(t);
   METRICAS.meus.nome = rot; METRICAS.meus.curto = rot; nomeEquip();
-  $("bMeus").hidden = !TAB.ativa; $("bRazao").hidden = !TAB.ativa;
-  if (TAB.ativa) { numeros = true; $("bNum").classList.add("on"); $("bNum").setAttribute("aria-pressed", "true"); mudarMetrica("meus"); focarNaTabela(); } else { if (metrica === "meus") mudarMetrica("tot"); desfocarTabela(); }
+  $("bMeus").hidden = !TAB.ativa; $("bRazao").hidden = !TAB.ativa; $("bPorHab").hidden = !TAB.ativa;
+  if (TAB.ativa) { numeros = true; $("bNum").classList.add("on"); $("bNum").setAttribute("aria-pressed", "true"); mudarMetrica("meus"); focarNaTabela(); } else { if (metrica === "meus" || metrica === "razao" || metrica === "porhab") mudarMetrica("tot"); desfocarTabela(); }
   sujo = true;
 }
 // apresentação nos dados da tabela: a câmera enquadra só os bairros que ela alcança (como o destaque) e solta a seleção anterior
@@ -3012,7 +3023,7 @@ function focarNaTabela() {
 function desfocarTabela() { if (enqDest && !selecionado && !DEST.ativo) { enqDest = false; alvoCam = { tx: 0, ty: 0, dist: distAjuste }; } }
 function limparTabela() {
   TAB.tab = null; TAB.res = null; TAB.ativa = false; TAB.abas = null; TAB.aba = 0; TAB.loc = null; TAB.resumo = null; TAB.pontes = new Map(); TAB.camadas = []; TAB.sufixo = "";
-  M.forEach((m) => { m.meus = null; }); $("bMeus").hidden = true; $("bRazao").hidden = true; if (metrica === "meus" || metrica === "razao") mudarMetrica("tot"); desfocarTabela(); sujo = true;
+  M.forEach((m) => { m.meus = null; }); $("bMeus").hidden = true; $("bRazao").hidden = true; $("bPorHab").hidden = true; if (metrica === "meus" || metrica === "razao" || metrica === "porhab") mudarMetrica("tot"); desfocarTabela(); sujo = true;
 }
 function usarTabela(t, texto, origem) {
   TAB.texto = texto || ""; TAB.origem = origem || ""; TAB.erro = ""; TAB.aviso = "";
@@ -3020,7 +3031,8 @@ function usarTabela(t, texto, origem) {
   t = transporSeBairrosNoCabecalho(t, INDICE);
   const c = detectarColunas(t, INDICE), simples = t.cabec.length <= 6 && c.colV >= 0;
   TAB.tab = t; TAB.loc = null; TAB.locModo = { tipo: "auto", col: -1 }; TAB.fCol = -1; TAB.fVal = ""; TAB.minN = 1;
-  TAB.colV = simples ? c.colV : -1; TAB.modo = simples ? "soma" : "contar";    // tabela larga (ficha de cadastro): começa contando linhas; os valores saem das camadas prontas
+  const famC = simples ? -1 : colunaFamilia(t);
+  TAB.colV = simples ? c.colV : famC; TAB.modo = simples ? "soma" : famC >= 0 ? "distintos" : "contar";    // tabela larga (ficha de cadastro): começa contando linhas; os valores saem das camadas prontas
   TAB.camadas = camadasSugeridas(t, 40);
   const pessoa = t.cabec.filter((x) => RE_PESSOA.test(x));
   if (pessoa.length) TAB.aviso = "A tabela tem colunas com dados de pessoas (" + pessoa.slice(0, 6).join(", ") + "). Aqui elas só servem para achar o bairro: o mapa mostra totais por bairro, nunca uma pessoa ou família, e nada sai desta página. Mesmo assim, prefira não compartilhar a tela com a tabela aberta.";
@@ -3097,7 +3109,7 @@ function opcoes(lista, atual, extra) {
 function htmlDados(c) {
   const t = TAB.tab, r = TAB.res;
   let h = "<h2>Meus dados no mapa</h2><div class=\"sub\">Solte uma planilha em cima do mapa (ou aqui). O mapa acha o bairro de cada linha sozinho: pela coluna de bairro, pelo endereço, pelo nome da pessoa em outra aba ou pelo nome da escola. A altura e a cor passam a mostrar o seu dado.</div>"
-    + '<label class="zona" for="tArq">Solte o arquivo aqui ou toque para abrir<small>.xlsx, .csv, .tsv ou .txt · também dá para colar com Ctrl+V</small><input type="file" id="tArq" accept=".xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>'
+    + '<label class="zona" for="tArq">Solte o arquivo aqui ou toque para abrir<small>.xls, .xlsx, .csv, .tsv ou .txt · também dá para colar com Ctrl+V</small><input type="file" id="tArq" accept=".xls,.xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>'
     + (TAB.origem ? '<div class="sub">Tabela atual: <b>' + esc(TAB.origem) + "</b></div>" : "");
   if (TAB.abas && TAB.abas.length > 1) h += '<label class="campo" for="tAba">Aba do arquivo (começo pela que liga mais linhas a bairros)</label><select id="tAba">' + opcoes(TAB.abas.map((x, i) => { const s = TAB.resumo && TAB.resumo[i]; return x.nome + (x.oculta ? " (oculta)" : "") + (x.tabela.erro ? " · sem tabela" : s ? " · " + nf(s.ok) + " de " + nf(s.total) + " linhas no mapa" : ""); }), TAB.aba) + "</select>";
   h += '<label class="campo" for="tTexto">Ou cole a tabela (a primeira linha são os títulos)</label><textarea id="tTexto" rows="5" spellcheck="false" placeholder="Bairro;Famílias&#10;Centro;120&#10;Asa Branca;340">' + esc(TAB.texto) + "</textarea>"

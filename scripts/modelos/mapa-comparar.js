@@ -270,7 +270,7 @@ $("legenda").addEventListener("click", (e) => { const i = e.target.closest ? e.t
 // ---------------------------------------------------------------- link da vista
 function linkDaVista() {
   const p = [];
-  if (!DEST.ativo && metrica !== "meus" && metrica !== "razao") p.push("camada=" + metrica);       // a camada com a tabela do usuário nunca vai no link
+  if (!DEST.ativo && metrica !== "meus" && metrica !== "razao" && metrica !== "porhab") p.push("camada=" + metrica);       // a camada com a tabela do usuário nunca vai no link
   if (selecionado) p.push("bairro=" + selecionado.id);
   if (selecionado && COMP.b) p.push("comparar=" + COMP.b.id);
   if (vista) p.push("vista=" + vista);
@@ -289,7 +289,7 @@ function copiaAntiga(t) {
 function lerLinkDaVista() {
   let q; try { q = new URLSearchParams(String(location.hash).replace(/^#/, "")); } catch (e) { return; }
   const cam0 = q.get("camada"), b0 = q.get("bairro"), c0 = q.get("comparar"), v0 = parseInt(q.get("vista"), 10);
-  if (cam0 && Object.prototype.hasOwnProperty.call(METRICAS, cam0) && !["meus", "razao"].includes(cam0) && !DEST.ativo) mudarMetrica(cam0);   // só camada que existe (nada de "__proto__")
+  if (cam0 && Object.prototype.hasOwnProperty.call(METRICAS, cam0) && !["meus", "razao", "porhab"].includes(cam0) && !DEST.ativo) mudarMetrica(cam0);   // só camada que existe (nada de "__proto__")
   if (q.get("holo") === "1") ligarHolo(true);
   if (v0 > 0 && v0 < VISTAS.length) for (let i = 0; i < VISTAS.length && vista !== v0; i++) $("bVista").click();
   const a = b0 ? porId(b0) : null;
