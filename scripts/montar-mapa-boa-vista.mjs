@@ -305,6 +305,7 @@ export function fisicoPorBairro(geo, fis = MAPA_FISICO) {
 export const ORDENS_MARCA = '/*__ORDENS__*/';
 export const CENAS_MARCA = '/*__CENAS__*/';
 export const VIASROTA_MARCA = '/*__VIASROTA__*/';   // rota pelas vias principais (scripts/modelos/mapa-vias-rota.js)
+export const PAINEL_MARCA = '/*__PAINEL__*/';   // aba Painel: resumo, histograma, cruzamento de camadas e exportação (scripts/modelos/mapa-painel.js)
 export const ROTAS_MARCA = '/*__ROTAS__*/';   // painel Rotas (scripts/modelos/mapa-rotas.js; único trecho com rede, com plano B local)
 export const COMPARAR_MARCA = '/*__COMPARAR__*/';   // vizinhos, comparação entre dois bairros, distribuição na legenda e link da vista (scripts/modelos/mapa-comparar.js)
 const ORDENS_CSS = `  /* ---------- ordens em português ---------- */
@@ -346,7 +347,8 @@ export function montarHtml(base, gabarito) {
   const comComparar = comComparar0.includes(VIASROTA_MARCA) ? comComparar0.replace(VIASROTA_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-vias-rota.js'), 'utf8')) : comComparar0;
   const comCenas0 = comComparar.includes(CENAS_MARCA) ? comComparar.replace(CENAS_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-cenas.js'), 'utf8')) : comComparar;
   const comCenas = comCenas0.includes(ROTAS_MARCA) ? comCenas0.replace(ROTAS_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-rotas.js'), 'utf8')) : comCenas0;   // cenas e apresentação (scripts/modelos/mapa-cenas.js)
-  return comCenas.includes(ORDENS_MARCA) ? comCenas.replace(ORDENS_MARCA, () => codigoOrdens()) : comCenas;
+  const comPainel = comCenas.includes(PAINEL_MARCA) ? comCenas.replace(PAINEL_MARCA, () => readFileSync(join(AQUI, 'modelos', 'mapa-painel.js'), 'utf8')) : comCenas;
+  return comPainel.includes(ORDENS_MARCA) ? comPainel.replace(ORDENS_MARCA, () => codigoOrdens()) : comPainel;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
