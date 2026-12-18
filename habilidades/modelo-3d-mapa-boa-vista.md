@@ -11,8 +11,9 @@ texto: sim
 - Tabela do usuário: aba Dados. Cola ou abre .csv; acha a coluna do bairro, soma, média ou conta linhas; liga só pelo nome inteiro (lista o que não achou). Dados ficam só na página.
 - Ficha com a tabela: ao clicar no bairro, resumo, destaques contra a cidade (▲/▼) e uma caixa por coluna. Nome, CPF, NIS, telefone e endereço nunca aparecem; com menos de 5 registros os detalhes somem.
 - Leitura: altura exagerada, não é relevo. Mais lugares não é mais serviço: o mapa é incompleto, não é cadastro oficial. Cinza é sem registro, não zero. Endereço e telefone: diretório do Argo.
-- Atualizar: "npm run montar:mapa-boa-vista" (notas em scripts/modelos/mapa-boa-vista.dados.json).
+- Atualizar: "npm run montar:mapa-boa-vista".
 - Outra cidade: o arquivo se monta no Claude, anexando este mapa e pedindo "faça no estilo deste".
-- Mapa não leva dado de pessoa nem de família, só contagem por bairro. Nada de ponto de residência.
-- Português do Brasil. Número só o que a pessoa passou ou o arquivo traz; estimativa, marque.
-- Vias, rios e parques: botões em Ferramentas e camadas por bairro (km de via, % parque, % água, km de rio), do OpenStreetMap. Só vias de 3 classes: rua de bairro não aparece; sem valor não é zero.
+- Só contagem por bairro: nada de pessoa, família ou ponto de residência.
+- Português do Brasil. Número só o que o arquivo traz; estimativa, marque.
+- Vias, rios e parques: botões em Ferramentas e camadas por bairro (OpenStreetMap). Só 3 classes de via; sem valor não é zero.
+- Aba Painel: resume a camada (mediana, extremos, histograma que acende a faixa no mapa, cruzamento de duas camadas). Correlação entre bairros não é causa.
