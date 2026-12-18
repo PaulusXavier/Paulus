@@ -1312,6 +1312,8 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
       '.pa-today{border:1px solid var(--ln);background:#03111a;padding:8px 10px;margin-bottom:8px;border-radius:3px}',
       '.pa-tag{display:inline-block;font:700 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#03111a;background:var(--c);padding:1px 7px;border-radius:2px;margin-bottom:5px}',
       '.pa-line{display:flex;gap:7px;align-items:baseline;margin:2px 0}.pa-line i{width:7px;height:7px;border-radius:50%;background:var(--cat,var(--c));flex:none;transform:translateY(-1px)}.pa-line time{font:600 11px var(--mono);color:var(--c2);flex:none}.pa-line span{overflow-wrap:anywhere}',
+      '.pa-mv{width:100%;margin:2px 0 8px;font-size:12px}.pa-atr span{color:#ffb3ab}.pa-line:has(.pa-ck){align-items:center}.pa-line{position:relative}.pa-ck{margin-left:auto;flex:none;min-width:34px;min-height:34px;border:1px solid var(--ln2);background:transparent;color:var(--fac);border-radius:50%;font:700 14px var(--mono);cursor:pointer}.pa-ck:hover,.pa-ck:focus-visible{background:#37e6ff22;outline:2px solid #37e6ff88}',
+      '.pa-extra{display:flex;gap:8px;align-items:flex-start}.pa-extra .pa-tag{margin-top:1px}.pa-chip.late{border-color:#ff6b5e88;color:#ffb3ab}',
       '.pa-chip{display:inline-block;font:600 10px var(--mono);padding:1px 7px;border:1px solid var(--ln2);border-radius:999px;color:var(--fac);margin:0 4px 4px 0}.pa-chip.md{color:var(--mds)}',
       '.pa-muted{color:var(--mut);font-size:12px}',
       '.pa-prog{display:flex;align-items:center;gap:8px;margin-top:6px;font:600 10px var(--mono);color:var(--mut)}.pa-prog span{flex:1;height:4px;background:#37e6ff22;border-radius:2px;overflow:hidden}.pa-prog i{display:block;height:100%;background:var(--pag)}',
@@ -1344,6 +1346,30 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
       '.pa-day{min-height:58px}.pa-late{min-height:48px;align-items:center}',
       'body.claro .pa-top{background:#fff}',
       '}',
+      /* ---- acabamento do cartão de abertura (v0.94.0): cantos suaves, brilho, entrada em sequência, estados de toque ---- */
+      '#pa-saudacao .pa-box{background:radial-gradient(120% 60% at 50% 0,#0b3548 0,#05202e 38%,#02090f 100%);border-color:#37e6ff66;box-shadow:0 0 0 1px #37e6ff14 inset,0 0 46px #37e6ff1f inset,0 22px 70px #000b}',
+      '#pa-saudacao .pa-pill{display:inline-flex;align-items:center;gap:7px}#pa-saudacao .pa-pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--pag);box-shadow:0 0 8px var(--pag);animation:paPulse 2.2s infinite}',
+      '#pa-saudacao .pa-x{transition:background .15s,transform .15s}#pa-saudacao .pa-x:hover{background:#37e6ff22}#pa-saudacao .pa-x:active{transform:scale(.92)}',
+      '#pa-saudacao .pa-clock{filter:drop-shadow(0 0 14px #37e6ff40)}',
+      '#pa-saudacao .pa-title{font-size:21px;line-height:1.2;background:linear-gradient(90deg,#8ff4ff,#d6f7ff 50%,#8ff4ff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;text-wrap:balance}',
+      '#pa-saudacao .pa-intro{max-width:34ch;margin-left:auto;margin-right:auto;line-height:1.5;text-wrap:pretty}',
+      '#pa-saudacao .pa-strip{gap:5px}#pa-saudacao .pa-day{border-radius:10px;transition:transform .12s,border-color .15s,background .15s}#pa-saudacao .pa-day:hover{border-color:var(--ln2);background:#0a2431}#pa-saudacao .pa-day:active{transform:scale(.95)}',
+      '#pa-saudacao .pa-day.is-today{background:linear-gradient(180deg,#0f3a4d,#0a2431);box-shadow:0 0 0 1px var(--c) inset,0 0 14px #37e6ff55}',
+      '#pa-saudacao .pa-today,#pa-saudacao .pa-sync{border-radius:10px;background:linear-gradient(180deg,#041722,#03111a)}',
+      '#pa-saudacao .pa-today{position:relative;padding-left:13px}#pa-saudacao .pa-today::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--c);box-shadow:0 0 8px var(--c)}',
+      '#pa-saudacao .pa-extra::before{background:var(--mds);box-shadow:0 0 8px var(--mds)}',
+      '#pa-saudacao .pa-tag{border-radius:999px;padding:1px 9px}',
+      '#pa-saudacao .pa-line{padding:3px 0;border-radius:6px}#pa-saudacao .pa-line+.pa-line{border-top:1px dashed #37e6ff1f}',
+      '#pa-saudacao .pa-atr{padding:4px 6px;margin:3px 0;border:1px solid #ff6b5e33;background:#ff6b5e0d;border-radius:8px}#pa-saudacao .pa-atr+.pa-atr{border-top:1px solid #ff6b5e33}',
+      '#pa-saudacao .pa-ck{color:var(--c);transition:background .15s,color .15s,border-color .15s,transform .12s}#pa-saudacao .pa-ck:hover,#pa-saudacao .pa-ck:focus-visible{background:#6ee7a822;border-color:var(--pag);color:var(--pag);outline:0}#pa-saudacao .pa-ck:active{transform:scale(.88);background:var(--pag);color:#03111a}',
+      '#pa-saudacao .pa-late{border-radius:10px;transition:background .15s}#pa-saudacao .pa-late:hover{background:#ff6b5e24}#pa-saudacao .pa-late span:first-child{font-weight:700}',
+      '#pa-saudacao .pa-prog span{height:6px;border-radius:3px}#pa-saudacao .pa-prog i{background:linear-gradient(90deg,#3fcf8e,var(--pag));transition:width .4s ease}',
+      '#pa-saudacao .pa-btn{border-radius:10px;transition:transform .12s,border-color .15s,box-shadow .15s}#pa-saudacao .pa-btn:active{transform:scale(.97)}',
+      '#pa-saudacao .pa-btn.primary{box-shadow:0 6px 18px #37e6ff33}#pa-saudacao .pa-btn.primary:hover{box-shadow:0 8px 24px #37e6ff55}',
+      '#pa-saudacao .pa-sync{transition:border-color .2s}#pa-saudacao .pa-sync[data-s=ok]{border-color:#6ee7a855}#pa-saudacao .pa-sync[data-s=error],#pa-saudacao .pa-sync[data-s=slow]{border-color:#ff6b5e66}',
+      '#pa-saudacao.on .pa-in>*{animation:paIn .42s cubic-bezier(.2,.8,.2,1) backwards}#pa-saudacao.on .pa-in>:nth-child(2){animation-delay:.05s}#pa-saudacao.on .pa-in>:nth-child(3){animation-delay:.09s}#pa-saudacao.on .pa-in>:nth-child(4){animation-delay:.13s}#pa-saudacao.on .pa-in>:nth-child(5){animation-delay:.18s}#pa-saudacao.on .pa-in>:nth-child(6){animation-delay:.23s}#pa-saudacao.on .pa-in>:nth-child(7){animation-delay:.28s}#pa-saudacao.on .pa-in>:nth-child(8){animation-delay:.33s}',
+      '@keyframes paIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){#pa-saudacao.on .pa-in>*,#pa-saudacao .pa-pill::before{animation:none}#pa-saudacao *{transition:none!important}}',
+      'body.claro #pa-saudacao .pa-box{background:linear-gradient(180deg,#f4fbfd,#fff);box-shadow:0 22px 60px #0b2a3555,0 0 0 1px #0b7a9155}body.claro #pa-saudacao .pa-title{background:none;-webkit-text-fill-color:currentColor;color:#0b5f75}body.claro #pa-saudacao .pa-today,body.claro #pa-saudacao .pa-sync{background:#f1f8fb}body.claro #pa-saudacao .pa-atr{background:#fff1ef}body.claro #pa-saudacao .pa-clock{filter:none}',
       '@media(max-width:560px) and (max-height:640px){.pa-clock{display:none}}',
       '@media(max-width:700px){html #pa-toast{top:calc(10px + env(safe-area-inset-top));bottom:auto;left:10px;right:10px;transform:none;max-width:none;padding:13px 15px;font-size:14px;border-radius:12px;animation:paDrop .25s ease-out}@keyframes paDrop{from{transform:translateY(-18px);opacity:0}to{transform:none;opacity:1}}}',
       '#pa-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:130;max-width:min(92vw,420px);display:flex;flex-direction:column;gap:2px;text-align:left;padding:10px 14px;border:1px solid #37e6ff;background:#031722f5;color:#d6f7ff;font:13px/1.35 "Bahnschrift","Segoe UI",system-ui,sans-serif;cursor:pointer;box-shadow:0 0 24px #37e6ff55;border-radius:4px}#pa-toast[hidden]{display:none}#pa-toast b{color:#8ff4ff}#pa-toast span{white-space:pre-line;color:#9fd3df}'
@@ -1729,7 +1755,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
   }
 
   /* ---------- cartão de abertura (igual ao do Argo: relógio, resumo da semana, estado da sincronização) ---------- */
-  var gShownAt = 0, gSlow = 0, gClock = 0, gFocus = null;
+  var gShownAt = 0, gSlow = 0, gClock = 0, gFocus = null, gFirst = false;
   function mutedToday() { return lsGet(MUDO) === key(new Date()); }
   function lateCount() { return lateList().length; }
   function weekSummary() {
@@ -1794,13 +1820,18 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     var lines = '';
     if (td.o) lines += '<span class="pa-chip">' + esc(officialName(td.k)) + '</span>';
     td.md.slice(0, 2).forEach(function (it) { lines += '<span class="pa-chip md">' + esc(mdsCat(it) + ': ' + mdsText(it)) + '</span>'; });
-    order(td.open).slice(0, 4).forEach(function (i) { var e = td.open[i], c = cleanCat(e.cat); lines += '<div class="pa-line"' + (c ? ' style="--cat:' + CATS[c].color + '"' : '') + '><i></i>' + (cleanTime(e.time) ? '<time>' + esc(e.time) + '</time>' : '') + '<span>' + esc(e.text) + '</span></div>'; });
+    order(td.open).slice(0, 4).forEach(function (i) { var e = td.open[i], c = cleanCat(e.cat); var ri = rows(td.k).indexOf(e); lines += '<div class="pa-line"' + (c ? ' style="--cat:' + CATS[c].color + '"' : '') + '><i></i>' + (cleanTime(e.time) ? '<time>' + esc(e.time) + '</time>' : '') + '<span>' + esc(e.text) + '</span>' + (ri >= 0 && state.key ? '<button type="button" class="pa-ck" data-ck="' + ri + '" aria-label="Concluir: ' + esc(e.text) + '" title="Concluir">✓</button>' : '') + '</div>'; });
     if (td.open.length > 4) lines += '<div class="pa-muted">+ ' + (td.open.length - 4) + ' na agenda</div>';
     var all = td.open.length + td.done;
     if (all) lines += '<div class="pa-prog" role="img" aria-label="' + td.done + ' de ' + all + ' concluídas"><span><i style="width:' + Math.round(td.done / all * 100) + '%"></i></span>' + td.done + ' de ' + all + '</div>';
     if (!state.key) lines += '<div class="pa-muted">As anotações estão trancadas; só as datas oficiais aparecem.</div>';
     h += '<div class="pa-today"><span class="pa-tag">Hoje</span>' + (lines || '<div class="pa-muted">nada marcado</div>') + '</div>';
     if (s.late) h += '<button type="button" class="pa-late" data-late><span>⚠ ' + s.late + (s.late === 1 ? ' anotação atrasada' : ' anotações atrasadas') + '</span><span>Ver pendências ›</span></button>';
+    if (s.late && state.key) {
+      var ll = lateList().slice(0, 3);
+      h += ll.map(function (o) { return '<div class="pa-line pa-atr"><i style="background:#ff6b5e"></i><time>' + esc(dlabel(day(o.k))) + '</time><span>' + esc(o.e.text) + '</span><button type="button" class="pa-ck" data-ckl="' + o.k + '|' + o.i + '" aria-label="Concluir atrasada: ' + esc(o.e.text) + '" title="Concluir">✓</button></div>'; }).join('');
+      h += '<button type="button" class="pa-btn pa-mv" data-late-move>' + (s.late > 3 ? '+ ' + (s.late - 3) + ' atrasadas · ' : '') + 'Mover atrasadas para hoje</button>';
+    }
     var rest = s.days.filter(function (d) { return d.k > tk && (d.open.length || d.o || d.md.length); });
     if (rest.length) {
       h += '<div class="pa-lbl">Próximos dias</div><ul class="pa-list">' + rest.slice(0, 4).map(function (d) {
@@ -1817,9 +1848,57 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     }
     return h;
   }
+  // Contas (aba Despesas) que vencem hoje/amanhã ou já passaram e o tempo do dia, para o cartão de abertura. Sem valores; tudo opcional (sem Despesas ou sem previsão, some).
+  function contasCartao() {
+    try {
+      var DP = window.PaulusDespesas; if (!DP || !DP.proximosDias || !DP.estado) return null;
+      var hoje = new Date(), e = DP.estado(), breve = DP.proximosDias(e, hoje, 2).itens, atras = DP.atrasadasGeral ? DP.atrasadasGeral(e, hoje).length : 0;
+      if (!breve.length && !atras) return null;
+      return { breve: breve.map(function (x) { return { nome: x.conta.nome, falta: x.falta }; }), atras: atras };
+    } catch (_) { return null; }
+  }
+  function tempoCartao() {
+    try { var C = window.PaulusClima; if (!C || !C.atual) return ''; var a = C.atual(); return a && a.dados && C.resumo ? C.resumo(a.dados, a.nome) : ''; } catch (_) { return ''; }
+  }
+  function lembretesHoje() {                                                                                   // lembretes do chat ("me lembre às 15h de ...") ainda por vir hoje
+    try {
+      var L = window.PaulusLembretes; if (!L || !L.pendentes) return [];
+      var n = new Date(), fim = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1).getTime();
+      return L.pendentes().filter(function (l) { return l.quando > n.getTime() && l.quando < fim; }).sort(function (a, b) { return a.quando - b.quando; }).slice(0, 3)
+        .map(function (l) { var d = new Date(l.quando); return { hora: pad(d.getHours()) + ':' + pad(d.getMinutes()), texto: String(l.texto || '') }; });
+    } catch (_) { return []; }
+  }
+  function extrasHtml() {
+    var h = '', c = contasCartao(), t = tempoCartao();
+    if (c) {
+      var l = c.breve.map(function (x) { return '<span class="pa-chip md">' + esc(x.nome) + ' · ' + (x.falta === 0 ? 'vence hoje' : 'vence amanhã') + '</span>'; }).join(' ');
+      if (c.atras) l += (l ? ' ' : '') + '<span class="pa-chip late">' + c.atras + (c.atras === 1 ? ' conta em atraso' : ' contas em atraso') + '</span>';
+      h += '<div class="pa-today pa-extra"><span class="pa-tag">Contas</span><div>' + l + '</div></div>';
+    }
+    var lb = lembretesHoje();
+    if (lb.length) h += '<div class="pa-today pa-extra"><span class="pa-tag">Lembretes</span><div>' + lb.map(function (l) { return '<span class="pa-chip md">' + esc(l.hora + ' · ' + (l.texto.length > 40 ? l.texto.slice(0, 39) + '…' : l.texto)) + '</span>'; }).join(' ') + '</div></div>';
+    if (t) h += '<div class="pa-today pa-extra"><span class="pa-tag">Tempo</span><div class="pa-muted">' + esc(t) + '</div></div>';
+    return h;
+  }
+  // Frase de abertura: na primeira vez apresenta o painel; depois diz o que pede atenção agora.
+  function introTexto(first) {
+    if (first) return 'Sou seu painel de apoio: a agenda da semana, as anotações sincronizadas com o Argo e os avisos nos horários que você marcar — tudo cifrado no aparelho.';
+    if (!state.key) return 'A agenda está trancada: desbloqueie para ver suas anotações.';
+    var s = weekSummary(), td = s.days.filter(function (d) { return d.isToday; })[0], c = contasCartao(), p = [];
+    var agora = pad(new Date().getHours()) + ':' + pad(new Date().getMinutes());
+    var prox = td.open.filter(function (e) { return cleanTime(e.time) && e.time >= agora; }).sort(function (a, b) { return a.time < b.time ? -1 : 1; })[0];
+    if (prox) p.push('próxima às ' + prox.time + ': ' + (prox.text.length > 30 ? prox.text.slice(0, 29) + '…' : prox.text));
+    if (td.open.length) p.push(td.open.length + (td.open.length === 1 ? ' anotação aberta hoje' : ' anotações abertas hoje'));
+    if (s.late) p.push(s.late + (s.late === 1 ? ' atrasada' : ' atrasadas'));
+    if (c && c.breve.length) p.push(c.breve.length + (c.breve.length === 1 ? ' conta vence' : ' contas vencem') + ' até amanhã');
+    if (!p.length) return 'Nada pendente para hoje. Bom trabalho!';
+    return p.join(' · ') + '.';
+  }
   function refreshGreeting() {
     var o = document.getElementById('pa-saudacao'); if (!o || !o.classList.contains('on')) return;
     var w = o.querySelector('[data-g-week]'); if (w) w.innerHTML = weekHtml();
+    var ex = o.querySelector('[data-g-extra]'); if (ex) ex.innerHTML = extrasHtml();
+    var it = o.querySelector('[data-g-intro]'); if (it && !gFirst) it.textContent = introTexto(false);
     var si = syncInfo(), row = o.querySelector('[data-g-sync]'); row.dataset.s = si.k; row.querySelector('.tx').textContent = si.t;
     o.querySelector('[data-g-yes]').textContent = !state.key ? 'Desbloquear agenda' : state.code ? 'Ver agenda e sincronização' : 'Configurar sincronização';
   }
@@ -1831,10 +1910,10 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     if (gFocus && gFocus.focus) { try { gFocus.focus(); } catch (_) { /* sem foco */ } }
   }
   function greeting() {
-    var first = !introSeen();
+    var first = !introSeen(); gFirst = first;
     var o = overlay('pa-saudacao', '<div class="pa-box" tabindex="-1"><div class="pa-top" data-grab><div class="pa-grab" aria-hidden="true"><i></i></div><div class="pa-head"><span class="pa-pill">🔔 Notificação</span><button type="button" class="pa-x" data-g-x aria-label="Fechar notificação">✕</button></div></div>' +
       '<div class="pa-in">' + clockSvg() + '<p class="pa-date" data-g-date></p><h2 class="pa-title" data-g-title></h2><p class="pa-intro" data-g-intro></p>' +
-      '<div data-g-week></div>' +
+      '<div data-g-week></div><div data-g-extra></div>' +
       '<div class="pa-sync" data-g-sync data-s="none" role="status" aria-live="polite"><span class="d" aria-hidden="true"></span><span class="tx"></span><button type="button" class="pa-btn pa-retry" data-g-retry>Tentar de novo</button></div>' +
       '<div class="pa-btns"><button type="button" class="pa-btn primary" data-g-yes>Ver agenda e sincronização</button>' +
       '<div class="pa-pair"><button type="button" class="pa-btn" data-g-note>＋ Anotar para hoje</button><button type="button" class="pa-btn" data-g-av>Avisos…</button></div>' +
@@ -1844,7 +1923,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     var d = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
     g('[data-g-date]').textContent = d.charAt(0).toUpperCase() + d.slice(1);
     g('[data-g-title]').textContent = headline();
-    g('[data-g-intro]').textContent = first ? 'Sou seu painel de apoio: a agenda da semana, as anotações sincronizadas com o Argo e os avisos nos horários que você marcar — tudo cifrado no aparelho.' : 'Aqui está o resumo antes de começar.';
+    g('[data-g-intro]').textContent = introTexto(first);
     if (first) lsSet(VISTO, '1');
     gFocus = document.activeElement;
     gShownAt = Date.now(); o.classList.add('on'); refreshGreeting();
@@ -1855,6 +1934,11 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     g('[data-g-x]').onclick = g('[data-g-no]').onclick = dismissGreeting;
     o.onclick = function (e) {
       if (e.target === o) { dismissGreeting(); return; }
+      var ckl = e.target.closest('[data-ckl]'), mv = e.target.closest('[data-late-move]');
+      if (ckl) { var pp = ckl.dataset.ckl.split('|'); toggleDone(pp[0], parseInt(pp[1], 10), true); setTimeout(refreshGreeting, 60); return; }
+      if (mv) { rescheduleLate(); setTimeout(refreshGreeting, 120); return; }
+      var ck = e.target.closest('[data-ck]');
+      if (ck) { toggleDone(key(new Date()), parseInt(ck.dataset.ck, 10), true); setTimeout(refreshGreeting, 60); return; }
       var late = e.target.closest('[data-late]'), dia = e.target.closest('[data-d]');
       if (late) { dismissGreeting(); tab = 'pending'; open(true); }
       else if (dia) { var k = dia.dataset.d; dismissGreeting(); open(true); if (state.key) goto(day(k)); }
@@ -1922,7 +2006,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
   window.PaulusAgenda = {
     abrir: open, init: init, avisosMudaram: pushSync, saudacao: greeting, avisos: openAvisos, dias: allDays, irPara: goTo,
     // Ganchos para teste e para o resto do Paulus (somente leitura).
-    _teste: { MAX_TEXTO: MAX_TEXTO, checkAlerts: checkAlerts, dueAlerts: dueAlerts, applyAction: applyAction, quickSet: quickSet, snoozed: snoozed, snoozeSet: snoozeSet, alertId: alertId, weekSummary: weekSummary, dailyText: dailyText, eveText: eveText, inQuiet: inQuiet, pushItens: pushItens, pushAjusta: pushAjusta, notify: notify, prefs: function () { return prefs; }, derive: derive, enc: enc, dec: dec, parseQuick: parseQuick, relDay: relDay, addDays: addDays, dotsHtml: dotsHtml, progressHtml: progressHtml, groupedHtml: groupedHtml, planMove: planMove, cellHtml: cellHtml, setView: function (v) { Object.assign(view, v); }, setDays: function (d) { state.days = d; }, days: function () { return state.days; }, computeYear: computeYear, easter: easter, setKey: function (k) { state.key = k; } },
+    _teste: { introTexto: introTexto, extrasHtml: extrasHtml, MAX_TEXTO: MAX_TEXTO, checkAlerts: checkAlerts, dueAlerts: dueAlerts, applyAction: applyAction, quickSet: quickSet, snoozed: snoozed, snoozeSet: snoozeSet, alertId: alertId, weekSummary: weekSummary, dailyText: dailyText, eveText: eveText, inQuiet: inQuiet, pushItens: pushItens, pushAjusta: pushAjusta, notify: notify, prefs: function () { return prefs; }, derive: derive, enc: enc, dec: dec, parseQuick: parseQuick, relDay: relDay, addDays: addDays, dotsHtml: dotsHtml, progressHtml: progressHtml, groupedHtml: groupedHtml, planMove: planMove, cellHtml: cellHtml, setView: function (v) { Object.assign(view, v); }, setDays: function (d) { state.days = d; }, days: function () { return state.days; }, computeYear: computeYear, easter: easter, setKey: function (k) { state.key = k; } },
     pendencias: function (k) { return rows(k || key(new Date())).filter(function (e) { return !e.done; }).map(function (e) { return { texto: e.text, hora: e.time || '', tipo: e.cat || '' }; }); }
   };
 })();
