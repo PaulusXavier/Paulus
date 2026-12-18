@@ -226,3 +226,30 @@ test('agenda: anotações concluídas aparecem sempre (calendário e aba Próxim
   assert.match(fonte, /view\.hideDone = false;/, 'ao abrir, nada fica escondido por escolha antiga salva');
   assert.ok(!/tab === 'next' && \(k < t \|\| e\.done\)/.test(fonte), 'aba Próximos não descarta concluídas');
 });
+
+test('cartão de abertura: apresentação na 1ª vez, aviso de agenda trancada, contas e tempo do dia', () => {
+  assert.match(T.introTexto(true), /painel de apoio/);
+  assert.match(T.introTexto(false), /trancada/);                                           // sem a senha, não mostra anotações
+  assert.equal(T.extrasHtml(), '');                                                         // sem Despesas nem Clima: some
+  win.PaulusDespesas = {
+    estado: () => ({}),
+    proximosDias: () => ({ itens: [{ conta: { nome: 'Energia' }, falta: 0 }, { conta: { nome: 'Aluguel <b>' }, falta: 1 }] }),
+    atrasadasGeral: () => [1, 2]
+  };
+  win.PaulusClima = { atual: () => ({ nome: 'Boa Vista', dados: {} }), resumo: (d, l) => l + ': 31°, céu limpo.' };
+  const h = T.extrasHtml();
+  assert.match(h, /Energia · vence hoje/); assert.match(h, /vence amanhã/); assert.match(h, /2 contas em atraso/);
+  assert.match(h, /Boa Vista: 31°, céu limpo\./);
+  assert.ok(!h.includes('<b>'));                                                            // nome da conta escapado
+  delete win.PaulusDespesas; delete win.PaulusClima;
+});
+
+test('cartão de abertura: lembretes do chat que ainda vão tocar hoje aparecem, os de outro dia não', () => {
+  const n = new Date(), em = (min) => n.getTime() + min * 60000, fimDia = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1).getTime();
+  const dentro = Math.min(em(1), fimDia - 1000);
+  win.PaulusLembretes = { pendentes: () => [{ quando: dentro, texto: 'Ligar para o CRAS <i>' }, { quando: em(3 * 1440), texto: 'Outro dia' }, { quando: em(-30), texto: 'Já passou' }] };
+  const h = T.extrasHtml();
+  if (dentro > n.getTime()) { assert.match(h, /Lembretes/); assert.match(h, /Ligar para o CRAS/); assert.ok(!h.includes('<i>')); }
+  assert.ok(!h.includes('Outro dia') && !h.includes('Já passou'));
+  delete win.PaulusLembretes;
+});
