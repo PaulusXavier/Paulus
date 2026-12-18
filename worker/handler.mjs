@@ -8,7 +8,8 @@
 //   MODELO           opcional. Padrão: @cf/meta/llama-3.3-70b-instruct-fp8-fast
 //   MODELO_RESERVA   opcional. Padrão: @cf/meta/llama-3.1-8b-instruct. Usado se o MODELO falhar (ex.: capacidade temporária). Com a cota gratuita do dia esgotada ele NÃO é tentado (mesma franquia): o Worker responde 503 { cota, renova } e o app usa a base de normas.
 //   MODELO_INTERPRETE opcional. Modelo do passo de interpretação (padrão: o mesmo MODELO).
-//   MODELO_RACIOCINIO opcional. Modelo do passo que monta o esqueleto de análise de perguntas de análise (padrão: o mesmo MODELO). RACIOCINIO="desligado" pula o passo (poupa cota).
+//   MODELO_RACIOCINIO opcional. Modelo dos passos que só raciocinam (esqueleto de análise, auditoria, resolução de matemática e lógica). Padrão: @cf/openai/gpt-oss-120b, com o MODELO e o MODELO_RESERVA como reservas.
+//   MODELO_CONFERENCIA opcional. Segundo caminho da conferência de matemática e lógica (padrão: @cf/openai/gpt-oss-20b). RESOLUCAO="desligado" volta à passada única; CONFERENCIA_RESOLUCAO="desligado" faz um caderno só. RACIOCINIO="desligado" pula o passo (poupa cota).
 //   COTA_CF_CONTA / COTA_CF_TOKEN  opcionais (segredos). Ligam a rota /cota ao consumo do dia (worker/cota.mjs). COTA_NEURONS muda a franquia (padrão 10000).
 //   IA_EXTERNA_URL / IA_EXTERNA_MODELO / IA_EXTERNA_CHAVE  opcionais. IA de reserva de outro provedor (API compatível com OpenAI), usada só depois que a cota da Cloudflare recusa (worker/reserva-externa.mjs).
 //                    A chave é segredo. Nunca recebe foto, PDF escaneado, documento anexado nem conversa sobre suicídio. IA_EXTERNA="desligado" desliga.
@@ -63,6 +64,7 @@ import { sanearContextoMapa, montarMensagensMapa, lerRespostaMapa } from './mapa
 import { pareceProblemaDeCalculo, temNumeroPorExtenso } from '../shared/calculo.mjs';
 import { contasDoPedido, contasDeProva } from '../shared/calculo-mais.mjs';
 import { pedeAnalise, montarMensagensRaciocinio, lerRaciocinio, raciocinioComoTexto, buscaDoRaciocinio, completarAchados, conferirRaciocinio, calibrarSeguranca, exigirRespostaDireta, revisarRaciocinio, tipoDeAnalise, disseSemAnalise, montarMensagensReformatar, limparPensamento, precisaAuditoria, montarMensagensAuditoria, lerAuditoria, aplicarAuditoria } from './raciocinar.mjs';
+import { resolverConferindo, pedidoDeLogica, contarQuestoes, tetoDeTokens } from './resolver.mjs';
 import { tratarVoz } from './voz.mjs';
 import { externaLigada, chamarExterna, conversaSensivel } from './reserva-externa.mjs';
 import { consultarCota, ehErroDeCota, marcarCotaEsgotada, cotaMarcadaEsgotada, corpoCotaEsgotada } from './cota.mjs';
@@ -75,6 +77,20 @@ import { tratarVozIA } from './voz-ia.mjs';
 // o pequeno assume sozinho.
 const MODELO_PADRAO = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const MODELO_RESERVA_PADRAO = '@cf/meta/llama-3.1-8b-instruct';
+// Passos que SÓ raciocinam (esqueleto de análise, auditoria, resolução de matemática e lógica): modelo de raciocínio. O gpt-oss-120b pensa antes de responder
+// e custa menos por token de saída que o Llama 70B. A conferência usa o gpt-oss-20b, de outra família de erro e mais barato. Se o modelo falhar ou devolver
+// vazio, a cadeia de chamarIA cai no MODELO (70B) e só depois no reserva pequeno. MODELO_RACIOCINIO e MODELO_CONFERENCIA no wrangler.toml trocam (ou voltam
+// ao Llama). A resposta final continua no MODELO.
+const MODELO_RACIOCINIO_PADRAO = '@cf/openai/gpt-oss-120b';
+const MODELO_CONFERENCIA_PADRAO = '@cf/openai/gpt-oss-20b';
+function modeloDePensar(env) { return env.MODELO_RACIOCINIO || MODELO_RACIOCINIO_PADRAO; }
+function modeloDeConferencia(env) { return env.MODELO_CONFERENCIA || MODELO_CONFERENCIA_PADRAO; }
+// Ajuste de um passo de raciocínio: o modelo de pensar, o 70B como primeira reserva, o pequeno como última, e mais teto (o pensamento gasta tokens antes do texto).
+function ajusteDePensar(env, ajuste) {
+  const a = ajuste || {};
+  const modelo = a.modelo || modeloDePensar(env);
+  return Object.assign({}, a, { modelo: modelo, reserva: a.reserva || env.MODELO || MODELO_PADRAO, ultima: env.MODELO_RESERVA || MODELO_RESERVA_PADRAO, max_tokens: tetoDeTokens(modelo, a.max_tokens) });
+}
 const MAX_PERGUNTA = 1200;
 const MAX_CORPO = 64000;
 // Cada pergunta usa até 2 chamadas (interpretar + responder), por isso o limite é o dobro do antigo.
@@ -282,26 +298,25 @@ async function chamarIA(env, mensagens, stream, extra) {
   const ajuste = extra || {};
   const { principal, reserva } = resolverModelos(env, ajuste);
   const params = parametrosDaIA(mensagens, ajuste, stream);
-  // Cota do dia já esgotada (marcada há pouco): nem tenta. Os dois modelos gastam da mesma franquia, então falhariam igual e a pessoa esperaria à toa.
+  // Cota do dia já esgotada (marcada há pouco): nem tenta. Os modelos gastam da mesma franquia, então falhariam igual e a pessoa esperaria à toa.
   if (cotaMarcadaEsgotada()) { const e = new Error('4006: daily free allocation used up'); e.code = 4006; return viaExterna(env, mensagens, stream, ajuste, e); }
-  let saida;
-  try {
-    saida = await env.AI.run(principal, params, OPCOES_IA);
-  } catch (e) {
-    // Cota acabou: o modelo reserva usa a mesma franquia e também falharia; o erro sobe para virar a resposta de cota esgotada.
-    if (ehErroDeCota(e)) { marcarCotaEsgotada(); return viaExterna(env, mensagens, stream, ajuste, e); }
-    if (reserva === principal) throw e;
+  // Cadeia: principal, reserva e (só nos passos de raciocínio) uma última. A seguinte assume se a anterior falhar OU devolver texto vazio.
+  const cadeia = [principal];
+  [reserva, ajuste.ultima].forEach(function (m) { if (m && cadeia.indexOf(m) < 0) cadeia.push(m); });
+  let ultimaSaida = null, ultimoErro = null;
+  for (let i = 0; i < cadeia.length; i++) {
     try {
-      return await env.AI.run(reserva, params, OPCOES_IA);
-    } catch (e2) {
-      if (ehErroDeCota(e2)) { marcarCotaEsgotada(); return viaExterna(env, mensagens, stream, ajuste, e2); }
-      throw e2;
+      const saida = await env.AI.run(cadeia[i], params, OPCOES_IA);
+      if (stream || extrairTexto(saida) || i === cadeia.length - 1) return saida;
+      ultimaSaida = saida;
+    } catch (e) {
+      // Cota acabou: os outros modelos usam a mesma franquia e também falhariam; o erro sobe para virar a resposta de cota esgotada.
+      if (ehErroDeCota(e)) { marcarCotaEsgotada(); return viaExterna(env, mensagens, stream, ajuste, e); }
+      ultimoErro = e;
     }
   }
-  if (!stream && !extrairTexto(saida) && reserva !== principal) {
-    try { return await env.AI.run(reserva, params, OPCOES_IA); } catch (e) { return saida; }
-  }
-  return saida;
+  if (ultimaSaida) return ultimaSaida;
+  throw ultimoErro || new Error('sem resposta da IA');
 }
 
 // A conversa vem falando do próprio Paulus? Olha a pergunta-raiz (pula "oi", "mais curto" e os seguimentos em cadeia):
@@ -719,7 +734,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
     // Cota do dia esgotada (marcada há pouco): não monta busca, raciocínio nem prompt para uma chamada que vai falhar. O navegador responde com a base de normas.
     if (cotaMarcadaEsgotada() && !externaPossivel(env)) return json(corpoCotaEsgotada(), 503);
 
-    let comMatematica = false, idiomaExtra = '', leitura = '', raciocinio = '', tipoAnalise = '', achados = [], fontes = [], habilidades = [], tema = false, sobreSi = false, partesDaMsg = [], voce = '', mensagens, pref = null, calculos = null, quantitativo = false, textosDaPessoa = [];
+    let comMatematica = false, comLogica = false, resolucao = '', idiomaExtra = '', leitura = '', raciocinio = '', tipoAnalise = '', achados = [], fontes = [], habilidades = [], tema = false, sobreSi = false, partesDaMsg = [], voce = '', mensagens, pref = null, calculos = null, quantitativo = false, textosDaPessoa = [];
     if (modo === 'saudacao') {
       // Só cumprimento: prompt mínimo, sem busca de norma e no modelo pequeno (o grande fica de reserva). Poupa a cota gratuita.
       mensagens = montarMensagensSaudacao({ app: app, historico: hist, pergunta: pergunta, idioma: idiomaDoPedido(pergunta, hist).resposta });
@@ -830,14 +845,34 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
         }
         if ((!calculos || (!calculos.itens.length && !calculos.faltas.length)) && diretas) calculos = calculosDiretos(diretas);
       }
+      // Matemática e lógica na IA: resolução em dois tempos (worker/resolver.mjs). Dois cadernos independentes, em modelos de raciocínio, por caminhos diferentes;
+      // o programa compara as respostas e, se divergirem, uma terceira conferência vota. A resposta final só redige o caderno conferido. Só na pergunta nova
+      // (seguimento e ajuste não trazem o enunciado), fora de prova inteira (3 questões ou mais estourariam a cota do dia) e com a cota ainda de pé.
+      // Questão de lógica também impede o esqueleto de análise do SUAS (um enigma longo parecia "caso" só pelo tamanho). RESOLUCAO="desligado" volta à passada única.
+      comLogica = !tema && !sobreSi && !comMatematica && modo === 'normal' && !(calculos && calculos.itens && calculos.itens.length) &&
+        pedidoDeLogica(String(pergunta || '') + ' ' + (imagemLida ? imagemLida.texto : ''));
+      if ((comMatematica || comLogica) && modo === 'normal' && String(env.RESOLUCAO || '').toLowerCase() !== 'desligado' && !cotaMarcadaEsgotada()) {
+        const enunciado = (String(pergunta || '') + (imagemLida && imagemLida.texto ? '\n' + imagemLida.texto : '')).trim();
+        if (contarQuestoes(enunciado) < 3) {
+          try {
+            const r = await resolverConferindo({
+              tipo: comLogica ? 'logica' : 'matematica', enunciado: enunciado, calculos: calculos,
+              conferir: String(env.CONFERENCIA_RESOLUCAO || '').toLowerCase() !== 'desligado',
+              modeloA: modeloDePensar(env), modeloB: modeloDeConferencia(env),
+              chamar: async function (msgs, aj) { return limparPensamento(extrairTexto(await chamarIA(env, msgs, false, ajusteDePensar(env, aj)))); }
+            });
+            if (r) resolucao = r.texto;
+          } catch (e) { /* sem o caderno a resposta segue na passada única de antes */ }
+        }
+      }
       // Pergunta de análise (posso/devo, elegibilidade, caso pensado junto): a IA monta antes o esqueleto (fato, regra, exceção, o que falta, caminho).
       // Falha ou fora do formato: a resposta segue como antes. Fora de tema de suicídio e de pedido de conta resolvido só pelo programa.
-      if (!tema && !sobreSi && String(env.RACIOCINIO || '').toLowerCase() !== 'desligado' && !comMatematica && !(calculos && !calculos.faltas.length && quantitativo) && pedeAnalise(pergunta, modo, hist)) {
+      if (!tema && !sobreSi && String(env.RACIOCINIO || '').toLowerCase() !== 'desligado' && !comMatematica && !comLogica && !(calculos && !calculos.faltas.length && quantitativo) && pedeAnalise(pergunta, modo, hist)) {
         try {
           tipoAnalise = tipoDeAnalise(pergunta, hist);
           const mensagensRac = montarMensagensRaciocinio({ app: app, historico: hist, pergunta: pergunta, achados: achados, fichas: fichasRecebidas, baseApp: corpo.baseApp, habilidades: habilidades, panorama: corpo.panorama, tipo: tipoAnalise, partes: partes, modo: modo });
           // 1500 tokens: o caderno PENSAR (até 1200 caracteres), o CAMINHO de até 850 e as outras linhas cabem sem cortar o fim (SEGURANCA). Modelo que pensa em voz alta (<think>) tem o pensamento removido antes da leitura.
-          const ajusteRac = { modelo: env.MODELO_RACIOCINIO, max_tokens: 1500, temperature: 0.2 };
+          const ajusteRac = ajusteDePensar(env, { max_tokens: 1500, temperature: 0.2 });
           let textoRac = limparPensamento(extrairTexto(await chamarIA(env, mensagensRac, false, ajusteRac)));
           let lido = lerRaciocinio(textoRac);
           // Fora do formato (e não foi "SEM ANALISE"): uma segunda tentativa, só pedindo as linhas rotuladas.
@@ -860,7 +895,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
               try {
                 const problemasDoCodigo = (lido.sem || []).map(function (x) { return 'citação sem fonte (' + x + ')'; }).concat((lido.fatosSem || []).map(function (x) { return 'número em FATOS que a pessoa não disse (' + x + ')'; }));
                 const mensagensAud = montarMensagensAuditoria({ app: app, historico: hist, pergunta: pergunta, achados: achados, fichas: fichasRecebidas, baseApp: corpo.baseApp, habilidades: habilidades, panorama: corpo.panorama, lido: lido, tipo: tipoAnalise, problemasDoCodigo: problemasDoCodigo });
-                const aud = lerAuditoria(limparPensamento(extrairTexto(await chamarIA(env, mensagensAud, false, { modelo: env.MODELO_RACIOCINIO, max_tokens: 800, temperature: 0 }))));
+                const aud = lerAuditoria(limparPensamento(extrairTexto(await chamarIA(env, mensagensAud, false, ajusteDePensar(env, { max_tokens: 800, temperature: 0 })))));
                 const corrigido = aplicarAuditoria(lido, aud);
                 if (corrigido !== lido) lido = conferirRaciocinio(corrigido, achados, origensRac);
               } catch (e) { /* sem a auditoria vale o esqueleto como estava */ }
@@ -886,6 +921,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
         dieta: dieta,
         voce: voce,
         raciocinio: raciocinio,
+        resolucao: resolucao,
         tipoAnalise: raciocinio ? tipoAnalise : '',
         calculos: calculos,
         quantitativo: quantitativo,
@@ -923,7 +959,9 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       // Parâmetros por situação (shared/pedido.mjs): texto pronto e ajuste precisam de mais espaço; consulta de unidade, de menos criatividade;
       // quem prefere respostas curtas (memória do aparelho) recebe um teto menor.
       ajuste = perfilDaIA({ quantitativo: quantitativo, modo: modo, tema: tema, comTextoPronto: habilidades.some(function (h) { return h.texto; }), pref: tema ? null : pref, partes: partesDaMsg.length, comDesenho: !tema && pedidoDeDesenho(pergunta), comMatematica: comMatematica });
-      if (comMatematica && (env.MODELO_MATEMATICA || env.MODELO_RACIOCINIO)) ajuste.modelo = env.MODELO_MATEMATICA || env.MODELO_RACIOCINIO;
+      if (comMatematica && env.MODELO_MATEMATICA) ajuste.modelo = env.MODELO_MATEMATICA;
+      // Com o caderno conferido pronto, a resposta só o redige: menos criatividade e espaço para os passos.
+      if (resolucao) { ajuste.temperature = Math.min(ajuste.temperature != null ? ajuste.temperature : 0.4, 0.2); ajuste.max_tokens = Math.max(ajuste.max_tokens || 0, 1500); }
       if (sobreSi) ajuste.temperature = Math.min(ajuste.temperature != null ? ajuste.temperature : 0.4, 0.3);
       // Com o esqueleto de análise pronto, a resposta final só precisa redigi-lo com fidelidade: menos criatividade, menos desvio da conclusão.
       if (raciocinio) {

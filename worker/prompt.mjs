@@ -293,6 +293,16 @@ export const BLOCO_MATEMATICA = `MATEMÁTICA (QUESTÕES DE PROVA, CONCURSO, VEST
 - Questão de prova inteira (várias questões): resolva todas, uma a uma, e termine com um quadro curto "1-D, 2-B..." só com as letras que você fechou; marque "não fechei" nas que não fechou.
 - O ARSENAL e os MODELOS RESOLVIDOS que vêm depois são ferramentas do assunto desta questão; use o que serve e confira sempre com os dados do enunciado.`;
 
+// Caderno de solução de matemática ou de lógica, feito e conferido por outro módulo ANTES da resposta (worker/resolver.mjs). É rascunho conferido, não fonte.
+export const BLOCO_RESOLUCAO = `RESOLUÇÃO CONFERIDA (<resolucao>)
+- Resolver questão de matemática ou de lógica é permitido e faz parte do estudo da equipe: esta regra vale por cima da que manda evitar assuntos fora do SUAS. Não use <normas> nem <fichas> aqui.
+- O bloco <resolucao> é o caderno de uma solução feita e conferida ANTES desta resposta. Redija-o para o(a) profissional: o que se pede, o método, os passos que sustentam o resultado e a conferência, fechando com "Resposta: ...". Mantenha a RESPOSTA do caderno. Só a mude se, ao conferir com o enunciado em <pergunta>, você achar um erro claro; então diga qual passo errou e a correção, sem esconder a mudança.
+- ESTADO "concordam": duas resoluções por caminhos diferentes chegaram à mesma resposta; diga isso em uma frase ("conferi por um segundo caminho e deu o mesmo"). ESTADO "maioria": houve divergência e uma terceira conferência confirmou a RESPOSTA; diga que houve divergência e como foi resolvida, e use OUTRA_RESPOSTA para apontar o erro provável a evitar. ESTADO "unica": só uma resolução foi feita; diga que não houve segunda conferência. ESTADO "divergem": as resoluções NÃO fecharam; diga com franqueza que não fechou, mostre o melhor caminho, apresente a RESPOSTA só como hipótese, aponte onde está a dúvida e não a afirme como certa.
+- CONFIANCA baixa, ou RESPOSTA "não fechei": não escolha letra nem valor por palpite; diga onde travou e o que tentaria.
+- Os rótulos (ESTADO, PEDE, DADOS, METODO, PASSOS, CONFERENCIA, OUTRA_RESPOSTA) são internos: não os mostre nem diga que houve um caderno ou um módulo. Escreva como colega, em passos curtos.
+- Se a <pergunta> trouxer mais de uma questão, o caderno cobre só a primeira: responda as demais por conta própria, uma a uma, com a mesma disciplina de conferir o resultado no enunciado.
+- Número de <calculos> está exato e vale mais que conta de cabeça.`;
+
 // Método (sempre) + arsenal e modelos só dos assuntos que aparecem na questão ou na foto (worker/matematica.mjs).
 export function blocoDeMatematica(pergunta, imagem) {
   const arsenal = arsenalDaQuestao(String(pergunta || '') + ' ' + String(imagem || ''));
@@ -544,7 +554,7 @@ export function preferenciasComoTexto(pref) {
 }
 
 // dieta (opcional): { geo, pdf, apps, enxuto } vindo de shared/escopo.mjs; sem ela o texto fixo vai inteiro, como antes.
-export function montarMensagens({ documento = '', imagem = '', app, pagina, historico, estado = null, fichas, panorama, baseApp, acoes, achados, pergunta, suicidio = true, habilidades = [], preferencias = null, modo = 'normal', semPerguntar = false, calculos = null, quantitativo = false, raciocinio = '', tipoAnalise = '', voce = '', partes = [], dieta = null, idiomaExtra = '', leitura = '' }) {
+export function montarMensagens({ documento = '', imagem = '', app, pagina, historico, estado = null, fichas, panorama, baseApp, acoes, achados, pergunta, suicidio = true, habilidades = [], preferencias = null, modo = 'normal', semPerguntar = false, calculos = null, quantitativo = false, raciocinio = '', tipoAnalise = '', voce = '', partes = [], dieta = null, idiomaExtra = '', leitura = '', resolucao = '' }) {
   const pan = panoramaComoTexto(panorama);
   const temFichas = fichasComoTexto(fichas).length > 0;
   const refinando = modo === 'refinamento' && !suicidio;
@@ -554,6 +564,8 @@ export function montarMensagens({ documento = '', imagem = '', app, pagina, hist
   const textoCalculos = suicidio || sobreAUltima ? '' : calculosComoTexto(calculos);
   const comCalculo = !suicidio && !sobreAUltima && (quantitativo || !!textoCalculos);
   const textoRaciocinio = suicidio || sobreAUltima ? '' : String(raciocinio || '');
+  // Caderno conferido de matemática ou lógica (worker/resolver.mjs): já vem limpo de marcação; só entra na pergunta nova.
+  const textoResolucao = suicidio || sobreAUltima ? '' : limparMarcacao(String(resolucao || '')).slice(0, 4800);
   const base = suicidio ? '' : baseAppComoTexto(baseApp);
   // Releitura da pergunta feita por um passo anterior (worker/interpretar.mjs): só uma pista do que a pessoa quis dizer; a <pergunta> manda.
   const textoLeitura = suicidio || sobreAUltima ? '' : limparMarcacao(String(leitura || '')).replace(/\s+/g, ' ').trim().slice(0, 420);
@@ -575,10 +587,11 @@ export function montarMensagens({ documento = '', imagem = '', app, pagina, hist
     '<normas>\n' + (achados.length ? normasComoTexto(achados) : '(nenhum trecho de norma encontrado para esta pergunta)') + '\n</normas>\n\n' +
     (textoCalculos ? '<calculos>\n' + textoCalculos + '\n</calculos>\n\n' : '') +
     (textoRaciocinio ? '<raciocinio>\n' + textoRaciocinio + '\n</raciocinio>\n\n' : '') +
+    (textoResolucao ? '<resolucao>\n' + textoResolucao + '\n</resolucao>\n\n' : '') +
     (textoLeitura ? '<leitura_da_pergunta>\nReleitura automática, só como pista do que a pessoa quis dizer (pode errar; vale o que ela escreveu e a conversa): ' + textoLeitura + '\n</leitura_da_pergunta>\n\n' : '') +
     '<pergunta>\n' + pergunta + '\n</pergunta>';
   return [
-    { role: 'system', content: montarSistema(app, pagina, suicidio, habilidades, { comUnidades: temFichas || !!pan || !!base, modo: modo, partes: partes, comGeo: !dieta || dieta.geo, comPdf: !dieta || dieta.pdf, comOutrosApps: !dieta || dieta.apps, comCenso: !dieta || trazDadoLocal(achados), enxuto: !!(dieta && dieta.enxuto) }) + (comCalculo ? '\n\n' + BLOCO_CALCULO : '') + (!suicidio && pedidoDeDesenho(pergunta) ? '\n\n' + BLOCO_DESENHO : '') + (!suicidio && (pedidoDeMatematica(pergunta) || pedidoDeMatematica(imagem)) ? '\n\n' + blocoDeMatematica(pergunta, imagem) : '') + (textoRaciocinio ? '\n\n' + BLOCO_RACIOCINIO + (tipoAnalise ? '\nFORMA DESTA RESPOSTA (' + tipoAnalise + '): ' + formaDaResposta(tipoAnalise) : '') : '') + (textoVoce ? '\n\n' + BLOCO_VOCE : '') + (listaAcoes && !sobreAUltima ? '\n\n' + BLOCO_ACOES : '') + (preferenciasComoTexto(preferencias) ? '\n\n' + preferenciasComoTexto(preferencias) : '') + (semPerguntar && !suicidio ? '\n\n' + BLOCO_SEM_PERGUNTAR : '') + (idiomaExtra ? '\n' + idiomaExtra : '') },
+    { role: 'system', content: montarSistema(app, pagina, suicidio, habilidades, { comUnidades: temFichas || !!pan || !!base, modo: modo, partes: partes, comGeo: !dieta || dieta.geo, comPdf: !dieta || dieta.pdf, comOutrosApps: !dieta || dieta.apps, comCenso: !dieta || trazDadoLocal(achados), enxuto: !!(dieta && dieta.enxuto) }) + (comCalculo ? '\n\n' + BLOCO_CALCULO : '') + (!suicidio && pedidoDeDesenho(pergunta) ? '\n\n' + BLOCO_DESENHO : '') + (textoResolucao ? '\n\n' + BLOCO_RESOLUCAO : (!suicidio && (pedidoDeMatematica(pergunta) || pedidoDeMatematica(imagem)) ? '\n\n' + blocoDeMatematica(pergunta, imagem) : '')) + (textoRaciocinio ? '\n\n' + BLOCO_RACIOCINIO + (tipoAnalise ? '\nFORMA DESTA RESPOSTA (' + tipoAnalise + '): ' + formaDaResposta(tipoAnalise) : '') : '') + (textoVoce ? '\n\n' + BLOCO_VOCE : '') + (listaAcoes && !sobreAUltima ? '\n\n' + BLOCO_ACOES : '') + (preferenciasComoTexto(preferencias) ? '\n\n' + preferenciasComoTexto(preferencias) : '') + (semPerguntar && !suicidio ? '\n\n' + BLOCO_SEM_PERGUNTAR : '') + (idiomaExtra ? '\n' + idiomaExtra : '') },
     ...historicoComoMensagens(historico, (sobreAUltima || (modo === 'contestacao' && !suicidio)) ? { maxUltimaResposta: MAX_ULTIMA_RESPOSTA_AJUSTE } : {}),
     { role: 'user', content: usuario }
   ];
