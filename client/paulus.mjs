@@ -64,6 +64,7 @@ import { graficoMenuResponder } from '../shared/grafico-menu.mjs';
 import { graficoDesenhar } from '../shared/grafico-cadeia.mjs';
 import { graficoCompreensaoResponder, graficoComoLer } from '../shared/grafico-compreensao.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
+import { buscaChatResponder } from '../shared/busca-chat.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
 import { spssRespostaDoPedido } from '../shared/est-spss.mjs';
 import { spss2RespostaDoPedido } from '../shared/est-spss2.mjs';
@@ -1812,6 +1813,9 @@ async function perguntarFluxo(texto, opcoes) {
     // Repercussão do Bolsa Família (.xls/.xlsx do MDS, uma aba por CRAS): vira Famílias, Integrantes, Resumo por CRAS e Verificações, sem nome, NIS, CPF, endereço nem telefone
     const docCad = repercussaoExpandir(rmaExpandir(cadastroExpandir(o.documento)));
     let escolha = tabelaEscolherAba(docCad, t);
+    // Busca de pessoa, curso ou dado do cadastro anexado ("maria silva", "ficha de ...", "telefone da ...", "cpf ...", "curso balé", "bairro ..."): no aparelho, sem IA e sem rede.
+    // Só vale com planilha de abas (cadastro do CAS) e sem "aba X" no pedido; a resposta é sensível e não entra no histórico.
+    if (!escolha.aba && o.documento) { let bc = null; try { bc = buscaChatResponder(escolha.pergunta, o.documento); } catch (e) { bc = null; } if (bc) return bc; }
     if (!escolha.aba && docCad && (docCad.cadastro || docCad.rma || docCad.repercussao)) { const fa = docCad.repercussao ? repercussaoAbaPorTema(docCad, t) : docCad.rma ? rmaAbaPorTema(docCad, t) : cadastroAbaPorTema(docCad, t); if (fa) escolha = { texto: fa.texto, pergunta: escolha.pergunta, aba: fa.nome, abas: escolha.abas }; }
     const tx = escolha.pergunta;
     const tabelaGrafico = docCad && typeof docCad.texto === 'string' ? tabelaLimpar(escolha.texto).texto : '';
