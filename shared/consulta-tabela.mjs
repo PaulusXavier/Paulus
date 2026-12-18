@@ -187,7 +187,7 @@ function ctDesc(valores) { return valores.map((x) => `${x.c.nome} = “${x.orig}
 // ------------------------------------------------------------------ pedido
 export function consultaEhPedido(texto) {
   const n = ctNorm(texto);
-  return /\b(qual|quais|quanto|quantos|quantas|quem|mostr[ea]r?|me (diga|passe|mostre|informe|de)|informe|diga|busque|procure|ache|encontre|localize|consulte|ver|veja|liste|listar|dados|ficha|linha|registro|soma|total|maior|menor|maximo|minimo|media|mediana)\b/.test(n);
+  return /\b(qual|quais|quanto|quantos|quantas|quem|mostr[ea]r?|me (diga|passe|mostre|informe|de)|informe|diga|busque|buscar|procure|procurar|pesquise|pesquisar|ache|achar|encontre|encontrar|localize|localizar|consulte|consultar|ver|veja|liste|listar|dados|ficha|linha|registro|soma|total|maior|menor|maximo|minimo|media|mediana)\b/.test(n);
 }
 
 export function consultaResponder(texto, conteudoTabela) {
