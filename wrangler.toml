@@ -50,16 +50,26 @@ FIREBASE_PROJECT_ID = "paulusia-de285"
 # Passo que reescreve a pergunta antes de responder (padrão: o mesmo MODELO):
 # MODELO_INTERPRETE = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 # Não há chave de API: o Workers AI usa a sua própria conta Cloudflare.
+# Passos que SÓ raciocinam (v0.95.0): esqueleto de análise, auditoria, resolução e conferência de matemática e lógica. O padrão agora é um modelo de raciocínio:
+#   MODELO_RACIOCINIO  = "@cf/openai/gpt-oss-120b"   (pensa antes de responder)
+#   MODELO_CONFERENCIA = "@cf/openai/gpt-oss-20b"    (segundo caminho da conferência: outra família de erro e mais barato)
+# Esses modelos gastam parte do teto de tokens no pensamento: o Worker soma 2000 ao teto dos passos que os usam. Se o modelo falhar ou devolver vazio, a
+# chamada cai sozinha no MODELO (70B) e só depois no MODELO_RESERVA. A resposta final continua no MODELO. Confira o custo em neurons no catálogo
+# (developers.cloudflare.com/workers-ai/models) ANTES de trocar e acompanhe a cota nos primeiros dias.
+# Para VOLTAR ao Llama nesses passos (resposta pior ou consumo da cota alto), descomente:
+# MODELO_RACIOCINIO = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# MODELO_CONFERENCIA = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 # Passo de raciocínio (perguntas de análise): uma chamada a mais, só nessas perguntas. "desligado" pula o passo e poupa cota.
 # RACIOCINIO = "desligado"
-# MODELO_RACIOCINIO = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+# Resolução em dois tempos de matemática e lógica (v0.95.0): dois cadernos independentes (MODELO_RACIOCINIO e MODELO_CONFERENCIA), comparados pelo programa; se as
+# respostas divergirem, uma terceira conferência vota. A resposta final só redige o caderno conferido. Custa 2 a 3 chamadas a mais por questão (prova de 3 questões
+# ou mais segue como antes). "desligado" volta à passada única; CONFERENCIA_RESOLUCAO="desligado" faz só um caderno (1 chamada a mais, sem conferência).
+# RESOLUCAO = "desligado"
+# CONFERENCIA_RESOLUCAO = "desligado"
+# MODELO_MATEMATICA = "<id>"   # opcional: modelo que REDIGE a resposta de matemática (padrão: o MODELO)
 # Auditoria do esqueleto (v0.80.0): uma chamada a mais, só em dilema ético, elegibilidade ou quando a conferência achou citação/número sem origem. Um segundo olhar
 # corrige o que a fonte desmente e nunca sobe a segurança. "desligado" pula o passo e poupa cota. Usa MODELO_RACIOCINIO, como o passo de raciocínio.
 # REVISAO_RACIOCINIO = "desligado"
-# Modelos maiores ou de raciocínio (opcional): o Worker já lê a SAÍDA nos formatos chat, Responses (gpt-oss) e <think>. A ENTRADA é sempre "messages": se o modelo
-# exigir outro formato (ex.: "input"), a chamada falha e o Worker cai em silêncio no MODELO_RESERVA (mais fraco); confira nos logs. Veja o catálogo atual
-# (developers.cloudflare.com/workers-ai/models) e o custo em neurons ANTES de trocar, e teste só o passo de raciocínio, que é onde o modelo mais pesa:
-# MODELO_RACIOCINIO = "<id-do-modelo-no-catalogo>"
 # Consulta de UMA unidade (só telefone, endereço ou horário) com a ficha enviada pelo app: o Worker copia a ficha e não chama a IA.
 # "desligado" manda toda consulta para a IA, como antes.
 # CONSULTA_DIRETA = "desligado"
