@@ -338,7 +338,7 @@
       if (escaneado.length) return escaneado.length === 1 ? escaneado[0] : { erro: 'Leia um PDF escaneado por vez.' };
       var ok = rs.filter(function (r) { return r.texto; });
       if (!ok.length) return rs[0] || { erro: 'Não há arquivo para ler.' };
-      return { nome: ok.map(function (r) { return r.nome; }).join(', '), cortado: ok.length === 1 ? ok[0].cortado : undefined, folhas: ok.length === 1 ? ok[0].folhas : undefined, texto: ok.length === 1 ? ok[0].texto : ok.map(function (r) { return '=== ' + r.nome + ' ===\n' + r.texto; }).join('\n\n') };
+      return { nome: ok.map(function (r) { return r.nome; }).join(', '), cortado: ok.length === 1 ? ok[0].cortado : undefined, folhas: ok.length === 1 ? ok[0].folhas : undefined, texto: ok.length === 1 ? ok[0].texto : ok.map(function (r) { return '=== ' + r.nome + ' ===\n' + r.texto; }).join('\n\n'), arquivos: ok.length > 1 ? ok.map(function (r) { return { nome: r.nome, texto: r.texto, folhas: r.folhas }; }) : undefined };
     });
   }
 
