@@ -33,7 +33,7 @@
   const ADITIVAS = new Set(["pop", "tot", "saude", "educ", "social", "dom", "ocup", "indig", "equip", "area"]);
   const valoresDe = (k) => { const f = METRICAS[k]; return M.map((m) => ({ m: m, v: f.get(m) })).filter((x) => typeof x.v === "number" && isFinite(x.v)); };
   function resumoMapa() {                                                           // dado agregado e público (IBGE e diretório); a tabela do usuário (meus/razao) nunca entra
-    const ids = Object.keys(METRICAS).filter((k) => k !== "meus" && k !== "razao" && k !== "porhab" && !ehCat(k));
+    const ids = Object.keys(METRICAS).filter((k) => k !== "meus" && k !== "razao" && k !== "porhab" && k !== "crastab" && !ehCat(k));
     const r2 = (v) => Math.round(v * 100) / 100;
     const camadas = ids.map((k) => {
       const f = METRICAS[k], L = valoresDe(k).sort((p, q) => q.v - p.v); if (!L.length) return null;
@@ -80,7 +80,7 @@
   function executarAcao(a) {
     switch (a.a) {
       case "camada":
-        if ((a.id === "meus" || a.id === "razao" || a.id === "porhab") && !TAB.ativa) return "Ainda não há tabela no mapa: cole ou carregue uma na aba Dados.";
+        if ((a.id === "meus" || a.id === "razao" || a.id === "porhab" || a.id === "crastab") && !TAB.ativa) return "Ainda não há tabela no mapa: cole ou carregue uma na aba Dados.";
         if (!METRICAS[a.id]) return "";
         mudarMetrica(a.id); return "Camada: " + METRICAS[a.id].nome + ".";
       case "destaque": {

@@ -20,7 +20,7 @@ function cnFoto(t, n) {
     rotulos: rotulos, numeros: numeros, aneis: aneis, plano: plano, exagero: exagero, vista: vista, cam: c });
 }
 function cnAplicar(c) {
-  mudarMetrica(c.metrica === "meus" || c.metrica === "razao" || c.metrica === "porhab" ? (TAB.ativa ? c.metrica : "tot") : c.metrica);
+  mudarMetrica(c.metrica === "meus" || c.metrica === "razao" || c.metrica === "porhab" || c.metrica === "crastab" ? (TAB.ativa ? c.metrica : "tot") : c.metrica);
   if (c.dest) { $("destQ").value = c.dest; aplicarDestaque(c.dest, false); }
   CN_CHAVES.forEach((k) => { if (k[2]() !== c[k[0]]) $(k[1]).click(); });
   if (girar) $("bGirar").click();
@@ -65,6 +65,7 @@ function cnApresentar(on) {
   }
   if (!CENAS.lista.length) cnAuto();
   if (!CENAS.lista.length) return "Não há dados para montar cenas. Salve uma cena na aba Cenas.";
+  if (typeof TAB !== "undefined" && TAB.tab && !PRIV) privacidade(true);                 // com tabela carregada, a apresentação já começa com os dados ocultos
   CENAS.apres = true; cnAltBarra = 0; document.body.classList.add("apresentando"); $("apres").hidden = false;
   return "Apresentação iniciada. " + cnIr(CENAS.atual < 0 ? 0 : CENAS.atual) + " Setas do teclado passam as cenas; Esc sai.";
 }
