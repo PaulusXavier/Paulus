@@ -91,6 +91,7 @@ import { ordenarVisitas, analisarEnderecoVisita, EXPLICACAO_VISITAS, ordenarComS
 import { compactarHistorico, sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, soPerguntou } from '../shared/conversa.mjs';
 import { separarControles, ocultarControles, RE_ID_ACAO } from '../shared/sugestoes.mjs';
 import { interpretarNavegacao, acoesParecidas, descricaoPadraoAcao } from '../shared/navegacao.mjs';
+import { respostaDoGuia } from '../shared/guia-app.mjs';
 import { falaTexto, falaDividir, falaResumir, falaTrechos, falaAprender, falaDicionario } from '../shared/fala.mjs';
 import { SKINS } from './skins.mjs';
 import { criarMemoria, memEhSensivel } from './memoria.mjs';
@@ -617,6 +618,18 @@ function tratarNavegacaoNatural(t, prefixoId) {
   const dito = a.executar();
   estado.mem.aprenderAcao(a.id);
   return { tipo: 'acao', acao: a.id, texto: typeof dito === 'string' && dito ? dito : 'Abri: ' + a.titulo + '.', executada: true, entendidoComo: r.motivo };
+}
+
+// Guia do app: o texto vem de shared/guia-app.mjs; as ações de aba que o app registrou viram botões "Abrir ..." (quem toca é a pessoa).
+function tratarGuiaDoApp(t) {
+  let g = null;
+  try { g = respostaDoGuia(t, estado.acoes); } catch (e) { g = null; }
+  if (!g) return null;
+  const botoes = (g.abrir || []).map(function (id) {
+    const a = estado.acoes.filter(function (x) { return x.id === id; })[0];
+    return a ? { id: a.id, rotulo: 'Abrir ' + a.titulo, confirmar: a.confirmar, executar: a.executar } : null;
+  }).filter(Boolean);
+  return { tipo: 'guia', texto: g.texto, fontes: [], avisos: [], local: true, sugestoes: g.sugestoes || [], acoes: botoes, painel: g.painel || '' };
 }
 
 function tratarAcao(resto, fechando) {
@@ -2035,6 +2048,13 @@ async function perguntarFluxo(texto, opcoes) {
     }
   }
 
+  // Guia do app ("o que você faz no aplicativo?", "quais abas tem?", "como uso a aba despesas?", "o que posso pedir pelo chat?"): no aparelho, sem IA,
+  // sem rede e sem cota (shared/guia-app.mjs). Pergunta de conceito ("o que é um boxplot?") não entra aqui. Não vai para o histórico de perguntas frequentes.
+  if (!o.semGuia && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    const guia = tratarGuiaDoApp(t);
+    if (guia) return guia;
+  }
+
   // Último atalho antes da base de normas e da IA: pedido de abrir uma aba dito do jeito do dia a dia (sem IA, sem rede, sem gastar cota).
   if (!o.semAcoes && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
     const nav = tratarNavegacaoNatural(t);
@@ -2271,7 +2291,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.95.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.96.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
