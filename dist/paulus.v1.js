@@ -34599,7 +34599,7 @@ const PDF_NAO_SUPORTA = {
   ocr: 'Para ler um PDF escaneado, anexe o arquivo e peça "fazer OCR": eu reconheço o texto no aparelho (a imagem não sai daqui) e devolvo uma cópia pesquisável e um .txt. Depois disso "extrair o texto", "buscar", "resumir", "tarjar" e "contar palavras" também funcionam em escaneado. O OCR erra letras, acentos e números com facilidade: confira no original.',
   assinatura: 'Assinatura digital com certificado eu não faço. Posso colocar a imagem de uma assinatura escaneada na página ("colocar a assinatura no canto inferior direito da última página", anexando a imagem), mas isso é só uma imagem e não tem validade de certificado digital.',
   branco: 'Anexe o PDF e peça "remover as páginas em branco" (eu acho as páginas vazias sozinha) ou diga quais remover: "remover as páginas 3 e 7". No Argo SUAS, "Reorganizar páginas" mostra as miniaturas.',
-  converter: 'Converter PDF para Word ou imagem eu não faço por aqui; eu edito PDFs. A Central de PDF do Argo SUAS faz PDF → Word, Word → PDF e PDF → JPG, e fotos JPG e PNG viram PDF (aqui ou na Central, em "Digitalizar"). Peça "abrir a central de pdf".'
+  converter: 'Para converter, anexe o arquivo e peça "converter o pdf em word" ou "converter o word em pdf"; PDF → JPG é "transformar o pdf em imagens". Se este app não tiver a ferramenta, a Central de PDF do Argo SUAS faz PDF → Word, Word → PDF e PDF → JPG, e fotos JPG e PNG viram PDF (em "Digitalizar"). Peça "abrir a central de pdf".',
 };
 
 // ------------------------------------------------------------------ texto
@@ -36721,6 +36721,48 @@ function pdfChatLer(texto, ctx) {
   }
   if ((m = /\b(?:mov\w+|lev\w+|colocar|coloque|passar|passe|jogar|jogue)\b.*?\bpagina\s+(\d+)\s+(?:para\s+|pra\s+)?(antes|depois)\s+(?:d[ae]\s+)?(?:pagina\s+)?(\d+)/.exec(n))) {
     return { id: 'mover', valores: { pagina: m[1], destino: m[2], ref: m[3] } };
+  }
+
+  // ---- tarjar dados: "tarjar o cpf e o telefone", "tarjar o nome Maria"
+  if (temPdf && /\btarj\w+\b/.test(n) && !/\b(?:desenh\w+|manual\w*)\b/.test(n)) {
+    var mapa = [['cpf', /\bcpfs?\b/], ['cnpj', /\bcnpjs?\b/], ['nis', /\b(?:nis|nit)\b/], ['email', /\be-?mails?\b/], ['telefone', /\b(?:telefones?|celulares?|fones?)\b/], ['nascimento', /\b(?:datas?|nascimentos?)\b/]];
+    var pads = mapa.filter(function (x) { return x[1].test(n); }).map(function (x) { return x[0]; });
+    var tt = pcTermoApos(bruto, n, /\btarj\w+\s+(?:o\s+|a\s+|os\s+|as\s+)?(?:nome\s+|nomes\s+|palavras?\s+|termos?\s+)(?:de\s+)?/);
+    if (pads.length || tt) return { id: 'tarjar', valores: { padroes: pads, termos: tt ? pcLista(tt) : '' } };
+  }
+
+  // ---- marca d'água sem aspas: "colocar marca d'água CÓPIA"
+  if ((m = /\bmarca d'?agua\s+(?:com\s+(?:o\s+texto\s+)?|escrito\s+)?/.exec(n.replace(/\u2019/g, "'")))) {
+    var mt = pcTermoApos(bruto, n, /\bmarca d['’]?agua\s+(?:com\s+(?:o\s+texto\s+)?|escrito\s+)?/);
+    mt = pcLimpa(pcSemFim(mt)).replace(/\s+(?:nas?|em)\s+(?:todas?\s+)?(?:as\s+)?paginas?.*$/i, '');
+    if (mt && mt.length <= 40) return { id: 'marca', valores: { texto: mt, paginas: '' } };
+  }
+
+  // ---- preencher campo sem aspas: "preencher o campo Nome com Maria e o campo Cidade com Boa Vista"
+  if (temPdf && /\bpreench\w+\b/.test(n) && !/["“]/.test(bruto)) {
+    var forms = {}, ach = 0, reF = /\bcampos?\s+(.+?)\s+com\s+(.+?)(?=\s+(?:e|,)\s+(?:o\s+)?campos?\s+|$)/gi, mf;
+    while ((mf = reF.exec(bruto))) { var cn = pcLimpa(mf[1]), cv = pcLimpa(pcSemFim(mf[2])); if (cn && cv) { forms[cn] = cv; ach++; } }
+    if (ach) return { id: 'preencher', valores: { formulario: forms } };
+  }
+
+  // ---- escrever um texto na página: "escrever Aprovado na página 2 no topo à direita"
+  if (temPdf && (m = /\b(?:escrev\w+|coloc\w+|insir\w+|adicion\w+)\s+(?:o\s+)?(?:texto\s+)?/.exec(n)) && !/\b(?:marca d|numer|imagem|assinatura|foto|carimbo|logo)\b/.test(n)) {
+    var rest = bruto.slice(m.index + m[0].length), asp = /^["“]([^"”]{1,200})["”]/.exec(rest);
+    var corpo = asp ? asp[1] : rest.replace(/\s+(?:nas?|em|no|ao|a)\s+(?:todas?\s+)?(?:as\s+)?(?:p[aá]ginas?|rodap[eé]|topo|cabe[cç]alho|meio|centro|final).*$/i, '');
+    corpo = pcLimpa(pcSemFim(corpo));
+    var vz = (/\brodape\b|\bembaixo\b/.test(n)) ? 'inf' : (/\btopo\b|\bcabecalho\b/.test(n)) ? 'sup' : (/\bmeio\b/.test(n)) ? 'meio' : 'inf';
+    var hz = /\besquerda\b/.test(n) ? 'esq' : /\bdireita\b/.test(n) ? 'dir' : 'centro';
+    var pg = /\bpaginas?\s+(\d+)(?:\s*(?:a|-)\s*(\d+))?/.exec(n), pgs = '';
+    if (pg) pgs = pg[2] ? pg[1] + ' a ' + pg[2] : pg[1];
+    else if (/\bultima pagina\b/.test(n)) pgs = 'última';
+    else if (/\bprimeira pagina\b/.test(n)) pgs = '1';
+    if (corpo && corpo.length <= 200 && corpo.length >= 1 && (asp || pg || /\bpagina/.test(n))) return { id: 'texto', valores: { texto: corpo, paginas: pgs, pos: vz + '-' + hz } };
+  }
+
+  // ---- buscar sem dizer "pdf" (só com anexo novo): "buscar maria"
+  if (c.anexoNovo && temPdf && (m = /^(?:paulus\s+)?(?:buscar|busque|procurar|procure|localizar|localize)\s+/.exec(n))) {
+    var b3 = pcLimpa(pcSemFim(bruto.slice(m[0].length)));
+    if (b3 && b3.length <= 60 && b3.split(' ').length <= 5) return { id: 'buscar', valores: { termo: b3 } };
   }
 
   // ---- comparar dois PDFs
@@ -41639,6 +41681,7 @@ const PADRAO = {
 
 let cfg = Object.assign({}, PADRAO);
 const estado = {
+  ultimosPdf: [],   // PDFs/Word da última conversa com anexo: só na memória do aparelho, para "agora numere as páginas" sem anexar de novo
   base: [],
   indice: null,
   acoes: [],
@@ -41831,7 +41874,7 @@ function registrarBusca(b) {
   estado.buscas.push({ id: b.id, rotulos: (b.rotulos || []).map(normalizar).filter(Boolean), buscar: b.buscar });
 }
 
-function limpar() { estado.historico = []; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
+function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
 function skin(app) { return SKINS[String(app || cfg.app).toLowerCase()] || null; }
 function iaLigada() {
   return !!cfg.endpoint && (typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -42897,8 +42940,21 @@ function pdfChatResposta(t, o, ok, texto, arquivos) {
   return { tipo: 'pdf', ok: ok, texto: texto, arquivos: arquivos || [], precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] };
 }
 async function tratarPdf(t, o) {
-  const arquivos = Array.isArray(o.arquivos) ? o.arquivos : [];
+  let arquivos = Array.isArray(o.arquivos) ? o.arquivos : [];
+  const ehAnexoPdf = function (a) { return /\.(pdf|docx?)$/i.test(String(a && (a.name || a.nome) || '')); };
+  const anexoNovo = arquivos.length > 0;
+  if (arquivos.some(ehAnexoPdf)) estado.ultimosPdf = arquivos.filter(ehAnexoPdf).slice(0, 20);
+  // Sem anexo novo, mas o pedido fala do "pdf"/"arquivo" e é uma ferramenta de PDF: usa o arquivo da conversa (nunca sai do aparelho).
+  else if (!arquivos.length && estado.ultimosPdf && estado.ultimosPdf.length && pdfChatMencionaArquivo(t)) {
+    const cx = { temArquivo: true, nPdfs: estado.ultimosPdf.filter(function (a) { return /\.pdf$/i.test(String(a.name || a.nome || '')); }).length, nWords: estado.ultimosPdf.filter(function (a) { return /\.docx?$/i.test(String(a.name || a.nome || '')); }).length };
+    let serve = false;
+    try { const q = pdfChatLer(t, cx); serve = !!(q && q.id && !q.menu); } catch (e) { serve = false; }
+    if (!serve) { try { const q2 = lerPedidoDePdf(t, { temArquivo: true }); serve = !!(q2 && (q2.operacoes || []).length && !(q2.operacoes || []).some(function (op) { return op.op === 'erro' || (op.op === 'juntar' && estado.ultimosPdf.length < 2); })); } catch (e) { serve = false; } }
+    if (!serve) { try { const q3 = lerPedidoPdfMais(t, { temArquivo: true }); serve = !!(q3 && q3.op !== 'textoPdf' && !((q3.op === 'comparar' || q3.op === 'intercalar') && estado.ultimosPdf.length < 2)); } catch (e) { serve = false; } }
+    if (serve) arquivos = estado.ultimosPdf;
+  }
   const temArq = arquivos.length > 0;
+  o = Object.assign({}, o, { arquivos: arquivos });
   // Texto digitado na conversa vira PDF (sem anexo): "criar um pdf com o texto: ..."
   if (!temArq) {
     const pt = lerPedidoPdfMais(t, { temArquivo: false });
@@ -42915,7 +42971,7 @@ async function tratarPdf(t, o) {
     }
   }
   // Central de PDF no chat: menu de ferramentas (com ou sem anexo).
-  const chatMenu = pdfChatLer(t, { temArquivo: temArq, nPdfs: arquivos.filter(function (a) { return /\.pdf$/i.test(String(a && (a.name || a.nome) || '')); }).length, nWords: arquivos.filter(function (a) { return /\.docx?$/i.test(String(a && (a.name || a.nome) || '')); }).length });
+  const chatMenu = pdfChatLer(t, { anexoNovo: anexoNovo, temArquivo: temArq, nPdfs: arquivos.filter(function (a) { return /\.pdf$/i.test(String(a && (a.name || a.nome) || '')); }).length, nWords: arquivos.filter(function (a) { return /\.docx?$/i.test(String(a && (a.name || a.nome) || '')); }).length });
   if (chatMenu && chatMenu.menu) return pdfChatResposta(t, o, true, pdfChatMenuTexto(CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS), []);
   const proprio = lerPedidoDePdf(t, { temArquivo: temArq });
   // Ferramentas "mais" (tarja real, comprimir, texto...): com PDF anexado e sem operação de edição do pdf.mjs, o Paulus faz aqui mesmo.
