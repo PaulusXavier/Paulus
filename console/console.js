@@ -178,8 +178,15 @@
   function copiar(texto, botao) {
     var lb = botao && (botao.querySelector && botao.querySelector('.bl') || botao);
     var ok = function () { if (lb) { var o = lb.textContent; lb.textContent = 'Copiado'; if (botao.classList) botao.classList.add('feito'); setTimeout(function () { lb.textContent = o; if (botao.classList) botao.classList.remove('feito'); }, 1400); } };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(ok, function () {});
-    else { var t = h('textarea'); t.value = texto; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); ok(); } catch (e) { /* segue */ } t.remove(); }
+    // Cópia antiga (sem permissão do clipboard ou fora de HTTPS): só diz "Copiado" se o navegador confirmou; senão avisa, para ninguém colar texto velho achando que copiou.
+    function antiga() {
+      var t = h('textarea'); t.value = texto; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(t); t.select();
+      var feito = false; try { feito = document.execCommand('copy'); } catch (e) { feito = false; }
+      t.remove();
+      if (feito) ok(); else aviso('Não consegui copiar. Selecione o texto e copie manualmente.');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto).then(ok, antiga);
+    else antiga();
   }
   // ------------------------------------------------------------ desenhos (SVG feito pela IA)
   // A IA escreve o SVG num bloco ```svg. Nada dele vai para a página como está: o texto é lido como XML, só formas simples e atributos conhecidos
@@ -1110,8 +1117,8 @@
     var x = msgPaulus(); x.m.setAttribute('data-k', 'busca'); x.corpo.textContent = 'Iniciando pesquisa pública…';
     function apresentar(res) { x.corpo.textContent = ''; var v = res.verification || {}; var selo = h('p', { class: 'verificacao', text: (v.reliable ? 'Verificação: fontes e citações conferidas.' : 'Verificação limitada: ' + (v.summary || 'revise fontes e citações.')) }); x.corpo.appendChild(selo); var body = h('div'); pintar(body, res.synthesis || 'Pesquisa concluída sem síntese.'); x.corpo.appendChild(body); if (res.sources && res.sources.length) { var list=h('ol'); res.sources.forEach(function (f) { var li=h('li'), a=h('a',{href:f.url,target:'_blank',rel:'noopener noreferrer',text:f.title||f.url}); li.appendChild(a); if(f.status!=='ok') li.appendChild(h('span',{text:' ('+f.status+')'})); list.appendChild(li); }); x.corpo.appendChild(list); } transcricao.push({papel:'Paulus',texto:res.synthesis||'Pesquisa concluída.'}); }
     function poll(id) { api('/investigacao/'+encodeURIComponent(id)).then(function (j) { if (j.status==='complete' && j.output) { localStorage.removeItem(idStore); apresentar(j.output); estadoUI('idle'); return; } if (j.status==='errored' || j.erro) { localStorage.removeItem(idStore); x.corpo.textContent=j.erro||'A pesquisa falhou.'; estadoUI('idle'); return; } setTimeout(function(){poll(id);},2500); }).catch(function(e){ x.corpo.textContent='Pesquisa em andamento; reconecte para retomar. '+e.message; }); }
-    estadoUI('busy'); var saved=''; try { saved=localStorage.getItem(idStore)||''; } catch(_) {}
-    (saved ? Promise.resolve({id:saved}) : api('/investigacao',{method:'POST',body:JSON.stringify({query:pergunta})})).then(function(j){ if(!j.id) throw new Error('O Worker não devolveu um identificador.'); try{localStorage.setItem(idStore,j.id);}catch(_){} x.corpo.textContent='Pesquisa em andamento…'; poll(j.id); }).catch(function(e){ x.m.setAttribute('data-k','erro'); x.corpo.textContent=e.message||'Não foi possível iniciar a pesquisa.'; estadoUI('idle'); });
+    estadoUI('busy'); var saved=''; try { saved=localStorage.getItem(idStore)||''; } catch(_) { /* sem armazenamento: pesquisa nova */ }
+    (saved ? Promise.resolve({id:saved}) : api('/investigacao',{method:'POST',body:JSON.stringify({query:pergunta})})).then(function(j){ if(!j.id) throw new Error('O Worker não devolveu um identificador.'); try{localStorage.setItem(idStore,j.id);}catch(_){ /* segue sem guardar o id */ } x.corpo.textContent='Pesquisa em andamento…'; poll(j.id); }).catch(function(e){ x.m.setAttribute('data-k','erro'); x.corpo.textContent=e.message||'Não foi possível iniciar a pesquisa.'; estadoUI('idle'); });
     return true;
   }
   function pesquisaEnviar(texto) { var m=/^\/pesquisar\s+([\s\S]+)$/i.exec(texto.trim()); if(!m) return false; enviarPesquisa(m[1].trim()); return true; }
@@ -1286,7 +1293,7 @@
       if (e && (e.error === 'not-allowed' || e.error === 'service-not-allowed')) { negado = true; aviso('Não consegui ouvir. Confira a permissão do microfone.'); }
       else if (!modoVoz) aviso('Não consegui ouvir. Confira a permissão do microfone.');
     };
-    try { rec.start(); gravando = true; mic.classList.add('on'); estadoUI('listen'); } catch (e) { /* segue */ }
+    try { rec.start(); gravando = true; mic.classList.add('on'); estadoUI('listen'); } catch (e) { gravando = false; if (!modoVoz) aviso('Não consegui ligar o microfone agora. Tente de novo.'); }
   }
   mic.addEventListener('click', function () { if (!Rec) return; if (gravando && rec) { rec.stop(); return; } ouvir(); });
   // Modo voz: ouve, envia, fala a resposta e volta a ouvir, sem tocar na tela (conversa estilo Jarvis).
@@ -3057,7 +3064,7 @@
   if (window.innerWidth < 430) q.placeholder = 'Pergunte…';
   if (lerLS('paulus.som') === '1') { somLigado = true; var ks0 = $('ksom'); if (ks0) { ks0.textContent = 'LIGADO'; ks0.className = 'ok'; } }
   if (N) N.init({ confirmar: function (t) { return confirm(t); }, ditar: function () { modoNota = true; aviso('Fale os itens. Eu anoto.'); ouvir(); } });
-  try { if (localStorage.getItem('paulus.investigacoes')) enviarPesquisa(''); } catch (_) {}
+  try { if (localStorage.getItem('paulus.investigacoes')) enviarPesquisa(''); } catch (_) { /* sem armazenamento: não retoma */ }
   boasVindas(); ajustarBarra(); estadoUI('idle'); q.focus();
   iniciarBoot();
 })();
