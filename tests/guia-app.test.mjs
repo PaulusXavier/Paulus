@@ -134,3 +134,15 @@ test('fluxo do Paulus: abrir a aba, tema pelo chat e conceito continuam como ant
   assert.notEqual(c.tipo, 'guia');
   assert.notEqual(c.tipo, 'acao');
 });
+
+test('frases sobre outro assunto que citam o nome de uma aba NÃO são do guia', () => {
+  for (const t of ['como usar o mapa e rotas do anona com paradas?', 'como usar o mapa no trabalho do CRAS?', 'para que serve o relatório de repercussão individual?', 'como usar fetch com tempo limite?', 'o que posso fazer com este pdf?']) {
+    assert.equal(lerPedidoDoGuia(t), null, t);
+  }
+});
+
+test('"o que você faz?" sem falar do app só é do guia quando a IA está fora do ar', () => {
+  assert.equal(lerPedidoDoGuia('o que você sabe fazer?'), null);
+  assert.equal(lerPedidoDoGuia('o que você sabe fazer?', { semIA: true }).tipo, 'geral');
+  assert.equal(lerPedidoDoGuia('o que você faz no aplicativo?').tipo, 'geral');
+});
