@@ -134,6 +134,48 @@ export function pdfChatLer(texto, ctx) {
     return { id: 'mover', valores: { pagina: m[1], destino: m[2], ref: m[3] } };
   }
 
+  // ---- tarjar dados: "tarjar o cpf e o telefone", "tarjar o nome Maria"
+  if (temPdf && /\btarj\w+\b/.test(n) && !/\b(?:desenh\w+|manual\w*)\b/.test(n)) {
+    var mapa = [['cpf', /\bcpfs?\b/], ['cnpj', /\bcnpjs?\b/], ['nis', /\b(?:nis|nit)\b/], ['email', /\be-?mails?\b/], ['telefone', /\b(?:telefones?|celulares?|fones?)\b/], ['nascimento', /\b(?:datas?|nascimentos?)\b/]];
+    var pads = mapa.filter(function (x) { return x[1].test(n); }).map(function (x) { return x[0]; });
+    var tt = pcTermoApos(bruto, n, /\btarj\w+\s+(?:o\s+|a\s+|os\s+|as\s+)?(?:nome\s+|nomes\s+|palavras?\s+|termos?\s+)(?:de\s+)?/);
+    if (pads.length || tt) return { id: 'tarjar', valores: { padroes: pads, termos: tt ? pcLista(tt) : '' } };
+  }
+
+  // ---- marca d'água sem aspas: "colocar marca d'água CÓPIA"
+  if ((m = /\bmarca d'?agua\s+(?:com\s+(?:o\s+texto\s+)?|escrito\s+)?/.exec(n.replace(/\u2019/g, "'")))) {
+    var mt = pcTermoApos(bruto, n, /\bmarca d['’]?agua\s+(?:com\s+(?:o\s+texto\s+)?|escrito\s+)?/);
+    mt = pcLimpa(pcSemFim(mt)).replace(/\s+(?:nas?|em)\s+(?:todas?\s+)?(?:as\s+)?paginas?.*$/i, '');
+    if (mt && mt.length <= 40) return { id: 'marca', valores: { texto: mt, paginas: '' } };
+  }
+
+  // ---- preencher campo sem aspas: "preencher o campo Nome com Maria e o campo Cidade com Boa Vista"
+  if (temPdf && /\bpreench\w+\b/.test(n) && !/["“]/.test(bruto)) {
+    var forms = {}, ach = 0, reF = /\bcampos?\s+(.+?)\s+com\s+(.+?)(?=\s+(?:e|,)\s+(?:o\s+)?campos?\s+|$)/gi, mf;
+    while ((mf = reF.exec(bruto))) { var cn = pcLimpa(mf[1]), cv = pcLimpa(pcSemFim(mf[2])); if (cn && cv) { forms[cn] = cv; ach++; } }
+    if (ach) return { id: 'preencher', valores: { formulario: forms } };
+  }
+
+  // ---- escrever um texto na página: "escrever Aprovado na página 2 no topo à direita"
+  if (temPdf && (m = /\b(?:escrev\w+|coloc\w+|insir\w+|adicion\w+)\s+(?:o\s+)?(?:texto\s+)?/.exec(n)) && !/\b(?:marca d|numer|imagem|assinatura|foto|carimbo|logo)\b/.test(n)) {
+    var rest = bruto.slice(m.index + m[0].length), asp = /^["“]([^"”]{1,200})["”]/.exec(rest);
+    var corpo = asp ? asp[1] : rest.replace(/\s+(?:nas?|em|no|ao|a)\s+(?:todas?\s+)?(?:as\s+)?(?:p[aá]ginas?|rodap[eé]|topo|cabe[cç]alho|meio|centro|final).*$/i, '');
+    corpo = pcLimpa(pcSemFim(corpo));
+    var vz = (/\brodape\b|\bembaixo\b/.test(n)) ? 'inf' : (/\btopo\b|\bcabecalho\b/.test(n)) ? 'sup' : (/\bmeio\b/.test(n)) ? 'meio' : 'inf';
+    var hz = /\besquerda\b/.test(n) ? 'esq' : /\bdireita\b/.test(n) ? 'dir' : 'centro';
+    var pg = /\bpaginas?\s+(\d+)(?:\s*(?:a|-)\s*(\d+))?/.exec(n), pgs = '';
+    if (pg) pgs = pg[2] ? pg[1] + ' a ' + pg[2] : pg[1];
+    else if (/\bultima pagina\b/.test(n)) pgs = 'última';
+    else if (/\bprimeira pagina\b/.test(n)) pgs = '1';
+    if (corpo && corpo.length <= 200 && corpo.length >= 1 && (asp || pg || /\bpagina/.test(n))) return { id: 'texto', valores: { texto: corpo, paginas: pgs, pos: vz + '-' + hz } };
+  }
+
+  // ---- buscar sem dizer "pdf" (só com anexo novo): "buscar maria"
+  if (c.anexoNovo && temPdf && (m = /^(?:paulus\s+)?(?:buscar|busque|procurar|procure|localizar|localize)\s+/.exec(n))) {
+    var b3 = pcLimpa(pcSemFim(bruto.slice(m[0].length)));
+    if (b3 && b3.length <= 60 && b3.split(' ').length <= 5) return { id: 'buscar', valores: { termo: b3 } };
+  }
+
   // ---- comparar dois PDFs
   if ((c.nPdfs || 0) >= 2 && /\b(?:o que mudou|diferenc\w+|compar\w+)\b/.test(n)) return { id: 'comparar', valores: {} };
 

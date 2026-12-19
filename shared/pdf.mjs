@@ -40,7 +40,7 @@ const PDF_NAO_SUPORTA = {
   ocr: 'Para ler um PDF escaneado, anexe o arquivo e peça "fazer OCR": eu reconheço o texto no aparelho (a imagem não sai daqui) e devolvo uma cópia pesquisável e um .txt. Depois disso "extrair o texto", "buscar", "resumir", "tarjar" e "contar palavras" também funcionam em escaneado. O OCR erra letras, acentos e números com facilidade: confira no original.',
   assinatura: 'Assinatura digital com certificado eu não faço. Posso colocar a imagem de uma assinatura escaneada na página ("colocar a assinatura no canto inferior direito da última página", anexando a imagem), mas isso é só uma imagem e não tem validade de certificado digital.',
   branco: 'Anexe o PDF e peça "remover as páginas em branco" (eu acho as páginas vazias sozinha) ou diga quais remover: "remover as páginas 3 e 7". No Argo SUAS, "Reorganizar páginas" mostra as miniaturas.',
-  converter: 'Converter PDF para Word ou imagem eu não faço por aqui; eu edito PDFs. A Central de PDF do Argo SUAS faz PDF → Word, Word → PDF e PDF → JPG, e fotos JPG e PNG viram PDF (aqui ou na Central, em "Digitalizar"). Peça "abrir a central de pdf".'
+  converter: 'Para converter, anexe o arquivo e peça "converter o pdf em word" ou "converter o word em pdf"; PDF → JPG é "transformar o pdf em imagens". Se este app não tiver a ferramenta, a Central de PDF do Argo SUAS faz PDF → Word, Word → PDF e PDF → JPG, e fotos JPG e PNG viram PDF (em "Digitalizar"). Peça "abrir a central de pdf".',
 };
 
 // ------------------------------------------------------------------ texto
