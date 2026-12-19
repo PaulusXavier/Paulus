@@ -419,8 +419,8 @@
 
   // ------------------------------------------------------------ mensagens
   function limparBoasVindas() { var o = log.querySelector('.hi'); if (o) o.remove(); document.body.classList.remove('vazio'); }
-  var KIND = { ia: 'IA', norma: 'NORMA', busca: 'BUSCA', acao: 'AÇÃO', acao_desconhecida: 'AÇÃO', calculo: 'CÁLCULO', matematica: 'MATEMÁTICA', logica: 'LÓGICA', psicometria: 'ANÁLISE DE DADOS', grafico: 'GRÁFICO', desenho: 'DESENHO', tabela: 'TABELA AGRUPADA', consulta: 'TABELA', rota: 'ROTA', geo: 'GEO', pdf: 'PDF', modelo: 'MODELO 3D', qr: 'QR CODE', miniapp: 'MINI-APP', revisao: 'REVISÃO', espanhol: 'IDIOMA', ingles: 'IDIOMA', crise: 'SOCORRO', bloqueio: 'PRIVACIDADE', erro: 'ERRO', sem_resposta: 'SEM RESPOSTA', saudacao: 'CONVERSA', pens: 'PROCESSANDO' };
-  var LOCAL = { norma: 1, busca: 1, acao: 1, acao_desconhecida: 1, calculo: 1, matematica: 1, logica: 1, psicometria: 1, grafico: 1, desenho: 1, tabela: 1, consulta: 1, rota: 1, geo: 1, pdf: 1, modelo: 1, qr: 1, miniapp: 1, revisao: 1, espanhol: 1, ingles: 1, crise: 1, bloqueio: 1, sem_resposta: 1, saudacao: 1 };
+  var KIND = { ia: 'IA', norma: 'NORMA', busca: 'BUSCA', acao: 'AÇÃO', acao_desconhecida: 'AÇÃO', calculo: 'CÁLCULO', matematica: 'MATEMÁTICA', logica: 'LÓGICA', psicometria: 'ANÁLISE DE DADOS', grafico: 'GRÁFICO', desenho: 'DESENHO', tabela: 'TABELA AGRUPADA', consulta: 'TABELA', rota: 'ROTA', geo: 'GEO', pdf: 'PDF', modelo: 'MODELO 3D', qr: 'QR CODE', miniapp: 'MINI-APP', revisao: 'REVISÃO', espanhol: 'IDIOMA', ingles: 'IDIOMA', crise: 'SOCORRO', bloqueio: 'PRIVACIDADE', erro: 'ERRO', sem_resposta: 'SEM RESPOSTA', saudacao: 'CONVERSA', guia: 'GUIA DO APP', pens: 'PROCESSANDO' };
+  var LOCAL = { norma: 1, busca: 1, acao: 1, acao_desconhecida: 1, calculo: 1, matematica: 1, logica: 1, psicometria: 1, grafico: 1, desenho: 1, tabela: 1, consulta: 1, rota: 1, geo: 1, pdf: 1, modelo: 1, qr: 1, miniapp: 1, revisao: 1, espanhol: 1, ingles: 1, crise: 1, bloqueio: 1, sem_resposta: 1, saudacao: 1, guia: 1 };
   var nResp = 0, vozPendente = false;
   function cabeca(quem, kind, id) {
     var c = h('div', { class: 'mh' }, [h('span', { class: 'q', text: quem })]);
@@ -826,6 +826,12 @@
     }
     if (r.tipo === 'acao_desconhecida' && r.opcoesAcoes && r.opcoesAcoes.length) {
       var ao = h('div', { class: 'ac' }); r.opcoesAcoes.forEach(function (o) { ao.appendChild(btn(o.rotulo, function () { r.aprender(o.id); if (typeof o.executar === 'function') { o.executar(); aviso('Abri: ' + o.rotulo + '.'); } else aviso('Aprendi.'); })); }); x.m.appendChild(ao);
+    }
+    // Guia do app: "Abrir <aba>" como botão (quem toca é a pessoa); o texto já diz como pedir pelo chat.
+    if (r.tipo === 'guia' && r.acoes && r.acoes.length) {
+      var gb = h('div', { class: 'ac' });
+      r.acoes.forEach(function (o) { gb.appendChild(btn(o.rotulo, function () { if (typeof o.executar === 'function') { o.executar(); aviso(o.rotulo + '.'); } })); });
+      x.m.appendChild(gb);
     }
     if (r.tipo !== 'bloqueio' && r.tipo !== 'erro') acoes(x, r);
     var rp = rodape(r); if (rp) x.m.appendChild(rp);
@@ -2347,7 +2353,14 @@
     var bAp = $('ap'); if (bAp) bAp.addEventListener('click', function (e) { e.stopPropagation(); painelAparencia(); });
     document.addEventListener('click', function (e) { if (apn && !apn.hidden && !apn.contains(e.target) && !(bAp && bAp.contains(e.target))) painelAparencia(false); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && apn && !apn.hidden) { painelAparencia(false); if (bAp && bAp.offsetParent) bAp.focus(); } });
-    P.registrarAcao && P.registrarAcao({ id: 'painel-aparencia', titulo: 'Aparência', rotulos: ['aparencia', 'aparência', 'tema', 'tema claro', 'tema escuro', 'tamanho do texto'], nome: true, executar: function () { painelAparencia(true); } });
+    // Tema pelo chat ("tema escuro", "modo claro", "tema automático"): muda e grava neste aparelho, igual ao toque no painel Aparência.
+    function definirTema(v) { tema = v; gravarLS('paulus.tema', v); aplicarAparencia(); return 'Tema ' + (v === 'auto' ? 'automático' : v) + '.'; }
+    if (P.registrarAcao) {
+      P.registrarAcao({ id: 'tema-escuro', nome: true, titulo: 'Tema escuro', rotulos: ['tema escuro', 'modo escuro', 'ativar tema escuro', 'ativar modo escuro', 'colocar tema escuro', 'deixar escuro', 'fundo escuro'], executar: function () { return definirTema('escuro'); } });
+      P.registrarAcao({ id: 'tema-claro', nome: true, titulo: 'Tema claro', rotulos: ['tema claro', 'modo claro', 'ativar tema claro', 'ativar modo claro', 'colocar tema claro', 'deixar claro', 'fundo claro'], executar: function () { return definirTema('claro'); } });
+      P.registrarAcao({ id: 'tema-auto', nome: true, titulo: 'Tema automático', rotulos: ['tema automatico', 'tema do aparelho', 'modo automatico', 'tema auto', 'seguir o tema do aparelho'], executar: function () { return definirTema('auto'); } });
+    }
+    P.registrarAcao && P.registrarAcao({ id: 'painel-aparencia', titulo: 'Aparência', rotulos: ['aparencia', 'aparência', 'tema', 'tamanho do texto'], nome: true, executar: function () { painelAparencia(true); } });
   })();
 
   // Celular: só "nova conversa", "modo voz" e "mais" ficam no cabeçalho; o resto vai para um menu (os mesmos botões, mudados de lugar).
