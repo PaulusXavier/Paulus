@@ -49,6 +49,7 @@
   var log = $('log'), q = $('q'), go = $('go'), fl = $('fl'), pi = $('pi'), sl = $('sl'), tb = $('tb'), dn = $('dn');
   var anexos = [];            // File[]
   var docAtivo = null;        // documento lido ({nome, texto}) que segue valendo nas próximas perguntas até a pessoa tirar
+  var ultimaBusca = null;    // última resposta de busca no cadastro (pessoa/curso/lista): "baixar em pdf" escrito no chat baixa o resultado dela
   var transcricao = [];       // [{papel, texto}] para exportar
   var ocupado = false, vozLigada = false, envioAtual = 0, atual = null;
   var lerLS = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -743,6 +744,9 @@
       });
       x.m.appendChild(mg);
     }
+    // busca no cadastro (pessoa, curso, lista): nomes clicáveis, PDF, planilha, .csv e abrir na aba — tudo no aparelho
+    ultimaBusca = null;
+    if (r.cadastro && window.PaulusFerramentas && window.PaulusFerramentas.buscaBarra) { try { var bbc = window.PaulusFerramentas.buscaBarra(r); if (bbc) { x.m.appendChild(bbc); ultimaBusca = r; } } catch (e) { /* a resposta em texto continua valendo */ } }
     if (r.tipo === 'tabela' && r.csv) x.m.appendChild(h('div', { class: 'ac' }, [btn('Baixar CSV', function () { baixarTexto(r.csvNome || 'tabela.csv', r.csv, 'text/csv;charset=utf-8'); })]));
     if (r.tipo === 'crise') {
       var ul = h('ul'); (r.telefones || []).forEach(function (t) { ul.appendChild(h('li', {}, [h('a', { href: 'tel:' + String(t.numero).replace(/\D/g, ''), text: t.numero }), ' ' + (t.nome || '')])); });
@@ -1124,13 +1128,17 @@
     if (!arqs.length && mapaOrdemEnviar(texto)) return;
     if (!arqs.length && pedidoDeMapa(texto)) { vozPendente = false; mostrarMapaBV(); return; }
     if (!arqs.length && /^(?:\/agenda|agenda|abrir agenda|mostrar agenda)$/i.test(texto)) { window.PaulusAgenda.abrir(true); return; }
+    // "baixar em pdf" / "gerar planilha sem cpf" logo depois de uma busca no cadastro: baixa aquele resultado, neste aparelho
+    var FTb = window.PaulusFerramentas;
+    if (!arqs.length && ultimaBusca && FTb && FTb.buscaBaixarTexto) { var ub = ultimaBusca, tratou = false; try { tratou = FTb.buscaBaixarTexto(ub, texto); } catch (e) { tratou = false; } if (tratou) { vozPendente = false; aviso('Preparando o arquivo neste aparelho…'); return; } }
+    ultimaBusca = null;   // qualquer outra mensagem encerra o "baixar o último resultado"
     // Central de PDF e Gráficos: o mesmo que tocar nos botões do cabeçalho (com o arquivo anexado, já abre com ele)
     var FT = window.PaulusFerramentas, CPL = P.pdf && P.pdf.centralLocal;
     if (FT && CPL && CPL.ehComando && CPL.ehComando(texto)) { vozPendente = false; FT.abrirPdf(arqs); aviso('Central de PDF aberta.'); return; }
     if (FT && FT.ehPedidoGraficos && FT.ehPedidoGraficos(texto)) { vozPendente = false; FT.abrirGraficos(arqs); aviso('Gráficos abertos.'); return; }
     var qBusca = FT && FT.ehPedidoBusca ? FT.ehPedidoBusca(texto) : null;
-    // Com planilha em uso (ou anexada agora), "buscar no cadastro maria" é respondido AQUI, no chat, no aparelho (shared/busca-chat.mjs); só o pedido sem assunto abre a aba.
-    var planilhaNoChat = (docAtivo && (docAtivo.folhas || docAtivo.arquivos)) || arqs.some(function (a) { return /\.(xlsx|xls|ods)$/i.test((a && a.name) || ''); });
+    // Com planilha em uso (anexada ao chat ou lida na aba Buscar pessoa ou curso), "buscar no cadastro maria" é respondido AQUI, no chat, no aparelho (shared/busca-chat.mjs); só o pedido sem assunto abre a aba.
+    var planilhaNoChat = (docAtivo && (docAtivo.folhas || docAtivo.arquivos)) || (FT && FT.buscaTemPlanilhas && FT.buscaTemPlanilhas()) || arqs.some(function (a) { return /\.(xlsx|xls|ods)$/i.test((a && a.name) || ''); });
     if (qBusca !== null && !(qBusca && planilhaNoChat)) { vozPendente = false; FT.abrirBusca(qBusca, arqs); aviso('Busca aberta (nas planilhas deste aparelho).'); return; }
     if (!arqs.length && notasEnviar(texto)) return;
     if (!arqs.length && L) { var lc = L.interpretar(texto); if (lc) { var lx=msgPaulus(); lx.m.setAttribute('data-k','notas'); L.executar(lc).then(function(t){ lx.corpo.textContent=t; transcricao.push({papel:'Paulus',texto:t}); },function(e){lx.corpo.textContent=e.message||'Falha nos lembretes.';}); return; } }
@@ -1166,7 +1174,7 @@
       if (d && d.texto && d.texto.length > 2000000 && reagirMascote) { var nl = 0, pos = -1; while ((pos = d.texto.indexOf('\n', pos + 1)) >= 0) nl++; try { reagirMascote({ tipo: 'tabela-grande', linhas: nl }); } catch (e) { /* o mascote nunca atrapalha */ } }
       if (d && d.texto) { docAtivo = d; renderAnexos(); if (d.cortado) aviso(d.nome + ': tabela muito grande, li as primeiras ' + Number(d.cortado).toLocaleString('pt-BR') + ' linhas (limite do aparelho). As contas valem só para essas linhas; divida o arquivo para analisar o resto.'); }
       return P.perguntar(texto, {
-      arquivos: querPdf ? arqs : docArqs, documento: querPdf ? null : docAtivo, imagem: foto && foto.dados ? foto : undefined,
+      arquivos: querPdf ? arqs : docArqs, documento: querPdf ? null : docAtivo, cadastroIndice: (!querPdf && !docAtivo && FT && FT.buscaIndice) ? FT.buscaIndice() : null, imagem: foto && foto.dados ? foto : undefined,
       imagens: d && d.pdfEscaneado ? d.imagens : undefined, pdfEscaneado: !!(d && d.pdfEscaneado), paginasTotal: d && d.paginasTotal,
       onToken: function (_p, tudo) { if (!vivo()) return; fimPensando(x); legenda(''); x.streamed = true; x.corpo.classList.add('dig'); pintar(x.corpo, tudo, true); rolar(); if (!perto()) { dn.hidden = false; dn.textContent = '↓ Resposta chegando'; } }
       }); }).then(function (r) {
@@ -1471,7 +1479,7 @@
   });
 
   // ------------------------------------------------------------ cabeçalho
-  function nova() { docAtivo = null; renderAnexos();
+  function nova() { docAtivo = null; ultimaBusca = null; renderAnexos();
     pararFala();
     P.limpar(); posicao = null; var kp0 = $('kp'); if (kp0) { kp0.textContent = 'NÃO USADA'; kp0.className = ''; } transcricao = []; anexos = []; nResp = 0; legenda(''); renderAnexos(); log.textContent = ''; boasVindas(); estadoUI('idle'); q.focus();
   }

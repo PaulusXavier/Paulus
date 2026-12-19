@@ -1819,13 +1819,13 @@
       return doc.output('blob');
     });
   }
-  function buPdfBaixar(modelo, base, btn) {
-    var rot = btn.textContent, m = null;
-    try { m = modelo(bu.opPdf); } catch (e) { m = null; }
-    if (!m) { buMsg('Não há o que colocar no PDF.', true); return; }
-    btn.disabled = true; btn.textContent = 'Gerando PDF…';
-    buPdfGerar(m).then(function (b) { buBaixarBlob(b, buNomeArquivo(base + ' ' + buDataArq(), '.pdf')); buMsg('PDF gerado neste aparelho. Ele traz dados pessoais: guarde e compartilhe com cuidado.', false); },
-      function () { buMsg('Não consegui gerar o PDF.', true); }).then(function () { btn.disabled = false; btn.textContent = rot; });
+  function buPdfBaixar(modelo, base, btn, avisar, op) {
+    var say = avisar || buMsg, rot = btn ? btn.textContent : '', m = null;
+    try { m = modelo(op || bu.opPdf); } catch (e) { m = null; }
+    if (!m) { say('Não há o que colocar no PDF.', true); return; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Gerando PDF…'; }
+    buPdfGerar(m).then(function (b) { buBaixarBlob(b, buNomeArquivo(base + ' ' + buDataArq(), '.pdf')); say('PDF gerado neste aparelho. Ele traz dados pessoais: guarde e compartilhe com cuidado.', false); },
+      function () { say('Não consegui gerar o PDF.', true); }).then(function () { if (btn) { btn.disabled = false; btn.textContent = rot; } });
   }
   // opções do PDF (valem para ficha, curso e lista): ficha completa ou resumida; com ou sem documentos e contato
   function buOpcoesPdf(comCompleta) {
@@ -1859,6 +1859,91 @@
       h('button', { type: 'button', class: 'ft-btn peq', text: 'Baixar planilha (.xlsx)', on: { click: function () { var a = abas(); if (!a.length) return; buBaixarXlsx(a, buNomeArquivo(base, '.xlsx')).then(function () { buMsg('Planilha gerada neste aparelho.', false); }, falha); } } }),
       h('button', { type: 'button', class: 'ft-btn peq', text: 'Baixar .csv', on: { click: function () { var a = abas(); if (a.length) buBaixarBlob(new Blob([buCsv(a[0].aoa)], { type: 'text/csv;charset=utf-8' }), buNomeArquivo(base, '.csv')); } } })
     ]), buOpcoesPdf(false)]);
+  }
+
+  /* ---- a mesma busca DENTRO DO CHAT: botões de PDF, planilha e .csv, nomes clicáveis e abrir na aba.
+   * A resposta do chat (shared/busca-chat.mjs) traz `cadastro` (tipo ficha/curso/lista, chave, itens) e, fora do JSON, `indice` e `resultado`.
+   * Tudo roda neste aparelho, com o mesmo jsPDF/xlsx da aba; nada vai à IA nem à rede. */
+  function buAvisar(t, erro) { aviso(t); buMsg(t, erro); }
+  function buModeloChat(r) {
+    var api = buApi(), ind = r && r.indice, cad = r && r.cadastro; if (!api || !ind || !cad) return null;
+    if (cad.tipo === 'ficha') {
+      var f = api.ficha(ind, cad.chave); if (!f) return null;
+      var aoa = api.fichaAoa(f);
+      return { rotulo: 'ficha', base: 'Ficha - ' + f.nome, abas: function () { return [{ nome: 'Ficha', aoa: aoa }]; }, csv: function () { return aoa; }, texto: api.fichaTexto(f), pdf: function (op) { return api.fichaPdf(api.ficha(ind, cad.chave), op); }, completa: true };
+    }
+    if (cad.tipo === 'curso') {
+      var c = api.curso(ind, cad.chave); if (!c) return null;
+      var abasC = api.cursoAbas(c);
+      return { rotulo: 'curso', base: 'Curso - ' + c.nome, abas: function () { return abasC; }, csv: function () { return abasC[0].aoa; }, texto: api.cursoTexto(c), pdf: function (op) { return api.cursoPdf(api.curso(ind, cad.chave), op); }, completa: false };
+    }
+    var lista = r.resultado; if (!lista || lista.tipo === 'vazio') return null;
+    var abasL = function (op) { return api.listaAbas(lista, op).map(function (a) { return { nome: a.nome, aoa: [a.cab].concat(a.linhas) }; }); };
+    return { rotulo: 'lista', base: 'Busca - ' + lista.consulta, abas: abasL, csv: function (op) { var a = abasL(op); return a.length ? a[0].aoa : []; }, texto: r.texto, pdf: function (op) { return api.listaPdf(lista, op); }, completa: false };
+  }
+  // formato: 'pdf' | 'xlsx' | 'csv'; op: opções deste download (padrão: as caixas marcadas); btn: botão a travar enquanto gera (opcional)
+  function buBaixarModelo(m, formato, btn, op) {
+    op = op || bu.opPdf;
+    if (formato === 'pdf') { buPdfBaixar(m.pdf, m.base, btn, buAvisar, op); return; }
+    var abas = m.abas(op);
+    if (!abas.length) { buAvisar('Não há o que baixar.', true); return; }
+    if (formato === 'xlsx') buBaixarXlsx(abas, buNomeArquivo(m.base, '.xlsx')).then(function () { buAvisar('Planilha gerada neste aparelho. Ela traz dados pessoais: guarde e compartilhe com cuidado.', false); }, function () { buAvisar('Não consegui gerar o arquivo.', true); });
+    else { buBaixarBlob(new Blob([buCsv(m.csv(op))], { type: 'text/csv;charset=utf-8' }), buNomeArquivo(m.base, '.csv')); buAvisar('.csv gerado neste aparelho. Ele traz dados pessoais: guarde e compartilhe com cuidado.', false); }
+  }
+  // planilhas que o chat leu (anexadas) passam a valer também na aba, se ela ainda estiver vazia
+  function buAtualizarEstadoUI() {
+    var api = buApi(), u = bu.ui; if (!u.arqs) return;
+    buDesenharArquivos();
+    u.resumo.textContent = bu.ind && api ? api.resumoTexto(bu.ind) : '';
+    u.avisos.textContent = bu.ind && bu.ind.avisos && bu.ind.avisos.length ? bu.ind.avisos.join(' ') : '';
+    [u.q, u.ir].forEach(function (e) { e.disabled = !bu.ind; });
+  }
+  function buAdotar(fontes, ind) {
+    if (bu.ind || !fontes || !fontes.length || !ind) return;
+    bu.fontes = fontes.slice(); bu.ind = ind; buAtualizarEstadoUI();
+  }
+  function buAbrirNaAba(r) {
+    buAdotar(r.fontesBusca, r.indice);
+    abrirGraficos(); if (gf.irAba) gf.irAba(true);
+    var cad = r.cadastro || {};
+    if (!bu.ind || bu.ind !== r.indice) { buMsg('Esta resposta veio de outra planilha; escolha-a aqui na aba para ver o resultado.', true); return; }
+    if (cad.tipo === 'ficha') buAbrirPessoa(cad.chave);
+    else if (cad.tipo === 'curso') buAbrirCurso(cad.chave);
+    else if (r.resultado) { bu.texto = cad.consulta || ''; if (bu.ui.q) bu.ui.q.value = bu.texto; buMostrarBusca(r.resultado); }
+  }
+  function buBarraChat(r) {
+    var m = buModeloChat(r), cad = r && r.cadastro; if (!m || !cad) return null;
+    buAdotar(r.fontesBusca, r.indice);
+    var caixa = h('div', { class: 'bu-chat' });
+    if (cad.itens && cad.itens.length) {
+      var rotChips = cad.tipo === 'curso' ? 'Participantes' : cad.tipo === 'ficha' ? 'Família e cursos' : 'Abrir';
+      var chips = h('div', { class: 'ac bu-chips', role: 'group', 'aria-label': rotChips + ' (toque para abrir)' });
+      cad.itens.forEach(function (it) {
+        chips.appendChild(h('button', { type: 'button', title: it.pedido, text: it.rotulo + (it.sub ? ' · ' + it.sub : ''), on: { click: function () { var c = C(); if (c && !c.ocupado()) c.enviar(it.pedido); } } }));
+      });
+      caixa.appendChild(chips);
+    }
+    var bPdf = h('button', { type: 'button', text: '⤓ PDF', title: 'Baixar a ' + m.rotulo + ' em PDF (feito neste aparelho)' });
+    bPdf.addEventListener('click', function () { buBaixarModelo(m, 'pdf', bPdf); });
+    var bXls = h('button', { type: 'button', text: '⤓ Planilha (.xlsx)', title: 'Baixar a ' + m.rotulo + ' em planilha' });
+    bXls.addEventListener('click', function () { buBaixarModelo(m, 'xlsx', bXls); });
+    var bCsv = h('button', { type: 'button', text: '⤓ .csv', title: 'Baixar a ' + m.rotulo + ' em .csv' });
+    bCsv.addEventListener('click', function () { buBaixarModelo(m, 'csv', bCsv); });
+    var bCop = h('button', { type: 'button', text: 'Copiar texto', title: 'Copiar a resposta' });
+    bCop.addEventListener('click', function () { buCopiar(m.texto).then(function () { buAvisar('Texto copiado.', false); }, function () { buAvisar('Este navegador não deixou copiar.', true); }); });
+    var bAba = h('button', { type: 'button', text: 'Abrir na aba Buscar', title: 'Abrir este resultado na aba Gráficos → Buscar pessoa ou curso' });
+    bAba.addEventListener('click', function () { buAbrirNaAba(r); });
+    caixa.appendChild(h('div', { class: 'ac' }, [bPdf, bXls, bCsv, bCop, bAba]));
+    caixa.appendChild(h('div', { class: 'f', text: 'Vale o que estiver marcado (CPF, telefone, ficha completa). Também dá para escrever: “baixar em pdf sem cpf”.' }));
+    caixa.appendChild(buOpcoesPdf(m.completa));
+    return caixa;
+  }
+  // "baixar em pdf", "gerar planilha sem telefone": baixa o resultado mostrado por último no chat. Devolve true quando tratou o pedido.
+  function buBaixarPorTexto(r, texto) {
+    var api = buApi(), ped = api && api.baixarPedido ? api.baixarPedido(texto) : null; if (!ped) return false;
+    var m = buModeloChat(r); if (!m) return false;
+    buBaixarModelo(m, ped.formato, null, Object.assign({}, bu.opPdf, ped.op));
+    return true;
   }
 
   function buAbrirPessoa(chave) {
@@ -1937,6 +2022,7 @@
       h('section', { class: 'ft-sec', 'aria-label': 'Resultado' }, [h('h3', { text: 'Resultado' }), u.resultado])
     ]);
     buDesenharArquivos(); buResultadoVazio();
+    if (bu.ind) setTimeout(buAtualizarEstadoUI, 0);   // planilhas já lidas pelo chat: a aba abre com elas
     return painel;
   }
 
@@ -1991,8 +2077,11 @@
 
   window.PaulusFerramentas = {
     abrirPdf: abrirPdf, abrirGraficos: abrirGraficos, abrirBusca: abrirBusca, ehPedidoBusca: ehPedidoBusca,
+    // planilhas da aba Buscar usadas pelo chat: índice pronto (ou null), barra de downloads da resposta e "baixar em pdf" escrito no chat
+    buscaIndice: function () { return bu.ind || null; }, buscaTemPlanilhas: function () { return !!bu.ind; },
+    buscaBarra: buBarraChat, buscaBaixarTexto: buBaixarPorTexto,
     // pedido de abrir a tela, escrito no chat: "central de pdf" / "painel de gráficos"
     ehPedidoGraficos: function (t) { return /^(?:(?:por favor|paulus|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|a\s+)?(?:painel|central|tela|menu|ferramentas?)\s+(?:de\s+)?gr[aá]ficos?(?:\s+(?:aqui|agora|por favor))?$/i.test(String(t || '').trim()); },
-    _teste: { buPdfGerar: buPdfGerar, buLarguras: buLarguras, rpGerar: rpGerar, rpMedidas: rpMedidas, rpNomeArquivo: rpNomeArquivo, pdfTexto: pdfTexto, nomeGrafico: nomeGrafico, gfBaixar: gfBaixar, svgParaPng: svgParaPng, gfPrevia: gfPrevia, gfResumoTexto: gfResumoTexto, gfHistAdicionar: gfHistAdicionar,  gfPerfil: gfPerfil, gfPedido: gfPedido, gfEstado: gfEstado, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, gfCasaBusca: gfCasaBusca, gfAprFrase: gfAprFrase, gfOcultarFrase: gfOcultarFrase, gfAprAviso: gfAprAviso, gfReceitaLimpar: gfReceitaLimpar, gfReceitasAtualizar: gfReceitasAtualizar, gfPanorama: gfPanorama, APR_PALETAS_G: APR_PALETAS_G, gfRecentesAtualizar: gfRecentesAtualizar, norm: norm, nomesUnicos: nomesUnicos }
+    _teste: { buModeloChat: buModeloChat, buBarraChat: buBarraChat, buBaixarModelo: buBaixarModelo, buBaixarPorTexto: buBaixarPorTexto, buAdotar: buAdotar, buEstado: function () { return bu; }, buPdfGerar: buPdfGerar, buLarguras: buLarguras, rpGerar: rpGerar, rpMedidas: rpMedidas, rpNomeArquivo: rpNomeArquivo, pdfTexto: pdfTexto, nomeGrafico: nomeGrafico, gfBaixar: gfBaixar, svgParaPng: svgParaPng, gfPrevia: gfPrevia, gfResumoTexto: gfResumoTexto, gfHistAdicionar: gfHistAdicionar,  gfPerfil: gfPerfil, gfPedido: gfPedido, gfEstado: gfEstado, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, gfCasaBusca: gfCasaBusca, gfAprFrase: gfAprFrase, gfOcultarFrase: gfOcultarFrase, gfAprAviso: gfAprAviso, gfReceitaLimpar: gfReceitaLimpar, gfReceitasAtualizar: gfReceitasAtualizar, gfPanorama: gfPanorama, APR_PALETAS_G: APR_PALETAS_G, gfRecentesAtualizar: gfRecentesAtualizar, norm: norm, nomesUnicos: nomesUnicos }
   };
 })();
