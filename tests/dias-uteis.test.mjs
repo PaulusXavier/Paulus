@@ -94,3 +94,29 @@ test('painel Hoje: resumo do dia', () => {
   assert.equal(r.doc, 'a.txt');
   assert.equal(HJ.resumir({ hoje: H, dias: null }).agenda, null);
 });
+
+test('busca global: fala do dia a dia vira consulta; conversa comum e datas ficam de fora', () => {
+  const q = (t) => { const r = BG.interpretar(t); return r ? r.consulta : null; };
+  assert.equal(q('tenho algo sobre o João?'), 'o joao');
+  assert.equal(q('anotei alguma coisa de recurso'), 'recurso');
+  assert.equal(q('onde anotei o CRAS'), 'cras');
+  assert.equal(q('procure Silva nas minhas anotações'), 'silva');
+  assert.equal(q('o que tenho sobre CRAS'), 'cras');
+  for (const t of ['tenho direito ao bolsa família?', 'tenho dúvida sobre o BPC', 'o que marquei para amanhã', 'bom dia', 'quanto vale o BPC']) assert.equal(q(t), null, t);
+});
+
+test('agenda por período no chat: amanhã, dia da semana, semana, data e próximo compromisso', () => {
+  const ctx = { hoje: '2026-12-09', dias: { '2026-12-10': [{ text: 'Visita no Caimbé', time: '14:00', done: false }, { text: 'Reunião de equipe', time: '08:30', done: true }], '2026-12-11': [{ text: 'Grupo PAIF' }], '2026-12-22': [{ text: 'Relatório', time: '' }] }, lembretes: [{ texto: 'ligar para o CRAS', quando: new Date(2026, 11, 10, 16, 0).getTime() }], contas: [{ nome: 'Telefone', dia: 10 }] };
+  const a = BG.agenda('o que tenho amanhã?', ctx);
+  assert.match(a, /Agenda: amanhã/); assert.match(a, /qui 10\/12/);
+  assert.ok(a.indexOf('08:30') < a.indexOf('14:00') && a.indexOf('14:00') < a.indexOf('16:00'));
+  assert.match(a, /✓ Reunião de equipe/); assert.match(a, /lembrete: ligar para o CRAS/); assert.match(a, /conta: Telefone vence/);
+  assert.match(BG.agenda('tenho compromisso na sexta?', ctx), /Grupo PAIF/);
+  assert.match(BG.agenda('meus compromissos dia 22', ctx), /Relatório/);
+  assert.match(BG.agenda('qual meu próximo compromisso', ctx), /qui 10\/12/);
+  assert.match(BG.agenda('o que tenho esta semana', ctx), /Grupo PAIF/);
+  assert.match(BG.agenda('o que tenho no sabado', ctx), /Não há nada marcado/);
+  assert.match(BG.agenda('o que tenho amanhã', Object.assign({}, ctx, { dias: null })), /agenda está bloqueada/);
+  for (const t of ['o que é o PAIF amanhã', 'quanto vale o BPC', 'bom dia', 'o que tenho sobre CRAS', 'compromisso']) assert.equal(BG.agenda(t, ctx), null, t);
+  assert.deepEqual(BG.periodo('o que tenho hoje', '2026-12-09'), { de: '2026-12-09', ate: '2026-12-09', rotulo: 'hoje' });
+});

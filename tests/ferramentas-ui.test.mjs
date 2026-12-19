@@ -105,7 +105,7 @@ test('Central de PDF: o catálogo tem ferramentas em todos os grupos e cada uma 
 test('o app usa a cadeia única: previsão, ranking no tempo e gantt saem (antes o app não importava o módulo v47)', () => {
   const tab = ['Depto\tData\tInício\tFim', ...Array.from({ length: 12 }, (_, i) => ['RH', 'TI'][i % 2] + '\t' + String(1 + i).padStart(2, '0') + '/0' + (1 + i % 9) + '/2026\t01/03/2026\t1' + (i % 9) + '/04/2026')].join('\n');
   for (const p of ['previsão de contagem por mês', 'ranking ao longo do tempo de contagem por mês e Depto', 'gantt']) assert.ok(graficoDesenhar(p, tab) && graficoDesenhar(p, tab).svg, p);
-  assert.match(con.length ? readFileSync(new URL('../client/paulus.mjs', import.meta.url), 'utf8') : '', /graficoDesenhar\(tx, tabelaGrafico\)/);
+  assert.match(con.length ? readFileSync(new URL('../client/paulus.mjs', import.meta.url), 'utf8') : '', /graficoDesenhar\(txGrafico, tabelaGrafico\)/);
   assert.match(build, /grafico-cadeia\.mjs/);
 });
 
