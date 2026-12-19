@@ -53,6 +53,7 @@ export function aparenciaLer(pedido) {
     else if (k === 'ordem') { if (APR_ORDENS[v]) o.ordem = v; }
     else if (k === 'valores') { if (v === 'sim') o.valores = true; else if (v === 'nao') o.valores = false; }
     else if (k === 'legenda') { if (v === 'nao') o.legenda = false; }
+    else if (k === 'maximo') { const q = aprNum(v); if (q != null && q >= 1 && q <= 50 && Number.isInteger(q)) o.maximo = q; }
     else if (k === 'tamanho') { if (APR_TAMANHOS[v] && v !== 'padrao') o.tamanho = v; }
     else if (k === 'tema') { const t = v.replace(/\s+/g, '-'); if (APR_TEMAS[t] && t !== 'claro') o.tema = t; }
     else if (k === 'eixo') {
@@ -70,6 +71,7 @@ export function aparenciaFrase(o) {
   if (o.ordem && APR_ORDENS[o.ordem]) p.push('ordem=' + o.ordem);
   if (o.valores === true || o.valores === false) p.push('valores=' + (o.valores ? 'sim' : 'não'));
   if (o.legenda === false) p.push('legenda=não');
+  if (aprFin(o.maximo) && o.maximo >= 1) p.push('maximo=' + o.maximo);
   if (aprFin(o.ymin) || aprFin(o.ymax)) p.push('eixo=' + (aprFin(o.ymin) ? o.ymin : '') + ' a ' + (aprFin(o.ymax) ? o.ymax : ''));
   if (o.tamanho && o.tamanho !== 'padrao' && APR_TAMANHOS[o.tamanho]) p.push('tamanho=' + o.tamanho);
   if (o.tema && o.tema !== 'claro' && APR_TEMAS[o.tema]) p.push('tema=' + o.tema);
@@ -129,7 +131,8 @@ export function aparenciaAplicar(resp, o, tabelaCsv) {
   const ehBarra = !!g && (g.tipo === 'barras' || g.tipo === 'colunas'), ehPizza = !!g && g.tipo === 'pizza';
   const m = (ehBarra || ehPizza) ? aprParaMais(g) : null;
   const querBarra = o.orientacao || o.valores != null || o.legenda === false || aprFin(o.ymin) || aprFin(o.ymax);
-  const querRedesenhar = !!m && (ehBarra ? (querBarra || !!o.ordem) : !!o.ordem);
+  const querMax = aprFin(o.maximo) && o.maximo >= 1;
+  const querRedesenhar = !!m && (ehBarra ? (querBarra || !!o.ordem || querMax) : (!!o.ordem || querMax));
   const soBarra = () => {   // controles que só existem em barras e colunas
     const l = [];
     if (o.orientacao) l.push('orientação'); if (o.valores != null) l.push('valores'); if (o.legenda === false) l.push('legenda'); if (aprFin(o.ymin) || aprFin(o.ymax)) l.push('limites do eixo');
@@ -139,6 +142,14 @@ export function aparenciaAplicar(resp, o, tabelaCsv) {
   if (querRedesenhar) {
     const g2 = Object.assign({}, m, { ap: {} });
     if (o.ordem) { if (aprOrdenar(g2, o.ordem, tabelaCsv)) aplicados.push('ordem ' + APR_ORDENS[o.ordem]); else ignorados.push(o.ordem === 'original' ? 'ordem da tabela (não achei a coluna original)' : 'ordem'); }
+    if (querMax) {
+      const tot = g2.cats.length;
+      if (tot > o.maximo) {
+        g2.cats = g2.cats.slice(0, o.maximo);
+        g2.series = g2.series.map((s) => Object.assign({}, s, { valores: s.valores.slice(0, o.maximo) }));
+        aplicados.push('só os ' + o.maximo + ' primeiros de ' + tot);
+      }
+    }
     if (ehBarra) {
       const fixo = g2.empilhado || g2.pct100;
       if (o.orientacao) {

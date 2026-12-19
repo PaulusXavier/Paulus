@@ -1,6 +1,7 @@
 // Respostas que o Worker dá SEM chamar a IA (poupa a cota gratuita do Workers AI).
 //
 //   respostaDeContagem(pergunta)            "quantas escolas tem no bairro Centro?", "quais UBS tem no Pricumã?", "qual bairro tem mais escolas?"
+//   respostaDeUnidade(pergunta)             "onde fica o CRAS Cristiana?", "tem UBS no Asa Branca?", "onde ficam os CREAS?" (nome, endereço e bairro do diretório; não inventa telefone, horário nem território)
 //   respostaDeFatoBoaVista(pergunta, base)  "quantos habitantes tem Boa Vista?", "qual o PIB?", "quando foi fundada?" (seção exata da base)
 //   respostaDePolitica(pergunta, base)      "quando o benefício é bloqueado?", "qual o valor do Bolsa Família?" (seção exata dos guias curados)
 //   respostaDaBase(pergunta, achados, ctx)  "o que é o PAIF?" (definição de SIGLA, com trecho de aderência alta que de fato a define)
@@ -284,6 +285,83 @@ export function respostaDeContagem(pergunta, diretorio, mapa) {
   t += '- Diretório do Argo: **' + daCategoria.length + '** ' + rotulo(daCategoria.length) + (comBairro < daCategoria.length ? ' (' + comBairro + ' com bairro na ficha)' : '') + '.';
   if (quer.listar && daCategoria.length <= 25) t += '\n' + daCategoria.map((u) => '  - ' + u.nome + (u.chave ? ' (' + indice.bairros.get(u.chave).nome + ')' : '')).join('\n');
   return resposta(t);
+}
+
+// ------------------------------------------------------------------ unidade: endereço e "tem X no bairro Y"
+
+// "onde fica o CRAS Cristiana?", "endereço do abrigo feminino", "tem UBS no Asa Branca?", "qual CRAS no bairro Caimbé?", "onde ficam os CREAS?".
+// Só devolve o que o diretório traz (nome, endereço, bairro): sem telefone nem horário (diz que não consta), sem distância e sem dizer qual CRAS
+// é o de referência de um bairro (isso é território definido pela gestão: o texto avisa e não infere).
+const RE_UN_ONDE = /\b(?:onde (?:fica|ficam|e|esta|estao|encontro)|endereco|enderecos|localizacao|como chegar|local d[eoa]s?)\b/;
+const RE_UN_CONTATO = /\b(?:telefone|fone|contato|whatsapp|celular|horario|horarios|funcionamento|abre|fecha)\b/;
+const RE_UN_NO_BAIRRO = /\b(?:tem|ha|existe|existem|qual|quais|onde|atende|atendem|cobre|referencia|mais perto|mais proximo|proxim[oa])\b/;
+const RE_UN_REFERENCIA = /\b(?:atende|atendem|cobre|cobrem|referencia|territorio|abrangencia|mais perto|mais proximo|proxim[oa])\b/;
+const UN_VAZIAS = new Set(('onde fica ficam e esta estao encontro endereco enderecos localizacao como chegar local locais o a os as um uma do da de dos das no na nos nas em ao aos para por pelo pela ' +
+  'qual quais que me diga digam fale telefone fone contato whatsapp celular horario horarios funcionamento abre fecha boa vista bv bairro unidade unidades servico servicos setor tem ha existe existem ' +
+  'queria saber preciso gostaria sobre favor pode poderia voce mais perto proximo proxima atende atendem cobre referencia').split(' '));
+const RE_UN_OUTRO = new RegExp(RE_OUTRO_ASSUNTO.source.replace('|enderecos?|telefones?|horarios?', ''));   // o mesmo filtro de assunto, sem as palavras que esta função atende
+const un = (x) => String(x == null ? '' : x).trim();
+
+export function respostaDeUnidade(pergunta, diretorio, mapa) {
+  const dir = Array.isArray(diretorio) ? diretorio : DIRETORIO_BOA_VISTA;
+  const mp = mapa === undefined ? MAPA_BAIRROS : mapa;
+  const n = normalizar(String(pergunta == null ? '' : pergunta));
+  if (!n || n.split(' ').length > 18) return null;
+  if (RE_PEDE_MAIS.test(n) || RE_TEMA_SENSIVEL.test(n) || RE_UN_OUTRO.test(n) || /\bconselhos? tutelar(?:es)?\b|\bct\b/.test(n)) return null;
+  if (RE_OUTRO_LUGAR.test(n) && !/\bboa vista\b/.test(n)) return null;
+  if (RE_QUANTOS.test(n)) return null;   // contagem é da respostaDeContagem
+  const quer = { onde: RE_UN_ONDE.test(n), contato: RE_UN_CONTATO.test(n), noBairro: RE_UN_NO_BAIRRO.test(n) };
+  if (!quer.onde && !quer.contato && !quer.noBairro) return null;
+
+  const cat = categoriaDaPergunta(n);
+  const cats = cat && !cat.generica ? cat : null;
+  const indice = indiceDasFontes(dir, mp);
+  const lugar = bairroDaPergunta(n, indice);
+  const unicos = [], vistos = new Set();
+  for (const u of dir) {
+    if (!u || !u.nome || ehPainelDeAtendimento(u)) continue;
+    const k = normalizar(u.nome); if (vistos.has(k)) continue; vistos.add(k); unicos.push(u);
+  }
+  const rodape = '\nFonte: diretório do Argo, cadastro da equipe (não é cadastro oficial completo); endereço e bairro mudam, confirme com a unidade antes de encaminhar alguém.';
+  const fontes = [FONTE_DIRETORIO];
+  const linha = (u) => '- **' + un(u.nome) + '**' + (un(u.endereco) ? ' — ' + un(u.endereco) : '') + (un(u.bairro) && !normalizar(u.endereco || '').includes(normalizar(u.bairro)) ? ' (bairro ' + un(u.bairro) + ')' : '');
+  const lista = (l, max) => l.slice(0, max).map(linha).join('\n') + (l.length > max ? '\n- e mais ' + (l.length - max) + ' no diretório' : '');
+  const ok = (texto) => ({ texto: texto + rodape, fontes: fontes });
+
+  // 1) categoria + bairro: "tem UBS no Asa Branca?", "qual CRAS no bairro Caimbé?", "qual CRAS atende o Cauamé?"
+  if (cats && lugar && (lugar.bairro || lugar.desconhecido) && quer.noBairro) {
+    const b = lugar.bairro || { nome: lugar.desconhecido.replace(/\b[a-z]/g, (c) => c.toUpperCase()), dir: [] }, noBairro = unicos.filter((u) => cats.pred(u) && chaveDoBairro(u.bairro) === normalizar(b.nome).replace(/^dr /, 'dr ') || (cats.pred(u) && b.dir.some((x) => normalizar(x.nome) === normalizar(u.nome))));
+    const dedup = noBairro.filter((u, i, a) => a.findIndex((v) => normalizar(v.nome) === normalizar(u.nome)) === i);
+    const ref = RE_UN_REFERENCIA.test(n);
+    const aviso = ref ? '\nAtenção: o diretório não traz o território de cada ' + cats.singular + ' (qual bairro ele atende). Isto mostra só o que fica no próprio bairro; para saber a unidade de referência da família, confirme com a gestão ou com o CRAS.' : '';
+    if (dedup.length) return ok('No bairro **' + b.nome + '** há ' + dedup.length + ' ' + plural(dedup.length, cats.singular, cats.plural) + ' no diretório:\n' + lista(dedup, 12) + aviso);
+    const todas = unicos.filter(cats.pred);
+    if (ref && todas.length && todas.length <= 12) return ok('Não há ' + cats.singular + ' cadastrado no bairro **' + b.nome + '** no diretório, e o diretório não traz qual ' + cats.singular + ' atende cada bairro (território). Para você conferir, estes são os ' + cats.plural + ' cadastrados em Boa Vista:\n' + lista(todas, 12) + '\nNão estimei qual é o mais perto: confirme o território com a gestão.');
+    return ok('Não há ' + cats.singular + ' cadastrado no bairro **' + b.nome + '** no diretório do Argo.' + (todas.length ? ' Em Boa Vista há ' + todas.length + ' ' + plural(todas.length, cats.singular, cats.plural) + ' cadastrados; pergunte "onde ficam os ' + cats.plural + '?" para ver os endereços.' : ''));
+  }
+
+  // 2) unidade pelo nome: "onde fica o CRAS Cristiana?", "endereço do abrigo feminino", "telefone do CREAS"
+  if (quer.onde || quer.contato) {
+    const tokens = n.split(' ').filter((w) => w.length >= 3 && !UN_VAZIAS.has(w) && !/^\d+$/.test(w));
+    const palavrasCat = cats ? new Set(cats.re.source.replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean)) : new Set();
+    const distintivos = tokens.filter((w) => !palavrasCat.has(w) && !(cats && cats.re.test(w)));
+    if (distintivos.length && tokens.length) {
+      const hit = unicos.filter((u) => { const nn = normalizar(u.nome); return tokens.every((t) => nn.includes(t) || (t.endsWith('s') && nn.includes(t.slice(0, -1)))); });
+      if (hit.length && hit.length <= 4) {
+        const extra = quer.contato ? '\nO diretório do Argo não traz telefone nem horário de funcionamento: só nome, endereço e bairro. Confirme o contato na própria unidade ou no portal da prefeitura.' : '';
+        return ok((hit.length === 1 ? '' : 'Encontrei ' + hit.length + ' unidades com esse nome:\n') + lista(hit, 4) + extra);
+      }
+      return null;   // nome que o diretório não tem: segue para a IA / base, sem inventar
+    }
+    // 3) só a categoria: "onde ficam os CREAS?", "endereço dos CRAS"
+    if (cats && !distintivos.length && (quer.onde || quer.contato)) {
+      const todas = unicos.filter(cats.pred);
+      if (!todas.length) return null;
+      const extra = quer.contato ? '\nO diretório do Argo não traz telefone nem horário de funcionamento: só nome, endereço e bairro.' : '';
+      return ok('Em Boa Vista, no diretório: ' + todas.length + ' ' + plural(todas.length, cats.singular, cats.plural) + ':\n' + lista(todas, 15) + extra);
+    }
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ dados de Boa Vista (seção exata da base)
