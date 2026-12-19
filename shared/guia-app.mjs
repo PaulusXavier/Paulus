@@ -19,7 +19,7 @@ import { normalizar } from './busca.mjs';
 // resumo: o que a aba faz;  pedidos: frases de chat que funcionam de verdade (exemplos testados nos módulos);  dicas: o que mais saber.
 const GUIA_PAINEIS = [
   {
-    id: 'painel-despesas', nome: 'Despesas', nomes: ['despesas', 'despesa', 'contas do mes', 'contas fixas', 'contas mensais', 'minhas despesas', 'gastos'],
+    id: 'painel-despesas', nome: 'Despesas', nomes: ['despesas', 'despesa', 'contas do mes', 'contas fixas', 'contas mensais', 'minhas despesas'],
     resumo: 'contas e gastos do mês (energia, água, aluguel, telefone, academia e a parcela do apartamento), com vencimentos, o que já foi pago e o que falta.',
     pedidos: ['quanto falta pagar este mês?', 'o que vence esta semana?', 'qual a próxima conta?', 'paguei a água 92,40', 'paguei a luz 310 ontem', 'quanto gastei de água'],
     dicas: ['"Paguei" marca a conta como paga e dá para desfazer ("desfazer o pagamento da água").']
@@ -31,7 +31,7 @@ const GUIA_PAINEIS = [
     dicas: ['"Busca em tudo: <assunto>" procura nas anotações, na agenda, nos lembretes e nas contas.']
   },
   {
-    id: 'painel-hoje', nome: 'Hoje', nomes: ['hoje', 'painel hoje', 'meu dia', 'resumo do dia'],
+    id: 'painel-hoje', nome: 'Hoje', nomes: ['painel hoje', 'meu dia', 'resumo do dia'],
     resumo: 'resumo do dia: compromissos, prazos e clima de hoje, numa tela só.',
     pedidos: ['painel hoje', 'resumo do dia'],
     dicas: []
@@ -43,7 +43,7 @@ const GUIA_PAINEIS = [
     dicas: ['Precisa estar logado no Firebase para as anotações.']
   },
   {
-    id: 'painel-lembretes', nome: 'Lembretes', nomes: ['lembretes', 'lembrete', 'avisos'],
+    id: 'painel-lembretes', nome: 'Lembretes', nomes: ['lembretes', 'lembrete'],
     resumo: 'avisos com dia e hora, que tocam no console.',
     pedidos: ['me lembra de ligar para o CRAS amanhã às 9h', 'meus lembretes', 'cancelar lembrete ligar para o CRAS', 'silenciar lembretes'],
     dicas: [], semAba: true
@@ -67,13 +67,13 @@ const GUIA_PAINEIS = [
     dicas: []
   },
   {
-    id: 'painel-clima', nome: 'Previsão do tempo', nomes: ['clima', 'previsao do tempo', 'previsao', 'tempo'],
+    id: 'painel-clima', nome: 'Previsão do tempo', nomes: ['clima', 'previsao do tempo', 'previsao'],
     resumo: 'previsão do tempo de Boa Vista.',
     pedidos: ['vai chover hoje?', 'previsão do tempo'],
     dicas: []
   },
   {
-    id: 'painel-mapa', nome: 'Mapa e rotas', nomes: ['mapa', 'mapas', 'mapa e rotas', 'rotas', 'rota', 'gps'],
+    id: 'painel-mapa', nome: 'Mapa e rotas', nomes: ['mapa', 'mapas', 'mapa e rotas', 'rotas', 'rota'],
     resumo: 'mapa de Boa Vista, rotas de visita ordenadas e medidas no aparelho, GPS e mapa offline; o mapa 3D de Boa Vista e o de Roraima abrem em outra aba.',
     pedidos: ['mapa 3d boa vista', 'mapa 3d de Roraima', 'traçar rota saindo do CRAS X: A, B e C, voltando ao CRAS X'],
     dicas: ['Endereço de residência de família eu recuso: a rota vale para unidades e lugares públicos.']
@@ -91,7 +91,7 @@ const GUIA_PAINEIS = [
     dicas: ['Com a tabela anexada no chat, "gráficos" mostra o menu de opções para ela.']
   },
   {
-    id: 'painel-central-pdf', nome: 'Central de PDF', nomes: ['central de pdf', 'pdf', 'pdfs', 'ferramentas de pdf', 'editar pdf'],
+    id: 'painel-central-pdf', nome: 'Central de PDF', nomes: ['central de pdf', 'ferramentas de pdf'],
     resumo: 'juntar, dividir, girar, numerar, comprimir, converter, preencher formulário e fazer OCR de PDF, tudo no aparelho.',
     pedidos: ['abrir central de pdf', 'juntar pdfs'],
     dicas: ['Arraste o arquivo para o chat e peça a operação.']
@@ -109,13 +109,13 @@ const GUIA_PAINEIS = [
     dicas: []
   },
   {
-    id: 'painel-aparencia', nome: 'Aparência', nomes: ['aparencia', 'tema', 'fonte', 'tamanho do texto'],
+    id: 'painel-aparencia', nome: 'Aparência', nomes: ['aparencia', 'tamanho do texto'],
     resumo: 'tema (automático, escuro ou claro), tamanho do texto e modo foco.',
     pedidos: ['tema escuro', 'tema claro', 'tema automático', 'modo foco'],
     dicas: ['A escolha fica só neste aparelho.']
   },
   {
-    id: 'painel-sistemas', nome: 'Meus sistemas', nomes: ['sistemas', 'meus sistemas', 'sites do trabalho', 'atalhos'],
+    id: 'painel-sistemas', nome: 'Meus sistemas', nomes: ['meus sistemas', 'sites do trabalho'],
     resumo: 'botões para os sites do trabalho (BV Cidadão, SIBEC, SIGPBF, CadÚnico, Drive e outros). Só abro a página de acesso; quem entra na conta é você.',
     pedidos: ['abrir meus sistemas', 'chama o sibec', 'acessar o cadunico e o drive'],
     dicas: ['Qualquer site comum abre pelo nome ("youtube", "abrir globo.com").']
@@ -162,13 +162,24 @@ function guiaAcharPainel(s) {
     for (const nome of p.nomes) {
       if (!guiaTem(s, nome)) continue;
       const peso = nome.split(' ').length * 10 + nome.length;
-      if (!melhor || peso > melhor.peso) melhor = { painel: p, peso: peso };
+      if (!melhor || peso > melhor.peso) melhor = { painel: p, peso: peso, nome: nome };
     }
   }
   return melhor ? melhor.painel : null;
 }
 
-export function lerPedidoDoGuia(texto) {
+// A frase termina no nome da aba? "como uso a aba mapa" sim; "como usar o mapa e rotas do anona com paradas" e "como usar o mapa no trabalho do CRAS" não
+// (são sobre outro assunto e vão para a base e para a IA).
+function guiaTerminaNoNome(s, painel) {
+  return painel.nomes.some(function (nome) {
+    const i = (' ' + s + ' ').lastIndexOf(' ' + nome + ' ');
+    if (i < 0) return false;
+    const sobra = (' ' + s + ' ').slice(i + nome.length + 2).trim();
+    return /^(?:(?:aba|tela|painel|app|aplicativo|console|chat|aqui|do|no|da|na|todo|mesmo)\s*)*$/.test(sobra);
+  });
+}
+
+export function lerPedidoDoGuia(texto, opcoes) {
   const s = guiaLimpar(texto);
   if (!s || s.length > 140) return null;
   const palavras = s.split(' ').filter(Boolean);
@@ -183,7 +194,9 @@ export function lerPedidoDoGuia(texto) {
   if (/^(?:como|de que jeito|de que forma)(?: eu)? (?:uso|usar|falo|dou|mando|peco|chamo|comando)(?: (?:voce|o paulus|o app|o aplicativo))? (?:pelo|no|por|na) (?:chat|texto|voz|conversa)$/.test(s)) return { tipo: 'comandos' };
 
   // visão geral: "o que você faz no aplicativo?", "o que o app tem?", "para que você serve?"
-  if (/^(?:o que|oq|que)\s+(?:voce|vc|o paulus|paulus)\s+(?:faz|sabe fazer|consegue fazer|pode fazer|tem|oferece|ajuda a fazer)(?:\s+(?:no|nesse|neste|dentro d[oe]|por aqui|aqui|nos?)\s+(?:app|aplicativo|console|chat|sistema|programa|apps|aplicativos))?$/.test(s)) return { tipo: 'geral' };
+  // "o que você faz?" sem falar do app: com a IA ligada, quem responde é a ficha de autoconhecimento; o guia só assume sem IA (opcoes.semIA).
+  const mGeral = /^(?:o que|oq|que)\s+(?:voce|vc|o paulus|paulus)\s+(?:faz|sabe fazer|consegue fazer|pode fazer|tem|oferece|ajuda a fazer)(?:\s+(?:no|nesse|neste|dentro d[oe]|por aqui|aqui|nos?)\s+(?:app|aplicativo|console|chat|sistema|programa|apps|aplicativos))?$/.exec(s);
+  if (mGeral && (GUIA_RE_APP.test(s) || (opcoes && opcoes.semIA))) return { tipo: 'geral' };
   if (/^(?:o que|oq|que)\s+(?:e|eh|faz|oferece|da pra fazer|da para fazer|posso fazer|consigo fazer)\s+(?:n?o|nesse|neste|dentro d[oe]|a)?\s*(?:app|aplicativo|console|sistema|programa)(?:\s+(?:aqui|todo|inteiro))?$/.test(s)) return { tipo: 'geral' };
   if (/^(?:o que|oq)\s+(?:o|esse|este|aquele)\s+(?:app|aplicativo|console|sistema|programa)\s+(?:faz|tem|oferece|sabe fazer)$/.test(s)) return { tipo: 'geral' };
   if (/^(?:pra|para) que (?:voce|vc|o paulus|paulus|o app|o aplicativo|o console) serve$/.test(s)) return { tipo: 'geral' };
@@ -198,7 +211,7 @@ export function lerPedidoDoGuia(texto) {
   // guia de uma aba: precisa de pergunta de uso + nome da aba. Conceito solto ("como funciona o mapa de Roraima") NÃO entra,
   // a menos que a pessoa diga "aba/tela/painel/central/ferramenta" ou use "como uso".
   const painel = guiaAcharPainel(s);
-  if (painel && GUIA_RE_USO.test(s)) {
+  if (painel && GUIA_RE_USO.test(s) && guiaTerminaNoNome(s, painel)) {
     const dizAba = GUIA_RE_ABA.test(s) || GUIA_RE_APP.test(s);
     const comoUso = /^como (?:eu )?(?:uso|usar|usa|se usa|mexo|mexer|utilizo|utilizar)\b/.test(s);
     const oQueDaPraFazer = /^o que (?:eu )?(?:da|posso|consigo|tem pra|tem para)(?: pra| para)? (?:fazer|ver|pedir|usar)\b/.test(s);
@@ -206,7 +219,7 @@ export function lerPedidoDoGuia(texto) {
     if (dizAba || comoUso || oQueDaPraFazer || paraQueServe) return { tipo: 'painel', painel: painel.id };
   }
   // "ajuda com despesas", "dúvida sobre lembretes"
-  if (painel && /^(?:ajuda|duvida|socorro)\b/.test(s)) return { tipo: 'painel', painel: painel.id };
+  if (painel && /^(?:ajuda|duvida|socorro)\b/.test(s) && guiaTerminaNoNome(s, painel)) return { tipo: 'painel', painel: painel.id };
   return null;
 }
 
@@ -271,8 +284,8 @@ function guiaAbasDisponiveis(acoes) {
 
 export function guiaPaineis() { return GUIA_PAINEIS.map(function (p) { return Object.assign({}, p); }); }
 
-export function respostaDoGuia(texto, acoes) {
-  const pedido = lerPedidoDoGuia(texto);
+export function respostaDoGuia(texto, acoes, opcoes) {
+  const pedido = lerPedidoDoGuia(texto, opcoes);
   if (!pedido) return null;
   if (pedido.tipo === 'geral') return { texto: guiaTextoGeral(acoes), sugestoes: ['quais abas o app tem?', 'o que posso pedir pelo chat?', 'como uso a aba despesas?'], abrir: [] };
   if (pedido.tipo === 'abas') return { texto: guiaTextoAbas(acoes), sugestoes: ['o que posso pedir pelo chat?', 'como uso a aba agenda?'], abrir: [] };
