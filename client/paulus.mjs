@@ -623,7 +623,7 @@ function tratarNavegacaoNatural(t, prefixoId) {
 // Guia do app: o texto vem de shared/guia-app.mjs; as ações de aba que o app registrou viram botões "Abrir ..." (quem toca é a pessoa).
 function tratarGuiaDoApp(t) {
   let g = null;
-  try { g = respostaDoGuia(t, estado.acoes); } catch (e) { g = null; }
+  try { g = respostaDoGuia(t, estado.acoes, { semIA: !iaLigada() }); } catch (e) { g = null; }
   if (!g) return null;
   const botoes = (g.abrir || []).map(function (id) {
     const a = estado.acoes.filter(function (x) { return x.id === id; })[0];
