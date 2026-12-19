@@ -1617,6 +1617,200 @@
     setTimeout(function () { try { gf.m.corpo.scrollTop = 0; } catch (e) { /* segue */ } }, 0);
   }
 
+  /* ================================================================= GRÁFICOS NO CHAT (v0.97.0)
+   * O que o painel de Gráficos faz, agora também conversando: a barra de ações embaixo de cada gráfico do chat (SVG, PNG, PNG alta resolução, CSV, copiar, ampliar, relatório em PDF,
+   * receita, aparência), a galeria do panorama e os comandos escritos ("baixar em png", "adicionar ao relatório", "gerar relatório em pdf", "salvar receita X", "usar receita X").
+   * O relatório (gf.rel) e as receitas (localStorage) são OS MESMOS do painel: o que entra por um aparece no outro. Tudo no aparelho; nada vai à IA nem à rede.
+   * O motor (aparência em português, ajuste do último gráfico, panorama, resumo, leitura dos comandos) é shared/grafico-chat.mjs, testado em tests/grafico-chat.test.mjs. */
+  function chNomeTabela() { var c = C(), d = c && c.docAtivo && c.docAtivo(); return d && d.nome ? d.nome : (gf.nomeTabela || ''); }
+  function chItens(r) {   // gráficos de uma resposta do chat (um só, ou a galeria do panorama) no formato do relatório
+    if (!r) return [];
+    var fonte = chNomeTabela();
+    if (r.galeria && r.galeria.length) return r.galeria.filter(function (g) { return g && g.svg; }).map(function (g) { return { titulo: String(g.titulo || g.pedido || 'Gráfico').slice(0, 120), fonte: fonte, svg: g.svg, csv: g.csv || '', texto: String(g.texto || ''), pedido: g.pedido || '' }; });
+    if (r.svg) return [{ titulo: String((r.grafico && r.grafico.titulo) || r.pedidoGrafico || 'Gráfico').slice(0, 120), fonte: fonte, svg: r.svg, csv: r.csv || '', texto: String(r.texto || ''), pedido: r.pedidoGrafico || '' }];
+    return [];
+  }
+  function chRelAdicionar(itens) {   // devolve o texto do resultado; repetido não entra duas vezes; no máximo 40
+    var novos = 0, rep = 0, cheio = 0;
+    itens.forEach(function (it) {
+      if (!it || !it.svg) return;
+      if (gf.rel.some(function (x) { return x.svg === it.svg; })) { rep++; return; }
+      if (gf.rel.length >= 40) { cheio++; return; }
+      gf.rel.push(it); novos++;
+    });
+    gfRelDesenhar(); gfRelBotaoPrevia();
+    var t = novos ? (novos === 1 ? 'Adicionei 1 gráfico ao relatório' : 'Adicionei ' + novos + ' gráficos ao relatório') + ' (agora são ' + gf.rel.length + ').' : (rep ? 'Esse gráfico já estava no relatório (' + gf.rel.length + ').' : 'Não havia gráfico para adicionar.');
+    if (novos && rep) t += ' ' + rep + ' já estava' + (rep === 1 ? '' : 'm') + ' lá.';
+    if (cheio) t += ' O relatório tem o limite de 40 gráficos: gere o PDF ou limpe o relatório.';
+    if (novos || rep) t += ' Para o PDF: “gerar relatório em pdf”.';
+    return t;
+  }
+  function chRelGerar(op) {   // Promise<string>
+    op = op || {};
+    if (!gf.rel.length) return Promise.resolve('O relatório está vazio. Faça um gráfico e escreva “adicionar ao relatório” (ou use o botão embaixo dele).');
+    var titulo = String(op.titulo || '').trim() || 'Relatório de gráficos', n = gf.rel.length;
+    return rpGerar(gf.rel, { titulo: titulo, umPorPagina: !!op.umPorPagina, notas: op.notas !== false }).then(function (blob) {
+      baixarBlob(blob, rpNomeArquivo(titulo));
+      return 'Relatório em PDF gerado neste aparelho (' + n + (n === 1 ? ' gráfico' : ' gráficos') + ') e enviado para download.';
+    }, function (e) {
+      return 'Não consegui gerar o PDF' + (e && e.message === 'jspdf' ? ' (a biblioteca de PDF não carregou; abra o site publicado).' : ': ' + (e && e.message ? e.message : e));
+    });
+  }
+  function chAmpliar(svg, alt) {
+    var url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })), z = null;
+    var fecha = function () { if (z) z.remove(); z = null; document.removeEventListener('keydown', tecla, true); try { URL.revokeObjectURL(url); } catch (e) { /* segue */ } };
+    var tecla = function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fecha(); } };
+    z = h('div', { class: 'ft-zoom', role: 'dialog', 'aria-label': 'Gráfico ampliado', on: { click: fecha } }, [
+      h('button', { type: 'button', class: 'ft-btn ft-zoom-x', text: 'Fechar ✕', 'aria-label': 'Fechar o gráfico ampliado', on: { click: function (e) { e.stopPropagation(); fecha(); } } }),
+      h('img', { src: url, alt: alt || 'Gráfico ampliado' })]);
+    z.style.zIndex = '2147483000';
+    document.addEventListener('keydown', tecla, true);
+    document.body.appendChild(z);
+  }
+  // ---- receitas: as mesmas do painel (localStorage). A receita do chat guarda o pedido pronto (com a cláusula de aparência); a do painel guarda tipo + campos. ----
+  function chReceitaAchar(nome) { var k = norm(nome); return gfReceitasLer().filter(function (x) { return norm(x.nome) === k; })[0] || null; }
+  function chPedidoDeReceita(rec) {
+    if (!rec) return '';
+    if (rec.pedido) return rec.pedido;
+    var t = TIPOS.filter(function (x) { return x.r === rec.tipo; })[0], c = rec.campos || {}; if (!t) return '';
+    var o = {}, n = parseInt(c.topn, 10), fx = parseInt(c.faixa, 10), oc = parseInt(c.ocultar, 10), ap = {};
+    if (c.meta) o.meta = c.meta; if (c.c) o.c = c.c;
+    var fl = String(c.filtro || '').split(';').map(function (x) { return x.trim(); }).filter(Boolean); if (fl.length) o.filtros = fl;
+    if (n > 0) o.top = { n: n, dir: c.topdir || 'desc' };
+    if (fx > 0) o.faixa = fx; if (c.per) o.per = c.per; if (c.met) o.m = c.met; if (c.pct === true) o.pct = true; if (oc > 0) o.ocultar = oc;
+    if (c.apPaleta) ap.paleta = c.apPaleta; if (c.apTema) ap.tema = c.apTema; if (c.apTamanho) ap.tamanho = c.apTamanho; if (c.apOrient) ap.orientacao = c.apOrient;
+    if (c.apOrdem) ap.ordem = c.apOrdem; if (c.apValores) ap.valores = c.apValores; if (c.apLegenda === true) ap.legenda = false;
+    if (gfAprNum(c.apMin)) ap.ymin = c.apMin; if (gfAprNum(c.apMax)) ap.ymax = c.apMax;
+    if (Object.keys(ap).length) o.ap = ap;
+    return gfPedido(t, c.a || '', c.b || '', c.titulo || '', o, gf.perfil || null).pedido;
+  }
+  function chReceitaSalvar(nome, r) {   // devolve o texto do resultado
+    var pedido = r && r.pedidoGrafico ? String(r.pedidoGrafico) : '';
+    if (!pedido) return 'Faça um gráfico antes: a receita guarda o pedido usado (tipo, colunas e aparência), nunca os dados da tabela.';
+    var nova = gfReceitaLimpar({ nome: nome, pedido: pedido, campos: {} });
+    if (!nova) return 'Não consegui montar a receita. Dê um nome curto, como “salvar receita Atendimentos por bairro”.';
+    if (!gfReceitasGuardar(gfReceitasAtualizar(gfReceitasLer(), nova))) return 'Este navegador não deixou guardar a receita (armazenamento bloqueado).';
+    gfReceitasDesenhar();
+    return 'Receita “' + nova.nome + '” salva neste aparelho. Na próxima tabela do mesmo modelo, escreva “usar receita ' + nova.nome + '”. Ela guarda só o pedido, nunca os dados.';
+  }
+  function chReceitaLista() {
+    var l = gfReceitasLer();
+    if (!l.length) return 'Nenhuma receita salva ainda. Faça um gráfico e escreva “salvar receita” e um nome.';
+    return 'Receitas salvas neste aparelho (' + l.length + '):\n' + l.map(function (x) { return '- ' + x.nome + ' · ' + (x.tipo || 'pedido escrito'); }).join('\n') + '\n\nPara usar: “usar receita” e o nome.';
+  }
+  // ---- comandos escritos no chat: devolve null se não é comando (o fluxo segue) ou uma Promise<string> com o texto da resposta ----
+  function graficoComando(r, texto) {
+    var P0 = P(), api = P0 && P0.grafico && P0.grafico.chat, cm = api && api.comando ? api.comando(texto) : null;
+    if (!cm) return null;
+    var itens = chItens(r), pan = !!(r && r.galeria && r.galeria.length), temG = itens.length > 0, a = cm.acao;
+    var ok = function (t) { return Promise.resolve(t); };
+    var usar = 'Faça um gráfico primeiro.';
+    if (a === 'receita-listar') return ok(chReceitaLista());
+    if (a === 'receita-salvar') return temG ? ok(chReceitaSalvar(cm.nome, r)) : null;
+    if (a === 'receita-apagar') { var ra = chReceitaAchar(cm.nome); if (!ra) return null; gfReceitasGuardar(gfReceitasLer().filter(function (x) { return norm(x.nome) !== norm(ra.nome); })); gfReceitasDesenhar(); return ok('Receita “' + ra.nome + '” apagada.'); }
+    if (a === 'receita-usar') {
+      var ru = chReceitaAchar(cm.nome); if (!ru) return null;
+      var pd = chPedidoDeReceita(ru), c = C();
+      if (!pd) return ok('Não consegui montar o pedido da receita “' + ru.nome + '”.');
+      if (!(c && c.docAtivo && c.docAtivo())) return ok('Anexe a tabela primeiro e escreva de novo “usar receita ' + ru.nome + '”.');
+      setTimeout(function () { try { c.enviar(pd); } catch (e) { /* segue */ } }, 0);
+      return ok('Usando a receita “' + ru.nome + '” na tabela anexada…');
+    }
+    if (a === 'relatorio-limpar') { if (!gf.rel.length) return null; var q = gf.rel.length; gf.rel = []; gfRelDesenhar(); gfRelBotaoPrevia(); return ok('Relatório limpo (' + q + (q === 1 ? ' gráfico saiu' : ' gráficos saíram') + ').'); }
+    if (a === 'relatorio-ver') { if (!gf.rel.length) return null; return ok('O relatório tem ' + gf.rel.length + (gf.rel.length === 1 ? ' gráfico' : ' gráficos') + ':\n' + gf.rel.map(function (x, i) { return (i + 1) + '. ' + x.titulo; }).join('\n') + '\n\nPara o PDF: “gerar relatório em pdf”.'); }
+    if (a === 'relatorio-gerar') { if (!gf.rel.length && !temG) return null; if (!gf.rel.length) chRelAdicionar(itens); return chRelGerar(cm); }
+    if (!temG) return null;
+    if (a === 'relatorio-add') {
+      if (pan && !cm.todos) return ok('O panorama tem ' + itens.length + ' gráficos. Escreva “adicionar todos ao relatório” ou use o botão “+ Relatório” de cada um.');
+      return ok(chRelAdicionar(itens));
+    }
+    if (pan) return ok('O panorama tem vários gráficos: use os botões embaixo de cada um (PNG, SVG, CSV, ampliar), ou peça um gráfico só.');
+    var g = r;
+    if (a === 'png' || a === 'png4' || a === 'svg' || a === 'csv') {
+      if (a === 'csv' && !g.csv) return ok('Este gráfico não tem dados para CSV.');
+      return gfBaixar(g, a).then(function () { return 'Pronto: ' + (a === 'svg' ? 'SVG' : a === 'csv' ? 'CSV' : a === 'png4' ? 'PNG em alta resolução' : 'PNG') + ' enviado para download.'; }, function (e) { return 'Não consegui baixar: ' + (e && e.message ? e.message : e); });
+    }
+    if (a === 'copiar') return gfCopiarPng(g).then(function () { return 'Imagem copiada. É só colar no Word, no WhatsApp ou onde quiser.'; }, function (e) { return 'Não consegui copiar: ' + (e && e.message ? e.message : e); });
+    if (a === 'ampliar') { chAmpliar(g.svg, (g.grafico && g.grafico.titulo) || 'Gráfico'); return ok('Gráfico ampliado. Esc fecha.'); }
+    return null;
+  }
+  // ---- aparência pelo chat: as escolhas viram uma frase em português ("agora em tons frios, tema escuro"), que o motor lê e aplica ao último gráfico ----
+  var CH_PALETAS = { '': '', daltonismo: 'para daltônicos', suave: 'paleta suave', frio: 'em tons frios', quente: 'em tons quentes', cinza: 'em escala de cinza', executivo: 'paleta executiva', vibrante: 'paleta vibrante', pastel: 'em paleta pastel', oceano: 'paleta oceano', floresta: 'paleta floresta', 'por-do-sol': 'paleta por do sol', divergente: 'paleta divergente' };
+  function chFraseAparencia(v) {
+    var p = [];
+    if (v.paleta && CH_PALETAS[v.paleta]) p.push(CH_PALETAS[v.paleta]);
+    if (v.tema === 'escuro') p.push('tema escuro'); else if (v.tema === 'alto-contraste') p.push('alto contraste'); else if (v.tema === 'claro') p.push('tema claro');
+    if (v.orientacao) p.push('na ' + v.orientacao);
+    if (v.ordem === 'valor') p.push('do maior para o menor'); else if (v.ordem === 'valor-asc') p.push('do menor para o maior'); else if (v.ordem === 'az') p.push('em ordem alfabética');
+    if (v.valores === 'sim') p.push('mostrando os valores'); else if (v.valores === 'nao') p.push('sem valores');
+    if (v.legenda === 'nao') p.push('sem legenda');
+    return p.length ? 'agora ' + p.join(' e ') : '';
+  }
+  function chAparenciaPainel() {
+    var campos = {}, sel = function (chave, rotulo, ops) {
+      var s = h('select', { 'aria-label': rotulo }, ops.map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+      s.addEventListener('change', function () { campos[chave] = s.value; });
+      return h('label', { class: 'ft-info', style: 'display:flex;flex-direction:column;gap:3px;min-width:140px' }, [rotulo, s]);
+    };
+    var pal = [['', 'Como está']].concat(Object.keys(CH_PALETAS).filter(Boolean).map(function (k) { return [k, CH_PALETAS[k].replace(/^(?:em |para |paleta )/, '')]; }));
+    var linha = h('div', { class: 'ft-linha' }, [
+      sel('paleta', 'Cores', pal), sel('tema', 'Tema', [['', 'Como está'], ['claro', 'Claro'], ['escuro', 'Escuro'], ['alto-contraste', 'Alto contraste']]),
+      sel('orientacao', 'Barras', [['', 'Como está'], ['horizontal', 'Na horizontal'], ['vertical', 'Na vertical']]),
+      sel('ordem', 'Ordem', [['', 'Como está'], ['valor', 'Maior para menor'], ['valor-asc', 'Menor para maior'], ['az', 'Alfabética']]),
+      sel('valores', 'Valores nas barras', [['', 'Como está'], ['sim', 'Mostrar'], ['nao', 'Esconder']]), sel('legenda', 'Legenda', [['', 'Como está'], ['nao', 'Sem legenda']])]);
+    var ap = h('button', { type: 'button', class: 'ft-btn pri', text: 'Aplicar ao gráfico', on: { click: function () {
+      var f = chFraseAparencia(campos), c = C(); if (!f) { aviso('Escolha pelo menos uma opção.'); return; }
+      if (c && c.enviar) c.enviar(f); } } });
+    return h('details', { class: 'ft-ajustes' }, [h('summary', { text: 'Aparência' }), linha, ap]);
+  }
+  function chReceitaCampo(r) {
+    var nome = h('input', { type: 'text', autocomplete: 'off', maxlength: '60', placeholder: 'Nome da receita', 'aria-label': 'Nome da receita' });
+    nome.style.cssText = 'min-height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--bd2);background:var(--bg);color:var(--t);font:14px var(--hud);flex:1;min-width:160px';
+    var msg = h('p', { class: 'ft-info', role: 'status', 'aria-live': 'polite' });
+    var salvar = h('button', { type: 'button', class: 'ft-btn', text: 'Salvar receita', on: { click: function () { msg.textContent = chReceitaSalvar(nome.value.trim() || 'Receita', r); } } });
+    return h('details', { class: 'ft-ajustes' }, [h('summary', { text: 'Salvar como receita' }), h('div', { class: 'ft-linha' }, [nome, salvar]), msg]);
+  }
+  // Barra do gráfico (ou do panorama) no chat: mesmos botões da prévia do painel.
+  function graficoBarra(r) {
+    var itens = chItens(r); if (!itens.length) return null;
+    var pan = !!(r.galeria && r.galeria.length), b = function (t, f, cl) { return h('button', { type: 'button', class: cl || '', text: t, on: { click: f } }); };
+    var barra = h('div', { class: 'ac', role: 'group', 'aria-label': pan ? 'Ações do panorama' : 'Ações do gráfico' }), estado = h('p', { class: 'ft-info', role: 'status', 'aria-live': 'polite' });
+    var dizer = function (t) { estado.textContent = t; };
+    var falha = function (e) { dizer('Não consegui: ' + (e && e.message ? e.message : e)); };
+    if (!pan) {
+      [['svg', 'Baixar SVG'], ['png', 'Baixar PNG'], ['png4', 'PNG alta resolução']].forEach(function (f) { barra.appendChild(b(f[1], function () { dizer(''); gfBaixar(r, f[0]).catch(falha); })); });
+      if (r.csv) barra.appendChild(b('Baixar CSV', function () { dizer(''); gfBaixar(r, 'csv').catch(falha); }));
+      if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) barra.appendChild(b('Copiar imagem', function () { gfCopiarPng(r).then(function () { dizer('Imagem copiada. É só colar no Word, no WhatsApp ou onde quiser.'); }).catch(falha); }));
+      barra.appendChild(b('Ampliar', function () { chAmpliar(r.svg, (r.grafico && r.grafico.titulo) || 'Gráfico'); }));
+    }
+    var add = b(pan ? '+ Todos ao relatório' : '+ Relatório', function () { dizer(chRelAdicionar(itens)); atualizar(); }, 'pri');
+    var atualizar = function () { var ja = itens.every(function (it) { return gf.rel.some(function (x) { return x.svg === it.svg; }); }); add.textContent = ja ? '✓ No relatório' : (pan ? '+ Todos ao relatório' : '+ Relatório'); add.disabled = ja; };
+    barra.appendChild(add); atualizar();
+    barra.appendChild(b('Relatório em PDF', function () { if (!gf.rel.length) chRelAdicionar(itens); atualizar(); dizer('Montando o PDF neste aparelho…'); chRelGerar({}).then(dizer); }));
+    var env = h('div', {}, [barra, estado]);
+    if (r.pedidoGrafico) env.appendChild(chReceitaCampo(r));
+    env.appendChild(chAparenciaPainel());
+    return env;
+  }
+  // Galeria do panorama: uma miniatura por gráfico (toque para ampliar), cada uma com PNG e relatório.
+  function graficoGaleria(r) {
+    if (!r || !r.galeria || !r.galeria.length) return null;
+    var g = h('div', { class: 'ft-hist', role: 'group', 'aria-label': 'Gráficos do panorama', style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:12px 0' });
+    r.galeria.forEach(function (x) {
+      if (!x || !x.svg) return;
+      var url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(x.svg), tit = String(x.titulo || 'Gráfico');
+      var img = h('img', { src: url, alt: 'Gráfico: ' + tit, loading: 'lazy', title: 'Toque para ampliar', tabindex: '0', role: 'button' });
+      img.style.cssText = 'display:block;width:100%;height:auto;background:#fff;border-radius:8px;cursor:zoom-in';
+      img.addEventListener('click', function () { chAmpliar(x.svg, tit); });
+      img.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chAmpliar(x.svg, tit); } });
+      var item = chItens({ galeria: [x] })[0];
+      var png = h('button', { type: 'button', text: 'PNG', 'aria-label': 'Baixar PNG: ' + tit, on: { click: function () { gfBaixar({ svg: x.svg, grafico: { titulo: tit } }, 'png').catch(function (e) { aviso('Não consegui baixar: ' + (e && e.message ? e.message : e)); }); } } });
+      var rel = h('button', { type: 'button', text: '+ Relatório', 'aria-label': 'Adicionar ao relatório: ' + tit, on: { click: function () { aviso(chRelAdicionar([item])); } } });
+      g.appendChild(h('figure', { style: 'margin:0' }, [img, h('figcaption', { class: 'ft-info', text: tit }), h('div', { class: 'ac' }, [png, rel])]));
+    });
+    return g;
+  }
+
   /* ================================================================= BUSCAR (pessoa e curso) */
   // Aba "Buscar" da Central de Gráficos: lê as planilhas do CAS e da Repercussão neste aparelho e acha tudo de uma pessoa ou de um curso.
   // A lógica é Paulus.cadastroBusca (shared/consulta-cadastro.mjs, testada). Aqui: ler o arquivo, desenhar a tela e baixar o resultado.
@@ -2077,11 +2271,13 @@
 
   window.PaulusFerramentas = {
     abrirPdf: abrirPdf, abrirGraficos: abrirGraficos, abrirBusca: abrirBusca, ehPedidoBusca: ehPedidoBusca,
+    // gráficos no chat: barra de ações, galeria do panorama e comandos escritos ("baixar em png", "adicionar ao relatório", "gerar relatório em pdf", "salvar receita X")
+    graficoBarra: graficoBarra, graficoGaleria: graficoGaleria, graficoComando: graficoComando,
     // planilhas da aba Buscar usadas pelo chat: índice pronto (ou null), barra de downloads da resposta e "baixar em pdf" escrito no chat
     buscaIndice: function () { return bu.ind || null; }, buscaTemPlanilhas: function () { return !!bu.ind; },
     buscaBarra: buBarraChat, buscaBaixarTexto: buBaixarPorTexto,
     // pedido de abrir a tela, escrito no chat: "central de pdf" / "painel de gráficos"
     ehPedidoGraficos: function (t) { return /^(?:(?:por favor|paulus|abrir|abra|abre|ver|mostrar|mostre|quero|usar|use)\s+)*(?:o\s+|a\s+)?(?:painel|central|tela|menu|ferramentas?)\s+(?:de\s+)?gr[aá]ficos?(?:\s+(?:aqui|agora|por favor))?$/i.test(String(t || '').trim()); },
-    _teste: { buModeloChat: buModeloChat, buBarraChat: buBarraChat, buBaixarModelo: buBaixarModelo, buBaixarPorTexto: buBaixarPorTexto, buAdotar: buAdotar, buEstado: function () { return bu; }, buPdfGerar: buPdfGerar, buLarguras: buLarguras, rpGerar: rpGerar, rpMedidas: rpMedidas, rpNomeArquivo: rpNomeArquivo, pdfTexto: pdfTexto, nomeGrafico: nomeGrafico, gfBaixar: gfBaixar, svgParaPng: svgParaPng, gfPrevia: gfPrevia, gfResumoTexto: gfResumoTexto, gfHistAdicionar: gfHistAdicionar,  gfPerfil: gfPerfil, gfPedido: gfPedido, gfEstado: gfEstado, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, gfCasaBusca: gfCasaBusca, gfAprFrase: gfAprFrase, gfOcultarFrase: gfOcultarFrase, gfAprAviso: gfAprAviso, gfReceitaLimpar: gfReceitaLimpar, gfReceitasAtualizar: gfReceitasAtualizar, gfPanorama: gfPanorama, APR_PALETAS_G: APR_PALETAS_G, gfRecentesAtualizar: gfRecentesAtualizar, norm: norm, nomesUnicos: nomesUnicos }
+    _teste: { chItens: chItens, chRelAdicionar: chRelAdicionar, chRelGerar: chRelGerar, chPedidoDeReceita: chPedidoDeReceita, chReceitaSalvar: chReceitaSalvar, chReceitaLista: chReceitaLista, chFraseAparencia: chFraseAparencia, gfRelLista: function () { return gf.rel; }, buModeloChat: buModeloChat, buBarraChat: buBarraChat, buBaixarModelo: buBaixarModelo, buBaixarPorTexto: buBaixarPorTexto, buAdotar: buAdotar, buEstado: function () { return bu; }, buPdfGerar: buPdfGerar, buLarguras: buLarguras, rpGerar: rpGerar, rpMedidas: rpMedidas, rpNomeArquivo: rpNomeArquivo, pdfTexto: pdfTexto, nomeGrafico: nomeGrafico, gfBaixar: gfBaixar, svgParaPng: svgParaPng, gfPrevia: gfPrevia, gfResumoTexto: gfResumoTexto, gfHistAdicionar: gfHistAdicionar,  gfPerfil: gfPerfil, gfPedido: gfPedido, gfEstado: gfEstado, gfDescrever: gfDescrever, gfRenderizar: gfRenderizar, gfColunas: gfColunas, TIPOS: TIPOS, GRUPOS_G: GRUPOS_G, gfCasaBusca: gfCasaBusca, gfAprFrase: gfAprFrase, gfOcultarFrase: gfOcultarFrase, gfAprAviso: gfAprAviso, gfReceitaLimpar: gfReceitaLimpar, gfReceitasAtualizar: gfReceitasAtualizar, gfPanorama: gfPanorama, APR_PALETAS_G: APR_PALETAS_G, gfRecentesAtualizar: gfRecentesAtualizar, norm: norm, nomesUnicos: nomesUnicos }
   };
 })();

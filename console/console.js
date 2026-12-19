@@ -49,6 +49,7 @@
   var log = $('log'), q = $('q'), go = $('go'), fl = $('fl'), pi = $('pi'), sl = $('sl'), tb = $('tb'), dn = $('dn');
   var anexos = [];            // File[]
   var docAtivo = null;        // documento lido ({nome, texto}) que segue valendo nas próximas perguntas até a pessoa tirar
+  var ultimoGrafico = null;   // última resposta com gráfico (um só ou panorama): "baixar em png", "adicionar ao relatório", "salvar receita X" e "agora em tons frios" valem para ela
   var ultimaBusca = null;    // última resposta de busca no cadastro (pessoa/curso/lista): "baixar em pdf" escrito no chat baixa o resultado dela
   var transcricao = [];       // [{papel, texto}] para exportar
   var ocupado = false, vozLigada = false, envioAtual = 0, atual = null;
@@ -736,10 +737,22 @@
       var figura = h('img', { class: 'grafico-local', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg), alt: r.grafico && r.grafico.titulo ? 'Gráfico: ' + r.grafico.titulo : 'Gráfico gerado localmente', loading: 'lazy' });
       figura.style.cssText = 'display:block;width:100%;height:auto;background:#fff;border-radius:8px;margin:12px 0;'; corpo.appendChild(figura);
       var nomeSvg = String(r.grafico && r.grafico.titulo || 'grafico').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'grafico';
-      var acG = [btn('Baixar SVG', function () { baixarTexto(nomeSvg + '.svg', r.svg, 'image/svg+xml;charset=utf-8'); })];
-      if (r.csv) acG.push(btn('Baixar CSV', function () { baixarTexto(r.csvNome || (nomeSvg + '.csv'), r.csv, 'text/csv;charset=utf-8'); }));
-      x.m.appendChild(h('div', { class: 'ac' }, acG));
+      var FTg = window.PaulusFerramentas, barraG = null;
+      // mesma barra da prévia do painel de Gráficos: SVG, PNG, PNG alta resolução, CSV, copiar, ampliar, relatório em PDF, receita e aparência
+      if (FTg && FTg.graficoBarra) { try { barraG = FTg.graficoBarra(r); } catch (e) { barraG = null; } }
+      if (barraG) x.m.appendChild(barraG);
+      else {
+        var acG = [btn('Baixar SVG', function () { baixarTexto(nomeSvg + '.svg', r.svg, 'image/svg+xml;charset=utf-8'); })];
+        if (r.csv) acG.push(btn('Baixar CSV', function () { baixarTexto(r.csvNome || (nomeSvg + '.csv'), r.csv, 'text/csv;charset=utf-8'); }));
+        x.m.appendChild(h('div', { class: 'ac' }, acG));
+      }
     }
+    // panorama da tabela: miniaturas de cada gráfico + a barra de ações do conjunto
+    if (r.tipo === 'grafico' && r.galeria && r.galeria.length) {
+      var FTp = window.PaulusFerramentas;
+      try { var galP = FTp && FTp.graficoGaleria ? FTp.graficoGaleria(r) : null; if (galP) corpo.appendChild(galP); var barP = FTp && FTp.graficoBarra ? FTp.graficoBarra(r) : null; if (barP) x.m.appendChild(barP); } catch (e) { /* o texto do panorama continua valendo */ }
+    }
+    if (r.tipo === 'grafico' && (r.svg || (r.galeria && r.galeria.length)) && r.pedidoGrafico) ultimoGrafico = r;
     if (r.tipo === 'grafico' && r.opcoesGrafico && r.opcoesGrafico.length) {
       // menu de gráficos da tabela anexada: cada botão envia um pedido completo, que o Paulus desenha no aparelho (sem IA)
       var mg = h('div', { class: 'mg', role: 'group', 'aria-label': 'Gráficos possíveis para esta tabela' });
@@ -1095,9 +1108,17 @@
     return true;
   }
   // Prazos em dias úteis e busca global: respondem no aparelho, sem IA e sem cota.
+  function graficoLocal(promessa) {   // resposta de um comando de gráfico: bolha do Paulus no aparelho, sem IA
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'grafico'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = 'GRÁFICO · NO APARELHO';
+    x.corpo.textContent = 'Um instante…';
+    Promise.resolve(promessa).then(function (tx) { return String(tx || ''); }, function (e) { return 'Não consegui: ' + (e && e.message ? e.message : e); }).then(function (tx) {
+      pintar(x.corpo, tx); transcricao.push({ papel: 'Paulus', texto: tx }); estadoUI('idle'); if (vozLigada) falar(tx, 'resumo'); rolar(true);
+    });
+  }
   function localEnviar(texto) {
     var DU = window.PaulusDiasUteis, BG = window.PaulusBuscaGlobal, r = null, rot = 'DIAS ÚTEIS';
     if (BG) { var bq = BG.interpretar(texto); if (bq && bq.consulta) { r = BG.responder(bq.consulta); rot = 'BUSCA'; } }
+    if (!r && BG && BG.agenda) { var ag = null; try { ag = BG.agenda(texto); } catch (e) { ag = null; } if (ag) { r = ag; rot = 'AGENDA'; } }
     if (!r && DU) { var d = DU.interpretar(texto); if (d) r = d.texto; }
     if (!r) return false;
     var x = msgPaulus(); x.m.setAttribute('data-k', 'notas'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = rot;
@@ -1145,6 +1166,8 @@
     var FTb = window.PaulusFerramentas;
     if (!arqs.length && ultimaBusca && FTb && FTb.buscaBaixarTexto) { var ub = ultimaBusca, tratou = false; try { tratou = FTb.buscaBaixarTexto(ub, texto); } catch (e) { tratou = false; } if (tratou) { vozPendente = false; aviso('Preparando o arquivo neste aparelho…'); return; } }
     ultimaBusca = null;   // qualquer outra mensagem encerra o "baixar o último resultado"
+    // Gráficos no chat: "baixar em png", "adicionar ao relatório", "gerar relatório em pdf", "salvar receita X", "usar receita X" (shared/grafico-chat.mjs + console/ferramentas.js), no aparelho
+    if (!arqs.length && FTb && FTb.graficoComando) { var pg = null; try { pg = FTb.graficoComando(ultimoGrafico, texto); } catch (e) { pg = null; } if (pg) { vozPendente = false; graficoLocal(pg); return; } }
     // Central de PDF e Gráficos: o mesmo que tocar nos botões do cabeçalho (com o arquivo anexado, já abre com ele)
     var FT = window.PaulusFerramentas, CPL = P.pdf && P.pdf.centralLocal;
     if (FT && CPL && CPL.ehComando && CPL.ehComando(texto)) { vozPendente = false; FT.abrirPdf(arqs); aviso('Central de PDF aberta.'); return; }
@@ -1187,6 +1210,7 @@
       if (d && d.texto && d.texto.length > 2000000 && reagirMascote) { var nl = 0, pos = -1; while ((pos = d.texto.indexOf('\n', pos + 1)) >= 0) nl++; try { reagirMascote({ tipo: 'tabela-grande', linhas: nl }); } catch (e) { /* o mascote nunca atrapalha */ } }
       if (d && d.texto) { docAtivo = d; renderAnexos(); if (d.cortado) aviso(d.nome + ': tabela muito grande, li as primeiras ' + Number(d.cortado).toLocaleString('pt-BR') + ' linhas (limite do aparelho). As contas valem só para essas linhas; divida o arquivo para analisar o resto.'); }
       return P.perguntar(texto, {
+      ultimoGraficoPedido: ultimoGrafico && ultimoGrafico.pedidoGrafico ? ultimoGrafico.pedidoGrafico : '',
       arquivos: querPdf ? arqs : docArqs, documento: querPdf ? null : docAtivo, cadastroIndice: (!querPdf && !docAtivo && FT && FT.buscaIndice) ? FT.buscaIndice() : null, imagem: foto && foto.dados ? foto : undefined,
       imagens: d && d.pdfEscaneado ? d.imagens : undefined, pdfEscaneado: !!(d && d.pdfEscaneado), paginasTotal: d && d.paginasTotal,
       onToken: function (_p, tudo) { if (!vivo()) return; fimPensando(x); legenda(''); x.streamed = true; x.corpo.classList.add('dig'); pintar(x.corpo, tudo, true); rolar(); if (!perto()) { dn.hidden = false; dn.textContent = '↓ Resposta chegando'; } }
@@ -1492,7 +1516,7 @@
   });
 
   // ------------------------------------------------------------ cabeçalho
-  function nova() { docAtivo = null; ultimaBusca = null; renderAnexos();
+  function nova() { docAtivo = null; ultimaBusca = null; ultimoGrafico = null; renderAnexos();
     pararFala();
     P.limpar(); posicao = null; var kp0 = $('kp'); if (kp0) { kp0.textContent = 'NÃO USADA'; kp0.className = ''; } transcricao = []; anexos = []; nResp = 0; legenda(''); renderAnexos(); log.textContent = ''; boasVindas(); estadoUI('idle'); q.focus();
   }
