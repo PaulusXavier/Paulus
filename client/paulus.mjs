@@ -93,6 +93,7 @@ import { compactarHistorico, sanearEstado, mesclarEstado, estadoComoTexto, deveE
 import { separarControles, ocultarControles, RE_ID_ACAO } from '../shared/sugestoes.mjs';
 import { interpretarNavegacao, acoesParecidas, descricaoPadraoAcao } from '../shared/navegacao.mjs';
 import { respostaDoGuia } from '../shared/guia-app.mjs';
+import { respostaRelatorios } from '../shared/relatorios-guia.mjs';
 import { falaTexto, falaDividir, falaResumir, falaTrechos, falaAprender, falaDicionario } from '../shared/fala.mjs';
 import { SKINS } from './skins.mjs';
 import { criarMemoria, memEhSensivel } from './memoria.mjs';
@@ -631,6 +632,21 @@ function tratarGuiaDoApp(t) {
     return a ? { id: a.id, rotulo: 'Abrir ' + a.titulo, confirmar: a.confirmar, executar: a.executar } : null;
   }).filter(Boolean);
   return { tipo: 'guia', texto: g.texto, fontes: [], avisos: [], local: true, sugestoes: g.sugestoes || [], acoes: botoes, painel: g.painel || '' };
+}
+
+// Guia de Relatórios locais: o chat explica cada etapa (passo a passo, limites, arquivo gerado, privacidade) e abre a aba pelo botão; o texto vem de
+// shared/relatorios-guia.mjs, no aparelho, sem IA e sem rede. Os arquivos continuam sendo escolhidos na janela de Relatórios locais, nunca no chat.
+function tratarGuiaRelatorios(t) {
+  let g = null;
+  const ult = estado.relUltima && Date.now() - estado.relUltima.quando < 15 * 60 * 1000 ? { etapa: estado.relUltima.etapa } : null;
+  try { g = respostaRelatorios(t, estado.acoes, ult); } catch (e) { g = null; }
+  if (!g) return null;
+  estado.relUltima = g.etapa ? { etapa: g.etapa, quando: Date.now() } : null;
+  const botoes = (g.abrir || []).map(function (id) {
+    const a = estado.acoes.filter(function (x) { return x.id === id; })[0];
+    return a ? { id: a.id, rotulo: 'Abrir ' + a.titulo, confirmar: a.confirmar, executar: a.executar } : null;
+  }).filter(Boolean);
+  return { tipo: 'guia', texto: g.texto, fontes: [], avisos: [], local: true, sugestoes: g.sugestoes || [], acoes: botoes, painel: 'painel-relatorios' };
 }
 
 function tratarAcao(resto, fechando) {
@@ -2060,6 +2076,8 @@ async function perguntarFluxo(texto, opcoes) {
   // Guia do app ("o que você faz no aplicativo?", "quais abas tem?", "como uso a aba despesas?", "o que posso pedir pelo chat?"): no aparelho, sem IA,
   // sem rede e sem cota (shared/guia-app.mjs). Pergunta de conceito ("o que é um boxplot?") não entra aqui. Não vai para o histórico de perguntas frequentes.
   if (!o.semGuia && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    const guiaRel = tratarGuiaRelatorios(t);
+    if (guiaRel) return guiaRel;
     const guia = tratarGuiaDoApp(t);
     if (guia) return guia;
   }
