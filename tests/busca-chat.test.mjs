@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { buscaChatResponder, buscaChatPedido, buscaChatFontes } from '../shared/busca-chat.mjs';
+import { readFileSync } from 'node:fs';
+import { buscaChatResponder, buscaChatResponderIndice, buscaChatPedido, buscaChatFontes, buscaChatBaixarPedido } from '../shared/busca-chat.mjs';
+import * as cc from '../shared/consulta-cadastro.mjs';
 import { juntar } from '../scripts/build.mjs';
 
 const tsv = (linhas) => linhas.map((l) => l.join('\t')).join('\n');
@@ -122,4 +124,166 @@ test('integração: o chat responde sem rede, sem IA e fora do histórico; "aba 
   const g = await P.perguntar('gráfico de barras por bairro', { documento: doc() });
   assert.notEqual(g.busca, true);
   assert.equal(chamadas, 0);
+});
+
+
+// ---------------------------------------------------------------- tudo o que a aba Buscar faz, agora também no chat
+const indice = () => cc.ccIndexar(buscaChatFontes(doc()));
+
+test('a resposta traz os dados para baixar e abrir, sem pôr o índice no JSON nem no histórico', () => {
+  const r = buscaChatResponder('ficha de Ana Pereira Lima', doc());
+  assert.equal(r.cadastro.tipo, 'ficha'); assert.equal(r.cadastro.nome, 'Ana Pereira Lima');
+  assert.ok(r.indice && r.indice.pessoas.size > 0, 'índice acompanha a resposta');
+  assert.doesNotMatch(JSON.stringify(r), /indice|resultado|fontesBusca/, 'nada pesado vai para o JSON');
+  assert.ok(Array.isArray(r.fontesBusca) && r.fontesBusca[0].abas.length === 3, 'fontes para a aba adotar');
+  const pedidos = r.cadastro.itens.map((i) => i.pedido);
+  assert.ok(pedidos.includes('ficha de Caio Pereira Lima'), 'família clicável');
+  assert.ok(pedidos.includes('curso Jiu-jitsu'), 'curso clicável');
+});
+
+test('curso e lista também vêm com itens clicáveis e a lista completa para o arquivo', () => {
+  const c = buscaChatResponder('curso jiu-jitsu', doc());
+  assert.equal(c.cadastro.tipo, 'curso'); assert.ok(c.cadastro.chave);
+  assert.ok(c.cadastro.itens.some((i) => i.pedido === 'ficha de Bruno Costa Rocha'));
+  const l = buscaChatResponder('bairro pricumã', doc());
+  assert.equal(l.cadastro.tipo, 'lista'); assert.equal(l.resultado.pessoas.length, 2);
+  const a = buscaChatResponder('buscar ana', doc());
+  assert.equal(a.cadastro.tipo, 'lista'); assert.equal(a.resultado.pessoas.length, 2);
+  const abas = cc.ccListaAbas(a.resultado, {});
+  assert.equal(abas[0].linhas.length, 2);
+  const cs = buscaChatResponder('cursos', doc());
+  assert.equal(cs.cadastro.tipo, 'lista'); assert.ok(cs.cadastro.itens.every((i) => /^curso /.test(i.pedido)));
+});
+
+test('lista grande: o texto mostra 15, o arquivo leva todos', () => {
+  const linhas = [['CADASTRO DO RESPONSÁVEL'], [], ['responsaveis', 'contato_responsavel', 'num_documento', 'dt_nasc', 'genero', 'renda_familiar']];
+  for (let i = 0; i < 40; i++) linhas.push(['Marta Souza ' + String.fromCharCode(65 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26)) + 'x', '95 98888-' + String(1000 + i), String(10000000000 + i), '40000', 'FEMININO', '1 SM']);
+  const d = { nome: 'g.xlsx', texto: 'x', folhas: [{ nome: 'responsavel', texto: tsv(linhas) }] };
+  const r = buscaChatResponder('buscar marta', d);
+  assert.match(r.texto, /40 pessoa\(s\)/); assert.match(r.texto, /mostrando 15/); assert.match(r.texto, /lista inteira vai no PDF/);
+  assert.equal(r.resultado.pessoas.length, 40); assert.equal(r.cadastro.itens.length, 15);
+});
+
+test('índice pronto (planilhas da aba): pedido explícito responde, nome solto só no modo normal, conversa passa', () => {
+  const ind = indice();
+  assert.match(buscaChatResponderIndice('ficha de Bruno Costa Rocha', ind, { estrito: true }).texto, /Bruno Costa Rocha/);
+  assert.match(buscaChatResponderIndice('cpf 222.222.222-22', ind, { estrito: true }).texto, /Bruno Costa Rocha/);
+  assert.match(buscaChatResponderIndice('curso jiu-jitsu', ind, { estrito: true }).texto, /Jiu-jitsu/);
+  assert.match(buscaChatResponderIndice('bairro pricumã', ind, { estrito: true }).texto, /2 pessoa\(s\)/);
+  assert.equal(buscaChatResponderIndice('Bruno Costa Rocha', ind, { estrito: true }), null);
+  assert.match(buscaChatResponderIndice('Bruno Costa Rocha', ind, {}).texto, /Bruno Costa Rocha/);
+  ['oi', 'bom dia', 'gráfico de barras por bairro', 'quantos dependentes tem'].forEach((q) => assert.equal(buscaChatResponderIndice(q, ind, {}), null, q));
+  assert.equal(buscaChatResponderIndice('ficha de Ana', null, {}), null);
+});
+
+test('"baixar em pdf/planilha/csv" com opções escritas', () => {
+  assert.deepEqual(buscaChatBaixarPedido('baixar em pdf'), { formato: 'pdf', op: {} });
+  assert.deepEqual(buscaChatBaixarPedido('Gerar PDF sem CPF e sem telefone'), { formato: 'pdf', op: { cpf: false, contato: false } });
+  assert.deepEqual(buscaChatBaixarPedido('por favor, exportar planilha com cpf'), { formato: 'xlsx', op: { cpf: true } });
+  assert.deepEqual(buscaChatBaixarPedido('baixar csv'), { formato: 'csv', op: {} });
+  assert.deepEqual(buscaChatBaixarPedido('baixar a ficha resumida em pdf'), { formato: 'pdf', op: { completa: false } });
+  ['ficha de Ana', 'o que é um pdf?', 'qual a capital do Brasil', 'pdf', 'baixar'].forEach((q) => assert.equal(buscaChatBaixarPedido(q), null, q));
+});
+
+test('integração: planilhas lidas na aba respondem no chat sem anexo, sem IA, sem rede e fora do histórico', async () => {
+  let chamadas = 0;
+  const sandbox = { self: {}, fetch: async () => { chamadas++; throw new Error('não deve haver rede'); }, TextDecoder, AbortController, setTimeout, clearTimeout, navigator: { onLine: true } };
+  vm.runInNewContext(juntar(), sandbox);
+  const P = sandbox.self.Paulus;
+  assert.equal(typeof P.cadastroBusca.chat, 'function'); assert.equal(typeof P.cadastroBusca.baixarPedido, 'function');
+  const ind = P.cadastroBusca.indexar(buscaChatFontes(doc()));
+  const r = await P.perguntar('ficha de Bruno Costa Rocha', { cadastroIndice: ind });
+  assert.equal(r.tipo, 'consulta'); assert.equal(r.sensivel, true); assert.equal(r.pergunta, ''); assert.equal(r.cadastro.tipo, 'ficha');
+  const n = await P.perguntar('Bruno Costa Rocha', { cadastroIndice: ind });
+  assert.equal(n.tipo, 'consulta'); assert.match(n.texto, /Bruno Costa Rocha/);
+  const c = await P.perguntar('curso jiu-jitsu', { cadastroIndice: ind });
+  assert.equal(c.cadastro.tipo, 'curso');
+  // com planilha anexada ao chat, vale a anexada; gráfico segue o caminho de sempre
+  const g = await P.perguntar('gráfico de barras por bairro', { cadastroIndice: ind });
+  assert.notEqual(g.busca, true);
+  assert.equal(chamadas, 0);
+});
+
+// ---------------------------------------------------------------- botões do chat (console/ferramentas.js) com um DOM de mentira
+function ambienteBotoes() {
+  const baixados = [], avisos = [], enviados = [];
+  const el = (tag) => { const e = { tag, children: [], attrs: {}, listeners: {}, className: '', textContent: '', checked: false, disabled: false,
+    appendChild(f) { this.children.push(f); return f; }, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(k, f) { this.listeners[k] = f; }, click() { baixados.push(this.download); }, remove() {} }; return e; };
+  const doc2 = { readyState: 'complete', getElementById: () => null, addEventListener() {}, createElement: el, createTextNode: (t) => ({ textContent: t, children: [] }), body: { appendChild() {} }, head: { appendChild() {} } };
+  const win = { document: doc2, Paulus: { cadastroBusca: Object.assign({}, cc.cadastroBuscaApi || {}), }, PaulusConsole: { aviso: (t) => avisos.push(t), enviar: (t) => enviados.push(t), ocupado: () => false } };
+  const api = { indexar: cc.ccIndexar, pessoas: cc.ccBuscarPessoas, cursos: cc.ccBuscarCursos, campo: cc.ccBuscarCampo, comando: cc.ccComando, ficha: cc.ccFicha, fichaAoa: cc.ccFichaAoa, fichaTexto: cc.ccFichaTexto, curso: cc.ccCurso, cursoAbas: cc.ccCursoAbas, cursoTexto: cc.ccCursoTexto, resumoTexto: cc.ccResumoTexto, fichaPdf: cc.ccFichaPdf, cursoPdf: cc.ccCursoPdf, listaPdf: cc.ccListaPdf, listaAbas: cc.ccListaAbas, baixarPedido: buscaChatBaixarPedido };
+  win.Paulus.cadastroBusca = api;
+  const ctx = vm.createContext({ window: win, document: doc2, console, setTimeout: () => 0, Blob, URL: { createObjectURL: (b) => { baixados.push(b); return 'blob:teste'; }, revokeObjectURL() {} }, Object, Array, JSON, Math, String, Number, Promise, Error });
+  vm.runInContext(readFileSync(new URL('../console/ferramentas.js', import.meta.url), 'utf8'), ctx);
+  return { F: win.PaulusFerramentas, baixados, avisos, enviados };
+}
+const todos = (e, acc = []) => { acc.push(e); (e.children || []).forEach((f) => todos(f, acc)); return acc; };
+
+test('barra do chat: nomes clicáveis, cinco botões e as opções de PDF', () => {
+  const { F, enviados } = ambienteBotoes();
+  const r = buscaChatResponder('ficha de Ana Pereira Lima', doc());
+  const barra = F.buscaBarra(r);
+  const botoes = todos(barra).filter((e) => e.tag === 'button');
+  const rotulos = botoes.map((b) => b.textContent);
+  assert.ok(rotulos.includes('⤓ PDF') && rotulos.includes('⤓ Planilha (.xlsx)') && rotulos.includes('⤓ .csv') && rotulos.includes('Copiar texto') && rotulos.includes('Abrir na aba Buscar'), rotulos.join('|'));
+  const caio = botoes.find((b) => /^Caio Pereira Lima/.test(b.textContent));
+  caio.listeners.click();
+  assert.deepEqual(enviados, ['ficha de Caio Pereira Lima']);
+  const caixas = todos(barra).filter((e) => e.tag === 'input');
+  assert.equal(caixas.length, 3, 'ficha completa, CPF e contato');
+  assert.ok(todos(barra).some((e) => /baixar em pdf sem cpf/.test(e.textContent || '')));
+});
+
+test('barra do chat: curso e lista oferecem as opções certas (sem "ficha completa")', () => {
+  const { F } = ambienteBotoes();
+  const c = F.buscaBarra(buscaChatResponder('curso jiu-jitsu', doc()));
+  assert.equal(todos(c).filter((e) => e.tag === 'input').length, 2);
+  const l = F.buscaBarra(buscaChatResponder('buscar ana', doc()));
+  assert.equal(todos(l).filter((e) => e.tag === 'input').length, 2);
+  assert.equal(F.buscaBarra({ texto: 'x' }), null, 'sem dados de cadastro, sem barra');
+});
+
+test('baixar .csv e .xlsx a partir da resposta; CPF e contato respeitam o que foi escrito', async () => {
+  const { F, baixados, avisos } = ambienteBotoes();
+  const r = buscaChatResponder('buscar ana', doc());
+  const T = F._teste, m = T.buModeloChat(r);
+  assert.equal(m.base, 'Busca - ana');
+  T.buBaixarModelo(m, 'csv', null, { cpf: true, contato: true });
+  const csvComCpf = await baixados[0].text();
+  assert.match(csvComCpf, /CPF \/ documento/); assert.match(csvComCpf, /111\.111\.111-11/);
+  T.buBaixarModelo(m, 'csv', null, { cpf: false, contato: true });
+  const csvSemCpf = await baixados[2].text();
+  assert.doesNotMatch(csvSemCpf, /CPF|111\.111\.111-11/);
+  assert.ok(avisos.some((a) => /\.csv gerado neste aparelho/.test(a)));
+});
+
+test('"baixar em pdf sem cpf" escrito no chat usa o último resultado e só vale para aquele download', async () => {
+  const { F, baixados } = ambienteBotoes();
+  const r = buscaChatResponder('buscar ana', doc());
+  assert.equal(F.buscaBaixarTexto(r, 'baixar csv sem cpf'), true);
+  const csv = await baixados[0].text();
+  assert.doesNotMatch(csv, /CPF|111\.111\.111-11/);
+  assert.equal(F._teste.buEstado().opPdf.cpf, true, 'as caixas marcadas não mudaram');
+  assert.equal(F.buscaBaixarTexto(r, 'o que é um pdf?'), false);
+  assert.equal(F.buscaBaixarTexto({ texto: 'x' }, 'baixar csv'), false);
+});
+
+test('a aba passa a ter as planilhas que o chat leu (só se estiver vazia) e o chat usa as da aba', () => {
+  const { F } = ambienteBotoes();
+  assert.equal(F.buscaTemPlanilhas(), false); assert.equal(F.buscaIndice(), null);
+  const r = buscaChatResponder('ficha de Ana Pereira Lima', doc());
+  F.buscaBarra(r);
+  assert.equal(F.buscaTemPlanilhas(), true);
+  assert.equal(F.buscaIndice(), r.indice);
+  const outra = buscaChatResponder('ficha de Bruno Costa Rocha', { nome: 'outra.xlsx', texto: 'x', folhas });
+  F.buscaBarra(outra);
+  assert.equal(F.buscaIndice(), r.indice, 'não troca as planilhas que já estavam na aba');
+});
+
+test('console: passa o índice da aba ao Paulus, desenha a barra e liga "baixar em pdf"', () => {
+  const con = readFileSync(new URL('../console/console.js', import.meta.url), 'utf8');
+  assert.match(con, /cadastroIndice: \(!querPdf && !docAtivo && FT && FT\.buscaIndice\) \? FT\.buscaIndice\(\) : null/);
+  assert.match(con, /FT\.buscaTemPlanilhas && FT\.buscaTemPlanilhas\(\)/);
+  assert.match(con, /window\.PaulusFerramentas\.buscaBarra\(r\)/);
+  assert.match(con, /FTb\.buscaBaixarTexto\(ub, texto\)/);
 });
