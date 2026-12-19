@@ -84,6 +84,7 @@ import { revisarTexto, respostaDeRevisao } from '../shared/revisao-texto.mjs';
 import { ORT_EXTRA, ortPalavras, ortAgrupar, ortAplicar, ortEscolhasSeguras, ortResumo } from '../shared/ortografia.mjs';
 import { respostaDePdf, lerPedidoDePdf, editarPdf, protegerPdfLocal, removerSenhaPdfLocal, listaPaginasPdf, resolverPaginasPdf, descreverCamposPdf } from '../shared/pdf.mjs';
 import { lerPedidoDeCentral, instrucaoDeCentral, textoDeCentral } from '../shared/pdf-central.mjs';
+import { pdfChatLer, pdfChatMenuTexto } from '../shared/pdf-chat.mjs';
 import { ehComandoCentralPdf, lerPaginasDaCentral, CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS, ferramentaDaCentral, montarPedidoCentral, sugestoesDaCentral, tarjaPorTecla } from '../shared/pdf-central-local.mjs';
 import { lerPedidoPdfMais, executarPdfMais, palavrasDoTesseract } from '../shared/pdf-mais.mjs';
 import { ordenarVisitas, analisarEnderecoVisita, EXPLICACAO_VISITAS, ordenarComSugestao, ruasDasVisitas, aprenderVizinhanca, vizinhancaVazia, resumoVizinhanca, explicacaoDaOrdem } from '../shared/visitas.mjs';
@@ -1378,6 +1379,13 @@ function respostaDeCentral(t, central, temArq, o) {
   return { tipo: 'pdf', ok: !!(central.etapas && central.etapas.length), texto: textoDeCentral(central, { temArquivo: temArq, comCentral: comCentral }), arquivos: [], precisaArquivo: false, campos: [], naoSuporta: [], central: central, avisos: [], fontes: [], pergunta: '', docs: [] };
 }
 // Nada do pedido entra no histórico que vai à IA (pode ter nome e dado de família): fica só uma marca neutra.
+function pdfChatResposta(t, o, ok, texto, arquivos) {
+  if (!Array.isArray(o.historico)) {
+    estado.historico.push({ papel: 'usuario', texto: '[pedido para a Central de PDF, lido no aparelho]' }, { papel: 'paulus', texto: '[resposta sobre a Central de PDF, feita no aparelho]' });
+    estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
+  }
+  return { tipo: 'pdf', ok: ok, texto: texto, arquivos: arquivos || [], precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] };
+}
 async function tratarPdf(t, o) {
   const arquivos = Array.isArray(o.arquivos) ? o.arquivos : [];
   const temArq = arquivos.length > 0;
@@ -1396,6 +1404,9 @@ async function tratarPdf(t, o) {
       return { tipo: 'pdf', ok: !!r.ok, texto: r.texto, arquivos: r.arquivos || [], precisaArquivo: false, campos: [], naoSuporta: [], avisos: r.arquivos && r.arquivos.length ? ['Feito neste aparelho: o texto não foi enviado a nenhum servidor. Confira o arquivo novo antes de usar.'] : [], fontes: [], pergunta: '', docs: [] };
     }
   }
+  // Central de PDF no chat: menu de ferramentas (com ou sem anexo).
+  const chatMenu = pdfChatLer(t, { temArquivo: temArq, nPdfs: arquivos.filter(function (a) { return /\.pdf$/i.test(String(a && (a.name || a.nome) || '')); }).length, nWords: arquivos.filter(function (a) { return /\.docx?$/i.test(String(a && (a.name || a.nome) || '')); }).length });
+  if (chatMenu && chatMenu.menu) return pdfChatResposta(t, o, true, pdfChatMenuTexto(CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS), []);
   const proprio = lerPedidoDePdf(t, { temArquivo: temArq });
   // Ferramentas "mais" (tarja real, comprimir, texto...): com PDF anexado e sem operação de edição do pdf.mjs, o Paulus faz aqui mesmo.
   if (temArq && !(proprio && (proprio.operacoes || []).length)) {
@@ -1406,6 +1417,16 @@ async function tratarPdf(t, o) {
   }
   // Reduzir, recortar, dados ocultos, texto, PDF ↔ Word/JPG, remover senha, tarja, assinatura...: quem faz é a Central de PDF do app (Argo SUAS).
   // O Paulus só entende o pedido e responde com o que a Central fará (ou aponta o caminho); o arquivo não é lido nem enviado.
+  // Ferramentas da Central de PDF pedidas em português (metadados, trechos, mover página, PDF ↔ Word...): mesmo motor da Central, no aparelho.
+  if (temArq && chatMenu && chatMenu.id) {
+    if (chatMenu.abrir) return pdfChatResposta(t, o, true, 'Essa ferramenta tem tela própria. Digite **central de pdf** para abri-la com os arquivos anexados.', []);
+    try {
+      const r = await pdfCentralExecutar(chatMenu.id, chatMenu.valores, arquivos, null, null);
+      if (r && r.erro) return pdfChatResposta(t, o, false, r.erro, []);
+      if (r && (r.senha || r.senhaAbrir)) return pdfChatResposta(t, o, true, 'Senha nunca vai no chat. Digite **central de pdf** e use o campo local da ferramenta.', []);
+      if (r) return r;
+    } catch (e) { /* segue para os leitores antigos */ }
+  }
   const central = lerPedidoDeCentral(t, { temArquivo: temArq });
   // Remover senha: no console (campo local de senha) o Paulus executa; nos demais apps segue encaminhado à Central de PDF do Argo.
   if (temArq && cfg.pdfProtegerLocal && central && (central.etapas || []).some(function (e) { return e.ferramenta === 'Unlock'; }) && arquivos.some(function (a) { return /\.pdf$/i.test(String(a && (a.name || a.nome) || '')); })) {
