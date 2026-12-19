@@ -5,6 +5,11 @@
 //   buscaChatResponder(texto, documento)   -> resposta do chat ({ tipo:'consulta', sensivel:true, ... }) ou null (não é busca por pessoa; segue o fluxo)
 //   buscaChatPedido(texto)                 -> o comando de busca contido no texto ("ficha de maria" -> "maria") ou null
 //   buscaChatFontes(documento)             -> [{ nome, abas:[{ nome, linhas }] }] a partir das abas do documento lido
+//   buscaChatResponderIndice(texto, ind)   -> o mesmo, sobre um índice já pronto (as planilhas lidas na aba Gráficos → Buscar pessoa ou curso)
+//   buscaChatBaixarPedido(texto)           -> { formato:'pdf'|'xlsx'|'csv', op:{...} } quando o texto pede para baixar o último resultado
+//
+// A resposta traz `cadastro` (dados simples: tipo ficha/curso/lista, chave, itens clicáveis) e, fora do JSON, `indice` e `resultado`,
+// que o console usa para montar PDF, planilha e .csv no aparelho (os mesmos botões da aba).
 //
 // O documento vem de console/docs.js: { nome, texto, folhas:[{ nome, texto(TSV) }], arquivos:[{ nome, texto, folhas }] }.
 // Sem abas (CSV simples, um único bloco), devolve null e quem responde é a consulta de tabela (shared/consulta-tabela.mjs).
@@ -13,11 +18,24 @@ import { psiDividirLinha } from './psicometria.mjs';
 import { ccIndexar, ccBuscarPessoas, ccBuscarCampo, ccComando, ccFicha, ccFichaTexto, ccCurso, ccNorm } from './consulta-cadastro.mjs';
 
 const BC_MAX_LISTA = 15;
+const BC_BUSCA_MAX = 5000;   // a lista inteira vai para PDF/planilha; só BC_MAX_LISTA aparecem no texto
 const BC_AVISO = 'Resposta feita neste aparelho, direto da planilha anexada: não foi enviada à IA nem à rede, não foi guardada no histórico e não gastou cota.';
-const BC_DICA = 'Para baixar em PDF, .xlsx ou .csv, abra Gráficos → Buscar pessoa ou curso (ou diga só "buscar no cadastro").';
+const BC_DICA = 'Para baixar em PDF, planilha (.xlsx) ou .csv, use os botões abaixo (ou escreva "baixar em pdf").';
 
 const bcFmt = (n) => Number(n).toLocaleString('pt-BR');
 const bcResp = (texto, extra) => Object.assign({ tipo: 'consulta', busca: true, texto, sensivel: true, fontes: [], avisos: [BC_AVISO], pergunta: '', docs: [] }, extra || {});
+// Dados para baixar e para abrir com um toque. `indice`, `resultado` e `fontesBusca` ficam fora do que se enumera (não vão para JSON nem para o histórico).
+function bcAnexar(resp, ind, cadastro, resultado) {
+  if (!resp) return resp;
+  resp.cadastro = cadastro;
+  const oculto = (k, v) => Object.defineProperty(resp, k, { value: v, enumerable: false, writable: true, configurable: true });
+  oculto('indice', ind);
+  if (resultado) oculto('resultado', resultado);
+  if (bcMemo && bcMemo.ind === ind && bcMemo.fontes) oculto('fontesBusca', bcMemo.fontes);
+  return resp;
+}
+const bcItemPessoa = (p, sub) => ({ rotulo: p.nome, sub: sub || (p.papeis || []).join(', '), pedido: 'ficha de ' + p.nome });
+const bcItemCurso = (nome, sub) => ({ rotulo: nome, sub: sub || '', pedido: 'curso ' + nome });
 
 // ------------------------------------------------------------------ leitura das abas (TSV do console/docs.js -> linhas)
 // A célula volta a ser número quando parece número (data em série do Excel, NIS sem zero à esquerda...), como o leitor de planilha entrega.
@@ -49,10 +67,10 @@ function bcChave(doc) {
 function bcIndice(doc) {
   const k = bcChave(doc);
   if (bcMemo && bcMemo.k === k) return bcMemo.ind;
-  let ind = null;
-  try { const fontes = buscaChatFontes(doc); ind = fontes.length ? ccIndexar(fontes) : null; } catch (e) { ind = null; }
+  let ind = null, fontes = null;
+  try { fontes = buscaChatFontes(doc); ind = fontes.length ? ccIndexar(fontes) : null; } catch (e) { ind = null; }
   if (ind && !ind.pessoas.size) ind = null;
-  bcMemo = { k, ind };
+  bcMemo = { k, ind, fontes: ind ? fontes : null };
   return ind;
 }
 
@@ -111,7 +129,11 @@ function bcFichaResposta(ind, chave) {
   const mostra = cartao.slice(0, maxCampos);
   const texto = [cab].concat(mostra.map((l) => '- ' + l)).concat(cartao.length > maxCampos ? ['… e mais ' + (cartao.length - maxCampos) + ' campo(s) na ficha completa.'] : []).concat(outros.map((l) => '- ' + l)).join('\n')
     + (f.registros.length + f.vinculados.length > 1 ? '\n\nEsta pessoa aparece em ' + (f.registros.length + f.vinculados.length) + ' registro(s) da planilha (inclusive os da família). ' : '\n\n') + BC_DICA;
-  return bcResp(texto, { pessoa: f.nome, sugestoes: [] });
+  const itens = [];
+  f.familia.slice(0, 8).forEach((x) => itens.push(bcItemPessoa(x, x.relacao)));
+  const vistos = new Set();
+  f.cursos.forEach((c) => { if (!vistos.has(c.curso) && itens.length < 14) { vistos.add(c.curso); itens.push(bcItemCurso(c.curso, c.situacao)); } });
+  return bcAnexar(bcResp(texto, { pessoa: f.nome, sugestoes: [] }), ind, { tipo: 'ficha', chave, nome: f.nome, itens }, null);
 }
 
 // Pergunta de um dado só: "telefone da Ana", "qual o bairro do Caio". Devolve linhas "rótulo: valor" ou null se o campo não foi pedido.
@@ -153,7 +175,7 @@ function bcDadoResposta(ind, chave, classes) {
     }
   });
   if (!linhas.length) return null;
-  return bcResp(f.nome + (f.papeis.length ? ' — ' + f.papeis.join(', ') : '') + '\n' + linhas.join('\n') + '\n\nPara ver tudo desta pessoa, peça "ficha de ' + f.nome + '".', { pessoa: f.nome });
+  return bcAnexar(bcResp(f.nome + (f.papeis.length ? ' — ' + f.papeis.join(', ') : '') + '\n' + linhas.join('\n') + '\n\nPara ver tudo desta pessoa, peça "ficha de ' + f.nome + '" ou baixe a ficha nos botões abaixo.', { pessoa: f.nome }), ind, { tipo: 'ficha', chave, nome: f.nome, itens: [] }, null);
 }
 
 // "bairro pricumã", "quem mora no bairro pricumã", "escola glemiria": acha a coluna pelo nome e lista quem tem aquele valor.
@@ -165,14 +187,14 @@ function bcCampoValor(ind, n) {
     if (!rot.some((r) => r === t || r.startsWith(t + ' ') || (t.length >= 5 && r.startsWith(t)))) continue;
     const resto = tok.slice(i + 1).filter((w, k) => !(k === 0 && BC_LIGACAO.has(w))).join(' ');
     if (!resto) continue;
-    const c = ccBuscarCampo(ind, t, resto, 200);
+    const c = ccBuscarCampo(ind, t, resto, BC_BUSCA_MAX);
     if (c && c.total) return { tipo: 'campo', consulta: n, pessoas: c.pessoas, cursos: [], campo: c };
   }
   return null;
 }
 
 function bcResolverPessoas(ind, consulta, comoNome) {
-  let pessoas = ccBuscarPessoas(ind, consulta, 60);
+  let pessoas = ccBuscarPessoas(ind, consulta, BC_BUSCA_MAX);
   // nome completo digitado que bate exato com alguém: só essa pessoa
   const nq = ccNorm(consulta);
   const exatas = pessoas.filter((p) => p.chave === nq);
@@ -188,8 +210,9 @@ function bcListaResposta(ind, r, texto) {
   if (!r.pessoas.length && r.cursos.length === 1) {
     const c = ccCurso(ind, r.cursos[0].chave); if (!c) return null;
     const linhas = c.participantes.slice(0, BC_MAX_LISTA).map((p) => '- ' + p.nome + ' — ' + p.situacao + (p.horario ? ' · ' + p.horario : '') + (p.idade == null ? '' : ' · ' + p.idade + ' anos') + (p.bairro ? ' · ' + p.bairro : ''));
-    if (c.participantes.length > BC_MAX_LISTA) linhas.push('… e mais ' + (c.participantes.length - BC_MAX_LISTA) + ' participante(s). Veja a lista inteira em Gráficos → Buscar pessoa ou curso.');
-    return bcResp(c.nome + ': ' + bcFmt(c.total) + ' participante(s), ' + bcFmt(c.cursando) + ' cursando e ' + bcFmt(c.concluido) + ' concluído(s).\n' + linhas.join('\n'), { curso: c.nome });
+    if (c.participantes.length > BC_MAX_LISTA) linhas.push('… e mais ' + (c.participantes.length - BC_MAX_LISTA) + ' participante(s). A lista inteira vai no PDF, na planilha ou no .csv (botões abaixo).');
+    return bcAnexar(bcResp(c.nome + ': ' + bcFmt(c.total) + ' participante(s), ' + bcFmt(c.cursando) + ' cursando e ' + bcFmt(c.concluido) + ' concluído(s).\n' + linhas.join('\n'), { curso: c.nome }), ind,
+      { tipo: 'curso', chave: c.chave || r.cursos[0].chave, nome: c.nome, itens: c.participantes.slice(0, BC_MAX_LISTA).map((p) => bcItemPessoa(p, p.situacao)) }, null);
   }
   const partes = [];
   if (r.campo) partes.push(bcFmt(r.campo.total) + ' pessoa(s) com ' + r.campo.campo + ' contendo “' + r.campo.valor + '”' + (r.campo.total > BC_MAX_LISTA ? ' (mostrando ' + BC_MAX_LISTA + ')' : '') + ':');
@@ -201,23 +224,38 @@ function bcListaResposta(ind, r, texto) {
   }
   if (r.pessoas.length > 1) partes.push('\nDiga o nome completo ou o CPF/NIS para abrir a ficha.');
   void texto;
-  return bcResp(partes.join('\n'), { sugestoes: bcSugestoes(r.pessoas) });
+  const itens = r.pessoas.slice(0, BC_MAX_LISTA).map((p) => bcItemPessoa(p, p.valor)).concat(r.cursos.slice(0, BC_MAX_LISTA).map((c) => bcItemCurso(c.nome, bcFmt(c.total) + ' participante(s)')));
+  return bcAnexar(bcResp(partes.join('\n') + ((r.pessoas.length > BC_MAX_LISTA || r.cursos.length > 30) ? '\n\nA lista inteira vai no PDF, na planilha ou no .csv (botões abaixo).' : ''), { sugestoes: bcSugestoes(r.pessoas) }), ind, { tipo: 'lista', consulta: r.consulta, itens }, r);
 }
 
 // ------------------------------------------------------------------ entrada
+const BC_SO_OUTRO_CAMINHO = /\b(grafico|graficos|histograma|dispersao|pizza|correlacao|regressao|anova|media|mediana|desvio|quantos|quantas|total de|soma|percentual|porcentagem)\b/;
+
 export function buscaChatResponder(texto, documento) {
   if (!documento || typeof documento !== 'object') return null;
   const temAbas = (Array.isArray(documento.folhas) && documento.folhas.length) || (Array.isArray(documento.arquivos) && documento.arquivos.some((a) => a && Array.isArray(a.folhas) && a.folhas.length));
   if (!temAbas) return null;
   const s = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim();
   if (!s) return null;
-  const n = ccNorm(s);
   // gráficos, estatística e pedidos de aba/total têm caminho próprio
-  if (/\b(grafico|graficos|histograma|dispersao|pizza|correlacao|regressao|anova|media|mediana|desvio|quantos|quantas|total de|soma|percentual|porcentagem)\b/.test(n) && !/^(?:cpf|nis|rg)\b/.test(n)) return null;
-
+  if (BC_SO_OUTRO_CAMINHO.test(ccNorm(s)) && !/^(?:cpf|nis|rg)\b/.test(ccNorm(s))) return null;
   const ind = bcIndice(documento);
   if (!ind) return null;
+  return bcResponder(s, ind, {});
+}
 
+// Mesmo atendimento sobre um índice pronto (planilhas lidas na aba Buscar pessoa ou curso).
+// opcoes.estrito: só pedidos explícitos (verbo, "ficha de", cpf/nis, curso, dado de uma pessoa, coluna + valor); nome solto fica de fora.
+export function buscaChatResponderIndice(texto, ind, opcoes) {
+  if (!ind || typeof ind !== 'object' || !ind.pessoas || !ind.pessoas.size) return null;
+  const s = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim();
+  if (!s) return null;
+  if (BC_SO_OUTRO_CAMINHO.test(ccNorm(s)) && !/^(?:cpf|nis|rg)\b/.test(ccNorm(s))) return null;
+  return bcResponder(s, ind, opcoes || {});
+}
+
+function bcResponder(s, ind, opcoes) {
+  const n = ccNorm(s);
   // 1) pedido de um dado de uma pessoa: "telefone da Ana", "qual o bairro do Caio Pereira"
   const campos = bcCampoPedido(n);
   // "quem mora no bairro joão de barro": pedido de LISTA por coluna + valor; vem antes do dado de pessoa (o valor pode parecer um nome)
@@ -230,7 +268,8 @@ export function buscaChatResponder(texto, documento) {
       const pessoas = bcResolverPessoas(ind, nome);
       if (pessoas.length === 1) { const r = bcDadoResposta(ind, pessoas[0].chave, campos); if (r) return r; }
       else if (pessoas.length > 1 && pessoas.length <= 40) {
-        return bcResp('Achei ' + bcFmt(pessoas.length) + ' pessoas para “' + nome + '”. Diga o nome completo para eu responder o ' + campos[0] + ':\n' + pessoas.slice(0, BC_MAX_LISTA).map(bcLinhaPessoa).join('\n') + (pessoas.length > BC_MAX_LISTA ? '\n… e mais ' + (pessoas.length - BC_MAX_LISTA) + '.' : ''), { sugestoes: bcSugestoes(pessoas).map((x) => campos[0] + ' ' + x.replace(/^ficha de /, 'de ')) });
+        const resp = bcResp('Achei ' + bcFmt(pessoas.length) + ' pessoas para “' + nome + '”. Diga o nome completo para eu responder o ' + campos[0] + ':\n' + pessoas.slice(0, BC_MAX_LISTA).map(bcLinhaPessoa).join('\n') + (pessoas.length > BC_MAX_LISTA ? '\n… e mais ' + (pessoas.length - BC_MAX_LISTA) + '.' : ''), { sugestoes: bcSugestoes(pessoas).map((x) => campos[0] + ' ' + x.replace(/^ficha de /, 'de ')) });
+        return bcAnexar(resp, ind, { tipo: 'lista', consulta: nome, itens: pessoas.slice(0, BC_MAX_LISTA).map((p) => bcItemPessoa(p)) }, { tipo: 'pessoas', consulta: nome, pessoas, cursos: [], campo: null });
       }
     }
   }
@@ -238,13 +277,13 @@ export function buscaChatResponder(texto, documento) {
   // 2) comando explícito ("buscar maria", "ficha de maria", "cpf 123...", "curso balé")
   const pedido = buscaChatPedido(s);
   if (pedido) {
-    let r = ccComando(ind, pedido, 200);
+    let r = ccComando(ind, pedido, BC_BUSCA_MAX);
     if (r.tipo === 'vazio') r = bcCampoValor(ind, ccNorm(pedido)) || r;
     const resp = bcListaResposta(ind, r, s);
     if (resp) return resp;
     // pediu uma coluna ("dados de renda"), não uma pessoa: deixa a consulta de tabela responder
     if (campos.length) return null;
-    return bcResp('Não achei “' + pedido + '” na planilha anexada. Tente só o sobrenome, o CPF/NIS, ou diga “cursos” para ver todos os cursos. (Acento e maiúscula não importam.)', { naoAchou: true });
+    return bcResp('Não achei “' + pedido + '” nas planilhas lidas. Tente só o sobrenome, o CPF/NIS, ou diga “cursos” para ver todos os cursos. (Acento e maiúscula não importam.)', { naoAchou: true });
   }
 
   // 3) coluna + valor sem verbo ("bairro pricumã", "quem mora no bairro pricumã")
@@ -254,6 +293,7 @@ export function buscaChatResponder(texto, documento) {
   }
 
   // 4) só o nome: "maria da silva". Exige cara de nome (1 palavra de 4+ letras ou 2 a 6 palavras) e achar alguém; senão segue o fluxo.
+  if (opcoes && opcoes.estrito) return null;
   const pal = n.split(' ').filter(Boolean);
   if (pal.length >= 1 && pal.length <= 6 && !/[?!]/.test(s) && !/\d{5,}/.test(s)) {
     const ehNome = pal.length > 1 ? pal.every((p) => p.length >= 2 && !BC_PALAVRAS_PERGUNTA.has(p) || ['da', 'de', 'do', 'das', 'dos'].includes(p)) : pal[0].length >= 4 && !BC_PALAVRAS_PERGUNTA.has(pal[0]);
@@ -266,4 +306,22 @@ export function buscaChatResponder(texto, documento) {
     }
   }
   return null;
+}
+
+// ------------------------------------------------------------------ "baixar em PDF / planilha / csv" logo depois de um resultado
+// Devolve { formato, op } ou null. op só traz o que o texto pediu: "sem cpf", "sem telefone", "resumida", "completa", "com cpf", "com telefone".
+export function buscaChatBaixarPedido(texto) {
+  const n = ccNorm(texto);
+  if (!n || n.length > 90) return null;
+  if (!/^(?:por favor |paulus |pode |quero |preciso |me )*(?:baixar|baixe|gerar|gere|exportar|exporte|salvar|salve|imprimir|imprima|fazer|faca|mandar|manda|envie|enviar|da|de|passar|passe)\b/.test(n)) return null;
+  let formato = null;
+  if (/\bpdf\b/.test(n)) formato = 'pdf';
+  else if (/\b(xlsx|xls|planilha|excel)\b/.test(n)) formato = 'xlsx';
+  else if (/\bcsv\b/.test(n)) formato = 'csv';
+  if (!formato) return null;
+  const op = {};
+  if (/\bsem (?:o |os |a |as )?(?:cpf|nis|rg|documentos?)\b/.test(n)) op.cpf = false; else if (/\bcom (?:o |os |a |as )?(?:cpf|nis|rg|documentos?)\b/.test(n)) op.cpf = true;
+  if (/\bsem (?:o |os |a |as )?(?:telefones?|contatos?|celular(?:es)?|whatsapp)\b/.test(n)) op.contato = false; else if (/\bcom (?:o |os |a |as )?(?:telefones?|contatos?|celular(?:es)?|whatsapp)\b/.test(n)) op.contato = true;
+  if (/\b(?:resumid[oa]|resumo|so o resumo)\b/.test(n)) op.completa = false; else if (/\bcomplet[oa]\b/.test(n)) op.completa = true;
+  return { formato, op };
 }
