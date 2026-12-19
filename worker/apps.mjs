@@ -5,6 +5,8 @@
 // O de anona foi ampliado em 24/11/2026 (Mapa e rotas, roteiros anona-* em habilidades/). O de argo foi atualizado em 04/11/2026 (CID-11, municípios de RR, Censo SUAS, contagens). Os de toth, anona, umbrella, grafia e verbus foram escritos a partir do README e do código dos apps. Quando o app mudar, ajuste aqui
 // e publique o Worker de novo.
 
+import { guiaContextoDaIA } from '../shared/guia-app.mjs';
+
 const APPS_BASE = {
   argo: {
     nome: 'Argo SUAS',
@@ -36,6 +38,9 @@ const APPS_BASE = {
   }
 };
 
+
+// O Console do Paulus conhece as próprias abas e os comandos de chat (shared/guia-app.mjs): a IA explica o app sem inventar comando.
+APPS_BASE.paulus.contexto += '\n\n' + guiaContextoDaIA();
 
 // Visão do conjunto de apps do Paulo Xavier (psicólogo, CRP-20/09816). Vai no fim do contexto de TODOS os apps,
 // para que o Paulus, em qualquer mascote, saiba o que existe nos outros e indique o app certo.
