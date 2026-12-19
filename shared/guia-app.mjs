@@ -82,7 +82,7 @@ const GUIA_PAINEIS = [
     id: 'painel-relatorios', nome: 'Relatórios locais', nomes: ['relatorios', 'relatorio', 'relatorios locais'],
     resumo: 'relatórios e planilhas feitos no aparelho: comparar meses, dividir por técnico, PDF individual, abrigos, rota de visita e planilhas do MDS.',
     pedidos: ['abrir relatórios', 'comparar meses', 'dividir por técnico', 'planilhas do MDS'],
-    dicas: ['Cada etapa abre direto pelo nome ("relatório de abrigos").']
+    dicas: ['Cada etapa abre direto pelo nome ("relatório de abrigos").', 'Eu explico cada etapa no aparelho, sem IA: "como divido a planilha por técnico?", "qual o limite de PDFs nos abrigos?", "quais etapas tem em relatórios locais?". Os arquivos você escolhe na própria janela; eles não vêm para a conversa.']
   },
   {
     id: 'painel-graficos', nome: 'Gráficos', nomes: ['graficos', 'grafico', 'central de graficos', 'painel de graficos'],
