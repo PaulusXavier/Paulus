@@ -64,7 +64,7 @@ import { graficoMenuResponder } from '../shared/grafico-menu.mjs';
 import { graficoDesenhar } from '../shared/grafico-cadeia.mjs';
 import { graficoCompreensaoResponder, graficoComoLer } from '../shared/grafico-compreensao.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
-import { buscaChatResponder } from '../shared/busca-chat.mjs';
+import { buscaChatResponder, buscaChatResponderIndice, buscaChatBaixarPedido } from '../shared/busca-chat.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
 import { spssRespostaDoPedido } from '../shared/est-spss.mjs';
 import { spss2RespostaDoPedido } from '../shared/est-spss2.mjs';
@@ -1774,6 +1774,13 @@ async function perguntarFluxo(texto, opcoes) {
   const crise = detectarCrise(t);
   if (crise) return crise;
 
+  // Planilhas lidas na aba Gráficos → Buscar pessoa ou curso (o console passa o índice em o.cadastroIndice): pedido explícito de pessoa, curso, CPF/NIS ou coluna + valor
+  // é respondido AQUI, no aparelho, antes dos outros atalhos. Nome solto fica para mais adiante (depois dos atalhos), para não atrapalhar conversa. Sem IA, sem rede, fora do histórico.
+  if (!comImagem && !o.documento && o.cadastroIndice) {
+    let bi = null; try { bi = buscaChatResponderIndice(t, o.cadastroIndice, { estrito: true }); } catch (e) { bi = null; }
+    if (bi) return bi;
+  }
+
   // Notícias do dia: o Worker lê o RSS de portais; não usa a IA.
   const ntc = !comImagem && !o.documento ? ntcPedido(t) : null;
   if (ntc) {
@@ -1816,6 +1823,8 @@ async function perguntarFluxo(texto, opcoes) {
     // Busca de pessoa, curso ou dado do cadastro anexado ("maria silva", "ficha de ...", "telefone da ...", "cpf ...", "curso balé", "bairro ..."): no aparelho, sem IA e sem rede.
     // Só vale com planilha de abas (cadastro do CAS) e sem "aba X" no pedido; a resposta é sensível e não entra no histórico.
     if (!escolha.aba && o.documento) { let bc = null; try { bc = buscaChatResponder(escolha.pergunta, o.documento); } catch (e) { bc = null; } if (bc) return bc; }
+    // sem planilha anexada, mas com planilhas lidas na aba Buscar pessoa ou curso: o mesmo atendimento, agora também com nome solto
+    if (!o.documento && o.cadastroIndice) { let bx = null; try { bx = buscaChatResponderIndice(escolha.pergunta, o.cadastroIndice, {}); } catch (e) { bx = null; } if (bx) return bx; }
     if (!escolha.aba && docCad && (docCad.cadastro || docCad.rma || docCad.repercussao)) { const fa = docCad.repercussao ? repercussaoAbaPorTema(docCad, t) : docCad.rma ? rmaAbaPorTema(docCad, t) : cadastroAbaPorTema(docCad, t); if (fa) escolha = { texto: fa.texto, pergunta: escolha.pergunta, aba: fa.nome, abas: escolha.abas }; }
     const tx = escolha.pergunta;
     const tabelaGrafico = docCad && typeof docCad.texto === 'string' ? tabelaLimpar(escolha.texto).texto : '';
@@ -2202,7 +2211,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   grafico: { compreensao: graficoCompreensaoResponder, comoLer: graficoComoLer, responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba, cadastro: function (d) { return rmaExpandir(cadastroExpandir(d)); }, rma: rmaExpandir, rmaAba: rmaAbaPorTema, cadastroAba: cadastroAbaPorTema, cadastroResumo: function (d) { return d && d.rma ? rmaResumoTexto(d) : cadastroResumoTexto(d); } },
   consulta: { responder: consultaResponder },
   // Busca por pessoa e por curso nas planilhas do CAS e da Repercussão (aba Buscar dos Gráficos), sem IA e sem rede: indexar(fontes) -> índice; comando(ind, texto); ficha(ind, chave); curso(ind, chave)
-  cadastroBusca: { indexar: ccIndexar, pessoas: ccBuscarPessoas, cursos: ccBuscarCursos, campo: ccBuscarCampo, comando: ccComando, ficha: ccFicha, fichaAoa: ccFichaAoa, fichaTexto: ccFichaTexto, curso: ccCurso, cursoAbas: ccCursoAbas, cursoTexto: ccCursoTexto, resumoTexto: ccResumoTexto, fichaPdf: ccFichaPdf, cursoPdf: ccCursoPdf, listaPdf: ccListaPdf, listaAbas: ccListaAbas },
+  cadastroBusca: { chat: buscaChatResponderIndice, baixarPedido: buscaChatBaixarPedido, indexar: ccIndexar, pessoas: ccBuscarPessoas, cursos: ccBuscarCursos, campo: ccBuscarCampo, comando: ccComando, ficha: ccFicha, fichaAoa: ccFichaAoa, fichaTexto: ccFichaTexto, curso: ccCurso, cursoAbas: ccCursoAbas, cursoTexto: ccCursoTexto, resumoTexto: ccResumoTexto, fichaPdf: ccFichaPdf, cursoPdf: ccCursoPdf, listaPdf: ccListaPdf, listaAbas: ccListaAbas },
   // Tabela agrupada no aparelho: agrupar(texto, csv) -> { tipo:'tabela', texto, csv, csvNome, tabela } ou null
   tabela: { agrupar: agruparResponder },
   // Modelos 3D didáticos (v0.20.0; mapa de Roraima v0.21.0): ler(texto) -> pedido ou null; responder(texto) -> resultado ou null; catalogo; url(modelo); baixar(modelo)
