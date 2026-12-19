@@ -360,7 +360,23 @@ const CONCEITOS = [
   { re: /\b(?:enchente|alagamento|desabrigad[oa]s?|casa caiu|perdeu tudo|incendio na casa|desastre)\b/, exp: ['emergencia', 'calamidade', 'desastre', 'beneficio', 'eventual', 'protecao'] },
   { re: /\b(?:deixa a crianca sozinha|crianca sozinha em casa|nao cuida|descuid\w+|sem cuidado|negligenc\w+)\b/, exp: ['negligencia', 'abandono', 'protecao', 'crianca'] },
   { re: /\b(?:ir na casa|visitar a familia|visita na casa|ir ate a casa)\b/, exp: ['visita', 'domiciliar', 'familia'] },
-  { re: /\b(?:zona rural|comunidade distante|interior do estado|longe da cidade|aldeia distante)\b/, exp: ['equipe', 'volante', 'itinerante', 'territorio'] }
+  { re: /\b(?:zona rural|comunidade distante|interior do estado|longe da cidade|aldeia distante)\b/, exp: ['equipe', 'volante', 'itinerante', 'territorio'] },
+  // Cadastro que "venceu" / "passou de 2 anos" / "caducou": a norma fala em atualização cadastral e em prazo de 24 meses.
+  { re: /\b(?:cadastro|cad unico|cadunico)\b.*\b(?:venc\w+|caduc\w+|expir\w+|passou d[eo] (?:2|dois) anos|desatualizad\w+)\b|\b(?:venc\w+|caduc\w+|expir\w+|desatualizad\w+)\b.*\b(?:cadastro|cad unico|cadunico)\b/, exp: ['cadastro', 'unico', 'atualizacao', 'cadastral', 'prazo', 'meses'] },
+  // Quem recusa o atendimento / não adere: a norma fala em adesão, voluntariedade e vínculo.
+  { re: /\b(?:recusa\w*|nao quer (?:ser )?atendid\w+|nao aceita\w* (?:o )?atendimento|nao adere\w*|nao comparece\w*|nao volta\w*|abandonou o acompanhamento|faltou ao atendimento)\b/, exp: ['adesao', 'voluntaria', 'vinculo', 'acompanhamento', 'familia'] },
+  // Apoio matricial: palavra que o povo da saúde mental usa e que a norma escreve por extenso.
+  { re: /\b(?:matriciamento|matriciar|apoio matricial|equipe matricial)\b/, exp: ['apoio', 'matricial', 'matriciamento', 'equipe', 'saude'] },
+  // Criança no sinal / vendendo / pedindo: trabalho infantil.
+  { re: /\b(?:crianca|menino|menina|adolescente)s?\b.*\b(?:no sinal|pedindo (?:dinheiro|esmola)|vendendo (?:bala|doce|agua)|na feira|catando)\b/, exp: ['trabalho', 'infantil', 'erradicacao', 'crianca', 'protecao'] },
+  // Comunidade terapêutica / internação: Lei 13.840 e Lei 10.216.
+  { re: /\b(?:comunidades? terapeuticas?|clinica de recuperacao|internar (?:o |a )?(?:filho|filha|marido|usuario|dependente)|internacao (?:forcada|compulsoria|involuntaria))\b/, exp: ['internacao', 'involuntaria', 'compulsoria', 'comunidade', 'terapeutica', 'acolhimento'] },
+  // Sinais de alerta / fatores de risco de suicídio.
+  { re: /\b(?:sinais? de alerta|fatores? de risco|quer morrer|pensa em se matar|ideacao suicida|tentativa de suicidio|se machucando)\b/, exp: ['suicidio', 'risco', 'prevencao', 'sinais'] },
+  // "Quantas pessoas vivem em X": a base escreve população, habitantes e Censo.
+  { re: /\bquant[oa]s (?:pessoas|habitantes|moradores|gente|familias)\b.*\b(?:vivem|moram|residem|tem|ha)\b|\b(?:qual|quanto) (?:e |eh )?(?:a )?(?:populacao|numero de habitantes)\b/, exp: ['populacao', 'habitantes', 'censo', 'municipio'] },
+  // Quem paga / financia / de onde vem o dinheiro da assistência.
+  { re: /\b(?:quem (?:paga|financia|banca)|de onde vem o (?:dinheiro|recurso)|verba (?:da|do)|repasse (?:da|do) (?:uniao|governo)|cofinanciamento)\b/, exp: ['financiamento', 'fundo', 'recursos', 'cofinanciamento', 'repasse'] }
 ];
 const PESO_CONCEITO = 0.6;
 
@@ -463,13 +479,24 @@ const PISTAS = [
   // Normas e trabalhadores do SUAS.
   { todas: [/\b(?:trabalhadores?|recursos humanos|rh|equipe de referencia|profissionais do suas)\b/, /\b(?:suas|cras|creas|resolucao cnas|nob)\b/], doc: 'nob-rh-suas-anotada-2011', fator: 1.5 },
   { todas: [/\bresolucao cnas\b|\bresolucao do cnas\b/, /\b(?:trabalhadores?|categorias profissionais|profissionais)\b/], doc: 'resolucao-cnas-17-2011', fator: 1.8 },
+  // Data de pagamento dita com o mês ("quando cai em dezembro", "paga dia 20 de março"): o calendário operacional sobe.
+  { todas: [/\b(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|este mes|esse mes|proximo mes|mes que vem|dia \d{1,2})\b/, /\b(?:cai|caiu|cair|paga|pagam|pago|pagou|pagamento|pagamentos|deposita|depositam|deposito|recebe|recebo|receber|liberad\w+|libera|calendario)\b/, /\b(?:bolsa|pbf|bf|beneficio|auxilio)\b/], doc: 'pbf-calendario-operacional-2026', fator: 1.8 },
+  // História e fundação de Boa Vista ("quem fundou", "quando foi fundada", "origem do nome").
+  { todas: [/\bboa vista\b/, /\b(?:fundou|fundador|fundacao|fundada|fundado|historia|origem|nasceu|surgiu|comeco|colonizacao|forte sao joaquim|fazenda)\b/], doc: 'boa-vista-historia-fundacao', fator: 2 },
+  { todas: [/\bforte sao joaquim\b|\bfazenda boa vista\b|\bfundacao de boa vista\b/], doc: 'boa-vista-historia-fundacao', fator: 2 },
+  // Quantidade de indígenas em Roraima: dado do Censo, não a referência técnica de atuação do psicólogo.
+  { todas: [/\b(?:indigenas?|indios?|povos originarios)\b/, /\b(?:quantos|quantas|quantidade|populacao|moram|vivem|residem|habitam|numero de|percentual|censo)\b/, /\b(?:roraima|estado|rr)\b/], doc: 'roraima-povos-indigenas-2022', fator: 1.9 },
+  // Financiamento da assistência social: Fundo Nacional e cofinanciamento.
+  { todas: [/\b(?:financia\w*|cofinanci\w+|fundo nacional|fnas|repasse|fundo a fundo)\b/, /\bassistencia social|\bsuas\b|\bfundo\b/], doc: 'decreto-7788-2012', fator: 1.5 },
+  // Entidade de assistência social: CEBAS, inscrição e certificação.
+  { todas: [/\b(?:cebas|entidades? beneficentes?|entidades? de assistencia social|certificacao de entidade|inscricao (?:da|de) entidade|oscs?)\b/], doc: 'resolucao-cnas-', fator: 1.4 },
   { todas: [/\b(?:tfd|tratamento fora de domicilio|cartao sus|regulacao)\b/], doc: 'sus-regulacao-acesso-cartao-tfd-resumo', fator: 1.5 },
   { todas: [/\b(?:ouvidoria|controle social|conselho de saude|direitos do usuario)\b/], doc: 'sus-controle-social-ouvidoria-direitos-resumo', fator: 1.4 }
 ];
 
 function fatorPista(doc, consultaNorm) {
   let f = 1;
-  for (const p of PISTAS) if (p.doc === doc && p.todas.every(function (r) { return r.test(consultaNorm); }) && !(p.nao && p.nao.some(function (r) { return r.test(consultaNorm); }))) f = Math.max(f, p.fator);
+  for (const p of PISTAS) if ((p.doc === doc || (p.doc.endsWith('-') && doc.startsWith(p.doc))) && p.todas.every(function (r) { return r.test(consultaNorm); }) && !(p.nao && p.nao.some(function (r) { return r.test(consultaNorm); }))) f = Math.max(f, p.fator);
   return f;
 }
 
@@ -504,6 +531,68 @@ function notasPorTermo(indice, termos, pesos, idfDe, k1, b) {
     }
   }
   return { score, achou };
+}
+
+// ------------------------------------------------------------------ expansão aprendida da própria base
+const MAX_TRECHOS_POR_TERMO = 300;   // trechos olhados por palavra (os de maior frequência dela)
+const MIN_APOIO = 3;                 // a vizinha precisa aparecer junto em ao menos 3 trechos
+const MIN_CONFIANCA = 0.2;           // e em ao menos 20% dos trechos da palavra
+const MAX_DF_RELATIVO = 0.08;        // vizinha comum demais (>8% da base) não ajuda a achar nada
+const MIN_LIFT = 3;                  // tem de aparecer 3x mais ali do que na base toda
+
+// Devolve até `max` raízes novas (ordem do mais para o menos associado), ou [].
+// Peso das vizinhas na nota (só reordena os trechos que já eram candidatos; não entra na cobertura nem na âncora).
+// DESLIGADO (0): medido, não ganhou das regras + BM25 que já existem (ver docs/NOVIDADES.md). Para testar de novo: definirPesoDaExpansao(0.2).
+let PESO_VIZINHA = 0;
+export const AJUSTE_EXPANSAO = { max: 3, minNota: 1.5, minTermos: 2 }; // ajustável para medir
+export function definirPesoDaExpansao(v) { PESO_VIZINHA = v; } // 0 desliga (usado para medir)
+export function vizinhosDaConsulta(indice, consulta, { max = AJUSTE_EXPANSAO.max, minNota = AJUSTE_EXPANSAO.minNota, minTermos = AJUSTE_EXPANSAO.minTermos } = {}) {
+  if (!indice || !indice.post || !indice.N || !consulta) return [];
+  const N = indice.N;
+  const consultaTermos = new Set(tokenizar(consulta));
+  const usados = Array.from(consultaTermos).filter(function (t) {
+    const df = indice.df[t] || 0;
+    return df >= 2 && df <= N * 0.15; // desconhecida ou onipresente não diz nada
+  });
+  if (!usados.length) return [];
+  const nota = new Map();
+  const apoios = new Map();
+  for (const t of usados) {
+    const lista = indice.post[t];
+    const n = lista.length;
+    const candidatos = n > MAX_TRECHOS_POR_TERMO
+      ? lista.slice().sort(function (a, b) { return (indice.docs[b].tf[t] || 0) - (indice.docs[a].tf[t] || 0); }).slice(0, MAX_TRECHOS_POR_TERMO)
+      : lista;
+    const juntos = new Map();
+    for (const i of candidatos) for (const u in indice.docs[i].tf) if (u !== t) juntos.set(u, (juntos.get(u) || 0) + 1);
+    const base = candidatos.length;
+    for (const [u, c] of juntos) {
+      if (consultaTermos.has(u) || c < MIN_APOIO) continue;
+      const dfu = indice.df[u] || 0;
+      if (dfu > N * MAX_DF_RELATIVO) continue;
+      const confianca = c / base;
+      if (confianca < MIN_CONFIANCA) continue;
+      const lift = confianca / (dfu / N);
+      if (lift < MIN_LIFT) continue;
+      nota.set(u, (nota.get(u) || 0) + confianca * Math.log(lift));
+      apoios.set(u, (apoios.get(u) || 0) + 1);
+    }
+  }
+  const saida = [];
+  for (const [u, v] of Array.from(nota).sort(function (a, b) { return b[1] - a[1]; })) {
+    if (v < minNota || saida.length >= max) break;
+    if ((apoios.get(u) || 0) < minTermos) continue;
+    if (u.length < 4 || /\d/.test(u)) continue;
+    const t = tokenizar(u);
+    if (t.length !== 1 || t[0] !== u) continue; // a busca precisa reconhecer a raiz como ela é
+    saida.push(u);
+  }
+  return saida;
+}
+
+// Texto para ACRESCENTAR à consulta (a pergunta original fica); '' se nada passou nos cortes.
+export function expansaoLocal(indice, consulta, opcoes) {
+  return vizinhosDaConsulta(indice, consulta, opcoes).join(' ');
 }
 
 // ------------------------------------------------------------------ cobertura por raridade
@@ -649,6 +738,7 @@ export function buscar(indice, consulta, { k = 3, minScore = 1.2, minCobertura =
   const { pesos, siglas } = termosDaConsulta(consulta);
   const consultaNorm = corrigirPalavrasDoTrabalho(normalizar(consulta));
   const conceitos = conceitosDaConsulta(consultaNorm);
+  const vizinhas = PESO_VIZINHA > 0 && indice.post ? vizinhosDaConsulta(indice, consulta) : [];
   // Palavra que NENHUM trecho da base tem ("vizinha", "caiu", um erro de digitação sem conserto) não ajuda a achar nada e, por ser a mais "rara",
   // derrubava a cobertura de todos os trechos: uma palavra solta apagava a resposta. Ela sai da conta, desde que sobre ao menos uma palavra
   // conhecida; sigla, número e gíria do trabalho (CONCEITOS) ficam. Se mais da metade das palavras saiu, a aderência não passa de "média".
@@ -734,16 +824,27 @@ export function buscar(indice, consulta, { k = 3, minScore = 1.2, minCobertura =
       for (const t of g.frase) if (d.tf[t]) jaAchou += pesos.get(t) || 1;
       achou += Math.max(0, g.pesoFrase - jaAchou);
     }
+    // Vizinhas aprendidas da base: palavras que andam com as da pergunta nos trechos da própria base (ver vizinhosDaConsulta).
+    if (vizinhas.length) {
+      let sv = 0;
+      for (const e of vizinhas) {
+        const f = d.tf[e];
+        if (!f) continue;
+        sv += idfDe(e) * (f * (k1 + 1)) / (f + k1 * (1 - b + b * d.len / (indice.avg || 1)));
+      }
+      score += PESO_VIZINHA * sv;
+    }
     const cobertura = Math.min(1, achou / pesoTotal);
     if (score >= minScore && cobertura >= minCobertura) {
-      let ordem = score * (PESO_TIPO[d.c.tipo || 'norma'] || 1) * fatorPreferido(preferir, d.c.doc) * fatorLocal(d.c, municipiosPergunta, querDado, querCenso) * fatorPista(d.c.doc, consultaNorm);
+      const fPista = fatorPista(d.c.doc, consultaNorm);
+      let ordem = score * (PESO_TIPO[d.c.tipo || 'norma'] || 1) * fatorPreferido(preferir, d.c.doc) * fatorLocal(d.c, municipiosPergunta, querDado, querCenso) * fPista;
       if (docsCitados && docsCitados.has(d.c.doc)) ordem *= PESO_DOC_CITADO;
       if (expansoesDefinicao.length) {
         const inicio = normalizar(String(d.c.texto).slice(0, 220));
         if (expansoesDefinicao.some(function (e) { return defineASigla(inicio, e); })) ordem *= PESO_DEFINICAO;
       }
       const rar = coberturaPorRaridade(d, termos, pesos, siglas, conceitos, idfDe, pesoIdfTotal, tokensDoDoc && tokensDoDoc.get(d.c.doc) || null);
-      res.push({ trecho: d.c, score, cobertura, coberturaIdf: rar.cob, ancora: rar.ancora, ordem, tetoAderencia });
+      res.push({ trecho: d.c, score, cobertura, coberturaIdf: rar.cob, ancora: rar.ancora, ordem, tetoAderencia, pista: fPista > 1 });
     }
   }
   res.sort((x, y) => y.ordem - x.ordem);
@@ -860,6 +961,7 @@ export function buscarPergunta(indice, consulta, opcoes = {}) {
 export const MIN_COBERTURA_RARIDADE = 0.33;
 export const CORTE_RELATIVO = 0.45;
 const PISO_COBERTURA_CONTAGEM = 0.35;
+const PISO_SEM_ANCORA = 1.25; // sem a âncora, só entra quem pontua 25% acima do melhor que a tem
 
 function chaveDeRepeticao(t) {
   return (t.doc || '') + '|' + String(t.referencia || '').replace(/\s*\(parte \d+(?: de \d+)?\)/g, '').trim();
@@ -927,8 +1029,10 @@ export function buscarFontes(indice, consulta, opcoes = {}) {
   // eventuais): aqui o piso por contagem é mais baixo, e quem decide são a cobertura por raridade, o termo âncora e a distância do melhor.
   const bruto = buscarPergunta(indice, consulta, { k: alvo + 4, preferir: opcoes.preferir || null, minCobertura: PISO_COBERTURA_CONTAGEM });
   // Termo âncora: se algum trecho traz o termo mais característico da pergunta, os que não o trazem ficam de fora.
+  // O termo mais raro às vezes é um verbo solto ("moram", "caiu"): trecho sem a âncora só sai se também pontua bem abaixo do melhor que a traz.
   const comAncora = bruto.filter(function (r) { return r.ancora; });
-  const pool = comAncora.length ? comAncora : bruto;
+  const melhorComAncora = comAncora.reduce(function (m, r) { return Math.max(m, r.ordem); }, 0);
+  const pool = comAncora.length ? bruto.filter(function (r) { return r.ancora || r.ordem >= melhorComAncora * PISO_SEM_ANCORA; }) : bruto;
   const maxOrdem = pool.reduce(function (m, r) { return Math.max(m, r.ordem); }, 0);
   const corte = deUnidade ? 0.7 : CORTE_RELATIVO;
   let lista = pool.filter(function (r) {
@@ -938,7 +1042,7 @@ export function buscarFontes(indice, consulta, opcoes = {}) {
   });
   const rotular = function (r, maximo) {
     const rel = maximo > 0 ? r.ordem / maximo : 1;
-    r.aderencia = r.exata || (rel >= 0.7 && r.coberturaIdf >= 0.75) ? 'alta' : (rel >= 0.45 && r.coberturaIdf >= 0.5) ? 'media' : 'baixa';
+    r.aderencia = r.exata || (rel >= 0.7 && r.coberturaIdf >= 0.75) ? 'alta' : (rel >= 0.45 && r.coberturaIdf >= 0.5) || (r.pista && rel >= 0.9 && r.coberturaIdf >= 0.4) ? 'media' : 'baixa';
     return r;
   };
   let saida;
