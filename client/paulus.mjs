@@ -33,7 +33,7 @@ import { responderPorExtracao } from '../shared/resposta-extrativa.mjs';
 import { respostaDeSaudacao } from '../shared/saudacao-local.mjs';
 import { respostaDeMiniApp } from '../shared/miniapp.mjs';
 import { respostaDeMapaRR } from '../shared/mapa-rr-saber.mjs';
-import { respostaDeContagem, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
+import { respostaDeContagem, respostaDeUnidade, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
 import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
 import { ntcPedido, ntcResposta } from '../shared/noticias.mjs';
@@ -63,6 +63,7 @@ import { repercussaoExpandir, repercussaoAbaPorTema } from '../shared/repercussa
 import { graficoMenuResponder } from '../shared/grafico-menu.mjs';
 import { graficoDesenhar } from '../shared/grafico-cadeia.mjs';
 import { graficoCompreensaoResponder, graficoComoLer } from '../shared/grafico-compreensao.mjs';
+import { graficoChatLer, graficoChatPreparar, graficoChatMesclar, graficoChatResponder, graficoChatComando, graficoChatPerfil, graficoChatPanorama, graficoChatResumoTexto } from '../shared/grafico-chat.mjs';
 import { consultaResponder } from '../shared/consulta-tabela.mjs';
 import { buscaChatResponder, buscaChatResponderIndice, buscaChatBaixarPedido } from '../shared/busca-chat.mjs';
 import { estRespostaDoPedido } from '../shared/est-posthoc.mjs';
@@ -1876,11 +1877,19 @@ async function perguntarFluxo(texto, opcoes) {
     if (!escolha.aba && docCad && (docCad.cadastro || docCad.rma || docCad.repercussao)) { const fa = docCad.repercussao ? repercussaoAbaPorTema(docCad, t) : docCad.rma ? rmaAbaPorTema(docCad, t) : cadastroAbaPorTema(docCad, t); if (fa) escolha = { texto: fa.texto, pergunta: escolha.pergunta, aba: fa.nome, abas: escolha.abas }; }
     const tx = escolha.pergunta;
     const tabelaGrafico = docCad && typeof docCad.texto === 'string' ? tabelaLimpar(escolha.texto).texto : '';
+    // habilidades da Central de Gráficos no chat (shared/grafico-chat.mjs): panorama da tabela, resumo das colunas e ajuste do último gráfico ("agora em tons frios", "deixe horizontal"); no aparelho, sem IA
+    if (tabelaGrafico) {
+      let gch = null; try { gch = graficoChatResponder(tx, tabelaGrafico, { desenhar: function (p) { return graficoDesenhar(p, tabelaGrafico); }, ultimoPedido: o.ultimoGraficoPedido }); } catch (e) { gch = null; }
+      if (gch) return gch;
+    }
     // só "gráficos" (ou "que gráficos dá para fazer?") com tabela anexada: abre o menu de opções para esta tabela, cada botão já testado
     const menuGraficos = graficoMenuResponder(tx, tabelaGrafico, function (p) { return graficoDesenhar(p, tabelaGrafico); }, { aba: escolha.aba, abas: escolha.abas });
     if (menuGraficos) return menuGraficos;
     // cadeia única (shared/grafico-cadeia.mjs): previsão, divergentes, gantt, ranking no tempo, novos, extras, mais e simples, com título e proteção de grupos pequenos
-    const grafico = graficoDesenhar(tx, tabelaGrafico);
+    // palavras de aparência no pedido ("em tons quentes", "tema escuro", "barras deitadas", "do maior para o menor") viram a cláusula "com aparência (...)" que o motor entende
+    const txGrafico = tabelaGrafico ? graficoChatPreparar(tx) : tx;
+    const grafico = graficoDesenhar(txGrafico, tabelaGrafico);
+    if (grafico && grafico.svg) grafico.pedidoGrafico = txGrafico;   // o console guarda para ajustar, salvar como receita e refazer
     if (grafico && grafico.svg && typeof grafico.texto === 'string') { try { const cl = graficoComoLer(grafico.grafico); if (cl) grafico.texto += '\n\n' + cl; } catch (e) { /* segue sem o bloco */ } }
     if (grafico) { if (escolha.aba && grafico.svg) grafico.sugestoes = ['quais outros gráficos dá para fazer na aba ' + escolha.aba + '?']; return grafico; }
     // Tabela agrupada (contagem/soma/média por coluna, tabela cruzada, faixas, datas, filtros, top N, CSV): no aparelho, sem IA.
@@ -2199,6 +2208,8 @@ function respostaLocalDoAparelho(t, achados, modo) {
     if (mr) return { texto: mr.texto, fontes: mr.fontes || [], avisos: ['Calculado pelo Paulus a partir do contorno simplificado dos municípios (IBGE): aproximado.'] };
     const c = respostaDeContagem(t);
     if (c) return { texto: c.texto, fontes: c.fontes || [], avisos: ['Dado do diretório de Boa Vista do Paulus, que pode estar desatualizado ou incompleto: confirme antes de usar em atendimento.'] };
+    const un = respostaDeUnidade(t);
+    if (un) return { texto: un.texto, fontes: un.fontes || [], avisos: ['Dado do diretório de Boa Vista do Paulus, que pode estar desatualizado ou incompleto: confirme antes de encaminhar alguém.'] };
     const base = estado.base;
     const d = respostaDeFatoBoaVista(t, base) || respostaDePolitica(t, base) || respostaDaBase(t, achados, { analise: false, partes: 0, sobreSi: false, rota: false });
     if (!d) return null;
@@ -2263,7 +2274,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   // Psicometria/estatística no aparelho, sem IA: ler(csv) -> tabela ou null; responder(texto, tabela) -> { texto, analise, avisos } ou null
   psicometria: { ler: psiLerTabela, responder: function (t, tb) { return relRespostaDoPedido(t, tb) || cinRespostaDoPedido(t, tb) || afcRespostaDoPedido(t, tb) || spss2RespostaDoPedido(t, tb) || spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
-  grafico: { compreensao: graficoCompreensaoResponder, comoLer: graficoComoLer, responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba, cadastro: function (d) { return rmaExpandir(cadastroExpandir(d)); }, rma: rmaExpandir, rmaAba: rmaAbaPorTema, cadastroAba: cadastroAbaPorTema, cadastroResumo: function (d) { return d && d.rma ? rmaResumoTexto(d) : cadastroResumoTexto(d); } },
+  grafico: { chat: { ler: graficoChatLer, preparar: graficoChatPreparar, mesclar: graficoChatMesclar, responder: graficoChatResponder, comando: graficoChatComando, perfil: graficoChatPerfil, panorama: graficoChatPanorama, resumoTexto: graficoChatResumoTexto }, compreensao: graficoCompreensaoResponder, comoLer: graficoComoLer, responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba, cadastro: function (d) { return rmaExpandir(cadastroExpandir(d)); }, rma: rmaExpandir, rmaAba: rmaAbaPorTema, cadastroAba: cadastroAbaPorTema, cadastroResumo: function (d) { return d && d.rma ? rmaResumoTexto(d) : cadastroResumoTexto(d); } },
   consulta: { responder: consultaResponder },
   // Busca por pessoa e por curso nas planilhas do CAS e da Repercussão (aba Buscar dos Gráficos), sem IA e sem rede: indexar(fontes) -> índice; comando(ind, texto); ficha(ind, chave); curso(ind, chave)
   cadastroBusca: { chat: buscaChatResponderIndice, baixarPedido: buscaChatBaixarPedido, indexar: ccIndexar, pessoas: ccBuscarPessoas, cursos: ccBuscarCursos, campo: ccBuscarCampo, comando: ccComando, ficha: ccFicha, fichaAoa: ccFichaAoa, fichaTexto: ccFichaTexto, curso: ccCurso, cursoAbas: ccCursoAbas, cursoTexto: ccCursoTexto, resumoTexto: ccResumoTexto, fichaPdf: ccFichaPdf, cursoPdf: ccCursoPdf, listaPdf: ccListaPdf, listaAbas: ccListaAbas },
@@ -2291,7 +2302,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.96.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.100.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
