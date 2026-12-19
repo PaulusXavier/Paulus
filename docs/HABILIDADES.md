@@ -69,6 +69,12 @@ Roteiros `habilidades/anona-*.md` (32), todos com `apps: anona`, escritos a part
 
 Regras do grupo: o roteiro descreve só o que o código do app faz; data, valor e regra do programa vêm da base do app (`<base_do_app>`) e das normas, nunca do roteiro; NIS, CPF, nome e endereço de família nunca são pedidos nem repetidos. **Quando o Anona mudar:** atualize o roteiro da parte alterada (e o bloco do Anona em `worker/apps.mjs`), rode `npm test` e publique o Worker de novo.
 
+## Relatórios locais no console (`paulus-relatorios-*`)
+
+8 roteiros, todos com `apps: paulus`, escritos a partir do código da janela de Relatórios locais: visão geral e qual etapa usar; etapa 1 (Famílias Recorrentes); etapa 2 (Divisão por técnico); etapas 3 e 4 (PDF individual e blocos de visita); etapa 5 (Abrigos); etapa 6 (Rota de visita); etapa 7 (Planilhas do MDS); problemas comuns, limites e privacidade. Na maior parte das perguntas quem responde primeiro é o guia do aparelho (`shared/relatorios-guia.mjs`, sem IA); os roteiros cobrem as frases que o guia não reconhece. Teste: `tests/relatorios-guia.test.mjs`.
+
+Regras do grupo: o roteiro descreve só o que o código faz; data de cronograma e valor vêm da tabela da própria etapa, nunca do roteiro; NIS, CPF e nome de família nunca são pedidos nem repetidos; os blocos do PDF individual (etapa 4) e os da rota de visita (etapa 6) são diferentes e o roteiro avisa. Todos os gatilhos têm ao menos duas palavras e trazem "relatórios locais" ou o nome da etapa, para não disputar com os roteiros de relatório técnico, rota e abrigamento. **Quando uma etapa mudar:** atualize o roteiro (e o guia), rode `npm test` e publique o Worker de novo.
+
 ## Matemática de prova (v0.24.0)
 
 Não é um roteiro de `habilidades/`: fica no prompt do Worker (`BLOCO_MATEMATICA` em `worker/prompt.mjs`, método sempre) e em `worker/matematica.mjs` (`TOPICOS`: arsenal e modelos resolvidos por assunto; só entram os assuntos que aparecem na questão ou na foto, até 13 mil caracteres). `pedidoDeMatematica` (`shared/pedido.mjs`) decide se a mensagem é questão de prova; nesse caso a IA responde com 4096 tokens e temperatura 0,1, sem o passo de contas do SUAS. Para ensinar um assunto novo, acrescente um item em `TOPICOS` (id, nome, `detecta`, `arsenal`, `modelos`) e um teste com a conta conferida de forma independente (`tests/matematica-prova.test.mjs`). O programa confere à parte as bijeções com ordem e os logaritmos com dados aproximados (`contasDeProva`).

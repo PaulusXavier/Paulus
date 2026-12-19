@@ -75,6 +75,18 @@ A cópia guardada contém NIS, CPF e nomes. Fechar a janela não a apaga; use **
 
 Na agenda, **PDF do mês** e **PDF de tudo** geram, no aparelho, um PDF com cabeçalho, anotações por dia (hora, tipo, caixa de conclusão), "Página X de Y" e aviso de LGPD no rodapé. Exige a agenda destrancada. Código: `console/agenda-pdf.mjs` (testes em `tests/agenda-pdf.test.mjs`).
 
+## O chat conhece as etapas
+
+Em vez de abrir a janela para tirar uma dúvida, pergunte no chat do console. O Paulus responde **no aparelho, sem IA e sem gastar cota** (`shared/relatorios-guia.mjs`), com o passo a passo, os limites, o arquivo que sai, o que a etapa guarda e o que fazer quando algo é recusado. A resposta traz o botão **Abrir [etapa]**.
+
+Exemplos que funcionam: "como divido a planilha por técnico?", "como gerar famílias recorrentes?", "o que são blocos de visita?", "qual o limite de PDFs nos abrigos?", "não consigo gerar o relatório de abrigos", "a rota de visita guarda endereço?", "como organizo a planilha do MDS?", "como faço o PDF das anotações da agenda?", "quais etapas tem em relatórios locais?", "qual etapa devo usar?", "os relatórios locais usam IA?".
+
+Também responde **diferenças** ("qual a diferença entre a etapa 3 e a etapa 7?", "os blocos da etapa 4 e da 6"), **cronograma dos abrigos** (manda ler a tabela e explica a atualização de início de ano, sem dar data de memória) e **seguimentos curtos** dentro dos 15 minutos seguintes a uma explicação ("e o limite?", "e se der erro?").
+
+O que o chat **não** faz: não recebe a planilha nem os PDFs (a escolha dos arquivos é sempre na janela, porque têm NIS, CPF e nomes) e não gera o arquivo por conta própria. "Abrir relatório de abrigos" continua sendo o atalho de abrir a aba. Pergunta de conteúdo ("como escrevo um relatório individual do atendimento?") segue para a base e a IA.
+
+Com a IA ligada, os roteiros `habilidades/paulus-relatorios-*.md` (8, só no console) dão a ela o mesmo conteúdo. **Quando uma etapa mudar** (limite, nome de arquivo, botão, bloco de bairros, cronograma), atualize `shared/relatorios-guia.mjs` e o roteiro daquela etapa; `tests/relatorios-guia.test.mjs` confere os números, os nomes de arquivo e os rótulos de botão contra o código e o `console/index.html`.
+
 ## Privacidade, dependências e limites
 
 A leitura das planilhas, comparação, divisão, ordenação e geração de PDF/ZIP acontecem no navegador. As bibliotecas XLSX, jsPDF e JSZip, bem como o módulo local de ordenação, são servidos pelo Paulus e podem ser colocados na cache offline do navegador. Os ficheiros dos utilizadores não são enviados para a rede nem para a IA, não são guardados em `localStorage` e são descartados da memória de trabalho ao fechar a janela. O Paulus mantém a sua ligação normal à IA para conversas, mas estes botões não fazem pedidos de IA e não consomem essa cota.
