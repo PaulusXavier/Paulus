@@ -1,0 +1,538 @@
+[
+ {
+  "q": "meu bolsa familia foi bloqueado o que fazer",
+  "esperado": "bolsa-familia-2026"
+ },
+ {
+  "q": "quanto ganha quem recebe bolsa familia com 3 filhos",
+  "esperado": "bolsa-familia-2026"
+ },
+ {
+  "q": "qual a renda para entrar no bolsa familia",
+  "esperado": "bolsa-familia-2026"
+ },
+ {
+  "q": "quem tem direito ao bolsa familia",
+  "esperado": "bolsa-familia-2026"
+ },
+ {
+  "q": "o que é regra de proteção do bolsa família",
+  "esperado": "pbf-regra-protecao-retorno-revisao-2026"
+ },
+ {
+  "q": "minha renda subiu posso continuar recebendo bolsa familia",
+  "esperado": [
+   "pbf-regra-protecao-retorno-revisao-2026",
+   "bolsa-familia-2026",
+   "guia-bolsa-familia-cadunico-2026"
+  ]
+ },
+ {
+  "q": "quando cai o bolsa familia em dezembro",
+  "esperado": [
+   "pbf-calendario-operacional-2026"
+  ]
+ },
+ {
+  "q": "data de pagamento do bolsa familia",
+  "esperado": "pbf-calendario-operacional-2026"
+ },
+ {
+  "q": "filho faltou na escola perde o bolsa familia",
+  "esperado": [
+   "pbf-portarias-interministeriais",
+   "portaria-interministerial-mec-mds-12-2025",
+   "bolsa-familia-2026",
+   "sicon-condicionalidades-gestao",
+   "paif-trilha-1-condicionalidades-2024"
+  ]
+ },
+ {
+  "q": "frequencia escolar minima bolsa familia",
+  "esperado": [
+   "portaria-interministerial-mec-mds-12-2025",
+   "pbf-portarias-interministeriais",
+   "bolsa-familia-2026",
+   "paif-trilha-1-condicionalidades-2024"
+  ]
+ },
+ {
+  "q": "vacina das crianças e bolsa familia",
+  "esperado": [
+   "portaria-interministerial-mds-ms-38-2026",
+   "pbf-portarias-interministeriais",
+   "paif-trilha-1-condicionalidades-2024",
+   "bolsa-familia-2026"
+  ]
+ },
+ {
+  "q": "como atualizar o cadunico",
+  "esperado": "cadunico-mds"
+ },
+ {
+  "q": "cadastro unico venceu de 2 anos",
+  "esperado": "cadunico-mds"
+ },
+ {
+  "q": "quem pode fazer o cadastro único",
+  "esperado": "cadunico-mds"
+ },
+ {
+  "q": "o que é o gás do povo",
+  "esperado": "gas-do-povo-2026"
+ },
+ {
+  "q": "quem recebe o auxilio gas agora",
+  "esperado": "gas-do-povo-2026"
+ },
+ {
+  "q": "o que é revisão cadastral",
+  "esperado": "pbf-regra-protecao-retorno-revisao-2026"
+ },
+ {
+  "q": "o que é sicon",
+  "esperado": "sicon-condicionalidades-gestao"
+ },
+ {
+  "q": "descumprimento de condicionalidade advertencia bloqueio suspensao",
+  "esperado": [
+   "sicon-condicionalidades-gestao",
+   "bolsa-familia-2026",
+   "guia-bolsa-familia-cadunico-2026",
+   "pbf-portarias-interministeriais",
+   "paif-trilha-1-condicionalidades-2024"
+  ]
+ },
+ {
+  "q": "quem tem direito ao BPC",
+  "esperado": "decreto-6214-2007"
+ },
+ {
+  "q": "renda per capita do BPC",
+  "esperado": "decreto-6214-2007"
+ },
+ {
+  "q": "o que é o BPC idoso",
+  "esperado": "decreto-6214-2007"
+ },
+ {
+  "q": "o que a LOAS diz sobre benefício de prestação continuada",
+  "esperado": "loas-1993"
+ },
+ {
+  "q": "princípios da assistência social",
+  "esperado": "loas-1993"
+ },
+ {
+  "q": "objetivos da assistência social",
+  "esperado": "loas-1993"
+ },
+ {
+  "q": "o que é benefício eventual",
+  "esperado": "decreto-6307-2007"
+ },
+ {
+  "q": "auxilio funeral quem pode pedir",
+  "esperado": "decreto-6307-2007"
+ },
+ {
+  "q": "auxilio natalidade",
+  "esperado": "decreto-6307-2007"
+ },
+ {
+  "q": "vulnerabilidade temporaria beneficio eventual",
+  "esperado": "decreto-6307-2007"
+ },
+ {
+  "q": "o que é o PAIF",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "o que o CRAS oferece",
+  "esperado": [
+   "tipificacao-2009",
+   "cfp-ref-cras-2021",
+   "nob-suas-2012",
+   "pnas-2004"
+  ]
+ },
+ {
+  "q": "o que é SCFV",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "serviço de convivência e fortalecimento de vínculos para idosos",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "o que é PAEFI",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "o que faz o CREAS",
+  "esperado": [
+   "tipificacao-2009",
+   "cfp-ref-creas-2013",
+   "pse-media-complexidade-tipificacao-sintese"
+  ]
+ },
+ {
+  "q": "o que é abordagem social",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "serviço de acolhimento institucional para crianças",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "o que é familia acolhedora",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "medida socioeducativa LA e PSC no SUAS",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "o que é república para jovens",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "o que é centro dia para pessoa com deficiência",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "o que é vigilância socioassistencial",
+  "esperado": "nob-suas-2012"
+ },
+ {
+  "q": "niveis de gestão do SUAS",
+  "esperado": "nob-suas-2012"
+ },
+ {
+  "q": "o que é proteção social básica",
+  "esperado": "pnas-2004"
+ },
+ {
+  "q": "o que é matricialidade sociofamiliar",
+  "esperado": "pnas-2004"
+ },
+ {
+  "q": "territorialização no SUAS",
+  "esperado": "pnas-2004"
+ },
+ {
+  "q": "quais profissionais compõem a equipe do CRAS",
+  "esperado": "nob-rh-suas-anotada-2011"
+ },
+ {
+  "q": "equipe mínima do CREAS",
+  "esperado": [
+   "nob-rh-suas-anotada-2011",
+   "tipificacao-2009",
+   "cfp-ref-creas-2013"
+  ]
+ },
+ {
+  "q": "o psicólogo pode fazer psicoterapia no CRAS",
+  "esperado": "cfp-ref-cras-2021"
+ },
+ {
+  "q": "psicólogo no CREAS pode atender em consultório",
+  "esperado": "cfp-ref-creas-2013"
+ },
+ {
+  "q": "o que o psicólogo faz no CRAS",
+  "esperado": "cfp-ref-cras-2021"
+ },
+ {
+  "q": "psicologo no atendimento de mulher em situação de violência",
+  "esperado": "cfp-ref-mulher-violencia-2013"
+ },
+ {
+  "q": "atuação do psicólogo com população em situação de rua",
+  "esperado": "cfp-ref-pop-rua-2025"
+ },
+ {
+  "q": "psicólogo e povos indígenas",
+  "esperado": "cfp-ref-povos-indigenas-2024"
+ },
+ {
+  "q": "psicólogo no sistema prisional",
+  "esperado": "cfp-ref-prisional-2021"
+ },
+ {
+  "q": "atendimento a pessoa idosa pelo psicólogo",
+  "esperado": "cfp-ref-pessoas-idosas-2025"
+ },
+ {
+  "q": "psicólogo em situação de desastre e emergência",
+  "esperado": "cfp-ref-riscos-desastres-2021"
+ },
+ {
+  "q": "o psicólogo pode escrever laudo no CRAS",
+  "esperado": "cfp-avaliacao-psicologica-guia"
+ },
+ {
+  "q": "diferença entre laudo parecer e relatório psicológico",
+  "esperado": "cfp-avaliacao-psicologica-guia"
+ },
+ {
+  "q": "o que é plano de acompanhamento familiar",
+  "esperado": "paif-paf-plano-acompanhamento"
+ },
+ {
+  "q": "como fazer o PAF com a família",
+  "esperado": "paif-paf-plano-acompanhamento"
+ },
+ {
+  "q": "o que é acompanhamento familiar no PAIF",
+  "esperado": [
+   "paif-acompanhamento-familiar-guia",
+   "paif-paf-plano-acompanhamento",
+   "paif-orientacoes-tecnicas-vol2"
+  ]
+ },
+ {
+  "q": "trabalho social com famílias o que é",
+  "esperado": [
+   "paif-orientacoes-tecnicas-vol2",
+   "paif-trilhas-mds-2024-2026",
+   "paif-acompanhamento-familiar-guia",
+   "tipificacao-2009"
+  ]
+ },
+ {
+  "q": "insegurança alimentar e o PAIF",
+  "esperado": "paif-trilha-2-inseguranca-alimentar-2025"
+ },
+ {
+  "q": "violência contra mulher no PAIF trilha",
+  "esperado": "paif-trilha-3-violencia-mulheres-2026"
+ },
+ {
+  "q": "primeira infância no CRAS",
+  "esperado": "paif-trilha-4-primeira-infancia-2026"
+ },
+ {
+  "q": "o que é CAPS",
+  "esperado": [
+   "raps-guia-apoio",
+   "cfp-ref-caps-2022",
+   "raps-portaria-3088-2011-resumo"
+  ]
+ },
+ {
+  "q": "quais os tipos de CAPS",
+  "esperado": [
+   "raps-portaria-3088-2011-resumo",
+   "raps-guia-apoio",
+   "cfp-ref-caps-2022"
+  ]
+ },
+ {
+  "q": "rede de atenção psicossocial componentes",
+  "esperado": "raps-portaria-3088-2011-resumo"
+ },
+ {
+  "q": "lei da reforma psiquiátrica direitos da pessoa com transtorno mental",
+  "esperado": "lei-10216-2001-resumo"
+ },
+ {
+  "q": "internação involuntária quando pode",
+  "esperado": "lei-10216-2001-resumo"
+ },
+ {
+  "q": "internação compulsória de dependente químico",
+  "esperado": [
+   "lei-13840-2019-drogas-resumo",
+   "lei-10216-2001-resumo",
+   "cfp-ref-alcool-drogas-2019"
+  ]
+ },
+ {
+  "q": "comunidade terapêutica pode receber quem",
+  "esperado": "lei-13840-2019-drogas-resumo"
+ },
+ {
+  "q": "o que é matriciamento",
+  "esperado": [
+   "raps-guia-apoio",
+   "raps-portaria-3088-2011-resumo",
+   "cfp-ref-atencao-basica-2019",
+   "cfp-ref-caps-2022"
+  ]
+ },
+ {
+  "q": "cartão sus como tirar",
+  "esperado": "sus-regulacao-acesso-cartao-tfd-resumo"
+ },
+ {
+  "q": "o que é TFD tratamento fora de domicílio",
+  "esperado": "sus-regulacao-acesso-cartao-tfd-resumo"
+ },
+ {
+  "q": "conselho de saúde e ouvidoria do SUS",
+  "esperado": "sus-controle-social-ouvidoria-direitos-resumo"
+ },
+ {
+  "q": "o que é o CID 11",
+  "esperado": "oms-cid11-guia-2024"
+ },
+ {
+  "q": "critérios do TEA no dsm",
+  "esperado": "dsm5tr-guia-apoio"
+ },
+ {
+  "q": "o que é transtorno depressivo maior",
+  "esperado": "dsm5tr-guia-apoio"
+ },
+ {
+  "q": "política antimanicomial do judiciário",
+  "esperado": "cnj-resolucao-487-2023-resumo"
+ },
+ {
+  "q": "sinais de alerta de suicídio em adolescentes",
+  "esperado": "abp-cfm-suicidio-2014"
+ },
+ {
+  "q": "quantos habitantes tem roraima",
+  "esperado": "roraima-"
+ },
+ {
+  "q": "quantos indígenas moram em roraima",
+  "esperado": "roraima-povos-indigenas-2022"
+ },
+ {
+  "q": "o que é a operação acolhida",
+  "esperado": "roraima-operacao-acolhida-2026"
+ },
+ {
+  "q": "qual a população de pacaraima",
+  "esperado": "roraima-municipios-2022"
+ },
+ {
+  "q": "quantos CRAS tem boa vista",
+  "esperado": "censo-suas-2025-roraima-psicologos"
+ },
+ {
+  "q": "quem fundou boa vista",
+  "esperado": [
+   "boa-vista-historia-fundacao"
+  ]
+ },
+ {
+  "q": "o que é o forte são joaquim",
+  "esperado": "boa-vista-historia-fundacao"
+ },
+ {
+  "q": "pib de boa vista",
+  "esperado": "boa-vista-economia-pib"
+ },
+ {
+  "q": "por que boa vista tem formato de leque",
+  "esperado": "boa-vista-geografia-mapa"
+ },
+ {
+  "q": "ônibus de boa vista quem gerencia",
+  "esperado": "boa-vista-transporte-gestao-2026"
+ },
+ {
+  "q": "tô com uma familia que passa fome o que eu faço",
+  "esperado": "paif-trilha-2-inseguranca-alimentar-2025"
+ },
+ {
+  "q": "mãe sem renda com bebê precisa de ajuda",
+  "esperado": "paif-trilha-4-primeira-infancia-2026"
+ },
+ {
+  "q": "idoso abandonado pela família",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "criança trabalhando no sinal",
+  "esperado": "tipificacao-2009"
+ },
+ {
+  "q": "usuario recusa atendimento o que fazer",
+  "esperado": "paif-acompanhamento-familiar-guia"
+ },
+ {
+  "q": "quanto tempo dura o acompanhamento no PAEFI",
+  "esperado": [
+   "tipificacao-2009",
+   "dimensao-coletiva-suas-paif-paefi-2026",
+   "cfp-ref-creas-2013"
+  ]
+ },
+ {
+  "q": "quem financia a assistência social",
+  "esperado": [
+   "decreto-7788-2012",
+   "nob-suas-2012",
+   "loas-1993",
+   "pnas-2004"
+  ]
+ },
+ {
+  "q": "o que é o fundo nacional de assistencia social",
+  "esperado": "decreto-7788-2012"
+ },
+ {
+  "q": "o que é entidade de assistência social",
+  "esperado": [
+   "resolucao-cnas-",
+   "decreto-6308-2007",
+   "loas-1993"
+  ]
+ },
+ {
+  "q": "CEBAS certificação",
+  "esperado": "resolucao-cnas-"
+ },
+ {
+  "q": "o que diz a constituição sobre assistência social",
+  "esperado": "cf-1988-extratos"
+ },
+ {
+  "q": "art 203 da constituição",
+  "esperado": "cf-1988-extratos"
+ },
+ {
+  "q": "o que significa pacto de aprimoramento",
+  "esperado": "suas-planejamento-pacto-id-suas-nob-sintese"
+ },
+ {
+  "q": "o que é plano municipal de assistência social",
+  "esperado": [
+   "suas-planejamento-pacto-id-suas-nob-sintese",
+   "nob-suas-2012"
+  ]
+ },
+ {
+  "q": "quando devo encaminhar para o CREAS",
+  "esperado": [
+   "tipificacao-2009",
+   "cfp-ref-creas-2013",
+   "pse-media-complexidade-tipificacao-sintese"
+  ]
+ },
+ {
+  "q": "diferença entre CRAS e CREAS",
+  "esperado": [
+   "tipificacao-2009",
+   "pnas-2004",
+   "pse-media-complexidade-tipificacao-sintese",
+   "cfp-ref-cras-2021",
+   "cfp-ref-creas-2013"
+  ]
+ },
+ {
+  "q": "o que é referência e contrarreferência",
+  "esperado": [
+   "pnas-2004",
+   "nob-suas-2012",
+   "tipificacao-2009",
+   "nob-rh-suas-anotada-2011"
+  ]
+ }
+]
