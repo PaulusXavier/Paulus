@@ -84,7 +84,7 @@ import { revisarTexto, respostaDeRevisao } from '../shared/revisao-texto.mjs';
 import { ORT_EXTRA, ortPalavras, ortAgrupar, ortAplicar, ortEscolhasSeguras, ortResumo } from '../shared/ortografia.mjs';
 import { respostaDePdf, lerPedidoDePdf, editarPdf, protegerPdfLocal, removerSenhaPdfLocal, listaPaginasPdf, resolverPaginasPdf, descreverCamposPdf } from '../shared/pdf.mjs';
 import { lerPedidoDeCentral, instrucaoDeCentral, textoDeCentral } from '../shared/pdf-central.mjs';
-import { pdfChatLer, pdfChatMenuTexto } from '../shared/pdf-chat.mjs';
+import { pdfChatLer, pdfChatMenuTexto, pdfChatMencionaArquivo } from '../shared/pdf-chat.mjs';
 import { ehComandoCentralPdf, lerPaginasDaCentral, CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS, ferramentaDaCentral, montarPedidoCentral, sugestoesDaCentral, tarjaPorTecla } from '../shared/pdf-central-local.mjs';
 import { lerPedidoPdfMais, executarPdfMais, palavrasDoTesseract } from '../shared/pdf-mais.mjs';
 import { ordenarVisitas, analisarEnderecoVisita, EXPLICACAO_VISITAS, ordenarComSugestao, ruasDasVisitas, aprenderVizinhanca, vizinhancaVazia, resumoVizinhanca, explicacaoDaOrdem } from '../shared/visitas.mjs';
@@ -129,6 +129,7 @@ const PADRAO = {
 
 let cfg = Object.assign({}, PADRAO);
 const estado = {
+  ultimosPdf: [],   // PDFs/Word da última conversa com anexo: só na memória do aparelho, para "agora numere as páginas" sem anexar de novo
   base: [],
   indice: null,
   acoes: [],
@@ -321,7 +322,7 @@ function registrarBusca(b) {
   estado.buscas.push({ id: b.id, rotulos: (b.rotulos || []).map(normalizar).filter(Boolean), buscar: b.buscar });
 }
 
-function limpar() { estado.historico = []; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
+function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
 function skin(app) { return SKINS[String(app || cfg.app).toLowerCase()] || null; }
 function iaLigada() {
   return !!cfg.endpoint && (typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -1387,8 +1388,21 @@ function pdfChatResposta(t, o, ok, texto, arquivos) {
   return { tipo: 'pdf', ok: ok, texto: texto, arquivos: arquivos || [], precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] };
 }
 async function tratarPdf(t, o) {
-  const arquivos = Array.isArray(o.arquivos) ? o.arquivos : [];
+  let arquivos = Array.isArray(o.arquivos) ? o.arquivos : [];
+  const ehAnexoPdf = function (a) { return /\.(pdf|docx?)$/i.test(String(a && (a.name || a.nome) || '')); };
+  const anexoNovo = arquivos.length > 0;
+  if (arquivos.some(ehAnexoPdf)) estado.ultimosPdf = arquivos.filter(ehAnexoPdf).slice(0, 20);
+  // Sem anexo novo, mas o pedido fala do "pdf"/"arquivo" e é uma ferramenta de PDF: usa o arquivo da conversa (nunca sai do aparelho).
+  else if (!arquivos.length && estado.ultimosPdf && estado.ultimosPdf.length && pdfChatMencionaArquivo(t)) {
+    const cx = { temArquivo: true, nPdfs: estado.ultimosPdf.filter(function (a) { return /\.pdf$/i.test(String(a.name || a.nome || '')); }).length, nWords: estado.ultimosPdf.filter(function (a) { return /\.docx?$/i.test(String(a.name || a.nome || '')); }).length };
+    let serve = false;
+    try { const q = pdfChatLer(t, cx); serve = !!(q && q.id && !q.menu); } catch (e) { serve = false; }
+    if (!serve) { try { const q2 = lerPedidoDePdf(t, { temArquivo: true }); serve = !!(q2 && (q2.operacoes || []).length && !(q2.operacoes || []).some(function (op) { return op.op === 'erro' || (op.op === 'juntar' && estado.ultimosPdf.length < 2); })); } catch (e) { serve = false; } }
+    if (!serve) { try { const q3 = lerPedidoPdfMais(t, { temArquivo: true }); serve = !!(q3 && q3.op !== 'textoPdf' && !((q3.op === 'comparar' || q3.op === 'intercalar') && estado.ultimosPdf.length < 2)); } catch (e) { serve = false; } }
+    if (serve) arquivos = estado.ultimosPdf;
+  }
   const temArq = arquivos.length > 0;
+  o = Object.assign({}, o, { arquivos: arquivos });
   // Texto digitado na conversa vira PDF (sem anexo): "criar um pdf com o texto: ..."
   if (!temArq) {
     const pt = lerPedidoPdfMais(t, { temArquivo: false });
@@ -1405,7 +1419,7 @@ async function tratarPdf(t, o) {
     }
   }
   // Central de PDF no chat: menu de ferramentas (com ou sem anexo).
-  const chatMenu = pdfChatLer(t, { temArquivo: temArq, nPdfs: arquivos.filter(function (a) { return /\.pdf$/i.test(String(a && (a.name || a.nome) || '')); }).length, nWords: arquivos.filter(function (a) { return /\.docx?$/i.test(String(a && (a.name || a.nome) || '')); }).length });
+  const chatMenu = pdfChatLer(t, { anexoNovo: anexoNovo, temArquivo: temArq, nPdfs: arquivos.filter(function (a) { return /\.pdf$/i.test(String(a && (a.name || a.nome) || '')); }).length, nWords: arquivos.filter(function (a) { return /\.docx?$/i.test(String(a && (a.name || a.nome) || '')); }).length });
   if (chatMenu && chatMenu.menu) return pdfChatResposta(t, o, true, pdfChatMenuTexto(CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS), []);
   const proprio = lerPedidoDePdf(t, { temArquivo: temArq });
   // Ferramentas "mais" (tarja real, comprimir, texto...): com PDF anexado e sem operação de edição do pdf.mjs, o Paulus faz aqui mesmo.
