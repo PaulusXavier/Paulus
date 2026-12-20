@@ -639,7 +639,7 @@
       }, 'Compartilhar a resposta', true));
     }
     if (ENDPOINT && window.speechSynthesis) ac.appendChild(bi('Ouvir', 'ouvir', function () { falar(r.texto || '', 'tudo'); }, 'Ouvir a resposta', true));
-    if (r.tipo === 'ia' || r.tipo === 'norma') {
+    if (r.formatado || r.tipo === 'ia' || r.tipo === 'norma') {
       var bUtil, bNao, voto = function (v, esse, outro) { if (reagirMascote) { try { reagirMascote({ tipo: v === 'bom' ? 'voto-bom' : 'voto-ruim' }); } catch (e) { /* segue */ } }
         try { P.avaliar(r, v); } catch (e) { /* segue */ }
         esse.setAttribute('aria-pressed', 'true'); esse.classList.add('voto'); esse.disabled = true; outro.disabled = true; aviso('Anotado neste aparelho.');
@@ -783,6 +783,9 @@
     if (nomes.length > 1) raiz.appendChild(fichasFiltro(['Todas'].concat(nomes), function (v) { pintarArea(v === 'Todas' ? '' : v); }));
     pintarArea('');
     raiz.appendChild(area);
+    var atualizarN = h('button', { type: 'button', class: 'ntc-atualizar', text: '↻ Atualizar' });
+    atualizarN.addEventListener('click', function () { atualizarN.disabled = true; enviar('principais notícias do dia' + (d.regiao === 'roraima' ? ' de Roraima' : '')); });
+    raiz.appendChild(atualizarN);
     raiz.appendChild(h('div', { class: 'ntc-rod', text: 'Fontes: ' + (d.fontes || []).join(', ') + '. Toque no cartão para ler a matéria.' + (d.falhas ? ' ' + d.falhas + (d.falhas === 1 ? ' fonte não respondeu agora.' : ' fontes não responderam agora.') : '') }));
     return raiz;
   }
@@ -855,6 +858,9 @@
     cines.forEach(function (a, i) { if (i) rod.appendChild(document.createTextNode(', ')); rod.appendChild(a); });
     rod.appendChild(document.createTextNode('. Programação sujeita a alteração. Toque no cartão para ver horários e comprar.' + (d.falhas ? ' ' + d.falhas + (d.falhas === 1 ? ' site não trouxe sessões agora.' : ' sites não trouxeram sessões agora.') : '')));
     raiz.appendChild(rod);
+    var atualizarF = h('button', { type: 'button', class: 'ntc-atualizar', text: '↻ Atualizar' });
+    atualizarF.addEventListener('click', function () { atualizarF.disabled = true; enviar('filmes em cartaz'); });
+    raiz.appendChild(atualizarF);
     return raiz;
   }
   function desenhar(x, r) {
