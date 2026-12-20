@@ -2590,7 +2590,23 @@ const CONCEITOS = [
   { re: /\b(?:enchente|alagamento|desabrigad[oa]s?|casa caiu|perdeu tudo|incendio na casa|desastre)\b/, exp: ['emergencia', 'calamidade', 'desastre', 'beneficio', 'eventual', 'protecao'] },
   { re: /\b(?:deixa a crianca sozinha|crianca sozinha em casa|nao cuida|descuid\w+|sem cuidado|negligenc\w+)\b/, exp: ['negligencia', 'abandono', 'protecao', 'crianca'] },
   { re: /\b(?:ir na casa|visitar a familia|visita na casa|ir ate a casa)\b/, exp: ['visita', 'domiciliar', 'familia'] },
-  { re: /\b(?:zona rural|comunidade distante|interior do estado|longe da cidade|aldeia distante)\b/, exp: ['equipe', 'volante', 'itinerante', 'territorio'] }
+  { re: /\b(?:zona rural|comunidade distante|interior do estado|longe da cidade|aldeia distante)\b/, exp: ['equipe', 'volante', 'itinerante', 'territorio'] },
+  // Cadastro que "venceu" / "passou de 2 anos" / "caducou": a norma fala em atualização cadastral e em prazo de 24 meses.
+  { re: /\b(?:cadastro|cad unico|cadunico)\b.*\b(?:venc\w+|caduc\w+|expir\w+|passou d[eo] (?:2|dois) anos|desatualizad\w+)\b|\b(?:venc\w+|caduc\w+|expir\w+|desatualizad\w+)\b.*\b(?:cadastro|cad unico|cadunico)\b/, exp: ['cadastro', 'unico', 'atualizacao', 'cadastral', 'prazo', 'meses'] },
+  // Quem recusa o atendimento / não adere: a norma fala em adesão, voluntariedade e vínculo.
+  { re: /\b(?:recusa\w*|nao quer (?:ser )?atendid\w+|nao aceita\w* (?:o )?atendimento|nao adere\w*|nao comparece\w*|nao volta\w*|abandonou o acompanhamento|faltou ao atendimento)\b/, exp: ['adesao', 'voluntaria', 'vinculo', 'acompanhamento', 'familia'] },
+  // Apoio matricial: palavra que o povo da saúde mental usa e que a norma escreve por extenso.
+  { re: /\b(?:matriciamento|matriciar|apoio matricial|equipe matricial)\b/, exp: ['apoio', 'matricial', 'matriciamento', 'equipe', 'saude'] },
+  // Criança no sinal / vendendo / pedindo: trabalho infantil.
+  { re: /\b(?:crianca|menino|menina|adolescente)s?\b.*\b(?:no sinal|pedindo (?:dinheiro|esmola)|vendendo (?:bala|doce|agua)|na feira|catando)\b/, exp: ['trabalho', 'infantil', 'erradicacao', 'crianca', 'protecao'] },
+  // Comunidade terapêutica / internação: Lei 13.840 e Lei 10.216.
+  { re: /\b(?:comunidades? terapeuticas?|clinica de recuperacao|internar (?:o |a )?(?:filho|filha|marido|usuario|dependente)|internacao (?:forcada|compulsoria|involuntaria))\b/, exp: ['internacao', 'involuntaria', 'compulsoria', 'comunidade', 'terapeutica', 'acolhimento'] },
+  // Sinais de alerta / fatores de risco de suicídio.
+  { re: /\b(?:sinais? de alerta|fatores? de risco|quer morrer|pensa em se matar|ideacao suicida|tentativa de suicidio|se machucando)\b/, exp: ['suicidio', 'risco', 'prevencao', 'sinais'] },
+  // "Quantas pessoas vivem em X": a base escreve população, habitantes e Censo.
+  { re: /\bquant[oa]s (?:pessoas|habitantes|moradores|gente|familias)\b.*\b(?:vivem|moram|residem|tem|ha)\b|\b(?:qual|quanto) (?:e |eh )?(?:a )?(?:populacao|numero de habitantes)\b/, exp: ['populacao', 'habitantes', 'censo', 'municipio'] },
+  // Quem paga / financia / de onde vem o dinheiro da assistência.
+  { re: /\b(?:quem (?:paga|financia|banca)|de onde vem o (?:dinheiro|recurso)|verba (?:da|do)|repasse (?:da|do) (?:uniao|governo)|cofinanciamento)\b/, exp: ['financiamento', 'fundo', 'recursos', 'cofinanciamento', 'repasse'] }
 ];
 const PESO_CONCEITO = 0.6;
 
@@ -2693,13 +2709,24 @@ const PISTAS = [
   // Normas e trabalhadores do SUAS.
   { todas: [/\b(?:trabalhadores?|recursos humanos|rh|equipe de referencia|profissionais do suas)\b/, /\b(?:suas|cras|creas|resolucao cnas|nob)\b/], doc: 'nob-rh-suas-anotada-2011', fator: 1.5 },
   { todas: [/\bresolucao cnas\b|\bresolucao do cnas\b/, /\b(?:trabalhadores?|categorias profissionais|profissionais)\b/], doc: 'resolucao-cnas-17-2011', fator: 1.8 },
+  // Data de pagamento dita com o mês ("quando cai em dezembro", "paga dia 20 de março"): o calendário operacional sobe.
+  { todas: [/\b(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|este mes|esse mes|proximo mes|mes que vem|dia \d{1,2})\b/, /\b(?:cai|caiu|cair|paga|pagam|pago|pagou|pagamento|pagamentos|deposita|depositam|deposito|recebe|recebo|receber|liberad\w+|libera|calendario)\b/, /\b(?:bolsa|pbf|bf|beneficio|auxilio)\b/], doc: 'pbf-calendario-operacional-2026', fator: 1.8 },
+  // História e fundação de Boa Vista ("quem fundou", "quando foi fundada", "origem do nome").
+  { todas: [/\bboa vista\b/, /\b(?:fundou|fundador|fundacao|fundada|fundado|historia|origem|nasceu|surgiu|comeco|colonizacao|forte sao joaquim|fazenda)\b/], doc: 'boa-vista-historia-fundacao', fator: 2 },
+  { todas: [/\bforte sao joaquim\b|\bfazenda boa vista\b|\bfundacao de boa vista\b/], doc: 'boa-vista-historia-fundacao', fator: 2 },
+  // Quantidade de indígenas em Roraima: dado do Censo, não a referência técnica de atuação do psicólogo.
+  { todas: [/\b(?:indigenas?|indios?|povos originarios)\b/, /\b(?:quantos|quantas|quantidade|populacao|moram|vivem|residem|habitam|numero de|percentual|censo)\b/, /\b(?:roraima|estado|rr)\b/], doc: 'roraima-povos-indigenas-2022', fator: 1.9 },
+  // Financiamento da assistência social: Fundo Nacional e cofinanciamento.
+  { todas: [/\b(?:financia\w*|cofinanci\w+|fundo nacional|fnas|repasse|fundo a fundo)\b/, /\bassistencia social|\bsuas\b|\bfundo\b/], doc: 'decreto-7788-2012', fator: 1.5 },
+  // Entidade de assistência social: CEBAS, inscrição e certificação.
+  { todas: [/\b(?:cebas|entidades? beneficentes?|entidades? de assistencia social|certificacao de entidade|inscricao (?:da|de) entidade|oscs?)\b/], doc: 'resolucao-cnas-', fator: 1.4 },
   { todas: [/\b(?:tfd|tratamento fora de domicilio|cartao sus|regulacao)\b/], doc: 'sus-regulacao-acesso-cartao-tfd-resumo', fator: 1.5 },
   { todas: [/\b(?:ouvidoria|controle social|conselho de saude|direitos do usuario)\b/], doc: 'sus-controle-social-ouvidoria-direitos-resumo', fator: 1.4 }
 ];
 
 function fatorPista(doc, consultaNorm) {
   let f = 1;
-  for (const p of PISTAS) if (p.doc === doc && p.todas.every(function (r) { return r.test(consultaNorm); }) && !(p.nao && p.nao.some(function (r) { return r.test(consultaNorm); }))) f = Math.max(f, p.fator);
+  for (const p of PISTAS) if ((p.doc === doc || (p.doc.endsWith('-') && doc.startsWith(p.doc))) && p.todas.every(function (r) { return r.test(consultaNorm); }) && !(p.nao && p.nao.some(function (r) { return r.test(consultaNorm); }))) f = Math.max(f, p.fator);
   return f;
 }
 
@@ -2734,6 +2761,68 @@ function notasPorTermo(indice, termos, pesos, idfDe, k1, b) {
     }
   }
   return { score, achou };
+}
+
+// ------------------------------------------------------------------ expansão aprendida da própria base
+const MAX_TRECHOS_POR_TERMO = 300;   // trechos olhados por palavra (os de maior frequência dela)
+const MIN_APOIO = 3;                 // a vizinha precisa aparecer junto em ao menos 3 trechos
+const MIN_CONFIANCA = 0.2;           // e em ao menos 20% dos trechos da palavra
+const MAX_DF_RELATIVO = 0.08;        // vizinha comum demais (>8% da base) não ajuda a achar nada
+const MIN_LIFT = 3;                  // tem de aparecer 3x mais ali do que na base toda
+
+// Devolve até `max` raízes novas (ordem do mais para o menos associado), ou [].
+// Peso das vizinhas na nota (só reordena os trechos que já eram candidatos; não entra na cobertura nem na âncora).
+// DESLIGADO (0): medido, não ganhou das regras + BM25 que já existem (ver docs/NOVIDADES.md). Para testar de novo: definirPesoDaExpansao(0.2).
+let PESO_VIZINHA = 0;
+const AJUSTE_EXPANSAO = { max: 3, minNota: 1.5, minTermos: 2 }; // ajustável para medir
+function definirPesoDaExpansao(v) { PESO_VIZINHA = v; } // 0 desliga (usado para medir)
+function vizinhosDaConsulta(indice, consulta, { max = AJUSTE_EXPANSAO.max, minNota = AJUSTE_EXPANSAO.minNota, minTermos = AJUSTE_EXPANSAO.minTermos } = {}) {
+  if (!indice || !indice.post || !indice.N || !consulta) return [];
+  const N = indice.N;
+  const consultaTermos = new Set(tokenizar(consulta));
+  const usados = Array.from(consultaTermos).filter(function (t) {
+    const df = indice.df[t] || 0;
+    return df >= 2 && df <= N * 0.15; // desconhecida ou onipresente não diz nada
+  });
+  if (!usados.length) return [];
+  const nota = new Map();
+  const apoios = new Map();
+  for (const t of usados) {
+    const lista = indice.post[t];
+    const n = lista.length;
+    const candidatos = n > MAX_TRECHOS_POR_TERMO
+      ? lista.slice().sort(function (a, b) { return (indice.docs[b].tf[t] || 0) - (indice.docs[a].tf[t] || 0); }).slice(0, MAX_TRECHOS_POR_TERMO)
+      : lista;
+    const juntos = new Map();
+    for (const i of candidatos) for (const u in indice.docs[i].tf) if (u !== t) juntos.set(u, (juntos.get(u) || 0) + 1);
+    const base = candidatos.length;
+    for (const [u, c] of juntos) {
+      if (consultaTermos.has(u) || c < MIN_APOIO) continue;
+      const dfu = indice.df[u] || 0;
+      if (dfu > N * MAX_DF_RELATIVO) continue;
+      const confianca = c / base;
+      if (confianca < MIN_CONFIANCA) continue;
+      const lift = confianca / (dfu / N);
+      if (lift < MIN_LIFT) continue;
+      nota.set(u, (nota.get(u) || 0) + confianca * Math.log(lift));
+      apoios.set(u, (apoios.get(u) || 0) + 1);
+    }
+  }
+  const saida = [];
+  for (const [u, v] of Array.from(nota).sort(function (a, b) { return b[1] - a[1]; })) {
+    if (v < minNota || saida.length >= max) break;
+    if ((apoios.get(u) || 0) < minTermos) continue;
+    if (u.length < 4 || /\d/.test(u)) continue;
+    const t = tokenizar(u);
+    if (t.length !== 1 || t[0] !== u) continue; // a busca precisa reconhecer a raiz como ela é
+    saida.push(u);
+  }
+  return saida;
+}
+
+// Texto para ACRESCENTAR à consulta (a pergunta original fica); '' se nada passou nos cortes.
+function expansaoLocal(indice, consulta, opcoes) {
+  return vizinhosDaConsulta(indice, consulta, opcoes).join(' ');
 }
 
 // ------------------------------------------------------------------ cobertura por raridade
@@ -2879,6 +2968,7 @@ function buscar(indice, consulta, { k = 3, minScore = 1.2, minCobertura = 0.5, p
   const { pesos, siglas } = termosDaConsulta(consulta);
   const consultaNorm = corrigirPalavrasDoTrabalho(normalizar(consulta));
   const conceitos = conceitosDaConsulta(consultaNorm);
+  const vizinhas = PESO_VIZINHA > 0 && indice.post ? vizinhosDaConsulta(indice, consulta) : [];
   // Palavra que NENHUM trecho da base tem ("vizinha", "caiu", um erro de digitação sem conserto) não ajuda a achar nada e, por ser a mais "rara",
   // derrubava a cobertura de todos os trechos: uma palavra solta apagava a resposta. Ela sai da conta, desde que sobre ao menos uma palavra
   // conhecida; sigla, número e gíria do trabalho (CONCEITOS) ficam. Se mais da metade das palavras saiu, a aderência não passa de "média".
@@ -2964,16 +3054,27 @@ function buscar(indice, consulta, { k = 3, minScore = 1.2, minCobertura = 0.5, p
       for (const t of g.frase) if (d.tf[t]) jaAchou += pesos.get(t) || 1;
       achou += Math.max(0, g.pesoFrase - jaAchou);
     }
+    // Vizinhas aprendidas da base: palavras que andam com as da pergunta nos trechos da própria base (ver vizinhosDaConsulta).
+    if (vizinhas.length) {
+      let sv = 0;
+      for (const e of vizinhas) {
+        const f = d.tf[e];
+        if (!f) continue;
+        sv += idfDe(e) * (f * (k1 + 1)) / (f + k1 * (1 - b + b * d.len / (indice.avg || 1)));
+      }
+      score += PESO_VIZINHA * sv;
+    }
     const cobertura = Math.min(1, achou / pesoTotal);
     if (score >= minScore && cobertura >= minCobertura) {
-      let ordem = score * (PESO_TIPO[d.c.tipo || 'norma'] || 1) * fatorPreferido(preferir, d.c.doc) * fatorLocal(d.c, municipiosPergunta, querDado, querCenso) * fatorPista(d.c.doc, consultaNorm);
+      const fPista = fatorPista(d.c.doc, consultaNorm);
+      let ordem = score * (PESO_TIPO[d.c.tipo || 'norma'] || 1) * fatorPreferido(preferir, d.c.doc) * fatorLocal(d.c, municipiosPergunta, querDado, querCenso) * fPista;
       if (docsCitados && docsCitados.has(d.c.doc)) ordem *= PESO_DOC_CITADO;
       if (expansoesDefinicao.length) {
         const inicio = normalizar(String(d.c.texto).slice(0, 220));
         if (expansoesDefinicao.some(function (e) { return defineASigla(inicio, e); })) ordem *= PESO_DEFINICAO;
       }
       const rar = coberturaPorRaridade(d, termos, pesos, siglas, conceitos, idfDe, pesoIdfTotal, tokensDoDoc && tokensDoDoc.get(d.c.doc) || null);
-      res.push({ trecho: d.c, score, cobertura, coberturaIdf: rar.cob, ancora: rar.ancora, ordem, tetoAderencia });
+      res.push({ trecho: d.c, score, cobertura, coberturaIdf: rar.cob, ancora: rar.ancora, ordem, tetoAderencia, pista: fPista > 1 });
     }
   }
   res.sort((x, y) => y.ordem - x.ordem);
@@ -3090,6 +3191,7 @@ function buscarPergunta(indice, consulta, opcoes = {}) {
 const MIN_COBERTURA_RARIDADE = 0.33;
 const CORTE_RELATIVO = 0.45;
 const PISO_COBERTURA_CONTAGEM = 0.35;
+const PISO_SEM_ANCORA = 1.25; // sem a âncora, só entra quem pontua 25% acima do melhor que a tem
 
 function chaveDeRepeticao(t) {
   return (t.doc || '') + '|' + String(t.referencia || '').replace(/\s*\(parte \d+(?: de \d+)?\)/g, '').trim();
@@ -3157,8 +3259,10 @@ function buscarFontes(indice, consulta, opcoes = {}) {
   // eventuais): aqui o piso por contagem é mais baixo, e quem decide são a cobertura por raridade, o termo âncora e a distância do melhor.
   const bruto = buscarPergunta(indice, consulta, { k: alvo + 4, preferir: opcoes.preferir || null, minCobertura: PISO_COBERTURA_CONTAGEM });
   // Termo âncora: se algum trecho traz o termo mais característico da pergunta, os que não o trazem ficam de fora.
+  // O termo mais raro às vezes é um verbo solto ("moram", "caiu"): trecho sem a âncora só sai se também pontua bem abaixo do melhor que a traz.
   const comAncora = bruto.filter(function (r) { return r.ancora; });
-  const pool = comAncora.length ? comAncora : bruto;
+  const melhorComAncora = comAncora.reduce(function (m, r) { return Math.max(m, r.ordem); }, 0);
+  const pool = comAncora.length ? bruto.filter(function (r) { return r.ancora || r.ordem >= melhorComAncora * PISO_SEM_ANCORA; }) : bruto;
   const maxOrdem = pool.reduce(function (m, r) { return Math.max(m, r.ordem); }, 0);
   const corte = deUnidade ? 0.7 : CORTE_RELATIVO;
   let lista = pool.filter(function (r) {
@@ -3168,7 +3272,7 @@ function buscarFontes(indice, consulta, opcoes = {}) {
   });
   const rotular = function (r, maximo) {
     const rel = maximo > 0 ? r.ordem / maximo : 1;
-    r.aderencia = r.exata || (rel >= 0.7 && r.coberturaIdf >= 0.75) ? 'alta' : (rel >= 0.45 && r.coberturaIdf >= 0.5) ? 'media' : 'baixa';
+    r.aderencia = r.exata || (rel >= 0.7 && r.coberturaIdf >= 0.75) ? 'alta' : (rel >= 0.45 && r.coberturaIdf >= 0.5) || (r.pista && rel >= 0.9 && r.coberturaIdf >= 0.4) ? 'media' : 'baixa';
     return r;
   };
   let saida;
@@ -3540,6 +3644,9 @@ const NAV_DICAS = {
   },
   'painel-cota': { d: ['cota', 'franquia', 'consumo', 'limite da ia', 'quanto da ia'], f: [/\bquanto (?:ainda )?(?:resta|sobrou|falta|tenho) (?:da |de )?(?:cota|ia)\b/] },
   'painel-aparencia': { d: ['aparencia', 'tema', 'tema escuro', 'tema claro', 'modo escuro', 'modo claro', 'fonte', 'letra', 'tamanho do texto', 'cor', 'cores', 'fundo', 'plano de fundo'], f: [/\b(?:aumentar|diminuir|mudar|trocar|ajustar) (?:a |o )?(?:letra|fonte|tamanho do texto|tema|cor|fundo)\b/] },
+  'tema-escuro': { d: ['tema escuro', 'modo escuro', 'fundo escuro', 'escurecer'], f: [/\b(?:ativar|colocar|por|poe|deixar|mudar para|trocar para|usar) (?:o )?(?:tema|modo|fundo) escuro\b/] },
+  'tema-claro': { d: ['tema claro', 'modo claro', 'fundo claro', 'clarear'], f: [/\b(?:ativar|colocar|por|poe|deixar|mudar para|trocar para|usar) (?:o )?(?:tema|modo|fundo) claro\b/] },
+  'tema-auto': { d: ['tema automatico', 'tema do aparelho', 'modo automatico'], f: [] },
   'painel-voz': { d: ['escolher a voz', 'voz do paulus', 'vozes', 'trocar a voz', 'mudar a voz'], f: [/\b(?:trocar|mudar|escolher) (?:a )?voz\b/] },
   'modo-voz': { d: ['conversa por voz', 'conversa falada', 'falar com voce', 'modo voz'], f: [/\b(?:quero|vou|bora|vamos) (?:falar|conversar) (?:com voce|por voz|falando)\b/] },
   'modo-foco': { d: ['modo foco', 'concentrar', 'foco'], f: [] },
@@ -3578,6 +3685,9 @@ const NAV_DESCRICOES = {
   'painel-conferencia': 'conferir normas da base com o documento original',
   'painel-cota': 'quanto da cota gratuita da IA já foi usado',
   'painel-aparencia': 'tema, cores, fundo e tamanho do texto',
+  'tema-escuro': 'mudar o tema para escuro',
+  'tema-claro': 'mudar o tema para claro',
+  'tema-auto': 'tema automático, igual ao do aparelho',
   'painel-voz': 'escolher a voz que fala as respostas',
   'modo-voz': 'conversar falando, sem digitar',
   'modo-foco': 'esconder painéis e efeitos para se concentrar',
@@ -3786,6 +3896,724 @@ function interpretarNavegacao(texto, acoes) {
   }
   return null;
 }
+
+// ---- shared/guia-app.mjs ----
+// Guia do aplicativo (v0.96.0): o chat sabe o que o console tem e o que dá para pedir por ele, no aparelho, sem IA, sem rede e sem cota.
+//
+// Antes: "o que você faz no aplicativo?", "quais abas tem?" ou "como uso a aba despesas?" só tinham resposta com a IA ligada;
+// sem ela caíam em "sem_resposta". Agora o programa responde com um guia escrito aqui, que usa só o que está registrado no console
+// (as ações de aba que o app passou) e os comandos de chat que existem de verdade (anotações, lembretes, despesas, dias úteis, busca,
+// música, tema, sites, mapas). Quando mudar um comando de chat, revise PAINEIS (os exemplos têm teste em tests/guia-app.test.mjs).
+//
+//   lerPedidoDoGuia(texto)                -> { tipo:'geral'|'abas'|'comandos'|'painel', painel? } | null
+//   respostaDoGuia(texto, acoes)          -> { texto, sugestoes, abrir:[ids], painel? } | null     (acoes = o que o app registrou)
+//   guiaPaineis()                         -> lista dos painéis do guia (para teste e para o Worker)
+//   guiaContextoDaIA()                    -> bloco curto de texto com as abas e os comandos, para o prompt da IA
+//
+// Pergunta de CONCEITO ("o que é um boxplot?", "como funciona o mapa de Roraima?") não entra aqui: segue para a base e para a IA.
+// Roda no navegador e no Worker; nomes com prefixo "guia" para não colidir no arquivo único do navegador.
+
+
+
+// id: a ação do console que abre a aba;  nomes: como a pessoa chama a aba (palavras inteiras, sem acento);
+// resumo: o que a aba faz;  pedidos: frases de chat que funcionam de verdade (exemplos testados nos módulos);  dicas: o que mais saber.
+const GUIA_PAINEIS = [
+  {
+    id: 'painel-despesas', nome: 'Despesas', nomes: ['despesas', 'despesa', 'contas do mes', 'contas fixas', 'contas mensais', 'minhas despesas'],
+    resumo: 'contas e gastos do mês (energia, água, aluguel, telefone, academia e a parcela do apartamento), com vencimentos, o que já foi pago e o que falta.',
+    pedidos: ['quanto falta pagar este mês?', 'o que vence esta semana?', 'qual a próxima conta?', 'paguei a água 92,40', 'paguei a luz 310 ontem', 'quanto gastei de água'],
+    dicas: ['"Paguei" marca a conta como paga e dá para desfazer ("desfazer o pagamento da água").']
+  },
+  {
+    id: 'painel-agenda', nome: 'Agenda', nomes: ['agenda', 'minha agenda', 'compromissos', 'meus compromissos', 'calendario'],
+    resumo: 'calendário com compromissos, prazos, feriados e dias úteis.',
+    pedidos: ['abrir agenda', 'tarefas de amanhã', 'anotar preparar a reunião na agenda', 'concluí preparar a reunião', '30 dias úteis a partir de 02/12/2026'],
+    dicas: ['"Busca em tudo: <assunto>" procura nas anotações, na agenda, nos lembretes e nas contas.']
+  },
+  {
+    id: 'painel-hoje', nome: 'Hoje', nomes: ['painel hoje', 'meu dia', 'resumo do dia'],
+    resumo: 'resumo do dia: compromissos, prazos e clima de hoje, numa tela só.',
+    pedidos: ['painel hoje', 'resumo do dia'],
+    dicas: []
+  },
+  {
+    id: 'painel-notas', nome: 'Anotações e compras', nomes: ['anotacoes', 'anotacao', 'notas', 'bloco de notas', 'lista de compras', 'compras', 'tarefas'],
+    resumo: 'anotações rápidas, tarefas e lista de compras (sincronizadas pelo login do Firebase).',
+    pedidos: ['adicionar leite à lista de compras', 'o que falta na lista?', 'comprei o leite', 'tenho que fazer o relatório amanhã', 'tarefas de amanhã', 'concluí preparar a reunião'],
+    dicas: ['Precisa estar logado no Firebase para as anotações.']
+  },
+  {
+    id: 'painel-lembretes', nome: 'Lembretes', nomes: ['lembretes', 'lembrete'],
+    resumo: 'avisos com dia e hora, que tocam no console.',
+    pedidos: ['me lembra de ligar para o CRAS amanhã às 9h', 'meus lembretes', 'cancelar lembrete ligar para o CRAS', 'silenciar lembretes'],
+    dicas: [], semAba: true
+  },
+  {
+    id: 'painel-apartamento', nome: 'Apartamento', nomes: ['apartamento', 'meu apartamento', 'apto', 'parcelas', 'parcelas do apartamento', 'financiamento'],
+    resumo: 'parcelas, vencimentos e contrato do apartamento: quanto já foi pago e quanto falta.',
+    pedidos: ['abrir apartamento', 'quanto falta pagar este mês?'],
+    dicas: ['A parcela do apartamento também aparece na aba Despesas.']
+  },
+  {
+    id: 'painel-musica', nome: 'Música', nomes: ['musica', 'musicas', 'player de musica', 'reprodutor de musica', 'reprodutor', 'player'],
+    resumo: 'toca os MP3 do aparelho, com playlists e fila.',
+    pedidos: ['tocar música', 'pausar a música', 'próxima música', 'música anterior', 'tocar em ordem aleatória'],
+    dicas: []
+  },
+  {
+    id: 'painel-videos', nome: 'Vídeos', nomes: ['videos', 'video', 'player de video', 'filmes'],
+    resumo: 'assiste vídeos do aparelho, com legenda.',
+    pedidos: ['abrir vídeos'],
+    dicas: []
+  },
+  {
+    id: 'painel-clima', nome: 'Previsão do tempo', nomes: ['clima', 'previsao do tempo', 'previsao'],
+    resumo: 'previsão do tempo de Boa Vista.',
+    pedidos: ['vai chover hoje?', 'previsão do tempo'],
+    dicas: []
+  },
+  {
+    id: 'painel-mapa', nome: 'Mapa e rotas', nomes: ['mapa', 'mapas', 'mapa e rotas', 'rotas', 'rota'],
+    resumo: 'mapa de Boa Vista, rotas de visita ordenadas e medidas no aparelho, GPS e mapa offline; o mapa 3D de Boa Vista e o de Roraima abrem em outra aba.',
+    pedidos: ['mapa 3d boa vista', 'mapa 3d de Roraima', 'traçar rota saindo do CRAS X: A, B e C, voltando ao CRAS X'],
+    dicas: ['Endereço de residência de família eu recuso: a rota vale para unidades e lugares públicos.']
+  },
+  {
+    id: 'painel-relatorios', nome: 'Relatórios locais', nomes: ['relatorios', 'relatorio', 'relatorios locais'],
+    resumo: 'relatórios e planilhas feitos no aparelho: comparar meses, dividir por técnico, PDF individual, abrigos, rota de visita e planilhas do MDS.',
+    pedidos: ['abrir relatórios', 'comparar meses', 'dividir por técnico', 'planilhas do MDS'],
+    dicas: ['Cada etapa abre direto pelo nome ("relatório de abrigos").', 'Eu explico cada etapa no aparelho, sem IA: "como divido a planilha por técnico?", "qual o limite de PDFs nos abrigos?", "quais etapas tem em relatórios locais?". Os arquivos você escolhe na própria janela; eles não vêm para a conversa.']
+  },
+  {
+    id: 'painel-graficos', nome: 'Gráficos', nomes: ['graficos', 'grafico', 'central de graficos', 'painel de graficos'],
+    resumo: 'gráficos e análises estilo SPSS a partir de uma tabela (CSV, TSV ou XLSX); a tabela não sai do aparelho.',
+    pedidos: ['abrir gráficos', 'quais gráficos dá para fazer?'],
+    dicas: ['Com a tabela anexada no chat, "gráficos" mostra o menu de opções para ela.']
+  },
+  {
+    id: 'painel-central-pdf', nome: 'Central de PDF', nomes: ['central de pdf', 'ferramentas de pdf'],
+    resumo: 'juntar, dividir, girar, numerar, comprimir, converter, preencher formulário e fazer OCR de PDF, tudo no aparelho.',
+    pedidos: ['abrir central de pdf', 'juntar pdfs'],
+    dicas: ['Arraste o arquivo para o chat e peça a operação.']
+  },
+  {
+    id: 'painel-conferencia', nome: 'Conferir normas', nomes: ['conferir normas', 'conferencia de normas', 'conferencia'],
+    resumo: 'fila para conferir as normas da base com o documento original.',
+    pedidos: ['conferir normas'],
+    dicas: []
+  },
+  {
+    id: 'painel-cota', nome: 'Cota da IA', nomes: ['cota', 'cota da ia', 'minha cota'],
+    resumo: 'quanto da cota gratuita diária da IA já foi usado e quando renova.',
+    pedidos: ['cota da IA'],
+    dicas: []
+  },
+  {
+    id: 'painel-aparencia', nome: 'Aparência', nomes: ['aparencia', 'tamanho do texto'],
+    resumo: 'tema (automático, escuro ou claro), tamanho do texto e modo foco.',
+    pedidos: ['tema escuro', 'tema claro', 'tema automático', 'modo foco'],
+    dicas: ['A escolha fica só neste aparelho.']
+  },
+  {
+    id: 'painel-sistemas', nome: 'Meus sistemas', nomes: ['meus sistemas', 'sites do trabalho'],
+    resumo: 'botões para os sites do trabalho (BV Cidadão, SIBEC, SIGPBF, CadÚnico, Drive e outros). Só abro a página de acesso; quem entra na conta é você.',
+    pedidos: ['abrir meus sistemas', 'chama o sibec', 'acessar o cadunico e o drive'],
+    dicas: ['Qualquer site comum abre pelo nome ("youtube", "abrir globo.com").']
+  }
+];
+
+const GUIA_COMANDOS_GERAIS = [
+  'abrir qualquer aba pelo nome ("despesas", "abrir agenda", "onde fica a música?")',
+  'anotar, listar e concluir tarefas e itens de compras ("adicionar leite à lista de compras", "tarefas de amanhã")',
+  'criar e cancelar lembretes ("me lembra de ligar para o CRAS amanhã às 9h")',
+  'lançar e consultar despesas ("paguei a água 92,40", "quanto falta pagar este mês?")',
+  'prazos em dias úteis ("30 dias úteis a partir de 02/12/2026")',
+  'procurar nas suas anotações e agenda ("busca em tudo: reunião")',
+  'controlar a música ("próxima música", "pausar a música")',
+  'trocar o tema ("tema escuro", "tema claro")',
+  'abrir os sites do trabalho ("abrir meus sistemas", "chama o sibec")',
+  'traçar rota de visita, abrir o mapa 3D de Boa Vista ("mapa 3d boa vista") e o Sistema Solar',
+  'abrir a Central de PDF e os Gráficos, e fazer cálculo, lógica e matemática no aparelho'
+];
+
+const GUIA_NAO_FAZ = 'Não vejo os dados dentro de outros apps (famílias, planilhas, registros), não entro em contas de sistemas nem digito senha, e não decido caso individual.';
+
+// ------------------------------------------------------------------ leitura do pedido
+
+const GUIA_RE_ABA = /\b(?:aba|abas|tela|telas|painel|paineis|ferramenta|ferramentas|secao|botao|central|funcao|recurso)\b/;
+const GUIA_RE_APP = /\b(?:app|aplicativo|console|chat|sistema|programa)\b/;
+// Pergunta de "como se usa / o que faz" uma coisa.
+const GUIA_RE_USO = /^(?:(?:me )?(?:explica|explique|ensina|ensine|fala|fale|diz|diga|conta|conte|mostra|mostre)(?: (?:me|pra mim|para mim))?(?: (?:sobre|de|do|da|como))?|como (?:eu )?(?:uso|usar|usa|se usa|funciona|funcionam|mexo|mexer|utilizo|utilizar|aproveito|faco pra usar)|o que (?:eu )?(?:da|dá|posso|consigo|tem pra|tem para|ha pra|ha para)(?: pra| para)? (?:fazer|ver|pedir|usar)|pra que serve|para que serve|o que (?:e|eh|faz|tem) (?:a|o|na|no)|qual a (?:funcao|utilidade) d[aoe]|quais (?:sao )?(?:as )?(?:funcoes|funcionalidades|recursos) d[aoe]|ajuda (?:com|sobre|na|no|da|do)|duvida (?:sobre|na|no|da|do))\b/;
+
+function guiaLimpar(texto) {
+  return normalizar(texto)
+    .replace(/^(?:(?:por favor|paulus|entao|agora|ola|oi|ei|opa|bom dia|boa tarde|boa noite|pode|poderia|voce pode|vc pode)\s+)+/, '')
+    .replace(/\b(?:por favor|pfv|pf)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Palavra inteira (ou frase inteira) dentro do texto já normalizado.
+function guiaTem(s, frase) { return (' ' + s + ' ').indexOf(' ' + frase + ' ') >= 0; }
+
+function guiaAcharPainel(s) {
+  let melhor = null;
+  for (const p of GUIA_PAINEIS) {
+    for (const nome of p.nomes) {
+      if (!guiaTem(s, nome)) continue;
+      const peso = nome.split(' ').length * 10 + nome.length;
+      if (!melhor || peso > melhor.peso) melhor = { painel: p, peso: peso, nome: nome };
+    }
+  }
+  return melhor ? melhor.painel : null;
+}
+
+// A frase termina no nome da aba? "como uso a aba mapa" sim; "como usar o mapa e rotas do anona com paradas" e "como usar o mapa no trabalho do CRAS" não
+// (são sobre outro assunto e vão para a base e para a IA).
+function guiaTerminaNoNome(s, painel) {
+  return painel.nomes.some(function (nome) {
+    const i = (' ' + s + ' ').lastIndexOf(' ' + nome + ' ');
+    if (i < 0) return false;
+    const sobra = (' ' + s + ' ').slice(i + nome.length + 2).trim();
+    return /^(?:(?:aba|tela|painel|app|aplicativo|console|chat|aqui|do|no|da|na|todo|mesmo)\s*)*$/.test(sobra);
+  });
+}
+
+function lerPedidoDoGuia(texto, opcoes) {
+  const s = guiaLimpar(texto);
+  if (!s || s.length > 140) return null;
+  const palavras = s.split(' ').filter(Boolean);
+  if (palavras.length > 18) return null;
+  // pedido de conteúdo ("escreva um texto sobre o app") nunca é do guia
+  if (/\b(?:escrev\w+|redij\w+|elabor\w+|corrij\w+|revis\w+|resum\w+)\b/.test(s)) return null;
+
+  // comandos de chat: "o que posso pedir?", "quais comandos?", "ajuda"
+  if (/^(?:ajuda|help|comandos?|menu|\/ajuda|\/help|\/comandos)$/.test(s)) return { tipo: 'comandos' };
+  if (/\b(?:comandos?|atalhos? (?:do|de) chat)\b/.test(s) && /^(?:quais|que|qual|lista|liste|me (?:mostra|mostre|fala|diz|passa)|mostre|mostra|ver|veja|tem|existem|ha)\b/.test(s)) return { tipo: 'comandos' };
+  if (/^(?:o que|oq|que coisas|quais coisas|que tipo de coisa|que tipo de pedido)(?: eu)? (?:posso|consigo|da pra|da para|devo|dá pra)(?: eu)? (?:pedir|falar|dizer|mandar|digitar|escrever|fazer|usar)(?: (?:aqui|pelo chat|no chat|pra voce|para voce|a voce|para o paulus|ao paulus|com voce|por aqui))*$/.test(s)) return { tipo: 'comandos' };
+  if (/^(?:como|de que jeito|de que forma)(?: eu)? (?:uso|usar|falo|dou|mando|peco|chamo|comando)(?: (?:voce|o paulus|o app|o aplicativo))? (?:pelo|no|por|na) (?:chat|texto|voz|conversa)$/.test(s)) return { tipo: 'comandos' };
+
+  // visão geral: "o que você faz no aplicativo?", "o que o app tem?", "para que você serve?"
+  // "o que você faz?" sem falar do app: com a IA ligada, quem responde é a ficha de autoconhecimento; o guia só assume sem IA (opcoes.semIA).
+  const mGeral = /^(?:o que|oq|que)\s+(?:voce|vc|o paulus|paulus)\s+(?:faz|sabe fazer|consegue fazer|pode fazer|tem|oferece|ajuda a fazer)(?:\s+(?:no|nesse|neste|dentro d[oe]|por aqui|aqui|nos?)\s+(?:app|aplicativo|console|chat|sistema|programa|apps|aplicativos))?$/.exec(s);
+  if (mGeral && (GUIA_RE_APP.test(s) || (opcoes && opcoes.semIA))) return { tipo: 'geral' };
+  if (/^(?:o que|oq|que)\s+(?:e|eh|faz|oferece|da pra fazer|da para fazer|posso fazer|consigo fazer)\s+(?:n?o|nesse|neste|dentro d[oe]|a)?\s*(?:app|aplicativo|console|sistema|programa)(?:\s+(?:aqui|todo|inteiro))?$/.test(s)) return { tipo: 'geral' };
+  if (/^(?:o que|oq)\s+(?:o|esse|este|aquele)\s+(?:app|aplicativo|console|sistema|programa)\s+(?:faz|tem|oferece|sabe fazer)$/.test(s)) return { tipo: 'geral' };
+  if (/^(?:pra|para) que (?:voce|vc|o paulus|paulus|o app|o aplicativo|o console) serve$/.test(s)) return { tipo: 'geral' };
+  if (/^(?:me )?(?:apresent\w+|explic\w+|ensin\w+|mostr\w+|fal\w+)(?: (?:me|pra mim|para mim))? (?:o |sobre o |do )?(?:app|aplicativo|console|paulus|voce|como (?:usar|funciona) (?:o )?(?:app|aplicativo|console))$/.test(s)) return { tipo: 'geral' };
+  if (/^(?:como|de que jeito) (?:eu )?(?:uso|usar|funciona|se usa|mexo|mexer|utilizo)(?: (?:o|esse|este|aquele))? (?:app|aplicativo|console|paulus|sistema|programa)(?: (?:aqui|todo))?$/.test(s)) return { tipo: 'geral' };
+
+  // lista de abas
+  if (/^(?:quais|que|qual|quantas|me (?:mostra|mostre|fala|diz|passa|lista)|mostre|mostra|ver|veja|lista|liste|listar)(?: (?:sao|e))?(?: (?:as|os|todas as|todos os))? ?(?:abas|telas|paineis|ferramentas|funcoes|funcionalidades|recursos|secoes)(?: (?:tem|existem|ha|possui|voce tem|disponiveis))?(?: (?:do|de|no|nesse|neste|dentro d[oe]|o) (?:app|aplicativo|console|paulus|sistema|programa|chat))?(?: (?:tem|possui|existem|ha))?(?: (?:aqui|todas|todo))?$/.test(s)) return { tipo: 'abas' };
+  if (/^(?:o que|oq)\s+(?:tem|ha|existe)\s+(?:n?o|nesse|neste)\s+(?:app|aplicativo|console)$/.test(s)) return { tipo: 'abas' };
+  if (/^(?:lista|liste|listar) (?:de )?(?:ferramentas|abas|telas|paineis|funcoes|recursos)(?: do (?:app|aplicativo|console))?$/.test(s)) return { tipo: 'abas' };
+
+  // guia de uma aba: precisa de pergunta de uso + nome da aba. Conceito solto ("como funciona o mapa de Roraima") NÃO entra,
+  // a menos que a pessoa diga "aba/tela/painel/central/ferramenta" ou use "como uso".
+  const painel = guiaAcharPainel(s);
+  if (painel && GUIA_RE_USO.test(s) && guiaTerminaNoNome(s, painel)) {
+    const dizAba = GUIA_RE_ABA.test(s) || GUIA_RE_APP.test(s);
+    const comoUso = /^como (?:eu )?(?:uso|usar|usa|se usa|mexo|mexer|utilizo|utilizar)\b/.test(s);
+    const oQueDaPraFazer = /^o que (?:eu )?(?:da|posso|consigo|tem pra|tem para)(?: pra| para)? (?:fazer|ver|pedir|usar)\b/.test(s);
+    const paraQueServe = /^(?:pra|para) que serve\b/.test(s);
+    if (dizAba || comoUso || oQueDaPraFazer || paraQueServe) return { tipo: 'painel', painel: painel.id };
+  }
+  // "ajuda com despesas", "dúvida sobre lembretes"
+  if (painel && /^(?:ajuda|duvida|socorro)\b/.test(s) && guiaTerminaNoNome(s, painel)) return { tipo: 'painel', painel: painel.id };
+  return null;
+}
+
+// ------------------------------------------------------------------ respostas
+
+function guiaPainelPorId(id) { return GUIA_PAINEIS.filter(function (p) { return p.id === id; })[0] || null; }
+
+function guiaTextoGeral(acoes) {
+  const abas = guiaAbasDisponiveis(acoes);
+  const linhas = [
+    'Sou o Paulus, o copiloto do seu console. Aqui no chat eu faço duas coisas: **respondo** (SUAS, normas, Boa Vista, cálculo, lógica, matemática) e **executo pedidos nas telas**, no aparelho, sem gastar a cota da IA.',
+    '',
+    '**O que dá para pedir por aqui:**'
+  ];
+  GUIA_COMANDOS_GERAIS.forEach(function (c) { linhas.push('- ' + c); });
+  linhas.push('');
+  linhas.push('**Abas do app (' + abas.length + '):** ' + abas.map(function (p) { return p.nome; }).join(', ') + '.');
+  linhas.push('');
+  linhas.push('Pergunte "como uso a aba despesas?" para o passo a passo de uma aba, ou "o que posso pedir pelo chat?" para a lista de comandos. ' + GUIA_NAO_FAZ);
+  return linhas.join('\n');
+}
+
+function guiaTextoAbas(acoes) {
+  const abas = guiaAbasDisponiveis(acoes);
+  const linhas = ['**Abas e ferramentas do console** (diga o nome para abrir):', ''];
+  abas.forEach(function (p) { linhas.push('- **' + p.nome + '**: ' + p.resumo); });
+  linhas.push('');
+  linhas.push('Para o passo a passo de uma aba: "como uso a aba <nome>?".');
+  return linhas.join('\n');
+}
+
+function guiaTextoComandos() {
+  const linhas = ['**O que dá para pedir pelo chat** (feito no aparelho, sem IA):', ''];
+  GUIA_COMANDOS_GERAIS.forEach(function (c) { linhas.push('- ' + c); });
+  linhas.push('');
+  linhas.push('Cada pedido responde na própria conversa dizendo o que foi feito.');
+  linhas.push('Fora disso, pergunte do jeito que falaria com um colega: eu busco na base de normas e uso a IA quando ela está ligada.');
+  return linhas.join('\n');
+}
+
+function guiaTextoPainel(p, acoes) {
+  const linhas = ['**' + p.nome + '**: ' + p.resumo, ''];
+  if (p.pedidos.length) {
+    linhas.push('Pelo chat, você pode dizer:');
+    p.pedidos.forEach(function (x) { linhas.push('- "' + x + '"'); });
+  }
+  (p.dicas || []).forEach(function (d) { linhas.push(''); linhas.push(d); });
+  const abre = !p.semAba && guiaAbrivel(p.id, acoes);
+  if (abre) { linhas.push(''); linhas.push('Para abrir a aba, toque no botão abaixo ou diga "abrir ' + p.nomes[0] + '".'); }
+  return linhas.join('\n');
+}
+
+// A ação existe no app? (Se o app não registrou, o guia não promete abrir.)
+function guiaAbrivel(id, acoes) { return (acoes || []).some(function (a) { return a && a.id === id; }); }
+
+// Se o app passou a lista de ações, só mostra a aba que existe de verdade; sem lista (Worker, teste), mostra todas.
+function guiaAbasDisponiveis(acoes) {
+  const ativas = (acoes || []).filter(function (a) { return a && a.id; });
+  if (!ativas.length) return GUIA_PAINEIS.filter(function (p) { return !p.semAba; });
+  return GUIA_PAINEIS.filter(function (p) { return !p.semAba && ativas.some(function (a) { return a.id === p.id; }); });
+}
+
+function guiaPaineis() { return GUIA_PAINEIS.map(function (p) { return Object.assign({}, p); }); }
+
+function respostaDoGuia(texto, acoes, opcoes) {
+  const pedido = lerPedidoDoGuia(texto, opcoes);
+  if (!pedido) return null;
+  if (pedido.tipo === 'geral') return { texto: guiaTextoGeral(acoes), sugestoes: ['quais abas o app tem?', 'o que posso pedir pelo chat?', 'como uso a aba despesas?'], abrir: [] };
+  if (pedido.tipo === 'abas') return { texto: guiaTextoAbas(acoes), sugestoes: ['o que posso pedir pelo chat?', 'como uso a aba agenda?'], abrir: [] };
+  if (pedido.tipo === 'comandos') return { texto: guiaTextoComandos(), sugestoes: ['quais abas o app tem?', 'como uso a aba lembretes?'], abrir: [] };
+  const p = guiaPainelPorId(pedido.painel);
+  if (!p) return null;
+  return { texto: guiaTextoPainel(p, acoes), sugestoes: ['quais abas o app tem?', 'o que posso pedir pelo chat?'], abrir: !p.semAba && guiaAbrivel(p.id, acoes) ? [p.id] : [], painel: p.id };
+}
+
+// Bloco curto para o prompt da IA (Worker): as abas e os comandos de chat reais, para ela explicar sem inventar.
+function guiaContextoDaIA() {
+  const linhas = ['ABAS DO CONSOLE (o que cada uma faz; a pessoa abre dizendo o nome):'];
+  GUIA_PAINEIS.filter(function (p) { return !p.semAba; }).forEach(function (p) { linhas.push('- ' + p.nome + ': ' + p.resumo); });
+  linhas.push('O QUE O CHAT EXECUTA NO APARELHO, SEM IA (só estes; o resto você explica e indica a aba): ' + GUIA_COMANDOS_GERAIS.join('; ') + '.');
+  linhas.push('Se perguntarem como usar uma aba ou o que dá para pedir, explique com estes dados e mencione que "o que posso pedir pelo chat?" e "como uso a aba <nome>?" têm resposta pronta no aparelho. Não prometa comando que não está aqui.');
+  return linhas.join('\n');
+}
+
+// ---- shared/relatorios-guia.mjs ----
+// Guia de "Relatórios locais" (v0.101.0): o chat sabe o que cada etapa da janela faz, como usar, quais os limites, que arquivo sai e o que ela guarda,
+// no aparelho, sem IA, sem rede e sem cota.
+//
+// Antes: "como divido a planilha por técnico?", "qual o limite de PDFs nos abrigos?" ou "a rota de visita guarda endereço?" só tinham resposta com a IA ligada
+// (e a IA não vê o código). Agora o programa responde com este texto, escrito a partir do código das etapas (os números e os nomes de arquivo têm teste
+// contra shared/relatorios-bf.mjs, relatorios-abrigos.mjs, rota-folhas.mjs e planilhas-mds.mjs em tests/relatorios-guia.test.mjs).
+//
+// O chat ENSINA e ABRE a etapa (botão); quem escolhe os arquivos é a pessoa, na própria janela de Relatórios locais: planilha de família nunca vai para a conversa.
+//
+//   lerPedidoRelatorios(texto)           -> { etapa, aspecto } | { tema } | null
+//   respostaRelatorios(texto, acoes)     -> { texto, sugestoes, abrir:[ids], etapa? } | null
+//   relatoriosEtapas()                   -> lista das etapas (para teste)
+//
+// Só responde PERGUNTA ou pedido de ajuda ("como...", "qual...", "quero gerar..."); "abrir relatório de abrigos" é do atalho de abrir aba.
+// Pergunta de conteúdo ("como escrevo um relatório individual do atendimento?") não entra: segue para a base e para a IA.
+// Roda no navegador e no Worker; nomes com prefixo "relg" para não colidir no arquivo único do navegador.
+
+
+
+const RELG_ARQ = 'Os arquivos ficam no navegador: não vão para a conversa, para a internet nem para a IA, e não gastam a cota.';
+
+// n: número da etapa na documentação;  abrir: ação do console que abre a aba;  fortes: frases que identificam a etapa sozinhas;
+// fracos + ctx: frases comuns demais sozinhas ("abrigos", "rota de visita"), que só valem se o texto também trouxer uma palavra do contexto.
+const RELG_ETAPAS = [
+  {
+    n: '1', abrir: 'rel-comparar', nome: 'Famílias Recorrentes (comparar meses)',
+    fortes: ['familias recorrentes', 'familia recorrente', 'comparar meses', 'comparar os meses', 'comparar mes anterior', 'comparar as planilhas', 'comparar planilhas', 'mes anterior e atual', 'mes anterior e o atual'],
+    fracos: ['recorrentes'], ctx: /\b(?:planilha|planilhas|familias|mes|meses|relatorios? locais|excel)\b/,
+    resumo: 'compara a planilha do mês anterior com a do mês atual e gera o Excel das famílias que aparecem nos dois meses.',
+    passos: [
+      'Abra **Relatórios locais** e fique na etapa **Comparar meses**.',
+      'Escolha **primeiro** a planilha do mês anterior e **depois** a do mês atual (.xlsx, .xls ou .csv).',
+      'Confira os meses e as quantidades que o programa mostra.',
+      'Toque em **Gerar Excel**.'
+    ],
+    entrada: 'a tabela precisa ter a coluna **Efeito** e um identificador do responsável (NIS ou CPF).',
+    saida: '`Famílias Recorrentes - [mês anterior] e [mês atual].xlsx`',
+    limite: 'até **5 MB** por arquivo.',
+    privacidade: RELG_ARQ + ' Os arquivos originais não são alterados.',
+    problemas: [
+      'Se aparecer que não achou famílias, a planilha não tem a coluna **Efeito** com o NIS ou CPF do responsável: confira se enviou a planilha de condicionalidades.',
+      'Se os meses saírem trocados, refaça escolhendo primeiro a do mês anterior.',
+      'Arquivo acima de 5 MB é recusado.'
+    ]
+  },
+  {
+    n: '2', abrir: 'rel-dividir', nome: 'Divisão por técnico (Território Volante)',
+    fortes: ['dividir por tecnico', 'divisao por tecnico', 'divisao do territorio volante', 'dividir o territorio volante', 'dividir familias', 'dividir as familias', 'dividir a planilha', 'dividir planilha'],
+    fracos: ['territorio volante'], ctx: /\b(?:planilha|dividir|divisao|dividido|tecnicos?|excel|pdf|relatorios?|familias|condicionalidades)\b/,
+    resumo: 'divide a planilha de condicionalidades do Território Volante entre os três técnicos fixos e gera um Excel com o resumo e uma aba para cada um.',
+    passos: [
+      'Em **Relatórios locais**, abra a etapa **Dividir por técnico** e carregue a planilha do Território Volante (.xlsx, .xls ou .csv).',
+      'Se houver várias abas, vale a que tem "Volante" no nome; sem ela, a primeira tabela compatível. O cabeçalho pode estar até a 25ª linha.',
+      'Confira o nome do arquivo, o mês (lido de **Mês da Repercussão** ou da linha **Período da Repercussão**) e as quantidades.',
+      'Toque em **Dividir e gerar Excel**.'
+    ],
+    entrada: 'o cabeçalho precisa ter um campo de nome e ao menos **Efeito**, **Bairro** ou **NIS**, com registros abaixo.',
+    regra: 'As famílias são ordenadas de A a Z pelo nome do responsável e repartidas em três blocos o mais iguais possível; as sobras vão para os primeiros técnicos. A divisão é **por família**: os integrantes ficam juntos. Só serve para o Território Volante, não divide por uma coluna de técnico qualquer.',
+    saida: 'Excel com a aba de resumo (famílias, faixa alfabética e mês) e uma aba por técnico: `Território Volante - Divisão por técnico - [mês].xlsx`',
+    limite: 'até **5 MB** por arquivo.',
+    privacidade: RELG_ARQ + ' O original não é alterado. Quando a divisão fica pronta, o Paulus já deixa os PDFs da etapa 3 preparados **em memória**; fechar a janela ou tocar em **Limpar arquivos** descarta tudo.',
+    problemas: [
+      'Se não achou a tabela, confira se há linha de cabeçalho com nome e Efeito, Bairro ou NIS entre as 25 primeiras linhas.',
+      'Para trocar os técnicos ou o modo de dividir é preciso mudar o programa: a divisão é fixa.'
+    ]
+  },
+  {
+    n: '3', abrir: 'rel-pdf-individual', nome: 'Relatório individual em PDF',
+    fortes: ['pdf individual', 'pdfs individuais', 'relatorio individual em pdf', 'relatorios individuais em pdf', 'relatorio individual por tecnico', 'relatorios individuais por tecnico'],
+    // "relatório de repercussão individual" também é o nome do documento do MDS: sozinho é conceito (vai para a base); só vale com palavra de ferramenta
+    fracos: ['relatorio individual', 'relatorios individuais', 'relatorio de repercussao individual', 'relatorio individual de repercussao', 'relatorio individual da repercussao'], ctx: /\b(?:planilha|pdf|pdfs|etapa|locais|zip|gerar|gero|tecnico|tecnicos|divisao|volante|mds|blocos)\b/,
+    resumo: 'gera um PDF por técnico, com capa-resumo e tabela detalhada, a partir da divisão da etapa 2 (ou das abas de técnico da etapa 7).',
+    passos: [
+      'Carregue a planilha na etapa **Dividir por técnico**: ao terminar a divisão, os PDFs ficam preparados em memória (não precisa baixar o Excel e carregar de novo).',
+      'A opção **Incluir uma caixa Visita por família** (vem marcada) coloca uma caixa por família no detalhamento, para marcar à mão; desmarque se não quiser.',
+      'Toque em **Gerar PDF(s) individual(is)**.'
+    ],
+    entrada: 'só aparece enquanto a divisão atual estiver na janela.',
+    regra: 'Cada técnico com registros recebe um PDF **A3 horizontal**: capa-resumo (famílias, registros e famílias por efeito) e tabela com NIS/CPF e nome do responsável, endereço, bairro, referência, integrante, Motivo 1, Motivo 2 e Efeito. Com mais de um técnico, os PDFs vêm juntos num **ZIP**; com um só, baixa o PDF.',
+    saida: '`Relatorio de Repercussao Individual - [técnico] - [mês].pdf` (o ZIP leva a data de geração)',
+    limite: 'sem limite de arquivos; vale o limite de 5 MB da planilha.',
+    privacidade: RELG_ARQ + ' O PDF contém NIS, CPF e nomes: guarde e envie com o cuidado de dado de família. Ao fechar a janela ou tocar em **Limpar arquivos**, os dados temporários são descartados.',
+    problemas: [
+      'Sem a divisão da etapa 2 na janela, a opção de PDF não aparece: carregue a planilha de novo.',
+      'Para planilhas organizadas fora desse fluxo, use a etapa 7 (relatórios individuais dos técnicos gerais).'
+    ]
+  },
+  {
+    n: '4', abrir: 'rel-pdf-individual', nome: 'Blocos de visita e ordem local (no PDF individual)',
+    fortes: ['blocos de visita', 'bloco de visita', 'ordem local', 'sequencia local', 'sugerir sequencia local', 'ordenar por blocos', 'ordenar por blocos de visita'],
+    fracos: ['blocos', 'sequencia de visita', 'ordem de visita'], ctx: /\b(?:pdf individual|relatorio individual|relatorios locais|etapa 4|13 de setembro|araceli|nova vida|marechal rondon|territorio volante)\b/,
+    resumo: 'opção do PDF individual que agrupa as famílias por bloco de bairros e sugere a ordem das visitas dentro de cada bloco.',
+    passos: [
+      'Na etapa **PDF individual**, deixe marcada a opção **Ordenar por blocos de visita e sugerir sequência local** (vem marcada).',
+      'Gere o PDF normalmente: cada bloco começa em página própria, com faixa e contagens, e o cabeçalho da tabela se repete se o bloco continuar na página seguinte.'
+    ],
+    regra: '**Bloco 1**: 13 de Setembro e Marechal Rondon. **Bloco 2**: Araceli e Nova Vida. Os demais bairros ficam em **Outros bairros**. Vale primeiro o campo **Bairro**; se estiver vazio, o texto de **Endereço** e **Referência**. Dentro do bloco, a ordem parte de Rua Santo Agostinho, 193 (Centenário) e segue bairro, rua e número, com serpentina de números ímpares e pares. Endereço sem leitura suficiente vai ao fim, e a capa diz quantos foram. As linhas de uma família ficam juntas. Atenção: **esses blocos não são os da etapa 6**, que tem outra ordem.',
+    saida: 'o mesmo PDF individual, já dividido em blocos.',
+    limite: 'sem limite próprio.',
+    privacidade: 'É uma **sugestão feita pelo texto do endereço**, no aparelho: não consulta mapa, trânsito, distância nem tempo de viagem. Confira os endereços e ajuste conforme o que você conhece do território.',
+    problemas: [
+      'Desmarcando a opção, o PDF mantém a ordem original da planilha e não divide em blocos.',
+      'Bairro escrito de forma diferente cai em **Outros bairros**: confira o campo Bairro da planilha.'
+    ]
+  },
+  {
+    n: '5', abrir: 'rel-abrigos', nome: 'Relatórios dos Abrigos (Operação Acolhida)',
+    fortes: ['relatorio de abrigos', 'relatorios de abrigos', 'relatorio dos abrigos', 'relatorios dos abrigos', 'relatorio do abrigo', 'relatorios do abrigo', 'pdf do abrigo', 'pdf dos abrigos', 'pdfs dos abrigos', 'folhas dos abrigos', 'folhas do abrigo', 'operacao acolhida'],
+    fracos: ['abrigo', 'abrigos', 'rondon 1', 'rondon 5', 'tuaronoko'], ctx: /\b(?:relatorios?|pdfs?|folhas?|etapa|alerta|bloqueio|suspens\w+|repercussao|cronograma|capa|juntar|unir|unificar|gerar|limite|recurso)\b/,
+    resumo: 'junta as folhas resumo (PDF, uma por família) enviadas a cada abrigo — **Rondon 1, Rondon 5, PRA e Tuaronoko** — num único PDF por abrigo.',
+    passos: [
+      'Em **Relatórios locais**, abra a etapa **Abrigos** e escolha o **mês de repercussão** (vem do cronograma do ano mais recente cadastrado; a tabela **Cronograma de Repercussão**, na própria etapa, mostra Educação, Saúde e a data limite de recurso de cada mês).',
+      'Em cada abrigo, adicione os PDFs nos três grupos: **Famílias em Alerta**, **Famílias em Bloqueio** e **Famílias Suspensas**. Use ↑ e ↓ para a ordem e × para remover.',
+      'Toque em **Gerar PDF — [abrigo]**.'
+    ],
+    regra: 'O PDF sai em A4 paisagem, com capa (mês de repercussão, referência de frequência de Educação e Saúde, **data limite de recurso**, quantidade por efeito e condicionalidades do Programa), uma divisória por efeito (grupo vazio é pulado) e as folhas na ordem escolhida. Depois de gerar, as folhas daquele abrigo são limpas, a menos que **Manter as folhas** esteja marcado; os outros abrigos não mudam.',
+    cronograma: 'Na própria etapa, a tabela **Cronograma de Repercussão** mostra, para cada mês, a referência de Educação, a de Saúde e a **data limite de recurso**; é essa data que vai para a capa do PDF. Eu não digo data de memória: leia a tabela. **Todo início de ano**, acrescente (sem apagar o ano anterior) a chave do ano novo em `CRONOGRAMAS_REPERCUSSAO_POR_ANO`, no arquivo `shared/relatorios-abrigos.mjs`, no formato de 2026 e com os dados do comunicado de Condicionalidades; o ano mais recente passa a valer sozinho no menu, na tabela e nas capas.',
+    saida: '`Abrigo [abrigo] - Repercussao [mês] - [data].pdf`',
+    limite: 'até **60 PDFs** e **80 MB** no total, somando todos os abrigos.',
+    privacidade: RELG_ARQ + ' Esta etapa não lê endereço nem organiza por rota: isso é a etapa 6.',
+    problemas: [
+      'PDF protegido (criptografado) ou inválido é recusado com o nome do arquivo e o grupo: abra-o, escolha Imprimir e Salvar como PDF, e adicione de novo.',
+      'Passou de 60 arquivos ou de 80 MB: o arquivo novo é recusado com o motivo.',
+      'PDF escaneado vale como qualquer PDF válido: as páginas entram como estão, porque esta etapa não lê o conteúdo (não há OCR aqui).',
+      '**Todo início de ano**: acrescente, sem apagar o ano anterior, a chave do ano novo em `CRONOGRAMAS_REPERCUSSAO_POR_ANO` (arquivo `shared/relatorios-abrigos.mjs`), no formato de 2026, com os dados do comunicado de Condicionalidades. O ano mais recente passa a valer sozinho no menu, na tabela e nas capas.'
+    ]
+  },
+  {
+    n: '6', abrir: 'rel-rota-visita', nome: 'Rota de visita: unificar folhas de família',
+    fortes: ['folhas resumo', 'folha resumo', 'unificar folhas', 'unir folhas', 'juntar folhas', 'folhas de familia', 'folhas das familias', 'pdf unificado', 'visitas unificadas', 'rota de visita unificar', 'unificar a rota'],
+    fracos: ['rota de visita', 'rota de visitas', 'rota das visitas'], ctx: /\b(?:folhas?|pdfs?|unific\w+|unir|juntar|etapa|relatorios locais|bloco|blocos|ocr|enderecos?|ordem)\b/,
+    resumo: 'junta as folhas resumo (PDF, uma por família) das visitas do dia num único PDF, na ordem de visita, com capa e roteiro.',
+    passos: [
+      'Em **Relatórios locais**, abra a etapa **Rota de visita** e adicione os PDFs em cada bloco: **Bloco 1 · Bairro Professora Araceli Souto Maior** e **Bloco 2 · Bairro 13 de Setembro**.',
+      'O Paulus lê o endereço de cada folha, um arquivo de cada vez. Se não achar, digite rua e número no campo da folha ou use **Tentar de novo**.',
+      'Com ao menos dois endereços lidos no bloco, ele organiza a rota sozinho (partida: Rua Santo Agostinho, nº 193 — Centenário). Dá para usar **Sugerir ordem de visita deste bloco** ou **Organizar rota** (os dois blocos). Folha sem endereço fica no fim do bloco.',
+      'Ajuste a ordem com ↑ e ↓ e toque em **Gerar PDF unificado da rota**.'
+    ],
+    regra: 'O PDF tem capa (partida e quantidade por bloco), página(s) de **roteiro** (a ordem com o endereço lido de cada folha, 19 por página), uma divisória por bloco e as folhas na ordem. Depois de gerar, as folhas são limpas, a menos que **Manter as folhas** esteja marcado.',
+    saida: '`Visitas - Folhas de Familia Unificadas - [data].pdf`',
+    limite: 'até **30 PDFs** e **50 MB** no total; PDF repetido (mesmo nome e tamanho) é recusado.',
+    privacidade: 'Lê **só o quadro "II - Endereço da família"** (rua, número e bairro): componentes, nomes e CPF não entram na leitura. O que você ajusta à mão vira aprendizado de **vizinhança entre ruas**: só nomes de rua e bairro (nunca número, nome ou arquivo) ficam guardados neste aparelho; o botão **Apagar o que aprendi das ruas** remove tudo. ' + RELG_ARQ,
+    problemas: [
+      'Folha escaneada (sem texto): o endereço é lido por **OCR no aparelho** e a linha avisa "confira com atenção". O OCR precisa da pasta `vendor/tesseract` (idioma português, arquivos .gz); sem ela, a linha pede para digitar o endereço, e as folhas com texto continuam funcionando.',
+      'A ordem é uma sugestão pelo texto, sem mapa nem trânsito: confira os endereços antes de sair.',
+      '**Os blocos desta etapa não são os do PDF individual** (etapa 4): aqui o Bloco 1 é Araceli e o Bloco 2 é 13 de Setembro.'
+    ]
+  },
+  {
+    n: '7', abrir: 'rel-planilhas-mds', nome: 'Planilhas do MDS guardadas neste aparelho',
+    fortes: ['planilhas do mds', 'planilha do mds', 'planilhas mds', 'planilha mds', 'planilha guardada', 'planilhas guardadas', 'repercussao do mds', 'planilha de repercussao'],
+    fracos: ['repercussao'], ctx: /\b(?:planilhas?|tecnicos?|cras|bairros?|guardar|guardada|backup|etapa 7|bruta|relatorios locais)\b/,
+    resumo: 'organiza a planilha bruta de Repercussão por técnico do CRAS, guarda uma cópia só neste navegador e permite filtrar por bairro, gerar PDFs individuais e fazer backup.',
+    passos: [
+      'Em **Relatórios locais**, abra a etapa **Planilhas do MDS** e envie a planilha bruta de Repercussão (.xlsx, .xls ou .csv).',
+      'O Paulus organiza por técnico do CRAS e baixa o Excel (aba **Resumo do território** com fórmulas e uma aba por técnico). Bairro não reconhecido aparece no aviso.',
+      'Em **Planilha guardada**, escolha uma da lista: **Baixar organizada** baixa de novo e **Apagar esta** remove. Os itens abaixo usam a escolhida: **Filtrar por bairro** (Ctrl/Command para vários) com **Baixar planilha filtrada**, **Relatórios individuais — técnicos gerais** com **Gerar PDF por técnico** (um PDF por aba, num ZIP) e o **Backup** (**Baixar backup (.json)** e **Restaurar backup**).'
+    ],
+    regra: 'Sem escolha de bairro, a planilha baixa como `_completa`; com escolha, como `_filtrada`. O Território Volante fica fora dos PDFs desta etapa (são as etapas 2 e 3). O mês dos PDFs vem do registro guardado. O backup é um `.json` no mesmo formato do Anona (os dois apps leem o arquivo um do outro); restaurar só acrescenta o que falta e valida cada campo.',
+    saida: '`Repercussão [Mês] de [Ano] (CRAS Cristiana).xlsx`; filtrada: `[nome]_filtrada.xlsx`',
+    limite: 'planilha de até **5 MB**; backup de até 60 MB.',
+    privacidade: 'A cópia guardada contém **NIS, CPF e nomes** e fica **só neste navegador** (IndexedDB): nada vai à nuvem nem à IA. Fechar a janela **não** apaga; use **Apagar esta** ou **Apagar todas**. Limpar os dados do navegador também apaga: faça o backup antes.',
+    problemas: [
+      'Para apagar uma planilha guardada o programa pede confirmação, e não dá para desfazer: baixe uma cópia antes.',
+      'Backup de arquivo estranho é validado campo a campo; o que não passar é descartado.'
+    ]
+  },
+  {
+    n: 'a', abrir: 'painel-agenda', nome: 'PDF das anotações da agenda',
+    fortes: ['pdf da agenda', 'pdf do mes da agenda', 'pdf das anotacoes', 'pdf de tudo da agenda', 'pdf das anotacoes da agenda', 'agenda em pdf', 'anotacoes em pdf'],
+    fracos: [], ctx: /^$/,
+    resumo: 'gera, no aparelho, um PDF com as anotações da agenda do mês ou de tudo.',
+    passos: [
+      'Na aba **Agenda**, destranque a agenda (é obrigatório).',
+      'Toque em **PDF do mês** ou **PDF de tudo**.'
+    ],
+    regra: 'O PDF leva cabeçalho, as anotações por dia (hora, tipo e caixa de conclusão), "Página X de Y" e o **aviso de LGPD**.',
+    saida: 'um PDF das anotações',
+    limite: 'sem limite próprio.',
+    privacidade: 'Feito no aparelho, sem IA e sem rede. As anotações podem ter dado de pessoas atendidas: não compartilhe nem imprima sem necessidade.',
+    problemas: ['Com a agenda trancada, o PDF não é gerado: destranque primeiro.']
+  }
+];
+
+// Perguntas gerais sobre a janela inteira.
+const RELG_LIMITES_GERAIS = [
+  'Planilhas (etapas 1, 2, 3 e 7): até **5 MB** por arquivo (.xlsx, .xls ou .csv).',
+  'Abrigos (etapa 5): até **60 PDFs** e **80 MB** no total.',
+  'Rota de visita (etapa 6): até **30 PDFs** e **50 MB** no total; PDF repetido é recusado.',
+  'Backup das planilhas do MDS (etapa 7): arquivo `.json` de até 60 MB.'
+];
+
+// ------------------------------------------------------------------ leitura do pedido
+
+function relgLimpar(texto) {
+  return normalizar(texto)
+    .replace(/^(?:(?:por favor|paulus|entao|agora|ola|oi|ei|opa|bom dia|boa tarde|boa noite)\s+)+/, '')
+    .replace(/\b(?:por favor|pfv|pf)\b/g, ' ')
+    .replace(/\b(?:divido|divide|dividem|dividimos|dividindo|dividiu)\b/g, 'dividir')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function relgTem(s, frase) { return (' ' + s + ' ').indexOf(' ' + frase + ' ') >= 0; }
+
+// Pergunta ou pedido de ajuda (e não comando de abrir, nem pedido de texto).
+const RELG_RE_PERGUNTA = /^(?:como|qual|quais|quanto|quantos|quantas|onde|quando|por que|porque|o que|oq|que|para que|pra que|posso|podem|pode|da pra|da para|tem como|ha como|existe|explica|explique|ensina|ensine|me (?:ajuda|explica|ensina|fala|diz|mostra|conta)|ajuda|duvida|quero|queria|preciso|vou|gostaria|bora|vamos|e se|se eu|nao (?:consigo|sei|acho|aparece|abre|gera)|esta (?:dando|travando)|deu erro)\b/;
+
+function relgEhPedidoDeAjuda(s, bruto) {
+  if (/\?\s*$/.test(String(bruto || '').trim())) return true;
+  return RELG_RE_PERGUNTA.test(s);
+}
+
+function relgAcharEtapa(s) {
+  // "etapa 6 dos relatórios", "relatórios locais etapa 3"
+  const m = /\betapas? (\d)\b/.exec(s);
+  if (m && (/\brelatorios?\b/.test(s) || /\b(?:le|gera|guarda|aceita|limite|arquivos?|pdfs?|planilhas?|excel|folhas|abrigos?|rota|tecnicos?|mds|ocr|sai|baixa)\b/.test(s)) && !/\b(?:paf|paif|plano|atendimento|grupo|estudo|pesquisa|metodo|processo|projeto|tcc)\b/.test(s)) {
+    const n = m[1];
+    const e = RELG_ETAPAS.filter(function (x) { return x.n === n; })[0];
+    if (e) return e;
+  }
+  let melhor = null;
+  for (const e of RELG_ETAPAS) {
+    for (const f of e.fortes) {
+      if (!relgTem(s, f)) continue;
+      const peso = f.split(' ').length * 10 + f.length;
+      if (!melhor || peso > melhor.peso) melhor = { e: e, peso: peso };
+    }
+  }
+  if (melhor) return melhor.e;
+  for (const e of RELG_ETAPAS) {
+    if (!e.fracos.length || !e.ctx.test(s)) continue;
+    for (const f of e.fracos) {
+      if (!relgTem(s, f)) continue;
+      const peso = f.split(' ').length * 10 + f.length - 5;
+      if (!melhor || peso > melhor.peso) melhor = { e: e, peso: peso };
+    }
+  }
+  return melhor ? melhor.e : null;
+}
+
+// O que a pessoa quer saber da etapa. Ordem: problema > limite > privacidade > saída > passo a passo.
+function relgAspecto(s) {
+  if (/\b(?:cronograma|data limite|prazo de recurso|recurso ate|ano novo|inicio de ano|virada do ano|proximo ano)\b/.test(s)) return 'cronograma';
+  if (/\b(?:erro|erros|falha|travou|travando|problema|deu errado|recus\w+|criptograf\w+|protegid\w+|escanead\w+|ocr|nao (?:abre|funciona|acha|achou|encontr\w+|le|leu|gera|gerou|consigo|aceita|aparece|baixa)|sem endereco|nao deu|por que nao)\b/.test(s)) return 'problemas';
+  if (/\b(?:limite|limites|maximo|maxima|quantos? (?:arquivos|pdfs|mb|megas)|tamanho maximo|ate quantos|quanto pesa|pesado|grande demais|passou do)\b/.test(s)) return 'limite';
+  if (/\b(?:ia|cota|nuvem|internet|rede|enviad\w+|envia|guarda|guardad\w+|salva|salvo|privacidade|lgpd|seguro|segura|vaza|sai do aparelho|fica no aparelho|dados pessoais|apaga|apagar|limpa|limpar|offline|sem internet)\b/.test(s)) return 'privacidade';
+  if (/\b(?:nome do arquivo|qual (?:e )?o (?:nome|arquivo)|arquivo (?:gerado|baixado)|o que (?:sai|ele gera|e gerado|gera)|o que (?:eu )?(?:recebo|baixo)|resultado|saida)\b/.test(s)) return 'saida';
+  if (/\b(?:regra|regras|como (?:ordena|ordenou|divide|dividiu|organiza|organizou|escolhe|decide|funciona por dentro)|criterio|ordem|ordenacao|blocos?)\b/.test(s)) return 'regra';
+  return 'passos';
+}
+
+function relgTema(s, bruto) {
+  if (!/\brelatorios? locais?\b/.test(s)) {
+    // perguntas gerais sem o nome da janela mas só sobre "as etapas dos relatórios"
+    if (!/\b(?:etapas? dos? relatorios?|todas as etapas|etapas da janela)\b/.test(s)) return null;
+  }
+  if (/\b(?:qual|quais) (?:etapa|ferramenta|opcao|relatorio)\b|\bpor onde (?:eu )?comeco\b|\bqual (?:eu )?(?:uso|usar|devo usar|escolho)\b|\bquando (?:eu )?(?:uso|usar)\b/.test(s)) return 'qual';
+  if (/\b(?:limite|limites|maximo|tamanho maximo)\b/.test(s)) return 'limites';
+  if (/\b(?:ia|cota|nuvem|internet|rede|enviad\w+|envia|guarda|guardad\w+|privacidade|lgpd|seguro|segura|vaza|sai do aparelho|offline|dados pessoais)\b/.test(s)) return 'privacidade';
+  if (/\b(?:etapas?|quais|lista|tem|existem|faz|fazem|serve|servem|funciona|funcionam|usar|uso|usa)\b/.test(s)) return 'visao';
+  return null;
+}
+
+const RELG_DIFERENCAS = {
+  '3-7': 'A **etapa 3** parte da divisão do Território Volante (etapa 2), feita na hora, e só vale enquanto ela estiver na janela. A **etapa 7** parte da planilha bruta de Repercussão guardada neste aparelho, cobre os técnicos gerais do CRAS e deixa o Território Volante de fora; o PDF sai no mesmo formato.',
+  '4-6': 'Os blocos **não são os mesmos**. Na **etapa 4** (dentro do PDF individual): Bloco 1 = 13 de Setembro e Marechal Rondon; Bloco 2 = Araceli e Nova Vida; resto em Outros bairros. Na **etapa 6** (rota de visita): Bloco 1 = Araceli; Bloco 2 = 13 de Setembro. A etapa 4 ordena linhas de uma planilha; a 6 lê o endereço de folhas em PDF.',
+  '5-6': 'As duas juntam folhas resumo (PDF, uma por família) num PDF só. A **etapa 5** organiza por **abrigo e por efeito** (Alerta, Bloqueio, Suspensão), com capa de cronograma, e **não lê endereço**. A **etapa 6** organiza pela **ordem de visita**, lê o endereço de cada folha (com OCR se for escaneada) e monta o roteiro.',
+  '2-3': 'A **etapa 2** divide a planilha entre os três técnicos e gera o **Excel**. A **etapa 3** usa essa divisão, sem escolher a planilha de novo, e gera o **PDF** de cada técnico.',
+  '1-2': 'A **etapa 1** compara **duas** planilhas (mês anterior e atual) e gera o Excel das famílias recorrentes. A **etapa 2** usa **uma** planilha do Território Volante e a reparte entre os técnicos.',
+  '2-7': 'A **etapa 2** é só do Território Volante e reparte por ordem alfabética entre três técnicos fixos. A **etapa 7** organiza a planilha bruta por técnico do CRAS conforme o bairro, guarda uma cópia no aparelho e permite filtro e backup.',
+  '1-7': 'A **etapa 1** compara dois meses e não guarda nada. A **etapa 7** organiza uma planilha por técnico e guarda a cópia neste navegador.',
+  '3-4': 'A **etapa 4** não é uma janela separada: é a opção de blocos de visita e ordem local **dentro** do PDF individual da etapa 3.'
+};
+
+function relgDiferenca(s) {
+  if (!/\b(?:diferenca|diferencas|diferem|diferente|diferentes|difere|versus|comparar a etapa|qual a melhor)\b/.test(s)) return null;
+  if (!/\betapas?\b/.test(s)) return null;
+  const nums = [];
+  (s.match(/\b[1-7]\b/g) || []).forEach(function (n) { if (nums.indexOf(n) < 0) nums.push(n); });
+  if (nums.length !== 2) return null;
+  const k = nums.slice().sort().join('-');
+  return RELG_DIFERENCAS[k] ? { a: nums[0], b: nums[1], chave: k } : null;
+}
+
+function lerPedidoRelatorios(texto, contexto) {
+  const bruto = String(texto == null ? '' : texto);
+  const s = relgLimpar(bruto);
+  if (!s || s.length > 200) return null;
+  if (s.split(' ').length > 28) return null;
+  // pedido de conteúdo ("escreva um relatório individual") nunca é do guia
+  if (/\b(?:escrev\w+|redij\w+|elabor\w+|corrij\w+|revis\w+|resum(?:a|e|ir|am|em|ido)|traduz\w*)\b/.test(s)) return null;
+  // comando de abrir tela é do atalho de abrir aba
+  if (/^(?:abrir|abre|abra|ir para|va para|vai para|mostrar|mostre|mostra|acessar|acesse)\b/.test(s)) return null;
+  if (!relgEhPedidoDeAjuda(s, bruto)) return null;
+
+  const dif = relgDiferenca(s);
+  if (dif) return { diferenca: dif.chave, a: dif.a, b: dif.b };
+  const etapa = relgAcharEtapa(s);
+  if (etapa) return { etapa: etapa.n, aspecto: relgAspecto(s) };
+  const tema = relgTema(s, bruto);
+  if (tema) return { tema: tema };
+  // seguimento curto ("e o limite?", "e se der erro?") dentro do assunto da última etapa explicada
+  if (contexto && contexto.etapa && s.split(' ').length <= 9 && /^(?:e|e se|mas|entao|isso|ele|ela)\b|^(?:qual|quais|quanto|quantos|onde|o que|ha|tem)\b/.test(s)) {
+    const asp = relgAspecto(s);
+    if (asp !== 'passos' && relgPorN(contexto.etapa)) return { etapa: contexto.etapa, aspecto: asp, seguimento: true };
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ respostas
+
+function relgPorN(n) { return RELG_ETAPAS.filter(function (e) { return e.n === n; })[0] || null; }
+function relgAbrivel(id, acoes) { return (acoes || []).some(function (a) { return a && a.id === id; }); }
+function relgTitulo(e) { return e.n === 'a' ? '**' + e.nome + '**' : '**Etapa ' + e.n + ' — ' + e.nome + '**'; }
+
+function relgTextoEtapa(e, aspecto) {
+  const l = [];
+  if (aspecto === 'problemas') {
+    l.push(relgTitulo(e) + ' · se algo não funciona:', '');
+    e.problemas.forEach(function (p) { l.push('- ' + p); });
+    l.push('- Limite: ' + e.limite);
+  } else if (aspecto === 'limite') {
+    l.push(relgTitulo(e) + ' · limite:', '', e.limite.charAt(0).toUpperCase() + e.limite.slice(1));
+    if (e.entrada) l.push('', 'Entrada: ' + e.entrada);
+  } else if (aspecto === 'privacidade') {
+    l.push(relgTitulo(e) + ' · privacidade:', '', e.privacidade);
+  } else if (aspecto === 'saida') {
+    l.push(relgTitulo(e) + ' · o que sai:', '', 'Arquivo: ' + e.saida + '.');
+    if (e.regra) l.push('', e.regra);
+  } else if (aspecto === 'cronograma' && e.cronograma) {
+    l.push(relgTitulo(e) + ' · cronograma e datas:', '', e.cronograma);
+  } else if (aspecto === 'regra' && e.regra) {
+    l.push(relgTitulo(e) + ' · como funciona:', '', e.regra);
+  } else {
+    l.push(relgTitulo(e) + ': ' + e.resumo, '', '**Passo a passo**');
+    e.passos.forEach(function (p, i) { l.push((i + 1) + '. ' + p); });
+    if (e.entrada) l.push('', 'Entrada: ' + e.entrada);
+    l.push('', '**Sai:** ' + e.saida + '.', '**Limite:** ' + e.limite);
+    if (e.regra) l.push('', e.regra);
+    l.push('', e.privacidade);
+  }
+  return l.join('\n');
+}
+
+function relgTextoVisao() {
+  const l = ['**Relatórios locais** (botão no cabeçalho, ou em "Mais opções" no celular) prepara tabelas e relatórios **no seu aparelho**, sem IA, sem rede e sem gastar cota. Cada etapa é uma aba:', ''];
+  RELG_ETAPAS.filter(function (e) { return e.n !== 'a'; }).forEach(function (e) { l.push('- **Etapa ' + e.n + '** — ' + e.nome + ': ' + e.resumo); });
+  l.push('- **Agenda** — PDF das anotações: ' + relgPorN('a').resumo);
+  l.push('', 'Pergunte, por exemplo, "como divido por técnico?", "qual o limite de PDFs nos abrigos?" ou "a rota de visita guarda endereço?". ' + RELG_ARQ);
+  return l.join('\n');
+}
+
+function relgTextoQual() {
+  return [
+    '**Qual etapa usar** (pelo que você tem em mãos):',
+    '',
+    '- Duas planilhas de condicionalidades (mês anterior e atual) e quer as famílias que se repetem → **Etapa 1**, Comparar meses.',
+    '- Planilha do Território Volante para repartir entre os três técnicos → **Etapa 2**, Dividir por técnico; os PDFs de cada técnico saem na **Etapa 3**, com blocos de visita na **Etapa 4**.',
+    '- Planilha bruta de Repercussão do MDS para organizar por técnico do CRAS, filtrar por bairro, guardar e fazer backup → **Etapa 7**.',
+    '- Folhas resumo (PDF) de famílias dos abrigos para juntar por abrigo → **Etapa 5**.',
+    '- Folhas resumo (PDF) das visitas do dia para juntar na ordem de rota → **Etapa 6**.',
+    '- Anotações da agenda em PDF → botão **PDF do mês** ou **PDF de tudo** na aba Agenda.',
+    '',
+    'Diga o nome da etapa e eu explico o passo a passo e abro a aba.'
+  ].join('\n');
+}
+
+function relgTextoLimites() {
+  return ['**Limites das etapas de Relatórios locais:**', ''].concat(RELG_LIMITES_GERAIS.map(function (x) { return '- ' + x; })).concat(['', 'Passou do limite, o arquivo novo é recusado com o motivo; os que já estavam na lista continuam.']).join('\n');
+}
+
+function relgTextoPrivacidade() {
+  return [
+    '**Privacidade em Relatórios locais:**',
+    '',
+    '- Ler planilhas, comparar, dividir, ordenar e gerar PDF/ZIP acontece **no navegador**; os arquivos não vão para a conversa, para a internet nem para a IA, e as etapas não gastam a cota da IA.',
+    '- As bibliotecas (XLSX, jsPDF, JSZip) são servidas pelo próprio Paulus e podem ficar no cache offline: dá para usar sem internet depois da primeira carga.',
+    '- Os arquivos originais não são alterados e não ficam no `localStorage`; fechar a janela ou tocar em **Limpar arquivos** descarta a memória de trabalho.',
+    '- Exceções, ambas só neste aparelho: a **Etapa 7** guarda uma cópia da planilha (com NIS, CPF e nomes) no navegador até você apagar, e a **Etapa 6** guarda só nomes de rua e bairro que você ajustou (botão **Apagar o que aprendi das ruas**).',
+    '- Os PDFs e Excel gerados têm dado de família: guarde e envie com esse cuidado. Eu, aqui no chat, não vejo o conteúdo dos seus arquivos.'
+  ].join('\n');
+}
+
+const RELG_SUGESTOES_GERAIS = ['quais etapas tem em relatórios locais?', 'qual etapa devo usar nos relatórios locais?', 'quais os limites dos relatórios locais?'];
+
+function respostaRelatorios(texto, acoes, contexto) {
+  const p = lerPedidoRelatorios(texto, contexto);
+  if (!p) return null;
+  if (p.diferenca) {
+    const ea = relgPorN(p.a), eb = relgPorN(p.b);
+    const abrir = [ea.abrir, eb.abrir].filter(function (id, i, l) { return l.indexOf(id) === i && relgAbrivel(id, acoes); });
+    return { texto: ['**Etapa ' + p.a + ' x etapa ' + p.b + '**', '', '- **Etapa ' + ea.n + '** — ' + ea.nome + ': ' + ea.resumo, '- **Etapa ' + eb.n + '** — ' + eb.nome + ': ' + eb.resumo, '', RELG_DIFERENCAS[p.diferenca]].join('\n'), sugestoes: ['como uso a etapa ' + ea.n + ' dos relatórios?', 'como uso a etapa ' + eb.n + ' dos relatórios?'], abrir: abrir, diferenca: p.diferenca };
+  }
+  if (p.etapa) {
+    const e = relgPorN(p.etapa);
+    if (!e) return null;
+    const abrir = relgAbrivel(e.abrir, acoes) ? [e.abrir] : [];
+    const outras = e.n === 'a' ? [] : ['qual o limite da etapa ' + e.n + '?', 'o que a etapa ' + e.n + ' guarda no aparelho?'];
+    return { texto: relgTextoEtapa(e, p.aspecto), sugestoes: outras.concat(['quais etapas tem em relatórios locais?']).slice(0, 3), abrir: abrir, etapa: e.n };
+  }
+  const abrirPainel = relgAbrivel('painel-relatorios', acoes) ? ['painel-relatorios'] : [];
+  if (p.tema === 'qual') return { texto: relgTextoQual(), sugestoes: RELG_SUGESTOES_GERAIS, abrir: abrirPainel, tema: 'qual' };
+  if (p.tema === 'limites') return { texto: relgTextoLimites(), sugestoes: ['quais etapas tem em relatórios locais?', 'os relatórios locais usam IA?'], abrir: abrirPainel, tema: 'limites' };
+  if (p.tema === 'privacidade') return { texto: relgTextoPrivacidade(), sugestoes: ['quais os limites dos relatórios locais?', 'qual etapa devo usar nos relatórios locais?'], abrir: abrirPainel, tema: 'privacidade' };
+  return { texto: relgTextoVisao(), sugestoes: ['qual etapa devo usar nos relatórios locais?', 'quais os limites dos relatórios locais?', 'os relatórios locais usam IA?'], abrir: abrirPainel, tema: 'visao' };
+}
+
+function relatoriosEtapas() { return RELG_ETAPAS.map(function (e) { return Object.assign({}, e); }); }
 
 // ---- shared/conversa.mjs ----
 // Memória da CONVERSA inteira, não só das últimas mensagens.
@@ -23750,6 +24578,7 @@ function aparenciaLer(pedido) {
     else if (k === 'ordem') { if (APR_ORDENS[v]) o.ordem = v; }
     else if (k === 'valores') { if (v === 'sim') o.valores = true; else if (v === 'nao') o.valores = false; }
     else if (k === 'legenda') { if (v === 'nao') o.legenda = false; }
+    else if (k === 'maximo') { const q = aprNum(v); if (q != null && q >= 1 && q <= 50 && Number.isInteger(q)) o.maximo = q; }
     else if (k === 'tamanho') { if (APR_TAMANHOS[v] && v !== 'padrao') o.tamanho = v; }
     else if (k === 'tema') { const t = v.replace(/\s+/g, '-'); if (APR_TEMAS[t] && t !== 'claro') o.tema = t; }
     else if (k === 'eixo') {
@@ -23767,6 +24596,7 @@ function aparenciaFrase(o) {
   if (o.ordem && APR_ORDENS[o.ordem]) p.push('ordem=' + o.ordem);
   if (o.valores === true || o.valores === false) p.push('valores=' + (o.valores ? 'sim' : 'não'));
   if (o.legenda === false) p.push('legenda=não');
+  if (aprFin(o.maximo) && o.maximo >= 1) p.push('maximo=' + o.maximo);
   if (aprFin(o.ymin) || aprFin(o.ymax)) p.push('eixo=' + (aprFin(o.ymin) ? o.ymin : '') + ' a ' + (aprFin(o.ymax) ? o.ymax : ''));
   if (o.tamanho && o.tamanho !== 'padrao' && APR_TAMANHOS[o.tamanho]) p.push('tamanho=' + o.tamanho);
   if (o.tema && o.tema !== 'claro' && APR_TEMAS[o.tema]) p.push('tema=' + o.tema);
@@ -23826,7 +24656,8 @@ function aparenciaAplicar(resp, o, tabelaCsv) {
   const ehBarra = !!g && (g.tipo === 'barras' || g.tipo === 'colunas'), ehPizza = !!g && g.tipo === 'pizza';
   const m = (ehBarra || ehPizza) ? aprParaMais(g) : null;
   const querBarra = o.orientacao || o.valores != null || o.legenda === false || aprFin(o.ymin) || aprFin(o.ymax);
-  const querRedesenhar = !!m && (ehBarra ? (querBarra || !!o.ordem) : !!o.ordem);
+  const querMax = aprFin(o.maximo) && o.maximo >= 1;
+  const querRedesenhar = !!m && (ehBarra ? (querBarra || !!o.ordem || querMax) : (!!o.ordem || querMax));
   const soBarra = () => {   // controles que só existem em barras e colunas
     const l = [];
     if (o.orientacao) l.push('orientação'); if (o.valores != null) l.push('valores'); if (o.legenda === false) l.push('legenda'); if (aprFin(o.ymin) || aprFin(o.ymax)) l.push('limites do eixo');
@@ -23836,6 +24667,14 @@ function aparenciaAplicar(resp, o, tabelaCsv) {
   if (querRedesenhar) {
     const g2 = Object.assign({}, m, { ap: {} });
     if (o.ordem) { if (aprOrdenar(g2, o.ordem, tabelaCsv)) aplicados.push('ordem ' + APR_ORDENS[o.ordem]); else ignorados.push(o.ordem === 'original' ? 'ordem da tabela (não achei a coluna original)' : 'ordem'); }
+    if (querMax) {
+      const tot = g2.cats.length;
+      if (tot > o.maximo) {
+        g2.cats = g2.cats.slice(0, o.maximo);
+        g2.series = g2.series.map((s) => Object.assign({}, s, { valores: s.valores.slice(0, o.maximo) }));
+        aplicados.push('só os ' + o.maximo + ' primeiros de ' + tot);
+      }
+    }
     if (ehBarra) {
       const fixo = g2.empilhado || g2.pct100;
       if (o.orientacao) {
@@ -26257,6 +27096,355 @@ function graficoComoLer(g) {
   const f = graficoFichaDe(g);
   if (!f) return '';
   return '**Como ler este gráfico (' + f.nome + ')**\n' + f.l.map((x) => '- ' + x).join('\n') + '\n**Cuidado:** ' + f.c[0];
+}
+
+// ---- shared/grafico-chat.mjs ----
+// Habilidades da Central de Gráficos (painel do cabeçalho) DIRETO NO CHAT, no aparelho: sem IA, sem rede, sem gravar nada, sem gastar cota.
+// A tabela só é lida aqui; o desenho vem da cadeia única (shared/grafico-cadeia.mjs), a mesma do painel e do menu de gráficos.
+//
+//   graficoChatLer(texto, solto)            -> { opcoes, reset, ocultar, achou, limpo, resto } : a aparência pedida em português ("em tons quentes", "tema escuro", "barras deitadas",
+//                                              "do maior para o menor", "mostre os valores", "sem legenda", "eixo de 0 a 100", "tamanho grande") e o texto sem essas palavras
+//   graficoChatPreparar(pedido)             -> o pedido com a cláusula "com aparência (...)" no lugar das palavras (o motor só entende a cláusula); sem palavras de aparência, o mesmo texto
+//   graficoChatMesclar(pedidoAnterior, r)   -> o pedido anterior com a aparência nova por cima ("agora em tons frios" refaz o último gráfico)
+//   graficoChatResponder(texto, tabelaCsv, { desenhar, ultimoPedido }) -> resposta ou null:
+//        panorama da tabela (um gráfico por coluna que serve, até 12), resumo das colunas ("quais colunas servem para gráfico?"), ajuste do último gráfico ("agora em tons frios")
+//   graficoChatComando(texto)               -> { acao, ... } ou null: baixar PNG/SVG/CSV, copiar, ampliar, relatório em PDF (adicionar, gerar, ver, limpar), receitas (salvar, usar, listar, apagar)
+//   graficoChatPerfil(tabelaCsv)            -> { cols:[{ nome, tipo, pessoa, n, distintos }], datas, n } ; graficoChatPanorama(perfil, max) -> [{ tipo, coluna, topo }]
+//   graficoChatResumoTexto(perfil)          -> "24 linhas · 10 colunas (5 números, 1 data, 3 categorias) · 1 coluna fora (identifica pessoas)"
+//
+// O PERFIL e o PANORAMA repetem o do painel (console/ferramentas.js: gfPerfil e gfPanorama); o teste tests/grafico-chat.test.mjs confere que os dois dão o mesmo.
+// Quem baixa, copia, amplia, monta o PDF e guarda as receitas é o console (console/ferramentas.js, window.PaulusFerramentas.graficoComando e graficoBarra).
+
+
+const GCH_AVISO = 'Gráfico feito neste aparelho: a tabela não foi enviada à IA nem à rede, não foi guardada no histórico e não gastou cota.';
+const GCH_MAX_PANORAMA = 12;
+const GCH_ORDENS = { valor: 'do maior para o menor', 'valor-asc': 'do menor para o maior', az: 'de A a Z', za: 'de Z a A', original: 'a da tabela' };
+
+// ------------------------------------------------------------------ texto: normalização que mantém o MESMO tamanho (para recortar o original pelas posições achadas)
+function gchNorm1(s) {
+  const o = String(s == null ? '' : s).normalize('NFC');
+  const n = o.split('').map((c) => { const d = c.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); return d.length === 1 ? d : (d[0] || ' '); }).join('');
+  return { o, n };
+}
+const gchSem = (s) => gchNorm1(s).n.replace(/\s+/g, ' ').trim();
+
+// ------------------------------------------------------------------ aparência em português
+const GCH_NOMES_PALETA = {
+  daltonismo: 'daltonic[oa]s?|daltonismo|okabe(?: ito)?',
+  cinza: 'escala de cinza|tons? de cinza|cinzas?|preto e branco|monocromatic[oa]s?',
+  pastel: 'pastel|pasteis',
+  suave: 'suaves?', frio: 'frios?|frias?', quente: 'quentes?', executivo: 'executiv[oa]s?|corporativ[oa]s?', vibrante: 'vibrantes?', oceano: 'oceano|oceanicos?',
+  floresta: 'floresta|verdes?', 'por-do-sol': 'por do sol|entardecer', divergente: 'divergentes?', padrao: 'padrao|originais?|normais?'
+};
+const GCH_FORTES = ['daltonismo', 'cinza', 'pastel'];   // valem com "em / para" sozinho; os demais pedem "paleta / cores / tons"
+const GCH_TODOS = Object.keys(GCH_NOMES_PALETA).map((k) => GCH_NOMES_PALETA[k]).join('|');
+const GCH_FORTES_RE = GCH_FORTES.map((k) => GCH_NOMES_PALETA[k]).join('|');
+const GCH_SOLTOS_RE = Object.keys(GCH_NOMES_PALETA).filter((k) => k !== 'padrao').map((k) => GCH_NOMES_PALETA[k]).join('|');
+function gchPaletaDe(palavra) {
+  const p = String(palavra || '').trim();
+  for (const k of Object.keys(GCH_NOMES_PALETA)) if (new RegExp('^(?:' + GCH_NOMES_PALETA[k] + ')$').test(p)) return k;
+  return '';
+}
+const GCH_LIDER = '(?:\\b(?:em|com|na|no|nos|nas|para|usando)\\s+)?';
+const gchNum = (s) => Number(String(s).replace(',', '.'));
+const GCH_TAM = { compacto: 'compacto', pequeno: 'compacto', padrao: 'padrao', normal: 'padrao', grande: 'grande', enorme: 'enorme', gigante: 'enorme', 'bem grande': 'enorme', 'muito grande': 'enorme' };
+
+function gchRegras(solto, lead, graf) {
+  const R = [];
+  const add = (re, fn, oc) => R.push({ re: new RegExp(re, 'g'), fn, oc: !!oc });
+  add('\\b(?:volte|volta|voltar|restaure|restaura|restaurar|retorne|retornar)\\s+(?:ao|a|para o|para a|pro)\\s+(?:padrao|original|normal|visual padrao|visual original|aparencia padrao)\\b|\\b(?:aparencia|visual|cores|estilo)\\s+padrao\\b|\\bsem\\s+(?:nenhuma\\s+)?aparencia\\b|\\b(?:limpe|limpar|tire|tira|remova)\\s+(?:a\\s+)?aparencia\\b|\\bcomo\\s+era\\s+antes\\b', (g, o, x) => { x.reset = true; });
+  add('\\bocult\\w+\\s+(?:os\\s+)?grupos?\\s+(?:com\\s+)?menos\\s+de\\s+(\\d{1,3})(?:\\s+casos?)?\\b', (g, o, x) => { x.ocultar = parseInt(g[1], 10); }, true);
+  add(GCH_LIDER + '\\beixo(?:\\s+y|\\s+vertical)?\\s*(?:=|de|do|entre|indo de|variando de)?\\s*(-?\\d+(?:[.,]\\d+)?)\\s*(?:a|ate|e|ao)\\s*(-?\\d+(?:[.,]\\d+)?)\\b', (g, o) => {
+    const lo = gchNum(g[1]), hi = gchNum(g[2]); if (!(lo < hi)) return false; o.ymin = lo; o.ymax = hi; });
+  add(GCH_LIDER + '\\beixo(?:\\s+y)?\\s+(?:ate(?:\\s+o)?|maximo(?:\\s+de)?)\\s+(-?\\d+(?:[.,]\\d+)?)\\b', (g, o) => { o.ymax = gchNum(g[1]); });
+  add(GCH_LIDER + '\\beixo(?:\\s+y)?\\s+(?:a partir de|comecando em|minimo(?:\\s+de)?)\\s+(-?\\d+(?:[.,]\\d+)?)\\b', (g, o) => { o.ymin = gchNum(g[1]); });
+  add(GCH_LIDER + '\\b(?:tema|modo|fundo)\\s+(escuro|dark|noturno|claro|alto[ -]contraste)\\b', (g, o) => { o.tema = /alto/.test(g[1]) ? 'alto-contraste' : /claro/.test(g[1]) ? 'claro' : 'escuro'; });
+  add(GCH_LIDER + '\\balto[ -]contraste\\b', (g, o) => { o.tema = 'alto-contraste'; });
+  add(GCH_LIDER + '\\btamanho\\s+(compacto|pequeno|padrao|normal|bem grande|muito grande|grande|enorme|gigante)\\b', (g, o) => { o.tamanho = GCH_TAM[g[1]]; });
+  add(GCH_LIDER + '\\b(?:paleta|cores?|tons?)\\s+(?:de\\s+|em\\s+|d[oa]s?\\s+)?(' + GCH_TODOS + ')\\b', (g, o) => { const k = gchPaletaDe(g[1]); if (!k) return false; o.paleta = k; });
+  add('\\b(?:em|para|com|na|no|usando)\\s+(' + GCH_FORTES_RE + ')\\b', (g, o) => { const k = gchPaletaDe(g[1]); if (!k) return false; o.paleta = k; });
+  const lo = '(?:\\b(?:ordenad[oa]s?|ordenando|em ordem|por ordem|na ordem)\\s+)?';
+  add(lo + '\\b(?:de z a a|z ?- ?a|ordem alfabetica inversa|alfabetica inversa)\\b', (g, o) => { o.ordem = 'za'; });
+  add(lo + '\\b(?:de a a z|a ?- ?z|ordem alfabetica|alfabeticamente|alfabetic[oa])\\b', (g, o) => { o.ordem = 'az'; });
+  add(lo + '\\bdo maior (?:para|pro|ao|a) (?:o )?menor\\b|\\b(?:ordem )?decrescente\\b|\\bordenad[oa]s? por valor\\b', (g, o) => { o.ordem = 'valor'; });
+  add(lo + '\\bdo menor (?:para|pro|ao|a) (?:o )?maior\\b|\\b(?:ordem )?crescente\\b', (g, o) => { o.ordem = 'valor-asc'; });
+  add('\\b(?:na ordem (?:da|original da) (?:tabela|planilha)|ordem original|ordem da tabela|como na tabela)\\b', (g, o) => { o.ordem = 'original'; });
+  add('\\bsem\\s+(?:os\\s+|as\\s+)?(?:valores|rotulos(?: de dados)?|numeros)\\b', (g, o) => { o.valores = false; });
+  add('\\b(?:mostrando|mostre|mostrar|mostra|exibindo|exiba|exibir|exibe|com|colocando|coloque|coloca|ponha|inclua)\\s+(?:os\\s+|as\\s+)?(?:valores|rotulos(?: de dados)?)(?:\\s+(?:nas|nos|em cada|das|dos)\\s+(?:barras|colunas|fatias))?\\b', (g, o) => { o.valores = true; });
+  add('\\b(?:sem|tire|tira|remova|remove|esconda|esconde|oculte|oculta|desligue)\\s+(?:a\\s+)?legenda\\b', (g, o) => { o.legenda = false; });
+  add('(?:\\b(?:na|em|para|pra)\\s+)?\\b(?:horizontal|horizontais|deitad[oa]s?)\\b', (g, o) => { o.orientacao = 'horizontal'; });
+  add('(?:\\b(?:na|em|para|pra)\\s+)?\\b(?:vertical|verticais|em pe|de pe)\\b', (g, o) => { o.orientacao = 'vertical'; });
+  if ((solto && lead) || graf) {   // limite de categorias: "só os 5 maiores", "top 5", "os 3 menores", "mostre tudo"
+    add('\\b(?:so |apenas |somente |mostre |mostrar |exiba |exibir |mostrando )*(?:os |as )?(\\d{1,2}) (maiores|menores|primeir[oa]s)(?: (?:categorias|grupos|valores|barras|itens|colunas))?\\b', (g, o) => {
+      const q = parseInt(g[1], 10); if (!(q >= 1)) return false; o.maximo = q; o.ordem = g[2] === 'menores' ? 'valor-asc' : (g[2] === 'maiores' ? 'valor' : o.ordem); if (!o.ordem) delete o.ordem; });
+    add('\\b(?:so |apenas |somente )(?:as |os )?(\\d{1,2}) (?:categorias|grupos|barras|itens|colunas)\\b', (g, o) => { const q = parseInt(g[1], 10); if (!(q >= 1)) return false; o.maximo = q; });
+    add('\\b(?:mostre |mostrar |exiba |volte a mostrar )?(?:todas as categorias|todos os grupos|todas as barras|sem limite(?: de categorias)?|mostre tudo)\\b', (g, o) => { o.maximo = 0; });
+  }
+  if (solto && lead) add('\\btop ?(\\d{1,2})\\b', (g, o) => { const q = parseInt(g[1], 10); if (!(q >= 1)) return false; o.maximo = q; o.ordem = 'valor'; });
+  if (solto && lead) {   // palavras soltas só valem depois de um verbo de ajuste ("agora", "deixe", "troque"...) ou da palavra "gráfico": "claro", "normal" e "grande" sozinhos são conversa
+    add(GCH_LIDER + '\\b(' + GCH_SOLTOS_RE + ')\\b', (g, o) => { const k = gchPaletaDe(g[1]); if (!k) return false; o.paleta = k; });
+    add('\\b(escuro|dark|noturno)\\b', (g, o) => { o.tema = 'escuro'; });
+    add('\\b(?:bem grande|muito grande|enorme|gigante)\\b', (g, o) => { o.tamanho = 'enorme'; });
+    add('\\b(?:maior|ampliad[oa]|ampli\\w+|aument\\w+|grande)\\b', (g, o) => { o.tamanho = 'grande'; });
+    add('\\b(?:menor|reduzid[oa]|reduz\\w+|pequeno|compacto)\\b', (g, o) => { o.tamanho = 'compacto'; });
+  }
+  return R;
+}
+const GCH_LIDER_AJUSTE = /\b(?:agora|deixe|deixa|deixar|coloque|coloca|colocar|mude|muda|mudar|troque|troca|trocar|passe|passa|ponha|poe|use|usa|faca|faz|quero|refaca|refaz|pinte|pinta|grafico|graficos)\b/;
+const GCH_FILL = new Set(('agora deixe deixa deixar coloque coloca colocar mude muda mudar troque troca trocar passe passa ponha poe use usa faca faz quero refaca refaz pinte pinta ' +
+  'o a os as um uma grafico graficos em com de do da no na nos nas para pra por favor e ai tambem so mais anterior ultimo mesmo esse essa este esta isso ele ela tudo todos todas visual aparencia ' +
+  'cores cor tons tom modo ficar fique fica que se pode poderia voce me ver').split(' '));
+
+function gchJuntarCortes(n, cortes) {   // dois recortes separados só por "e", "com" ou vírgula viram um só (sobra menos conector solto)
+  const l = cortes.slice().sort((a, b) => a[0] - b[0]), out = [];
+  l.forEach((c) => {
+    const u = out[out.length - 1];
+    if (u && u[2] === c[2] && /^\s*(?:e|com|e com|,|;)?\s*$/.test(n.slice(u[1], c[0]))) u[1] = c[1]; else out.push(c.slice());
+  });
+  return out;
+}
+function gchPontas(t) {
+  let s = String(t).replace(/\s+([,;.])/g, '$1').replace(/[,;]\s*(?=[,;]|$)/g, '').replace(/\s+/g, ' ').trim(), ant;
+  do { ant = s; s = s.replace(/[\s,;.!?]+$/, '').replace(/\s+(?:com|em|e|na|no|nas|nos|para|de|do|da|usando|por|ordenad[oa]s?|mostrando|exibindo)$/i, ''); } while (s !== ant);
+  return s;
+}
+function gchCortar(o, cortes, comOcultar) {
+  let t = o;
+  cortes.filter((c) => comOcultar || !c[2]).sort((a, b) => b[0] - a[0]).forEach((c) => { t = t.slice(0, c[0]) + ' ' + t.slice(c[1]); });
+  return gchPontas(t);
+}
+function gchAnalisar(texto, solto) {
+  const { o, n } = gchNorm1(texto);
+  const graf = /\bgraficos?\b/.test(n);
+  const lead = GCH_LIDER_AJUSTE.test(n), op = {}, x = { reset: false, ocultar: null }; let cortes = [];
+  gchRegras(!!solto, lead, graf).forEach((R) => {
+    R.re.lastIndex = 0; let g;
+    while ((g = R.re.exec(n))) {
+      if (g[0] === '') { R.re.lastIndex++; continue; }
+      const a = g.index, b = a + g[0].length;
+      if (cortes.some((c) => a < c[1] && b > c[0])) continue;
+      if (R.fn(g, op, x) === false) continue;
+      cortes.push([a, b, R.oc]);
+    }
+  });
+  cortes = gchJuntarCortes(n, cortes);
+  return { o, n, opcoes: op, reset: x.reset, ocultar: x.ocultar, cortes, achou: cortes.length > 0 };
+}
+
+function graficoChatLer(texto, solto) {
+  const a = gchAnalisar(texto, solto);
+  const limpo = gchCortar(a.o, a.cortes, true);
+  const r = { opcoes: a.opcoes, reset: a.reset, achou: a.achou, limpo, resto: gchSem(limpo).split(' ').filter((w) => w && !GCH_FILL.has(w)) };
+  if (a.ocultar != null) r.ocultar = a.ocultar;
+  return r;
+}
+
+function graficoChatPreparar(pedido) {
+  const t = String(pedido == null ? '' : pedido);
+  if (aparenciaLer(t)) return t;   // já vem com a cláusula pronta (painel, receita, menu)
+  const a = gchAnalisar(t, false);
+  if (!a.cortes.some((c) => !c[2])) return t;
+  return gchCortar(a.o, a.cortes, false) + aparenciaFrase(a.opcoes);
+}
+
+const GCH_RE_OCULTAR = /\s*ocultando grupos com menos de \d+ casos?/i;
+const gchOcultarFrase = (k) => (k > 0 && k <= 999 ? ' ocultando grupos com menos de ' + k + ' casos' : '');
+function graficoChatMesclar(pedidoAnterior, r) {
+  const ap = aparenciaLer(pedidoAnterior), antigo = ap ? ap.opcoes : {};
+  let base = ap ? ap.pedido : String(pedidoAnterior || '').trim();
+  r = r || {};
+  if (r.ocultar != null) base = base.replace(GCH_RE_OCULTAR, '') + gchOcultarFrase(r.ocultar);
+  const novo = r.reset ? {} : Object.assign({}, antigo, r.opcoes || {});
+  if (novo.paleta === 'padrao') delete novo.paleta;
+  if (novo.tema === 'claro') delete novo.tema;
+  if (novo.tamanho === 'padrao') delete novo.tamanho;
+  if (novo.maximo === 0) delete novo.maximo;
+  if (r.reset) base = base.replace(GCH_RE_OCULTAR, '');
+  return base + aparenciaFrase(novo);
+}
+
+function gchDescreverMudanca(r) {
+  const o = (r && r.opcoes) || {}, p = [];
+  if (r && r.reset) p.push('aparência padrão');
+  if (o.paleta && APR_PALETAS[o.paleta]) p.push('paleta ' + APR_PALETAS[o.paleta].nome.toLowerCase());
+  if (o.maximo > 0) p.push('só os ' + o.maximo + ' primeiros');
+  if (o.maximo === 0) p.push('todas as categorias');
+  if (o.orientacao) p.push('barras na ' + o.orientacao);
+  if (o.ordem && GCH_ORDENS[o.ordem]) p.push('ordem ' + GCH_ORDENS[o.ordem]);
+  if (o.valores === true) p.push('valores nas barras'); else if (o.valores === false) p.push('sem valores nas barras');
+  if (o.legenda === false) p.push('sem legenda');
+  if (Number.isFinite(o.ymin) || Number.isFinite(o.ymax)) p.push('eixo de ' + (Number.isFinite(o.ymin) ? o.ymin : 'automático') + ' a ' + (Number.isFinite(o.ymax) ? o.ymax : 'automático'));
+  if (o.tamanho && o.tamanho !== 'padrao') p.push('tamanho ' + o.tamanho);
+  if (o.tema && APR_TEMAS[o.tema]) p.push('tema ' + APR_TEMAS[o.tema].toLowerCase());
+  if (r && r.ocultar != null) p.push('grupos com menos de ' + r.ocultar + ' casos ocultos');
+  return p.join('; ');
+}
+
+// ------------------------------------------------------------------ perfil e panorama (iguais aos do painel)
+const GCH_RE_PESSOA = /\b(nome|cpf|rg|nis|cnh|email|e mail|telefone|celular|fone|endereco|logradouro|rua|mae|pai|responsavel|titular|cartao)\b/;
+function gchNumero(v) {
+  let s = String(v).trim().replace(/^R\$\s*/i, '').replace(/\s/g, ''); if (!s) return null;
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); else if (/^-?\d+,\d+$/.test(s)) s = s.replace(',', '.');
+  return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null;
+}
+function gchDelim(l) {
+  let melhor = '\t', n = 0;
+  [';', '\t', ',', '|'].forEach((d) => { const k = l.split(d).length; if (k > n) { n = k; melhor = d; } });
+  return n > 1 ? melhor : '';
+}
+function graficoChatPerfil(texto) {
+  const linhas = String(texto || '').split(/\r?\n/).filter((x) => x.trim());
+  if (linhas.length < 1) return { cols: [], datas: 0, n: 0 };
+  const d = gchDelim(linhas[0]); if (!d) return { cols: [], datas: 0, n: 0 };
+  const corta = (l) => l.split(d).map((s) => s.replace(/^"|"$/g, '').trim());
+  const cab = corta(linhas[0]), corpo = linhas.slice(1, 1501).map(corta);
+  const cols = cab.map((nome, i) => {
+    const vals = corpo.map((r) => (r[i] == null ? '' : r[i])).filter((v) => v !== '');
+    const nd = vals.filter((v) => /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(v) || /^\d{4}-\d{2}-\d{2}/.test(v)).length;
+    const nums = vals.map(gchNumero).filter((x) => x != null);
+    const tipo = !vals.length ? 'cat' : nd >= vals.length * 0.8 ? 'data' : nums.length >= vals.length * 0.8 ? 'num' : 'cat';
+    const c = { nome, tipo, pessoa: GCH_RE_PESSOA.test(gchSem(nome)), n: vals.length, distintos: new Set(vals).size };
+    if (tipo === 'num' && nums.length) { c.min = Math.min.apply(null, nums); c.max = Math.max.apply(null, nums); }
+    return c;
+  }).filter((c) => c.nome);
+  return { cols, datas: cols.filter((c) => c.tipo === 'data').length, n: corpo.length };
+}
+function graficoChatPanorama(perfil, max) {
+  const cols = perfil && perfil.cols ? perfil.cols.filter((c) => !c.pessoa && c.n > 0) : [], out = [], lim = max > 0 ? max : GCH_MAX_PANORAMA;
+  cols.forEach((c) => { if (c.tipo === 'cat' && c.distintos >= 2 && c.distintos <= 25) out.push({ tipo: 'barras', coluna: c.nome, topo: c.distintos > 10 }); });
+  cols.forEach((c) => { if (c.tipo === 'num' && c.distintos >= 2) out.push({ tipo: c.distintos <= 7 ? 'barras' : 'histograma', coluna: c.nome, topo: false }); });
+  if (perfil && perfil.datas >= 1) out.push({ tipo: 'linhas', coluna: '', topo: false });
+  return out.slice(0, lim);
+}
+function gchPedidoPanorama(it) {
+  if (it.tipo === 'histograma') return 'histograma de ' + it.coluna;
+  if (it.tipo === 'linhas') return 'gráfico de linhas de contagem por mês';
+  return 'gráfico de barras de ' + it.coluna + (it.topo ? ' top 10' : '');
+}
+function graficoChatResumoTexto(perfil) {
+  if (!perfil || !perfil.cols || !perfil.cols.length) return '';
+  const cs = perfil.cols, ok = (t) => cs.filter((c) => !c.pessoa && c.tipo === t).length;
+  const num = ok('num'), dat = ok('data'), cat = ok('cat'), pes = cs.filter((c) => c.pessoa).length;
+  const linhas = perfil.n >= 1500 ? 'mais de 1.500 linhas' : perfil.n + (perfil.n === 1 ? ' linha' : ' linhas');
+  const partes = [];
+  if (num) partes.push(num + (num === 1 ? ' número' : ' números'));
+  if (dat) partes.push(dat + (dat === 1 ? ' data' : ' datas'));
+  if (cat) partes.push(cat + (cat === 1 ? ' categoria' : ' categorias'));
+  return linhas + ' · ' + cs.length + (cs.length === 1 ? ' coluna' : ' colunas') + (partes.length ? ' (' + partes.join(', ') + ')' : '') + (pes ? ' · ' + pes + (pes === 1 ? ' coluna fora (identifica pessoas)' : ' colunas fora (identificam pessoas)') : '');
+}
+function gchDescreverColuna(c) {
+  if (c.pessoa) return c.nome + ': identifica pessoas, fica de fora dos gráficos';
+  if (c.tipo === 'num') return c.nome + ': número' + (c.min != null ? ' (de ' + c.min + ' a ' + c.max + ')' : '');
+  if (c.tipo === 'data') return c.nome + ': data';
+  return c.nome + ': categoria (' + c.distintos + ' valor' + (c.distintos === 1 ? '' : 'es') + ' diferente' + (c.distintos === 1 ? '' : 's') + ')';
+}
+
+// ------------------------------------------------------------------ respostas
+const gchBase = (extra) => Object.assign({ tipo: 'grafico', analise: 'grafico', sensivel: true, fontes: [], pergunta: '', docs: [], avisos: [GCH_AVISO] }, extra || {});
+const GCH_RE_PANORAMA = /\bpanorama\b|\bgraficos? (?:de )?(?:cada|todas as|todos os) colunas?\b|\bum grafico (?:para |de )?cada coluna\b/;
+const GCH_RE_RESUMO = /\b(?:resum\w+|descrev\w+|perfil)\s+(?:d[aoe]s?\s+|[ao]s?\s+|essa\s+|esta\s+|minha\s+|nossa\s+)?(?:tabela|planilha|dados|base)\b|\bquais?\s+colunas?\s+(?:servem|dao|podem|posso|prestam|tem|existem)\b|\bque\s+colunas?\s+(?:servem|tem|existem|posso)\b|\bcolunas?\s+(?:que\s+)?servem\s+para\s+graficos?\b|\bo que (?:tem|ha) na (?:tabela|planilha)\b/;
+
+function gchPanoramaResposta(tabelaCsv, desenhar, ctx) {
+  const perfil = graficoChatPerfil(tabelaCsv), itens = graficoChatPanorama(perfil, GCH_MAX_PANORAMA);
+  const fora = perfil.cols.filter((c) => c.pessoa).map((c) => c.nome);
+  if (!itens.length) return gchBase({ texto: 'Não achei coluna que sirva para um gráfico automático (categorias com 2 a 25 valores, números ou data).' + (fora.length ? ' Ficaram de fora as colunas que identificam pessoas: ' + fora.join(', ') + '.' : '') });
+  const frase = aparenciaFrase(ctx.opcoes), cauda = (ctx.filtro ? ' onde ' + ctx.filtro : '') + gchOcultarFrase(ctx.ocultar);
+  const galeria = [], falhas = [], iguais = [];
+  itens.forEach((it) => {
+    const p = gchPedidoPanorama(it) + (it.tipo === 'linhas' ? '' : cauda) + frase;
+    let r = null; try { r = desenhar(p); } catch (e) { r = null; }
+    if (r && r.svg && galeria.some((g) => g.svg === r.svg)) { iguais.push(it.coluna || 'datas'); return; }   // o motor às vezes lê "ID" como "Idade": o mesmo desenho duas vezes não entra
+    if (r && r.svg) galeria.push({ pedido: p, titulo: (r.grafico && r.grafico.titulo) || it.coluna || 'Gráfico', svg: r.svg, csv: r.csv || '', texto: String(r.texto || ''), grafico: r.grafico || null });
+    else falhas.push(it.coluna || 'datas');
+  });
+  const pedidoGrafico = 'panorama da tabela' + cauda + frase;
+  if (!galeria.length) return gchBase({ texto: 'Não consegui desenhar o panorama com estes ajustes.' + (ctx.ocultar ? ' Alguns tipos de gráfico ainda não aplicam a proteção de grupos pequenos.' : ''), pedidoGrafico });
+  let t = 'Panorama da tabela: ' + galeria.length + (galeria.length === 1 ? ' gráfico' : ' gráficos') + ', um para cada coluna que serve (categorias com 2 a 25 valores, números e data).';
+  if (frase) t += ' Aparência: ' + gchDescreverMudanca({ opcoes: ctx.opcoes }) + '.';
+  if (ctx.filtro) t += ' Filtro: ' + ctx.filtro + '.';
+  if (fora.length) t += ' Ficaram de fora as colunas que identificam pessoas: ' + fora.join(', ') + '.';
+  if (falhas.length) t += ' Não consegui desenhar: ' + falhas.join(', ') + '.';
+  if (iguais.length) t += ' Pulei o que saiu igual a outro gráfico: ' + iguais.join(', ') + '.';
+  t += '\n\nPara levar ao relatório em PDF use o botão abaixo ou escreva “gerar relatório em pdf”. Para mudar o visual de todos: “agora em tons frios”.';
+  return gchBase({ texto: t, galeria, panorama: true, pedidoGrafico });
+}
+
+function graficoChatResponder(texto, tabelaCsv, opcoes) {
+  const o = opcoes || {}, t = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim();
+  if (!t || !tabelaCsv || typeof o.desenhar !== 'function') return null;
+  const n = gchSem(t);
+  if (GCH_RE_RESUMO.test(n) && !/\bgrafico (?:de|do|da)\b/.test(n)) {
+    const perfil = graficoChatPerfil(tabelaCsv); if (!perfil.cols.length) return null;
+    const linhas = perfil.cols.map((c) => '- ' + gchDescreverColuna(c));
+    return gchBase({ texto: '**Resumo da tabela para gráficos**\n' + graficoChatResumoTexto(perfil) + '\n\n' + linhas.join('\n') + '\n\nDá para pedir um gráfico de cada coluna de uma vez (“panorama da tabela”) ou ver os gráficos possíveis (“que gráficos dá para fazer?”).' });
+  }
+  if (GCH_RE_PANORAMA.test(n)) {
+    const apc = aparenciaLer(t), a = gchAnalisar(apc ? apc.pedido : t, false), op = Object.assign({}, apc ? apc.opcoes : {}, a.opcoes);
+    const mf = /\bonde\s+(.+)$/i.exec(gchCortar(a.o, a.cortes, false));
+    return gchPanoramaResposta(tabelaCsv, o.desenhar, { opcoes: op, ocultar: a.ocultar, filtro: mf ? gchPontas(mf[1].replace(GCH_RE_OCULTAR, '')) : '' });
+  }
+  const ult = typeof o.ultimoPedido === 'string' ? o.ultimoPedido : '';
+  if (!ult) return null;
+  const a = gchAnalisar(t, true);
+  if (!a.achou) return null;
+  const limpo = gchCortar(a.o, a.cortes, true), resto = gchSem(limpo).split(' ').filter((w) => w && !GCH_FILL.has(w));
+  if (resto.length) return null;   // tem mais coisa na frase: é conversa ou pedido novo, segue o fluxo
+  const r = { opcoes: a.opcoes, reset: a.reset, ocultar: a.ocultar };
+  if (Object.keys(r.opcoes).every((k) => k === 'tema' || k === 'tamanho') && !r.reset && r.ocultar == null && !/\bgrafico\b/.test(n)) return null;   // "tema escuro" e "tamanho grande" sozinhos são do aplicativo
+  const mud = gchDescreverMudanca(r);
+  if (/^panorama da tabela/.test(ult)) {
+    const ap = aparenciaLer(ult), resto0 = ap ? ap.pedido : ult;
+    const mf = /\bonde\s+(.+?)(?:\s+ocultando grupos.*)?$/i.exec(resto0), mo = /ocultando grupos com menos de (\d+) casos?/i.exec(resto0);
+    const velho = ap ? ap.opcoes : {}, novo = r.reset ? {} : Object.assign({}, velho, r.opcoes);
+    if (novo.paleta === 'padrao') delete novo.paleta; if (novo.tema === 'claro') delete novo.tema; if (novo.tamanho === 'padrao') delete novo.tamanho; if (novo.maximo === 0) delete novo.maximo;
+    const oc = r.reset ? null : (r.ocultar != null ? r.ocultar : (mo ? parseInt(mo[1], 10) : null));
+    const quem = gchPanoramaResposta(tabelaCsv, o.desenhar, { opcoes: novo, ocultar: oc, filtro: mf ? mf[1].trim() : '' });
+    if (quem.galeria) quem.texto = 'Refiz o gráfico anterior' + (mud ? ' (' + mud + ')' : '') + '.\n\n' + quem.texto;
+    return quem;
+  }
+  const novoPedido = graficoChatMesclar(ult, r);
+  let g = null; try { g = o.desenhar(novoPedido); } catch (e) { g = null; }
+  if (!g || !g.svg) return null;
+  g.texto = 'Refiz o gráfico anterior' + (mud ? ' (' + mud + ')' : '') + '.\n\n' + String(g.texto || '');
+  g.pedidoGrafico = novoPedido;
+  return g;
+}
+
+// ------------------------------------------------------------------ comandos escritos
+function gchNome(o, n, re) {   // pega o trecho do original que casou com o grupo 1 de `re` sobre o texto normalizado (mesmo tamanho)
+  const m = re.exec(n); if (!m) return '';
+  const ini = m.index + m[0].lastIndexOf(m[1]);
+  return o.slice(ini, ini + m[1].length).replace(/^["“'‘]+|["”'’.!?]+$/g, '').trim().slice(0, 60);
+}
+function graficoChatComando(texto) {
+  const { o, n } = gchNorm1(String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim());
+  if (!n) return null;
+  let nome;
+  nome = gchNome(o, n, /^(?:salvar|salve|guardar|guarde|gravar|grave)\s+(?:esta\s+|essa\s+|a\s+)?receita(?:\s+(?:como|com o nome|chamada|de nome))?\s+(.{1,80})$/);
+  if (nome) return { acao: 'receita-salvar', nome };
+  nome = gchNome(o, n, /^(?:usar|use|aplicar|aplique|abrir|abra|rodar|rode|carregar|carregue|executar|execute)\s+(?:a\s+)?receita\s+(.{1,80})$/);
+  if (nome) return { acao: 'receita-usar', nome };
+  nome = gchNome(o, n, /^(?:apagar|apague|excluir|exclua|remover|remova|deletar|delete)\s+(?:a\s+)?receita\s+(.{1,80})$/);
+  if (nome) return { acao: 'receita-apagar', nome };
+  if (/^(?:minhas receitas|receitas salvas|(?:ver|mostrar|mostre|listar|liste|quais sao)\s+(?:as\s+|minhas\s+)?receitas(?:\s+salvas)?)$/.test(n)) return { acao: 'receita-listar' };
+  if (/^(?:limpar|limpe|esvaziar|esvazie|zerar|zere|apagar|apague)\s+(?:o\s+)?relatorio(?:\s+de graficos)?$/.test(n)) return { acao: 'relatorio-limpar' };
+  if (/^(?:ver|mostrar|mostre|abrir|abra|listar|liste)\s+(?:o\s+)?relatorio(?:\s+de graficos)?$/.test(n)) return { acao: 'relatorio-ver' };
+  if (/\b(?:adicion\w+|acrescent\w+|inclu\w+|coloc\w+|ponha|poe|bote|junt\w+|leve|levar|manda\w*)\b.*\b(?:ao|no|para o|pro)\s+relatorio\b/.test(n)) return { acao: 'relatorio-add', todos: /\btod[oa]s\b/.test(n) };
+  if (/\b(?:ger\w+|mont\w+|cri\w+|faz\w*|faca|baix\w+|export\w+|quero)\b.*\brelatorio\b/.test(n) && /\b(?:pdf|graficos)\b/.test(n)) {
+    const mq = /t[ií]tulo\s+(?:de\s+)?["“']([^"”']{2,80})["”']/i.exec(o) || /(?:chamad[oa]|com o nome|de nome)\s+["“']([^"”']{2,80})["”']/i.exec(o);
+    let titulo = mq ? mq[1].trim() : '';
+    if (!titulo) {
+      const mu = /(?:titulo|chamad[oa]|com o nome|de nome)\s+(?:de\s+)?(.{2,80}?)(?:\s+(?:um grafico por pagina|1 grafico por pagina|sem (?:as )?notas)|[.!?]?\s*$)/i.exec(n);
+      if (mu) { const ini = mu.index + mu[0].indexOf(mu[1]); titulo = o.slice(ini, ini + mu[1].length).trim(); }
+    }
+    return { acao: 'relatorio-gerar', titulo, umPorPagina: /\b(?:um|1)\s+grafico\s+por\s+pagina\b/.test(n), notas: !/\bsem\s+(?:as\s+)?notas\b/.test(n) };
+  }
+  if (/\b(?:baix\w+|salv\w+|export\w+|quero|ger\w+)\b.*\bpng\b/.test(n)) return { acao: /alta resolucao|impressao|4x|maxima|melhor qualidade/.test(n) ? 'png4' : 'png' };
+  if (/\b(?:baix\w+|salv\w+|export\w+|quero|ger\w+)\b.*\bsvg\b/.test(n)) return { acao: 'svg' };
+  if (/\b(?:baix\w+|salv\w+|export\w+|quero|ger\w+)\b.*\bcsv\b/.test(n) && /\bgrafico\b/.test(n)) return { acao: 'csv' };
+  if (/^(?:copiar|copie|copia)\s+(?:o\s+|esse\s+|este\s+)?(?:grafico|imagem)(?:\s+para\s+(?:a\s+)?area de transferencia)?$/.test(n)) return { acao: 'copiar' };
+  if (/\b(?:ampli\w+|tela cheia)\b.*\bgrafico\b|\bgrafico\b.*\btela cheia\b/.test(n)) return { acao: 'ampliar' };
+  return null;
 }
 
 // ---- shared/consulta-tabela.mjs ----
@@ -29058,6 +30246,7 @@ function respostaDeMapaRR(pergunta) {
 // Respostas que o Worker dá SEM chamar a IA (poupa a cota gratuita do Workers AI).
 //
 //   respostaDeContagem(pergunta)            "quantas escolas tem no bairro Centro?", "quais UBS tem no Pricumã?", "qual bairro tem mais escolas?"
+//   respostaDeUnidade(pergunta)             "onde fica o CRAS Cristiana?", "tem UBS no Asa Branca?", "onde ficam os CREAS?" (nome, endereço e bairro do diretório; não inventa telefone, horário nem território)
 //   respostaDeFatoBoaVista(pergunta, base)  "quantos habitantes tem Boa Vista?", "qual o PIB?", "quando foi fundada?" (seção exata da base)
 //   respostaDePolitica(pergunta, base)      "quando o benefício é bloqueado?", "qual o valor do Bolsa Família?" (seção exata dos guias curados)
 //   respostaDaBase(pergunta, achados, ctx)  "o que é o PAIF?" (definição de SIGLA, com trecho de aderência alta que de fato a define)
@@ -29343,6 +30532,83 @@ function respostaDeContagem(pergunta, diretorio, mapa) {
   return resposta(t);
 }
 
+// ------------------------------------------------------------------ unidade: endereço e "tem X no bairro Y"
+
+// "onde fica o CRAS Cristiana?", "endereço do abrigo feminino", "tem UBS no Asa Branca?", "qual CRAS no bairro Caimbé?", "onde ficam os CREAS?".
+// Só devolve o que o diretório traz (nome, endereço, bairro): sem telefone nem horário (diz que não consta), sem distância e sem dizer qual CRAS
+// é o de referência de um bairro (isso é território definido pela gestão: o texto avisa e não infere).
+const RE_UN_ONDE = /\b(?:onde (?:fica|ficam|e|esta|estao|encontro)|endereco|enderecos|localizacao|como chegar|local d[eoa]s?)\b/;
+const RE_UN_CONTATO = /\b(?:telefone|fone|contato|whatsapp|celular|horario|horarios|funcionamento|abre|fecha)\b/;
+const RE_UN_NO_BAIRRO = /\b(?:tem|ha|existe|existem|qual|quais|onde|atende|atendem|cobre|referencia|mais perto|mais proximo|proxim[oa])\b/;
+const RE_UN_REFERENCIA = /\b(?:atende|atendem|cobre|cobrem|referencia|territorio|abrangencia|mais perto|mais proximo|proxim[oa])\b/;
+const UN_VAZIAS = new Set(('onde fica ficam e esta estao encontro endereco enderecos localizacao como chegar local locais o a os as um uma do da de dos das no na nos nas em ao aos para por pelo pela ' +
+  'qual quais que me diga digam fale telefone fone contato whatsapp celular horario horarios funcionamento abre fecha boa vista bv bairro unidade unidades servico servicos setor tem ha existe existem ' +
+  'queria saber preciso gostaria sobre favor pode poderia voce mais perto proximo proxima atende atendem cobre referencia').split(' '));
+const RE_UN_OUTRO = new RegExp(RE_OUTRO_ASSUNTO.source.replace('|enderecos?|telefones?|horarios?', ''));   // o mesmo filtro de assunto, sem as palavras que esta função atende
+const un = (x) => String(x == null ? '' : x).trim();
+
+function respostaDeUnidade(pergunta, diretorio, mapa) {
+  const dir = Array.isArray(diretorio) ? diretorio : DIRETORIO_BOA_VISTA;
+  const mp = mapa === undefined ? MAPA_BAIRROS : mapa;
+  const n = normalizar(String(pergunta == null ? '' : pergunta));
+  if (!n || n.split(' ').length > 18) return null;
+  if (RE_PEDE_MAIS.test(n) || RE_TEMA_SENSIVEL.test(n) || RE_UN_OUTRO.test(n) || /\bconselhos? tutelar(?:es)?\b|\bct\b/.test(n)) return null;
+  if (RE_OUTRO_LUGAR.test(n) && !/\bboa vista\b/.test(n)) return null;
+  if (RE_QUANTOS.test(n)) return null;   // contagem é da respostaDeContagem
+  const quer = { onde: RE_UN_ONDE.test(n), contato: RE_UN_CONTATO.test(n), noBairro: RE_UN_NO_BAIRRO.test(n) };
+  if (!quer.onde && !quer.contato && !quer.noBairro) return null;
+
+  const cat = categoriaDaPergunta(n);
+  const cats = cat && !cat.generica ? cat : null;
+  const indice = indiceDasFontes(dir, mp);
+  const lugar = bairroDaPergunta(n, indice);
+  const unicos = [], vistos = new Set();
+  for (const u of dir) {
+    if (!u || !u.nome || ehPainelDeAtendimento(u)) continue;
+    const k = normalizar(u.nome); if (vistos.has(k)) continue; vistos.add(k); unicos.push(u);
+  }
+  const rodape = '\nFonte: diretório do Argo, cadastro da equipe (não é cadastro oficial completo); endereço e bairro mudam, confirme com a unidade antes de encaminhar alguém.';
+  const fontes = [FONTE_DIRETORIO];
+  const linha = (u) => '- **' + un(u.nome) + '**' + (un(u.endereco) ? ' — ' + un(u.endereco) : '') + (un(u.bairro) && !normalizar(u.endereco || '').includes(normalizar(u.bairro)) ? ' (bairro ' + un(u.bairro) + ')' : '');
+  const lista = (l, max) => l.slice(0, max).map(linha).join('\n') + (l.length > max ? '\n- e mais ' + (l.length - max) + ' no diretório' : '');
+  const ok = (texto) => ({ texto: texto + rodape, fontes: fontes });
+
+  // 1) categoria + bairro: "tem UBS no Asa Branca?", "qual CRAS no bairro Caimbé?", "qual CRAS atende o Cauamé?"
+  if (cats && lugar && (lugar.bairro || lugar.desconhecido) && quer.noBairro) {
+    const b = lugar.bairro || { nome: lugar.desconhecido.replace(/\b[a-z]/g, (c) => c.toUpperCase()), dir: [] }, noBairro = unicos.filter((u) => cats.pred(u) && chaveDoBairro(u.bairro) === normalizar(b.nome).replace(/^dr /, 'dr ') || (cats.pred(u) && b.dir.some((x) => normalizar(x.nome) === normalizar(u.nome))));
+    const dedup = noBairro.filter((u, i, a) => a.findIndex((v) => normalizar(v.nome) === normalizar(u.nome)) === i);
+    const ref = RE_UN_REFERENCIA.test(n);
+    const aviso = ref ? '\nAtenção: o diretório não traz o território de cada ' + cats.singular + ' (qual bairro ele atende). Isto mostra só o que fica no próprio bairro; para saber a unidade de referência da família, confirme com a gestão ou com o CRAS.' : '';
+    if (dedup.length) return ok('No bairro **' + b.nome + '** há ' + dedup.length + ' ' + plural(dedup.length, cats.singular, cats.plural) + ' no diretório:\n' + lista(dedup, 12) + aviso);
+    const todas = unicos.filter(cats.pred);
+    if (ref && todas.length && todas.length <= 12) return ok('Não há ' + cats.singular + ' cadastrado no bairro **' + b.nome + '** no diretório, e o diretório não traz qual ' + cats.singular + ' atende cada bairro (território). Para você conferir, estes são os ' + cats.plural + ' cadastrados em Boa Vista:\n' + lista(todas, 12) + '\nNão estimei qual é o mais perto: confirme o território com a gestão.');
+    return ok('Não há ' + cats.singular + ' cadastrado no bairro **' + b.nome + '** no diretório do Argo.' + (todas.length ? ' Em Boa Vista há ' + todas.length + ' ' + plural(todas.length, cats.singular, cats.plural) + ' cadastrados; pergunte "onde ficam os ' + cats.plural + '?" para ver os endereços.' : ''));
+  }
+
+  // 2) unidade pelo nome: "onde fica o CRAS Cristiana?", "endereço do abrigo feminino", "telefone do CREAS"
+  if (quer.onde || quer.contato) {
+    const tokens = n.split(' ').filter((w) => w.length >= 3 && !UN_VAZIAS.has(w) && !/^\d+$/.test(w));
+    const palavrasCat = cats ? new Set(cats.re.source.replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean)) : new Set();
+    const distintivos = tokens.filter((w) => !palavrasCat.has(w) && !(cats && cats.re.test(w)));
+    if (distintivos.length && tokens.length) {
+      const hit = unicos.filter((u) => { const nn = normalizar(u.nome); return tokens.every((t) => nn.includes(t) || (t.endsWith('s') && nn.includes(t.slice(0, -1)))); });
+      if (hit.length && hit.length <= 4) {
+        const extra = quer.contato ? '\nO diretório do Argo não traz telefone nem horário de funcionamento: só nome, endereço e bairro. Confirme o contato na própria unidade ou no portal da prefeitura.' : '';
+        return ok((hit.length === 1 ? '' : 'Encontrei ' + hit.length + ' unidades com esse nome:\n') + lista(hit, 4) + extra);
+      }
+      return null;   // nome que o diretório não tem: segue para a IA / base, sem inventar
+    }
+    // 3) só a categoria: "onde ficam os CREAS?", "endereço dos CRAS"
+    if (cats && !distintivos.length && (quer.onde || quer.contato)) {
+      const todas = unicos.filter(cats.pred);
+      if (!todas.length) return null;
+      const extra = quer.contato ? '\nO diretório do Argo não traz telefone nem horário de funcionamento: só nome, endereço e bairro.' : '';
+      return ok('Em Boa Vista, no diretório: ' + todas.length + ' ' + plural(todas.length, cats.singular, cats.plural) + ':\n' + lista(todas, 15) + extra);
+    }
+  }
+  return null;
+}
+
 // ------------------------------------------------------------------ dados de Boa Vista (seção exata da base)
 
 // Cada linha aponta para UMA seção da base (documento + título da seção). O texto vem da própria base, então acompanha as atualizações;
@@ -29542,6 +30808,822 @@ function respostaDaBase(pergunta, achados, ctx) {
     texto: blocos.join('\n\n') + '\n\n' + (tecnico ? 'Trecho de material de apoio ou orientação técnica da base do Paulus (não é norma legal: orienta, não obriga). Confira o documento original.' : 'Trecho da base de normas do Paulus, sem interpretação do seu caso. Confira o texto oficial vigente.'),
     escolhidos: escolhidos
   };
+}
+
+// ---- shared/boa-vista-dados.mjs ----
+// GERADO por scripts/gerar-boa-vista-saber.mjs. Não edite à mão.
+// LUGARES: avenidas, pontes, rios, igarapés, lagos e praças de Boa Vista com os bairros por onde passam (OpenStreetMap, ODbL, © colaboradores do OpenStreetMap;
+//   colaborativo, incompleto, só vias de 3 classes: rua de bairro não está). ROTEIROS: frases de fato das habilidades de Boa Vista (sem as instruções para a IA).
+const BV_LUGARES_META = {"fonte":"OpenStreetMap (ODbL)","lido":"2026-12-15"};
+const BV_LUGARES = [
+{"n":"Igarapé Água de Cima","t":"igarapé","b":["Caçari"]},
+{"n":"Igarapé Azul","t":"igarapé"},
+{"n":"Igarapé Canarinho","t":"igarapé","b":["Canarinho"]},
+{"n":"Igarapé Caranã","t":"igarapé","b":["Laura Moreira","Cidade Satélite","Cauamé","Jardim Caranã","Murilo Teixeira Cidade","Piscicultura","Silvio Leite","Alvorada","Equatorial"]},
+{"n":"Igarapé Carrapato","t":"igarapé"},
+{"n":"Igarapé Caxangá","t":"igarapé","b":["São Vicente","Calungá","Centro"]},
+{"n":"Igarapé da Paca","t":"igarapé","b":["Operário","Profª. Aracelis Souto Maior","São Bento","Raiar do Sol","Bela Vista"]},
+{"n":"Igarapé do Frasco","t":"igarapé","b":["Jardim Floresta","Cauamé","Aeroporto"]},
+{"n":"Igarapé Fogoió","t":"igarapé","b":["Equatorial","Murilo Teixeira Cidade"]},
+{"n":"Igarapé Grande","t":"igarapé","b":["Operário","Senador Hélio Campos","Doutor Airton Rocha","Jóquei Clube","São Bento","Profª. Aracelis Souto Maior","Jardim Tropical","Centenário"]},
+{"n":"Igarapé Jararaca","t":"igarapé","b":["Liberdade","Mecejana"]},
+{"n":"Igarapé Mecejana","t":"igarapé","b":["São Francisco","Mecejana"]},
+{"n":"Igarapé Mirandinha","t":"igarapé","b":["Caçari","Estados","Nossa Senhora Aparecida","Canarinho"]},
+{"n":"Igarapé Mirarema","t":"igarapé","b":["João de Barro"]},
+{"n":"Igarapé Paraviana","t":"igarapé","b":["Paraviana"]},
+{"n":"Igarapé Pricumã","t":"igarapé","b":["Asa Branca","Buritis","Pricumã","Cinturão Verde","Jóquei Clube","13 de Setembro"]},
+{"n":"Igarapé Santa Cecília","t":"igarapé"},
+{"n":"Igarapé São lourenço","t":"igarapé"},
+{"n":"Igarapé Taboca","t":"igarapé","b":["João de Barro"]},
+{"n":"Igarapé Tauari","t":"igarapé","b":["Alvorada"]},
+{"n":"Igarapé Tiririca","t":"igarapé","b":["Mecejana"]},
+{"n":"Igarapé Uai","t":"igarapé","b":["Sílvio Botelho","Olímpico","Jóquei Clube","Jardim Tropical"]},
+{"n":"Igarapé Wai Grande","t":"igarapé","b":["Laura Moreira"]},
+{"n":"Igarapé Waizinho","t":"igarapé","b":["Nova Cidade"]},
+{"n":"Lago do CCA","t":"lago"},
+{"n":"Lago dos Americanos","t":"lago"},
+{"n":"Lagoa Cambará","t":"lago","b":["Cambará"]},
+{"n":"Lagoa Cruviana","t":"lago","b":["Senador Hélio Campos"]},
+{"n":"Lagoa da Paca","t":"lago","b":["Operário"]},
+{"n":"Lagoa do Distrito Industrial","t":"lago","b":["Distrito Industrial"]},
+{"n":"Lagoa do Frasco","t":"lago","b":["Jardim Floresta"]},
+{"n":"Lagoa do Jardim Primavera","t":"lago","b":["Jardim Primavera"]},
+{"n":"Lagoa Fogoió","t":"lago","b":["Equatorial","Senador Hélio Campos"]},
+{"n":"Lagoa Laura Moreira","t":"lago","b":["Laura Moreira","Senador Hélio Campos"]},
+{"n":"Lagoa Sazonal","t":"lago","b":["Murilo Teixeira Cidade"]},
+{"n":"Parque de Exposições Daendaenzinho","t":"parque"},
+{"n":"Parque Linear do Mirandinha (Jorge Manoel da Silva)","t":"parque","b":["Caçari"]},
+{"n":"Parque Municipal Augusto Germano Sampaio","t":"parque","b":["Sílvio Botelho"]},
+{"n":"Ponte sobre o Rio Branco","t":"ponte","c":"tronco","b":["Calungá"]},
+{"n":"Ponte sobre o Rio Cauamé","t":"ponte","c":"tronco","b":["Cauamé"]},
+{"n":"Orla Taumanan","t":"praça","b":["Centro"]},
+{"n":"Praça 13 de Setembro (Lídia Bacelar Cantel)","t":"praça","b":["13 de Setembro"]},
+{"n":"Praça Adail Duarte Maduro","t":"praça","b":["Cauamé"]},
+{"n":"Praça Antônio Caetano Pereira da Silva","t":"praça","b":["Cidade Satélite"]},
+{"n":"Praça Barreto Leite","t":"praça","b":["Centro"]},
+{"n":"Praça Capitão Clóvis","t":"praça","b":["Centro"]},
+{"n":"Praça Celina Liberato","t":"praça","b":["Centro"]},
+{"n":"Praça Chevelar Montenegro Peixoto","t":"praça","b":["Pricumã"]},
+{"n":"Praça da Amoca","t":"praça","b":["Caçari"]},
+{"n":"Praça da Bandeira","t":"praça","b":["Centro"]},
+{"n":"Praça da Constelação","t":"praça","b":["Cidade Satélite"]},
+{"n":"Praça da Pirâmide","t":"praça","b":["Aeroporto"]},
+{"n":"Praça da Primeira Infância (Clotilde Thereza Duarte de Oliveira)","t":"praça","b":["Nova Cidade"]},
+{"n":"Praça do 31 de Março","t":"praça","b":["Estados"]},
+{"n":"Praça do Asa Branca","t":"praça","b":["Asa Branca"]},
+{"n":"Praça do Caimbé (Orlando Lizardo)","t":"praça","b":["Caimbé"]},
+{"n":"Praça do Caranã (dos Cabos e Soldados)","t":"praça","b":["Caranã"]},
+{"n":"Praça do Centenário","t":"praça","b":["Centenário"]},
+{"n":"Praça do Centro Cívico Joaquim Nabuco","t":"praça","b":["Centro"]},
+{"n":"Praça do Conjunto Caçari","t":"praça","b":["Caçari"]},
+{"n":"Praça do Conjunto Cambará","t":"praça","b":["Cambará"]},
+{"n":"Praça do Conjunto Cidadão (Thomás Brendan Vieira Basílio)","t":"praça","b":["Laura Moreira"]},
+{"n":"Praça do Conjunto do Servidor (Maria da Penha)","t":"praça","b":["Jóquei Clube"]},
+{"n":"Praça do Conjunto Mecejana","t":"praça","b":["Mecejana"]},
+{"n":"Praça do Conjunto Monte Roraima","t":"praça","b":["Caçari"]},
+{"n":"Praça do Cruviana","t":"praça","b":["Equatorial"]},
+{"n":"Praça do Cruviana 2","t":"praça","b":["Equatorial"]},
+{"n":"Praça do Garimpeiro","t":"praça","b":["Centro"]},
+{"n":"Praça do Loteamento River Park","t":"praça","b":["Caçari"]},
+{"n":"Praça do Mecejana","t":"praça","b":["Mecejana"]},
+{"n":"Praça do Pricumã (Vereador João Rodrigues)","t":"praça","b":["Pricumã"]},
+{"n":"Praça do São Bento","t":"praça","b":["São Bento"]},
+{"n":"Praça dos Bambus (Inácio Lopes de Magalhães)","t":"praça","b":["São Francisco"]},
+{"n":"Praça dos Buritis","t":"praça","b":["Buritis"]},
+{"n":"Praça dos Estados","t":"praça","b":["Estados"]},
+{"n":"Praça e Complexo Desportivo Ayrton Senna","t":"praça","b":["Aeroporto"]},
+{"n":"Praça Edécio Marques de Souza","t":"praça","b":["Cidade Satélite"]},
+{"n":"Praça Estácio","t":"praça","b":["União"]},
+{"n":"Praça Gercino Nascimento Filho","t":"praça","b":["Nossa Senhora Aparecida"]},
+{"n":"Praça Gonçalves Dias","t":"praça","b":["Canarinho"]},
+{"n":"Praça Hilbert Lourenço de Sousa Ribeiro","t":"praça","b":["Caçari"]},
+{"n":"Praça João Mineiro","t":"praça","b":["Nossa Senhora Aparecida"]},
+{"n":"Praça Lobo D'Almada","t":"praça","b":["São Francisco"]},
+{"n":"Praça Mané Garrincha","t":"praça","b":["Tancredo Neves"]},
+{"n":"Praça Matheus Yukio Sato","t":"praça","b":["Centenário"]},
+{"n":"Praça Simón Bolívar","t":"praça","b":["Pricumã"]},
+{"n":"Praça Turística Genésio da Costa Aguiar","t":"praça","b":["Doutor Airton Rocha"]},
+{"n":"Praça Tuti Lopes","t":"praça","b":["João de Barro"]},
+{"n":"Rio Branco","t":"rio","b":["Caçari","Canarinho","São Pedro","Centro","Calungá","13 de Setembro"]},
+{"n":"Rio Cauamé","t":"rio","b":["Cidade Satélite","Cauamé","Caçari","Paraviana","Aeroporto"]},
+{"n":"Rodovia 432 - Boa Vista","t":"rodovia","c":"primária"},
+{"n":"Rodovia Brasil - Guyana","t":"rodovia","c":"tronco"},
+{"n":"Rodovia Brasil - Venezuela","t":"rodovia","c":"tronco"},
+{"n":"Rodovia Manaus - Boa Vista","t":"rodovia","c":"tronco","p":1,"b":["Doutor Airton Rocha"]},
+{"n":"Rodovia Pedro Costa","t":"rodovia","c":"primária","b":["Cidade Satélite","Murilo Teixeira Cidade","Laura Moreira"]},
+{"n":"Avenida Amazonas","t":"via","c":"primária","b":["Estados"]},
+{"n":"Avenida Benjamin Constant","t":"via","c":"secundária","p":1,"b":["Centro","13 de Setembro","São Vicente","São Pedro"]},
+{"n":"Avenida Bento Brasil","t":"via","c":"secundária","b":["Centro"]},
+{"n":"Avenida Brasil","t":"via","c":"tronco","p":1,"b":["Pricumã","Cinturão Verde","Raiar do Sol","Bela Vista","São Bento","Centenário","Nova Cidade","Doutor Airton Rocha","13 de Setembro"]},
+{"n":"Avenida Brigadeiro Eduardo Gomes","t":"via","c":"primária","b":["Aeroporto","Mecejana","Estados","Jardim Floresta"]},
+{"n":"Avenida Cabo da Polícia Militar José Tabira de Alencar Macedo","t":"via","c":"secundária","b":["Caranã"]},
+{"n":"Avenida Capitão Ene Garcez","t":"via","c":"primária","b":["Mecejana","Centro","Aeroporto"]},
+{"n":"Avenida Capitão Júlio Bezerra","t":"via","c":"primária","b":["31 de março","Centro","São Francisco"]},
+{"n":"Avenida Carlos Casadio","t":"via","c":"secundária","b":["Jóquei Clube"]},
+{"n":"Avenida Carlos Pereira de Melo","t":"via","c":"primária","p":1,"b":["Jardim Floresta","Caimbé","Piscicultura","Santa Tereza","Murilo Teixeira Cidade","Cidade Satélite","Caranã","Tancredo Neves"]},
+{"n":"Avenida Centenário","t":"via","c":"secundária","b":["Centenário"]},
+{"n":"Avenida das Guianas","t":"via","c":"secundária","b":["13 de Setembro","Calungá","São Vicente"]},
+{"n":"Avenida das Industrias","t":"via","c":"secundária","b":["Distrito Industrial"]},
+{"n":"Avenida dos Bandeirantes","t":"via","c":"secundária","p":1,"b":["Buritis","Cinturão Verde"]},
+{"n":"Avenida dos Imigrantes","t":"via","c":"secundária","p":1,"b":["Asa Branca","Caimbé","Cinturão Verde"]},
+{"n":"Avenida Doutor Sylvio Lofêgo Botelho","t":"via","c":"secundária","b":["Centro"]},
+{"n":"Avenida Equador","t":"via","c":"tronco"},
+{"n":"Avenida Felinto Barbosa Monteiro","t":"via","c":"secundária","b":["Santa Luzia","Senador Hélio Campos"]},
+{"n":"Avenida General Ataíde Teive","t":"via","c":"primária","p":1,"b":["Equatorial","Jardim Primavera","Santa Tereza","Cambará","Tancredo Neves","Buritis","Liberdade","Silvio Leite","Alvorada","Caimbé","Mecejana","Laura Moreira"]},
+{"n":"Avenida General Sampaio","t":"via","c":"secundária","b":["13 de Setembro"]},
+{"n":"Avenida Getúlio Vargas","t":"via","c":"secundária","p":1,"b":["Centro","São Vicente","São Pedro","Canarinho","Caçari"]},
+{"n":"Avenida Glaycon de Paiva","t":"via","c":"secundária","p":1,"b":["Centro","Mecejana","Pricumã","São Vicente"]},
+{"n":"Avenida João Alencar","t":"via","c":"tronco","b":["Cauamé","Aeroporto","Caranã","Jardim Floresta"]},
+{"n":"Avenida João Pereira de Melo","t":"via","c":"secundária","b":["Centro"]},
+{"n":"Avenida Major Williams","t":"via","c":"secundária","b":["São Francisco","São Pedro","Centro","Nossa Senhora Aparecida"]},
+{"n":"Avenida Mário Gomes da Fonseca","t":"via","c":"primária","b":["Murilo Teixeira Cidade","Laura Moreira"]},
+{"n":"Avenida Mário Homem de Melo","t":"via","c":"primária","b":["Liberdade","Buritis","Caimbé","Centro","Mecejana","Tancredo Neves","Santa Tereza"]},
+{"n":"Avenida Minas Gerais","t":"via","c":"primária","b":["Estados"]},
+{"n":"Avenida Nazaré Filgueiras","t":"via","c":"secundária","b":["Alvorada","Senador Hélio Campos","Sílvio Botelho","Nova Canaã","Pintolândia"]},
+{"n":"Avenida Nossa Senhora da Consolata","t":"via","c":"secundária","p":1,"b":["Centro","São Vicente","São Pedro"]},
+{"n":"Avenida Nossa Senhora de Nazaré","t":"via","c":"secundária","b":["Tancredo Neves","Asa Branca"]},
+{"n":"Avenida Olímpica","t":"via","c":"secundária","b":["Olímpico","Jardim Tropical"]},
+{"n":"Avenida Padre Anchieta","t":"via","c":"secundária","p":1,"b":["Silvio Leite","Jardim Primavera","Cidade Satélite","Murilo Teixeira Cidade","Cambará"]},
+{"n":"Avenida Parimé Brasil","t":"via","c":"secundária","b":["Caranã","União"]},
+{"n":"Avenida Parque Industrial","t":"via","c":"secundária","b":["Distrito Industrial"]},
+{"n":"Avenida Presidente Castelo Branco","t":"via","c":"secundária","b":["São Vicente"]},
+{"n":"Avenida Presidente Juscelino Kubitschek","t":"via","c":"secundária","b":["Canarinho","São Pedro"]},
+{"n":"Avenida Princesa Isabel","t":"via","c":"secundária","b":["Caimbé","Liberdade","Buritis","Tancredo Neves","Santa Tereza"]},
+{"n":"Avenida Rui Baraúna","t":"via","c":"secundária","b":["União","Santa Tereza"]},
+{"n":"Avenida Santos Dumont","t":"via","c":"secundária","b":["São Francisco","Nossa Senhora Aparecida","São Pedro"]},
+{"n":"Avenida São Joaquim","t":"via","c":"secundária","b":["Silvio Leite"]},
+{"n":"Avenida São José","t":"via","c":"secundária","b":["Equatorial","Santa Luzia"]},
+{"n":"Avenida São Sebastião","t":"via","c":"primária","b":["Santa Tereza","Cambará"]},
+{"n":"Avenida Sebastião Diniz","t":"via","c":"secundária","p":1,"b":["Centro","São Vicente","13 de Setembro"]},
+{"n":"Avenida Terêncio Lima","t":"via","c":"secundária","b":["Mecejana","São Vicente","Centro"]},
+{"n":"Avenida Venezuela","t":"via","c":"tronco","p":1,"b":["São Vicente","Pricumã","Jardim Floresta","Liberdade","Aeroporto"]},
+{"n":"Avenida Ville Roy","t":"via","c":"secundária","p":1,"b":["São Vicente","Centro","Nossa Senhora Aparecida","13 de Setembro","Caçari"]},
+{"n":"Contorno Oeste Ottomar de Souza Pinto","t":"via","c":"tronco","p":1,"b":["Doutor Airton Rocha","Laura Moreira"]},
+{"n":"Praça do Centro Cívico","t":"via","c":"primária","b":["Centro"]},
+{"n":"Retorno","t":"via","c":"tronco","b":["Liberdade","Santa Tereza"]},
+{"n":"Rua Abdala Habib Fraxe","t":"via","c":"secundária","b":["Jóquei Clube","Centenário"]},
+{"n":"Rua Água Branca","t":"via","c":"primária","b":["Laura Moreira"]},
+{"n":"Rua Ajuricaba","t":"via","c":"secundária","b":["Centro"]},
+{"n":"Rua Anderson Possedônio Filho","t":"via","c":"secundária"},
+{"n":"Rua Antônio Murtran Paracat","t":"via","c":"secundária","b":["Jóquei Clube","Centenário"]},
+{"n":"Rua Araújo Filho","t":"via","c":"secundária","b":["Centro"]},
+{"n":"Rua Barreto Leite","t":"via","c":"secundária","b":["Centro"]},
+{"n":"Rua Carmelo","t":"via","c":"secundária","b":["Sílvio Botelho","Nova Canaã","Pintolândia","Silvio Leite"]},
+{"n":"Rua Cecília Brasil","t":"via","c":"secundária","b":["Centro"]},
+{"n":"Rua Cruzeiro do Sul","t":"via","c":"secundária","b":["Silvio Leite","Jardim Primavera"]},
+{"n":"Rua da Bacabeira","t":"via","c":"primária","b":["Caçari","Paraviana"]},
+{"n":"Rua Deco Fonteles","t":"via","c":"secundária","b":["Caranã","Caimbé"]},
+{"n":"Rua Dom Apparecido José Dias","t":"via","c":"secundária","p":1,"b":["Cidade Satélite","João de Barro"]},
+{"n":"Rua Doutor Paulo Coelho Pereira","t":"via","c":"secundária","b":["São Vicente"]},
+{"n":"Rua Estrela d'Alva","t":"via","c":"secundária","p":1,"b":["Raiar do Sol","Senador Hélio Campos"]},
+{"n":"Rua Felipe Xaud","t":"via","c":"secundária","b":["Cambará","Asa Branca","Buritis"]},
+{"n":"Rua Horácio Mardel de Magalhães","t":"via","c":"secundária","b":["Asa Branca","Tancredo Neves"]},
+{"n":"Rua Izidio Galdino da Silva","t":"via","c":"secundária","b":["Senador Hélio Campos","Sílvio Botelho"]},
+{"n":"Rua Joca Farias","t":"via","c":"secundária","b":["Caranã"]},
+{"n":"Rua José Aleixo","t":"via","c":"secundária","b":["Cambará","Asa Branca"]},
+{"n":"Rua José Coelho","t":"via","c":"secundária","b":["Centro"]},
+{"n":"Rua Laura Pinheiro Maia","t":"via","c":"secundária","b":["Sílvio Botelho","Pintolândia","Senador Hélio Campos","Santa Luzia"]},
+{"n":"Rua Manoel Felipe","t":"via","c":"secundária","b":["Asa Branca","Cambará","Buritis"]},
+{"n":"Rua Mauro Campello","t":"via","c":"secundária","b":["Jóquei Clube","Jardim Tropical","Olímpico"]},
+{"n":"Rua Pedro Adelmar Bantim","t":"via","c":"secundária","b":["Senador Hélio Campos"]},
+{"n":"Rua Pedro Aldemar Bantim","t":"via","c":"secundária","b":["Senador Hélio Campos","Sílvio Botelho"]},
+{"n":"Rua Pedro Rodrigues","t":"via","c":"secundária","p":1,"b":["Mecejana"]},
+{"n":"Rua Raimundo Alves de Souza","t":"via","c":"secundária","b":["Senador Hélio Campos"]},
+{"n":"Rua Raimundo Penafort","t":"via","c":"secundária","b":["Cambará","Asa Branca","Buritis"]},
+{"n":"Rua Severino Soares de Freitas","t":"via","c":"primária","b":["Paraviana"]},
+{"n":"Rua Sibipiruna","t":"via","c":"primária","b":["Paraviana"]},
+{"n":"Rua Sucupira","t":"via","c":"primária","b":["Paraviana"]},
+{"n":"Rua Yeyê Coelho","t":"via","c":"tronco","b":["Aeroporto","Jardim Floresta"]},
+{"n":"Travessa José Francisco","t":"via","c":"secundária","b":["Cinturão Verde"]},
+{"n":"Via das Flores","t":"via","c":"secundária","b":["Buritis","Pricumã"]}
+];
+const BV_ROTEIROS = [
+{"id":"boa-vista-economia-trabalho#1","nome":"Boa Vista: economia, PIB e trabalho","texto":"Ideia central: a capital concentra mais de 72% do PIB do estado e vive de serviços e administração pública; a produção agrícola está mais no interior."},
+{"id":"boa-vista-historia-fundacao#1","nome":"Boa Vista: história e fundação","texto":"Ordem: Forte São Joaquim (1775-1778), Fazenda Boa Vista (por volta de 1830), município criado em 9 de julho de 1890, capital do Território e depois do estado (1988)."},
+{"id":"cras-roraima-contexto#1","nome":"CRAS em Roraima: território, fronteira e povos indígenas","texto":"Roraima tem fronteira com a Venezuela e a Guiana, grande presença de povos indígenas, municípios pequenos e distantes, comunidades rurais e áreas de difícil acesso, além da chegada de migrantes e refugiados venezuelanos e da Operação Acolhida. Tudo isso atravessa o trabalho do CRAS."},
+{"id":"mapa-boa-vista-expansao-urbana#1","nome":"Mapa de Boa Vista: crescimento e expansão da cidade","texto":"Marcos: núcleo à margem do rio Branco; plano radial de 1944; capital do Território em 1943; expansão para o oeste desde 1980. Corrida do ouro (1987 a 1990) trouxe forte migração. Migração venezuelana a partir de 2015 aumentou a pressão."},
+{"id":"mapa-boa-vista-expansao-urbana#2","nome":"Mapa de Boa Vista: crescimento e expansão da cidade","texto":"População: 52.614 (1980); 120.157 (1991); 197.098 (2000); 246.444 (2007); 413.486 (2022). Crescimento de 45,53% de 2010 a 2022. Domicílios em 2022: 133.020 (9.461 vagos); 3,39 moradores por domicílio."},
+{"id":"mapa-boa-vista-expansao-urbana#3","nome":"Mapa de Boa Vista: crescimento e expansão da cidade","texto":"Vetores: oeste (principal), leste (além do Cauamé) e norte (Said Salomão, Monte Cristo, Pedra Pintada). Loteamentos desconectados (João de Barro, Said Salomão, Pedra Pintada) alongam as distâncias até serviços."},
+{"id":"mapa-boa-vista-ler-a-cidade#1","nome":"Mapa de Boa Vista: como ler a cidade em leque","texto":"Centro Cívico: Palácio do Governo, Assembleia Legislativa e Tribunal de Justiça; avenidas em volta: Capitão Júlio Bezerra, Capitão Ene Garcez, Benjamin Constant, Mário Homem de Melo, Getúlio Vargas e Nossa Senhora da Consolata."},
+{"id":"mapa-boa-vista-pracas-espacos-publicos#1","nome":"Mapa de Boa Vista: praças, parques e espaços públicos","texto":"Centro: Complexo Ayrton Senna (Av. Ene Garcez, 1994 a 1996, mais de 2 km) com Praça do Triângulo, Praça das Águas (Portal do Milênio), Praça Fábio Marques Paracat, Palco Velia Coutinho; Praça do Centro Cívico (Coreto de 1963, Monumento ao Garimpeiro); Praça da Bandeira; Praça Capitão Clóvis."},
+{"id":"mapa-boa-vista-pracas-espacos-publicos#2","nome":"Mapa de Boa Vista: praças, parques e espaços públicos","texto":"Rio: Orla Taumanan e Parque do Rio Branco (mirante de 120 m)."},
+{"id":"mapa-boa-vista-pracas-espacos-publicos#3","nome":"Mapa de Boa Vista: praças, parques e espaços públicos","texto":"Bairros: Praça dos Bambus e Praça de Eventos Fábio Marques Paracat (São Francisco); Parque Germano Augusto Sampaio (Pintolândia); Praça de Eventos Aderval da Rocha Pereira (Silvio Botelho); Praça Mané Garrincha (Tancredo Neves); Praça do Mirandinha (Caçari); Praça Genésio da Costa Aguiar (Dr. Airton Rocha); Praça Chico do Carneiro (Estados); Praça da Primeira Infância (Nova Cidade); Parque Linear do Igarapé Pricumã. Parque Anauá, ao norte."},
+{"id":"mapa-boa-vista-rios-alagamento#1","nome":"Mapa de Boa Vista: rios, igarapés, lagoas e alagamento","texto":"Rio Branco (formado por Tacutu e Uraricoera) limita a cidade a leste e fornece a água; Orla Taumanan e Parque do Rio Branco ficam na margem. Rio Cauamé limita a área urbana; o perímetro foi ampliado para além dele em 2011."},
+{"id":"mapa-boa-vista-rios-alagamento#2","nome":"Mapa de Boa Vista: rios, igarapés, lagoas e alagamento","texto":"Igarapés citados: Caranã, Waizinho (Nova Cidade), Uai-grande, Bacabal (Distrito Industrial), Carrapato, Caxangá, Frasco, Paca, Jararaca (Mecejana) e Pricumã (parque linear). Sub-bacias: Cauamé, Carrapato, Caranã."},
+{"id":"mapa-boa-vista-rios-alagamento#3","nome":"Mapa de Boa Vista: rios, igarapés, lagoas e alagamento","texto":"Lagoas: a cidade avançou sobre igarapés e sobre lagoas entre 1985 e 2023. O alagamento vem do lençol freático alto, que faz a lagoa transbordar, e de ocupação irregular da lagoa; a drenagem é precária nas chuvas. Chuva: abril a novembro."},
+{"id":"mapa-boa-vista-vias-pontes#1","nome":"Mapa de Boa Vista: avenidas, rodovias, ponte e ônibus","texto":"Ville Roy (Villeroy): a mais conhecida, mais de 8 km, seis faixas; da região da rodoviária (oeste, Treze de Setembro e São Vicente, perto da BR-174) ao Roraima Garden Shopping (leste, passando por São Pedro, Canarinho, Aparecida e Caçari). O Centro Cívico a divide quase ao meio. Origem do nome provável, não confirmada."},
+{"id":"mapa-boa-vista-vias-pontes#2","nome":"Mapa de Boa Vista: avenidas, rodovias, ponte e ônibus","texto":"Capitão Ene Garcez: do Centro Cívico, passando pelo terminal Luís Canuto Chaves, reta até o aeroporto. Major Williams: da Ene Garcez (Praça das Águas) para leste até a Bento Brasil, em São Pedro; separa o núcleo central de São Francisco e São Pedro."},
+{"id":"mapa-boa-vista-vias-pontes#3","nome":"Mapa de Boa Vista: avenidas, rodovias, ponte e ônibus","texto":"BR-174: Manaus, Boa Vista, Pacaraima e Venezuela. BR-401: Boa Vista, Bonfim e Lethem (Guiana), pela Ponte dos Macuxis (1.200 m, inaugurada em 29/08/1975). Existe contorno rodoviário, já alcançado pela expansão oeste."},
+{"id":"mapa-boa-vista-zona-rural-fronteira#1","nome":"Mapa de Boa Vista: zona rural, terras indígenas, fronteira e distâncias","texto":"Do município (5.687 km²), o perímetro urbano é cerca de 9%; terras indígenas demarcadas 24,77%; rural e hidrografia 45,08%; assentamentos 11%. Só existe o distrito sede (os outros foram extintos em 1982)."},
+{"id":"mapa-boa-vista-zona-rural-fronteira#2","nome":"Mapa de Boa Vista: zona rural, terras indígenas, fronteira e distâncias","texto":"Zona rural: PA Nova Amazônia (Murupu) e PA Nova Amazônia 1 (Truaru), cerca de 1.000 famílias juntos. Terras indígenas: São Marcos (a maior), Serra da Moça e Truaru, além de comunidades em áreas não demarcadas. Boa Vista tem 20.410 indígenas (Censo 2022), o maior número do estado."},
+{"id":"mapa-boa-vista-zonas-bairros#1","nome":"Mapa de Boa Vista: zonas, regiões e bairros","texto":"Os cinco primeiros bairros: Centro, Porto da Olaria, São Francisco, São Pedro e Caimbé. A expansão oeste de 1980 a 1989 gerou Asa Branca (1982), Santa Tereza (1989) e o conjunto Caimbé."}
+];
+
+// ---- shared/boa-vista-saber.mjs ----
+// Boa Vista no aparelho: o Paulus responde perguntas sobre a cidade SEM IA, SEM REDE e SEM gastar cota, com o que o próprio app traz.
+//
+//   respostaDeBoaVista(pergunta, ctx)   -> { texto, fontes, avisos, via, ... } ou null (aí a pergunta segue o fluxo normal, que termina na IA)
+//   bvResumoDoQueSei(ctx)               -> { unidades, bairros, lugares, trechos, roteiros, fichasDoApp, ... } (o que foi aprendido; usado nos testes e no "o que você sabe")
+//   bvAprenderDoApp(extras)             -> normaliza o que o app anfitrião passou (pontos, bairros, ruas, fichas), para somar ao que já vem embutido
+//
+// ctx = { base, extras }
+//   base    lista de trechos da base de normas (a mesma de estado.base). Entram só os de Boa Vista: documentos da cidade, o diretório do Argo e
+//           qualquer trecho cujo título ou referência cite Boa Vista.
+//   extras  o que o app anfitrião passou em Paulus.init / perguntar: { pontos, lugares, bairros, ruas, fichas } (público; nunca dado de família). Soma-se ao embutido.
+//
+// De onde vem o que ele sabe (tudo já dentro do repositório): diretório de unidades (shared/diretorio-boa-vista.mjs e as fichas com telefone e horário da base),
+// contagem por bairro (mapa colaborativo), territórios (Conselho Tutelar, Distrito Policial, CAPS/UBS, equipe do CRAS), avenidas, pontes, rios, igarapés e
+// praças com os bairros por onde passam (shared/boa-vista-dados.mjs, gerado por scripts/gerar-boa-vista-saber.mjs), fatos das habilidades de Boa Vista e os
+// trechos da base sobre geografia, história, economia, transporte e o diagnóstico socioterritorial.
+//
+// Regra de ouro (a mesma de resposta-local.mjs): na dúvida devolve null e a pergunta segue para a IA. Nada aqui interpreta caso, dá parecer, completa
+// número que a fonte não traz nem escolhe endereço de residência. O texto sai da fonte, com a fonte citada e o aviso de que pode estar desatualizada.
+//
+// Os nomes têm prefixo bv/BV porque o arquivo do navegador junta todos os módulos num só escopo (scripts/build.mjs).
+
+
+
+
+
+
+
+
+
+
+
+
+const BV_AVISO_LOCAL = 'Resposta feita neste aparelho, sem IA e sem rede, com o que o Paulus traz sobre Boa Vista. Pode estar desatualizada ou incompleta: confirme antes de usar em atendimento.';
+const BV_MAX_PALAVRAS = 40;
+
+// ------------------------------------------------------------------ o que é pergunta de Boa Vista (e o que NÃO deve ser respondido aqui)
+
+const BV_RE_BOA_VISTA = /\b(?:boa vista|bv)\b/;
+// Lugares e coisas que só existem em Boa Vista: dispensam o "Boa Vista" na frase (a pergunta é da cidade do mesmo jeito).
+const BV_RE_MARCOS = /\b(?:ponte dos macuxis|orla taumanan|praia taumanan|praca das aguas|centro civico|plano em leque|cidade em leque|avenida (?:ville roy|villeroy|ene garcez|major williams|capitao ene garcez)|ville ?roy|ene garcez|complexo ayrton senna|parque anaua|palacio 9 de julho|forte sao joaquim|fazenda boa vista|rio cauame|emhur|semads|terminal do centro|roraima garden|mercado municipal romeu)\b/;
+// Outro município ou país: a pergunta não é só de Boa Vista (distância, comparação...); segue para o fluxo normal.
+const BV_RE_OUTRO_LUGAR = /\b(?:pacaraima|rorainopolis|bonfim|canta|caracarai|mucajai|alto alegre|amajari|iracema|normandia|uiramuta|caroebe|sao luiz|sao joao da baliza|manaus|belem|macapa|brasilia|venezuela|guiana|lethem|santa elena|georgetown|caracas|sao paulo|rio de janeiro)\b/;
+// Pedido de texto, de ação ou de cálculo: não é consulta; a IA (ou o módulo próprio) cuida.
+const BV_RE_TAREFA = /\b(?:escreva|redija|crie|elabore|monte|gere|gerar|traduza|resuma|resumir|corrija|revise|compare|compara|comparar|calcule|converta|desenhe|trace|tracar|rota|como chegar|melhor caminho|quanto tempo|distancia|ofício|oficio|relatorio|parecer|plano de)\b/;
+const BV_RE_PESSOAL = /\b(?:meu|minha|meus|minhas|nosso|nossa|nossos|nossas|dele|dela|deles|delas|moro|mora|moramos|resido|casa de|familia d[eao]|fulano|cicrano)\b/;
+
+// Locativo antes do nome do bairro: "no Pricumã", "do bairro Caimbé", "em 13 de Setembro". Sem ele, "união" e "estados" seriam palavra comum.
+const BV_LOCATIVO = '(?:bairros?|no|na|nos|nas|em|do|da|dos|das|ao|pelo|pela|de|entre|fica|ficam|perto d[oa]|proximo d[oa])\\s+(?:o\\s+|a\\s+)?(?:bairros?\\s+)?(?:do\\s+|da\\s+)?';
+const BV_SINONIMOS = {
+  'treze de setembro': '13 de setembro', 'trinta e um de marco': '31 de marco', 'sen helio campos': 'senador helio campos', 'santa teresa': 'santa tereza',
+  'nossa senhora aparecida': 'aparecida', 'n sra aparecida': 'aparecida', 'conjunto cruviana': 'cruviana', 'conj cruviana': 'cruviana', 'airton rocha': 'dr airton rocha',
+  'doutor airton rocha': 'dr airton rocha', 'silvio botelho': 'dr silvio botelho', 'doutor silvio botelho': 'dr silvio botelho', 'silvio leite': 'dr silvio leite',
+  'doutor silvio leite': 'dr silvio leite', 'bairro dos estados': 'estados', 'dos estados': 'estados', 'said salomao': 'salomao', 'jardim america': 'sitios de recreio jardim america',
+  'professora aracelis souto maior': 'aracelis souto maior', 'profa aracelis souto maior': 'aracelis souto maior', 'araceli': 'aracelis souto maior', 'aracelis': 'aracelis souto maior'
+};
+const BV_NOME_FIXO = { '13 de setembro': '13 de Setembro', '31 de marco': '31 de Março', 'estados': 'Bairro dos Estados', 'salomao': 'Said Salomão' };
+
+function bvChave(bruto) {
+  let n = normalizar(bruto);
+  if (!n || /^(?:cep\b|andar\b|antigo\b|zona rural|rural\b|comunidades?\b)/.test(n)) return '';
+  n = n.replace(/^bairro\s+(?:dos\s+)?/, '').replace(/^doutor\s+/, 'dr ').replace(/^doutora\s+/, 'dra ').replace(/^profa?\s+/, 'prof ').replace(/^conj\s+/, 'conjunto ');
+  return BV_SINONIMOS[n] || n;
+}
+const bvLimpo = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+const bvTitulo = (s) => bvLimpo(s).replace(/\b(?:de|da|do|das|dos|e)\b/gi, (m) => m.toLowerCase()).replace(/(^|\s)([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase());
+
+// ------------------------------------------------------------------ aprender: tudo o que o app traz, num índice só
+
+const BV_DOCS_DA_CIDADE = /^(?:boa-vista-|mapa-boa-vista|argo-enderecos-diretorio$|raps-boa-vista|diagnostico-socioterritorial-boa-vista)/;
+const BV_RE_ROTULO_FICHA = /(?:^|\.\s+)(Grupo|Endereço|Telefone|Horário|Serviços|Público|Sobre|Coordenada|Bairros e comunidades que atende|E-mail|Site)\s*:\s*/g;
+
+function bvTrechoEhDaCidade(t) {
+  if (!t || !t.texto) return false;
+  if (BV_DOCS_DA_CIDADE.test(String(t.doc || ''))) return true;
+  if (/^(?:diagnostico-socioterritorial|censo-suas)/.test(String(t.doc || ''))) return false;
+  return BV_RE_BOA_VISTA.test(normalizar((t.titulo || '') + ' ' + (t.referencia || '')));
+}
+
+// "CRAS Cristiana Vicente Nunes. Endereço: ... Telefone: ... Bairros e comunidades que atende: a, b." -> campos.
+function bvLerFicha(texto) {
+  const t = bvLimpo(texto);
+  const marcas = [];
+  let m;
+  BV_RE_ROTULO_FICHA.lastIndex = 0;
+  while ((m = BV_RE_ROTULO_FICHA.exec(t))) marcas.push({ campo: m[1], ini: m.index + (m[0].startsWith('.') ? 1 : 0), fim: m.index + m[0].length });
+  if (!marcas.length) return null;
+  const f = { nome: t.slice(0, marcas[0].ini).replace(/\.\s*$/, '').trim() };
+  marcas.forEach((k, i) => {
+    const v = t.slice(k.fim, i + 1 < marcas.length ? marcas[i + 1].ini : t.length).replace(/\.\s*$/, '').trim();
+    if (v) f[k.campo] = v;
+  });
+  if (!f.nome || !f['Endereço']) return null;
+  return f;
+}
+
+// "(no Argo: Justiça Eleitoral)" e "(TRE-RR)" viram apelidos; o nome fica sem parênteses.
+function bvNomesDaFicha(nomeBruto) {
+  const apelidos = [];
+  const nome = bvLimpo(nomeBruto.replace(/\(([^)]*)\)/g, (x, dentro) => { dentro.replace(/^no argo:\s*/i, '').split(/[;,]/).forEach((a) => { if (bvLimpo(a)) apelidos.push(bvLimpo(a)); }); return ' '; }));
+  return { nome: nome, apelidos: apelidos };
+}
+
+// Palavras que não distinguem uma unidade da outra.
+const BV_GENERICAS = new Set(('de da do das dos e a o as os em no na nos nas para por com sem sobre ' +
+  'unidade unidades servico servicos boa vista bv rr cras creas caps ubs ' +
+  'dr dra prof profa doutor doutora professor professora escola municipal estadual atendimento painel equipe tecnica ' +
+  'rua avenida av r').split(' '));
+const BV_ROMANOS = new Set(['i', 'ii', 'iii', 'iv', 'v']);
+
+// "Unidade Básica de Saúde Pricumã" e "UBS Pricumã" são a mesma coisa: os nomes por extenso viram a sigla, no nome da unidade e na pergunta.
+const BV_SIGLAS = [[/\bunidades? basicas? de saude\b/g, 'ubs'], [/\bcentros? de atencao psicossocial\b/g, 'caps'], [/\bcentros? de referencia especializados? de assistencia social\b/g, 'creas'],
+  [/\bcentros? de referencia de assistencia social\b/g, 'cras'], [/\bconselho tutelar territorio\b/g, 'conselho tutelar'], [/\bupas?\b/g, 'pronto atendimento'], [/\bcts?\b/g, 'conselho tutelar'],
+  [/\bconselho tutelar (1|i)\b/g, 'conselho tutelar i'], [/\bconselho tutelar (2|ii)\b/g, 'conselho tutelar ii'], [/\bconselho tutelar (3|iii)\b/g, 'conselho tutelar iii']];
+function bvSiglar(n) { let t = n; BV_SIGLAS.forEach((x) => { t = t.replace(x[0], x[1]); }); return t; }
+function bvPalavras(s) { return bvSiglar(normalizar(s)).split(' ').filter(Boolean); }
+
+function bvUnidadeDaFicha(f, trecho) {
+  const nn = bvNomesDaFicha(f.nome);
+  const todas = [nn.nome].concat(nn.apelidos);
+  const unidade = {
+    nome: nn.nome, apelidos: nn.apelidos, grupo: f.Grupo || '', endereco: f['Endereço'] || '', telefone: f.Telefone || '', horario: f['Horário'] || '',
+    servicos: f['Serviços'] || f['Público'] || '', sobre: f.Sobre || '', atende: f['Bairros e comunidades que atende'] || '', trecho: trecho, origem: 'ficha'
+  };
+  const m = /Coordenada:\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/.exec(trecho.texto || '');
+  if (m) { unidade.lat = Number(m[1]); unidade.lng = Number(m[2]); }
+  unidade.nomes = todas.map(bvPalavras);
+  return unidade;
+}
+
+const BV_CACHE = new WeakMap();
+
+// Constrói (uma vez por base) o índice de trechos de Boa Vista, as fichas de unidade e os roteiros.
+function bvIndiceDaBase(base) {
+  const chave = Array.isArray(base) ? base : BV_CACHE;
+  if (BV_CACHE.has(chave)) return BV_CACHE.get(chave);
+  const trechos = [];
+  const fichas = [];
+  for (const t of Array.isArray(base) ? base : []) {
+    if (!bvTrechoEhDaCidade(t)) continue;
+    trechos.push(t);
+    if (t.doc === 'argo-enderecos-diretorio') {
+      const f = bvLerFicha(t.texto);
+      if (f && /boa vista/i.test(f['Endereço'])) fichas.push(bvUnidadeDaFicha(f, t));
+    }
+  }
+  // Os roteiros viram trechos "de apoio" para entrar na mesma busca, citados pelo nome da habilidade.
+  const roteiros = BV_ROTEIROS.map((r) => ({ id: 'bv-roteiro:' + r.id, doc: 'bv-roteiro', titulo: r.nome, referencia: r.nome, texto: r.texto, tipo: 'apoio', ano: 2026,
+    norma: 'Roteiro do Paulus sobre Boa Vista (habilidade curada a partir da base de apoio; revisão pendente)' }));
+  const indice = criarIndice(trechos.concat(roteiros));
+  const r = { trechos: trechos, roteiros: roteiros, fichas: fichas, indice: indice };
+  BV_CACHE.set(chave, r);
+  return r;
+}
+
+// O que o app anfitrião passou. Aceita função ou lista, e é tolerante: item estranho é ignorado.
+function bvAprenderDoApp(extras) {
+  const e = extras || {};
+  const lista = (x) => { try { const v = typeof x === 'function' ? x() : x; return Array.isArray(v) ? v : []; } catch (err) { return []; } };
+  const unidades = [];
+  const vistos = new Set();
+  const somar = (u) => { const k = normalizar(u.nome); if (!k || vistos.has(k)) return; vistos.add(k); unidades.push(u); };
+  for (const p of lista(e.pontos)) {
+    if (!p || !p.nome) continue;
+    const apelidos = Array.isArray(p.apelidos) ? p.apelidos.map(bvLimpo).filter(Boolean) : [];
+    const lat = Number(p.lat), lng = Number(p.lng);
+    somar({ nome: bvLimpo(p.nome), apelidos: apelidos, grupo: bvLimpo(p.grupo), endereco: bvLimpo(p.endereco), telefone: '', horario: '', servicos: '', sobre: '', atende: '',
+      lat: Number.isFinite(lat) && lat ? lat : undefined, lng: Number.isFinite(lng) && lng ? lng : undefined, nomes: [p.nome].concat(apelidos).map(bvPalavras), origem: 'app' });
+  }
+  for (const f of lista(e.fichas)) {
+    const nome = bvLimpo(f && (f.nome || f.titulo));
+    if (!nome) continue;
+    somar({ nome: nome, apelidos: [], grupo: bvLimpo(f.grupo), endereco: bvLimpo(f.endereco), telefone: bvLimpo(f.telefones || f.telefone), horario: bvLimpo(f.horario),
+      servicos: bvLimpo(f.servicos || f.descricao || f.sobre).slice(0, 700), sobre: '', atende: '', nomes: [bvPalavras(nome)], origem: 'app' });
+  }
+  // Mapa de lugares que o app passou (OpenStreetMap ou o seu): nome, categoria, bairro, endereço e telefone, quando houver.
+  let mapaDoApp = { lugares: [], bairros: [] };
+  try { mapaDoApp = geoPrepararLugares(e.lugares); } catch (err) { mapaDoApp = { lugares: [], bairros: [] }; }
+  for (const l of mapaDoApp.lugares.slice(0, 4000)) {
+    somar({ nome: l.nome, apelidos: [], grupo: l.cat, endereco: l.endereco || (l.bairro ? 'bairro ' + l.bairro : ''), telefone: l.telefone, horario: '', servicos: '', sobre: '', atende: '',
+      lat: l.lat, lng: l.lng, nomes: [bvPalavras(l.nome)], origem: 'app' });
+  }
+  const bairros = [];
+  mapaDoApp.bairros.forEach((b) => { if (b && b.bairro) bairros.push(String(b.bairro)); });
+  mapaDoApp.lugares.forEach((l) => { if (l.bairro) bairros.push(l.bairro); });
+  for (const b of lista(e.bairros)) { const nome = typeof b === 'string' ? b : b && (b.bairro || b.nome); if (bvLimpo(nome)) bairros.push(bvLimpo(nome)); }
+  for (const r of lista(e.ruas)) { const nome = r && (r.bairro); if (bvLimpo(nome)) bairros.push(bvLimpo(nome)); }
+  return { unidades: unidades, bairros: bairros };
+}
+
+// Bairros conhecidos: contorno do mapa, mapa de lugares, diretório embutido e o que o app passou. chave -> nome de exibição.
+function bvBairrosConhecidos(extra) {
+  const mapa = new Map();
+  const somar = (nome) => { const k = bvChave(nome); if (k && k.length >= 3 && !mapa.has(k)) mapa.set(k, BV_NOME_FIXO[k] || bvTitulo(String(nome).replace(/^\s*bairro\s+/i, '').replace(/^Doutor\s/, 'Dr. ').replace(/^Doutora\s/, 'Dra. '))); };
+  MAPA_BAIRROS_GEO.bairros.forEach((b) => somar(b.n));
+  Object.keys(MAPA_BAIRROS.bairros || {}).forEach(somar);
+  DIRETORIO_BOA_VISTA.forEach((u) => u && u.bairro && somar(u.bairro));
+  (extra || []).forEach(somar);
+  return mapa;
+}
+
+// ------------------------------------------------------------------ achar o que a pergunta cita
+
+// Bairro citado na pergunta: o de nome mais longo, com locativo (ou com "boa vista" na frase, que dispensa o locativo). Devolve { chave, nome } | null.
+function bvBairroDaPergunta(n, conhecidos, comCidade) {
+  let melhor = null;
+  for (const [chave, nome] of conhecidos) {
+    if (chave.length < 4) continue;
+    const formas = [chave];
+    for (const [v, c] of Object.entries(BV_SINONIMOS)) if (c === chave) formas.push(v);
+    for (const f of formas) {
+      const corpo = f.replace(/ /g, '\\s+');
+      const re = new RegExp((comCidade ? '(?:^|\\b)' : '\\b' + BV_LOCATIVO) + corpo + '\\b(?!\\s+(?:pop|de\\s+referencia))');
+      if (re.test(n) && (!melhor || f.length > melhor.tam)) melhor = { tam: f.length, chave: chave, nome: nome };
+    }
+  }
+  return melhor;
+}
+
+// Unidade citada pelo nome (ou apelido): precisa casar uma palavra que DISTINGA (não "CRAS", "UBS", "rua") e cobrir ao menos metade do nome.
+// Nome de bairro sozinho não basta ("o que tem no Centro?" não é "CREAS Centro"): ou entra uma palavra que não é de bairro, ou o nome vem inteiro.
+function bvUnidadesDaPergunta(n, unidades, conhecidos) {
+  const q = new Set(bvSiglar(n).split(' '));
+  const deBairro = new Set();
+  (conhecidos ? Array.from(conhecidos.keys()) : []).forEach((k) => k.split(' ').forEach((w) => deBairro.add(w)));
+  const pontuadas = [];
+  const df = new Map();
+  unidades.forEach((u) => { const vistas = new Set(); u.nomes.forEach((pl) => pl.forEach((w) => vistas.add(w))); vistas.forEach((w) => df.set(w, (df.get(w) || 0) + 1)); });
+  for (const u of unidades) {
+    let melhor = null;
+    for (const palavras of u.nomes) {
+      const todas = palavras.filter((w) => w.length > 0 && !/^\d+$/.test(w) || /^\d{2,}$/.test(w));
+      const distintivas = todas.filter((w) => (!BV_GENERICAS.has(w) && w.length > 1) || (BV_ROMANOS.has(w)));
+      if (!distintivas.length) continue;
+      const casou = distintivas.filter((w) => q.has(w));
+      if (!casou.length) continue;
+      const cobertura = todas.filter((w) => q.has(w)).length / todas.length;
+      if (casou.every((w) => deBairro.has(w)) && cobertura < 0.99) continue;
+      const distCob = casou.length / distintivas.length;
+      // só romano ("II") não distingue: precisa de outra palavra do nome junto
+      if (casou.every((w) => BV_ROMANOS.has(w)) && todas.filter((w) => q.has(w)).length < 2) continue;
+      if (cobertura < 0.5 && distCob < 0.5 && !(casou.length && casou.every((w) => (df.get(w) || 0) <= 3 && !deBairro.has(w)))) continue;
+      const nota = cobertura + distCob * 0.5;
+      if (!melhor || nota > melhor.nota) melhor = { nota: nota, cobertura: cobertura };
+    }
+    if (melhor) pontuadas.push({ u: u, nota: melhor.nota });
+  }
+  if (!pontuadas.length) return [];
+  const topo = Math.max.apply(null, pontuadas.map((p) => p.nota));
+  return pontuadas.filter((p) => p.nota >= topo - 0.01).map((p) => p.u);
+}
+
+// Praça, avenida, ponte, rio, igarapé citados pelo nome.
+const BV_TIPO_LUGAR = [
+  ['ponte', /\bpontes?\b/], ['praça', /\bpracas?\b/], ['parque', /\bparques?\b|\borla\b/], ['rio', /\brios?\b/], ['igarapé', /\bigarapes?\b/],
+  ['lago', /\b(?:lagos?|lagoas?|acudes?)\b/], ['rodovia', /\b(?:rodovias?|br|estrada)\b/], ['via', /\b(?:avenidas?|av|ruas?|vias?)\b/]
+];
+const BV_VAZIAS_LUGAR = new Set('o a os as de da do das dos e em no na nos nas que qual quais onde fica ficam passa passam por pela pelo aqui ali ponte pontes praca pracas parque parques rio rios igarape igarapes lago lagos lagoa lagoas avenida avenidas rua ruas via vias rodovia rodovias br av boa vista bv bairro bairros tem ha existe existem cidade e um uma'.split(' '));
+
+function bvLugaresDaPergunta(n, lugares) {
+  const q = new Set(n.split(' '));
+  const tipoNaPergunta = BV_TIPO_LUGAR.some((t) => t[1].test(n));
+  const porNome = new Map();
+  for (const l of lugares) {
+    const chave = normalizar(l.n);
+    const distintivas = chave.split(' ').filter((w) => w.length > 1 && !BV_VAZIAS_LUGAR.has(w) && !/^\d+$/.test(w));
+    if (!distintivas.length) continue;
+    const casou = distintivas.filter((w) => q.has(w));
+    if (casou.length !== distintivas.length) continue;
+    // uma palavra só ("equador", "mecejana") não basta sem a palavra do tipo (avenida, rio, praça...) na pergunta
+    if (distintivas.length < 2 && !tipoNaPergunta) continue;
+    const g = porNome.get(chave) || { n: l.n, itens: [], tam: distintivas.length };
+    g.itens.push(l);
+    porNome.set(chave, g);
+  }
+  if (!porNome.size) return [];
+  const todos = Array.from(porNome.values());
+  const maior = Math.max.apply(null, todos.map((g) => g.tam));
+  return todos.filter((g) => g.tam === maior);
+}
+
+// ------------------------------------------------------------------ montar respostas
+
+const BV_FONTE_DIRETORIO = {
+  documento: 'Diretório de endereços do Argo SUAS',
+  norma: 'Diretório de equipamentos e serviços do app Argo SUAS, mantido pela equipe do Argo. Não é cadastro oficial: endereço, telefone e horário mudam',
+  ano: 2026, tipo: 'apoio'
+};
+const BV_FONTE_APP = { documento: 'Dados do app que está chamando o Paulus', norma: 'Diretório público passado pelo app anfitrião; confirme com a unidade', ano: 2026, tipo: 'apoio' };
+const BV_FONTE_MAPA_FISICO = {
+  documento: 'Mapa de Boa Vista: avenidas, pontes, rios e praças (OpenStreetMap)',
+  norma: 'OpenStreetMap, lido em ' + (BV_LUGARES_META.lido || '') + ' (© colaboradores do OpenStreetMap, ODbL). Mapa colaborativo: incompleto, só vias de 3 classes (rua de bairro não está); os bairros por onde passa foram calculados pelo Paulus com contorno simplificado',
+  ano: 2026, tipo: 'apoio'
+};
+const BV_FONTE_TERRITORIO = { documento: 'Territórios de Boa Vista no diretório do Argo SUAS', norma: 'Listas explícitas do Argo (Conselho Tutelar, Distrito Policial, CAPS/UBS, CRAS e CREAS). A gestão define o território: confirme com a unidade', ano: 2026, tipo: 'apoio' };
+
+function bvSaida(texto, fontes, extra) {
+  return Object.assign({ texto: texto, fontes: fontes, avisos: [BV_AVISO_LOCAL], via: 'boa-vista-local' }, extra || {});
+}
+
+const BV_RE_FONE = /\b(?:telefone|fone|contato|whatsapp|celular|ligar|numero)\b/;
+const BV_RE_HORARIO = /\b(?:horario|horarios|que horas|abre|fecha|aberto|atende ate)\b/;
+const BV_RE_ENDERECO = /\b(?:endereco|onde fica|onde ficam|onde e|onde esta|localizacao|local|fica em que rua|qual a rua)\b/;
+const BV_RE_SERVICOS = /\b(?:servicos?|o que faz|o que fazem|oferece|oferecem|atendimento|publico|para quem)\b/;
+const BV_RE_TERRITORIO = /\b(?:territorio|bairros? que (?:atende|cobre)|abrangencia|atende (?:quais|que) bairros|quais bairros)\b/;
+
+function bvFichaTexto(u, n) {
+  const quer = { fone: BV_RE_FONE.test(n), hor: BV_RE_HORARIO.test(n), end: BV_RE_ENDERECO.test(n), serv: BV_RE_SERVICOS.test(n), terr: BV_RE_TERRITORIO.test(n) };
+  const algum = quer.fone || quer.hor || quer.end || quer.serv || quer.terr;
+  const linhas = ['**' + u.nome + '**' + (u.grupo ? ' (' + u.grupo + ')' : '')];
+  if (!algum || quer.end || (algum && !quer.fone && !quer.hor && !quer.serv && !quer.terr)) linhas.push('- Endereço: ' + (u.endereco || 'não consta no diretório'));
+  if (!algum || quer.fone) linhas.push('- Telefone: ' + (u.telefone || 'não consta no diretório'));
+  if (!algum || quer.hor) linhas.push('- Horário: ' + (u.horario || 'não consta no diretório'));
+  if ((!algum || quer.serv) && (u.servicos || u.sobre)) linhas.push('- ' + (u.servicos ? 'Serviços/público: ' + u.servicos.slice(0, 420) : '') + (u.servicos && u.sobre ? ' ' : '') + (!u.servicos ? 'Sobre: ' + u.sobre.slice(0, 420) : ''));
+  if (quer.terr || (!algum && u.atende)) {
+    linhas.push(u.atende ? '- Bairros e comunidades que atende (lista do Argo): ' + u.atende : '- Território: o diretório não traz a lista de bairros desta unidade.');
+  }
+  if (Number.isFinite(u.lat) && Number.isFinite(u.lng) && (quer.end || !algum)) linhas.push('- Coordenada no diretório: ' + u.lat + ', ' + u.lng);
+  return linhas.join('\n');
+}
+
+function bvRespostaDeFicha(n, unidades, conhecidos) {
+  // só pergunta sobre a unidade em si (onde, telefone, horário, serviços, território); "quem gere o Cadastro Único?" é assunto de norma
+  if (!(BV_RE_FONE.test(n) || BV_RE_HORARIO.test(n) || BV_RE_ENDERECO.test(n) || BV_RE_SERVICOS.test(n) || BV_RE_TERRITORIO.test(n))) return null;
+  // A mesma unidade pode ter duas fichas (nome oficial e nome de uso): fica uma por endereço e telefone.
+  const vistos = new Set();
+  const achadas = bvUnidadesDaPergunta(n, unidades, conhecidos).filter((u) => { const k = normalizar(u.endereco).slice(0, 40) + '|' + normalizar(u.telefone); if (u.endereco && vistos.has(k)) return false; vistos.add(k); return true; });
+  if (!achadas.length || achadas.length > 4) return null;
+  const ficha = achadas.filter((u) => u.origem === 'ficha');
+  const doApp = achadas.filter((u) => u.origem === 'app');
+  const texto = achadas.map((u) => bvFichaTexto(u, n)).join('\n\n');
+  const fontes = [];
+  if (ficha.length) fontes.push(BV_FONTE_DIRETORIO);
+  if (doApp.length) fontes.push(BV_FONTE_APP);
+  return bvSaida(texto + '\n\nFonte: ' + (ficha.length ? 'diretório do Argo' : 'dados do app') + '; endereço, telefone e horário mudam, confirme com a unidade antes de encaminhar alguém.', fontes, { tipoBoaVista: 'unidade', unidades: achadas.map((u) => u.nome) });
+}
+
+// "Quais UBS/CRAS/... têm telefone?": a categoria sem nome de unidade. Só quando pede contato ou endereço e são poucas.
+const bvTxt = (u) => bvSiglar(normalizar(u.nome + ' ' + u.grupo));
+const BV_CATEGORIAS_FICHA = [
+  ['CRAS', /\bcras\b/, (u) => /\bcras\b/.test(bvTxt(u)) && !/equipe tecnica|painel/.test(bvTxt(u)) && /^cras/.test(normalizar(u.nome).replace(/^centro de referencia de assistencia social/, 'cras'))],
+  ['CREAS', /\bcreas\b/, (u) => /^creas\b/.test(bvSiglar(normalizar(u.nome)))],
+  ['CAPS', /\bcaps\b/, (u) => /^caps\b/.test(bvSiglar(normalizar(u.nome)))],
+  ['UBS', /\bubs\b|\bunidades? basicas?\b/, (u) => /^ubs\b/.test(bvSiglar(normalizar(u.nome)))],
+  ['Conselho Tutelar', /\bconselhos? tutelar(?:es)?\b|\bcts?\b/, (u) => /^conselho tutelar\b/.test(bvSiglar(normalizar(u.nome)))],
+  ['hospital', /\bhospita(?:l|is)\b/, (u) => /hospital/.test(bvTxt(u))],
+  ['delegacia', /\bdelegacias?\b/, (u) => /delegacia/.test(bvTxt(u))],
+  ['abrigo', /\babrigos?\b/, (u) => /abrigo/.test(bvTxt(u))],
+  ['instituição de ensino superior', /\b(?:faculdades?|universidades?|ensino superior)\b/, (u) => /ensino superior/.test(normalizar(u.grupo))],
+  ['unidade do Corpo de Bombeiros', /\bbombeiros?\b/, (u) => /bombeiros/.test(bvTxt(u))],
+  ['Restaurante Cidadão', /\brestaurantes? cidadao\b/, (u) => /restaurante cidad/.test(bvTxt(u))]
+];
+function bvRespostaDeCategoriaComContato(n, unidades) {
+  if (!(BV_RE_FONE.test(n) || BV_RE_HORARIO.test(n) || BV_RE_ENDERECO.test(n))) return null;
+  const nn = bvSiglar(n);
+  const cat = BV_CATEGORIAS_FICHA.find((c) => c[1].test(n) || c[1].test(nn));
+  if (!cat) return null;
+  const vistos = new Set();
+  const lista = unidades.filter((u) => u.origem === 'ficha' && cat[2](u)).filter((u) => { const k = normalizar(u.endereco).slice(0, 40) + '|' + normalizar(u.telefone); if (vistos.has(k)) return false; vistos.add(k); return true; });
+  if (!lista.length || lista.length > 25) return null;
+  const compacto = lista.length > 6;
+  const quer = { fone: BV_RE_FONE.test(n), hor: BV_RE_HORARIO.test(n) };
+  const linha = (u) => '- **' + u.nome + '**' + (u.endereco && !quer.fone && !quer.hor ? ' — ' + u.endereco : '') + (quer.fone || !quer.hor ? (u.telefone ? ' — ' + u.telefone : '') : '') + (quer.hor ? ' — ' + (u.horario || 'horário não consta') : '') + (quer.fone && u.endereco ? ' — ' + u.endereco : '');
+  const texto = 'Em Boa Vista, no diretório do Argo — ' + cat[0] + ' (' + lista.length + '):\n\n' + (compacto ? lista.map(linha).join('\n') : lista.map((u) => bvFichaTexto(u, n)).join('\n\n'));
+  return bvSaida(texto + '\n\nFonte: diretório do Argo; endereço, telefone e horário mudam, confirme com a unidade antes de encaminhar alguém.', [BV_FONTE_DIRETORIO], { tipoBoaVista: 'categoria', unidades: lista.map((u) => u.nome) });
+}
+
+// ------------------------------------------------------------------ lugares físicos
+
+const BV_ROTULO_TIPO = { ponte: 'ponte', praça: 'praça', parque: 'parque', rio: 'rio', igarapé: 'igarapé', lago: 'lago ou lagoa', rodovia: 'rodovia', via: 'via' };
+const BV_PLURAL_TIPO = { ponte: 'pontes', praça: 'praças', parque: 'parques', rio: 'rios', igarapé: 'igarapés', lago: 'lagos e lagoas', rodovia: 'rodovias', via: 'avenidas e ruas principais' };
+const BV_RE_EM_QUE_BAIRRO = /\b(?:em que bairro|qual bairro|que bairro|bairros?|onde (?:fica|ficam)|por onde passa|passa por|localizacao|onde e)\b/;
+
+// Frases de Boa Vista (trechos da base e roteiros) que citam o nome: complemento do que o mapa colaborativo traz.
+function bvFrasesQueCitam(nome, trechos, max) {
+  const chave = normalizar(nome).split(' ').filter((w) => w.length > 2 && !BV_VAZIAS_LUGAR.has(w));
+  if (!chave.length) return [];
+  const saida = [];
+  for (const t of trechos) {
+    if (t.doc === 'argo-enderecos-diretorio' || t.doc === 'mapa-boa-vista-osm') continue;
+    for (const f of String(t.texto).split(/(?<=[a-zçãõáéíóú0-9%)²"])\.\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ"(0-9])/)) {
+      const nf = normalizar(f);
+      if (f.length > 40 && f.length < 420 && chave.every((w) => nf.indexOf(w) !== -1)) saida.push({ frase: bvLimpo(f), trecho: t });
+      if (saida.length >= max) return saida;
+    }
+  }
+  return saida;
+}
+
+function bvRespostaDeLugar(n, ix, conhecidos) {
+  // "quais igarapés passam pelo Mecejana?": pergunta de lista por bairro vem antes do nome (há igarapé e praça com nome de bairro)
+  const quisLista = /\b(?:quais|liste|lista|principais)\b/.test(n) && BV_TIPO_LUGAR.some((t) => t[1].test(n)) && !!bvBairroDaPergunta(n, conhecidos, BV_RE_BOA_VISTA.test(n));
+  const achados = quisLista ? [] : bvLugaresDaPergunta(n, BV_LUGARES);
+  if (achados.length && achados.length <= 3) {
+    const blocos = [];
+    const fontes = [BV_FONTE_MAPA_FISICO];
+    const trechosUsados = [];
+    for (const g of achados) {
+      // o mesmo nome pode ser rio e lago, ou ponte e via: junta os bairros
+      const bairros = [];
+      g.itens.forEach((l) => (l.b || []).forEach((b) => { if (!bairros.includes(b)) bairros.push(b); }));
+      const tipos = Array.from(new Set(g.itens.map((l) => BV_ROTULO_TIPO[l.t] || l.t)));
+      const comPonte = g.itens.some((l) => l.p);
+      let t = '**' + g.n + '** (' + tipos.join(' / ') + (g.itens[0].c ? ', via ' + g.itens[0].c : '') + (comPonte ? '; tem ponte ou viaduto no trecho mapeado' : '') + ')';
+      t += bairros.length ? '\n- No mapa colaborativo, ' + (/^(?:via|rodovia|ponte)$/.test(g.itens[0].t) && !(g.itens.length === 1 && g.itens[0].t === 'praça') ? 'o trecho mapeado passa por' : 'fica em') + ': ' + bairros.join(', ') + '.'
+        : '\n- No mapa colaborativo aparece, mas o Paulus não calculou o bairro.';
+      const comp = bvFrasesQueCitam(g.n, ix.trechos.concat(ix.roteiros), 2);
+      if (comp.length) {
+        t += '\n- O que a base de Boa Vista diz:\n' + comp.map((c) => '  - ' + c.frase + (c.trecho.doc === 'bv-roteiro' ? ' (roteiro do Paulus)' : ' (' + (c.trecho.titulo || c.trecho.doc) + ')')).join('\n');
+        comp.forEach((c) => trechosUsados.push(c.trecho));
+      }
+      blocos.push(t);
+    }
+    const vistos = new Set();
+    trechosUsados.forEach((t) => { if (!vistos.has(t)) { vistos.add(t); fontes.push(fonteDe(t)); } });
+    return bvSaida(blocos.join('\n\n') + '\n\nO mapa é colaborativo e a lista de vias é parcial (só avenidas e ruas de 3 classes): se o nome não aparece, não quer dizer que não existe.', fontes, { tipoBoaVista: 'lugar' });
+  }
+  // "quais pontes tem em Boa Vista?", "praças do bairro X?", "igarapés que passam pelo Mecejana"
+  const tipo = BV_TIPO_LUGAR.find((c) => c[1].test(n));
+  if (!tipo || !/\b(?:quais|liste|lista|tem|ha|existem?|principais|nomes?)\b/.test(n)) return null;
+  const bairro = bvBairroDaPergunta(n, conhecidos, BV_RE_BOA_VISTA.test(n));
+  if (!bairro && !BV_RE_BOA_VISTA.test(n)) return null;
+  let itens = BV_LUGARES.filter((l) => l.t === tipo[0] || (tipo[0] === 'via' && l.t === 'rodovia' && /rodovia/.test(n)));
+  if (bairro) itens = itens.filter((l) => (l.b || []).some((b) => bvChave(b) === bairro.chave));
+  const nomes = Array.from(new Set(itens.map((l) => l.n)));
+  // "pontes": além das que têm nome de ponte, as avenidas com ponte ou viaduto no trecho
+  const comPonte = tipo[0] === 'ponte' ? Array.from(new Set(BV_LUGARES.filter((l) => l.p && (!bairro || (l.b || []).some((b) => bvChave(b) === bairro.chave))).map((l) => l.n))) : [];
+  if (!nomes.length && comPonte.length) return bvSaida('No mapa colaborativo de Boa Vista (OpenStreetMap), ' + (bairro ? 'no bairro **' + bairro.nome + '**' : 'na cidade') + ', não há ponte com nome de ponte, mas estas vias têm ponte ou viaduto no trecho mapeado:\n' + comPonte.map((x) => '- ' + x).join('\n') + '\n\nO mapa é colaborativo e a lista é parcial.', [BV_FONTE_MAPA_FISICO], { tipoBoaVista: 'lugares' });
+  if (!nomes.length) return bairro ? bvSaida('No mapa colaborativo (OpenStreetMap) não há ' + BV_PLURAL_TIPO[tipo[0]] + ' com nome no bairro **' + bairro.nome + '**. O mapa é incompleto: não quer dizer que não existam.', [BV_FONTE_MAPA_FISICO], { tipoBoaVista: 'lugares' }) : null;
+  if (nomes.length > 30) return null;
+  return bvSaida('No mapa colaborativo de Boa Vista (OpenStreetMap), ' + (bairro ? 'no bairro **' + bairro.nome + '**' : 'na cidade') + ', ' + BV_PLURAL_TIPO[tipo[0]] + ' com nome (' + nomes.length + '):\n' +
+    nomes.map((x) => '- ' + x).join('\n') + (comPonte.length ? '\n\nVias com ponte ou viaduto no trecho mapeado:\n' + comPonte.map((x) => '- ' + x).join('\n') : '') + '\n\nO mapa é colaborativo e a lista é parcial; para a lista oficial, a Prefeitura.', [BV_FONTE_MAPA_FISICO], { tipoBoaVista: 'lugares' });
+}
+
+// ------------------------------------------------------------------ perfil do bairro e territórios
+
+const BV_RE_PERFIL = /\b(?:o que tem|o que ha|o que existe|me fale|fale|conte|perfil|panorama|resumo|como e|equipamentos|servicos|onde fica|sobre o bairro)\b/;
+
+function bvTerritoriosDoBairro(chave) {
+  const iguais = (lista) => (lista || []).some((b) => bvChave(b) === chave);
+  const linhas = [];
+  const ct = territoriosCT.find((c) => iguais(c.bairros));
+  if (ct) linhas.push('- Conselho Tutelar ' + ct.id + ': ' + ct.address + (ct.phone ? ' (' + ct.phone + ')' : ''));
+  const dp = distritosPoliciais.find((d) => iguais(d.bairros));
+  if (dp) linhas.push('- Distrito Policial ' + dp.id + ': ' + dp.address);
+  const macro = Object.entries(territoriosSaudeMental.macroareas || {}).find(([, lista]) => iguais(lista));
+  if (macro) linhas.push('- Macroárea de saúde mental ' + macro[0] + ' (referência de CAPS e UBS com psicólogo no Argo).');
+  return linhas;
+}
+
+let bvTrechosDaZona = [];
+function bvRespostaDoBairro(n, conhecidos, unidades, comCidade, trechos) {
+  bvTrechosDaZona = trechos || [];
+  const b = bvBairroDaPergunta(n, conhecidos, comCidade);
+  if (!b) return null;
+  if (/\b(?:zona|zonas|regiao|regioes)\b/.test(n)) {
+    const fr = bvFrasesQueCitam(b.nome, bvTrechosDaZona, 3).filter((c) => /\bzona|regi[ãa]o|regi[õo]es/i.test(c.frase) && !(b.chave === 'centro' && /centro (?:de|da|do|dos)\b/i.test(c.frase)));
+    if (!fr.length) return bvSaida('Não encontrei, na base de Boa Vista do Paulus, em que zona ou região fica o bairro **' + b.nome + '**. A divisão por zona é antiga (Plano Diretor de 1991, tabela do Censo 2000) e não cobre os bairros novos; confirme no mapa e no Plano Diretor da Prefeitura.', [BV_FONTE_MAPA_FISICO], { tipoBoaVista: 'lacuna', bairro: b.nome });
+    return bvSaida('Sobre **' + b.nome + '**, a base de Boa Vista diz:\n' + fr.map((c) => '- ' + c.frase).join('\n') + '\n\nA divisão por zona é antiga e incompleta; confirme no Plano Diretor da Prefeitura.', fr.map((c) => fonteDe(c.trecho)), { tipoBoaVista: 'zona', bairro: b.nome });
+  }
+  const quer = BV_RE_PERFIL.test(n) || /\bo que tem\b/.test(n);
+  // "onde fica o aeroporto?" é o aeroporto, não o bairro: nome de bairro que também é lugar comum só vale com a palavra "bairro"
+  if (quer && /^(?:aeroporto|uniao|estados|liberdade|centro|operario)$/.test(b.chave) && !/\bbairro\b/.test(n) && !/\b(?:o que tem|o que ha|perfil|panorama|resumo|equipamentos)\b/.test(n)) return null;
+  const atendem = unidades.filter((u) => u.atende && /^(?:CRAS|CREAS)\b/.test(u.nome) && u.atende.split(/,\s*/).some((x) => bvChave(x) === b.chave));
+  const perguntaCras = /\b(?:cras|creas)\b/.test(n) && /\b(?:atende|atendem|referencia|qual|quais|territorio|cobre)\b/.test(n);
+  if (!quer && !perguntaCras) return null;
+  const partes = [];
+  const fontes = [];
+  if (atendem.length) {
+    partes.push('- Unidades do SUAS que listam o bairro no território (lista do Argo): ' + atendem.map((u) => u.nome + (u.telefone ? ' (' + u.telefone + ')' : '')).join('; ') + '.');
+    fontes.push(BV_FONTE_DIRETORIO);
+  } else if (perguntaCras) {
+    partes.push('- O diretório do Argo não lista **' + b.nome + '** entre os bairros de nenhum CRAS ou CREAS; o território é definido pela gestão, confirme na SEMADS.');
+  }
+  if (quer) {
+    const perfil = respostaDeContagem('quantos equipamentos tem no bairro ' + b.nome + '?');
+    if (perfil && /\*\*/.test(perfil.texto)) {
+      partes.push(perfil.texto.replace(/\n(?:O mapa é colaborativo|Fonte: diretório)[\s\S]*$/, '').replace(/^No bairro \*\*[^*]+\*\*:\n/, ''));
+      (perfil.fontes || []).forEach((f) => fontes.push(f));
+    }
+    const terr = bvTerritoriosDoBairro(b.chave);
+    if (terr.length) { partes.push('Territórios que listam o bairro (diretório do Argo):\n' + terr.join('\n')); fontes.push(BV_FONTE_TERRITORIO); }
+    const lug = BV_LUGARES.filter((l) => (l.b || []).some((x) => bvChave(x) === b.chave) && /^(?:praça|parque|igarapé|rio|ponte)$/.test(l.t));
+    if (lug.length) {
+      const nomes = Array.from(new Set(lug.map((l) => l.n))).slice(0, 10);
+      partes.push('- Praças, parques, ponte e águas com nome no mapa: ' + nomes.join('; ') + (lug.length > nomes.length ? '; e mais' : '') + '.');
+      fontes.push(BV_FONTE_MAPA_FISICO);
+    }
+  }
+  if (!partes.length) return null;
+  const vistos = new Set();
+  const fontesUnicas = fontes.filter((f) => { const k = f.documento; if (vistos.has(k)) return false; vistos.add(k); return true; });
+  return bvSaida('No bairro **' + b.nome + '**:\n' + partes.join('\n') + '\n\nDiretório e mapa são colaborativos e incompletos; endereço e território mudam, confirme com a unidade e com a gestão.', fontesUnicas, { tipoBoaVista: 'bairro', bairro: b.nome });
+}
+
+// Número por bairro que o app não tem (população, renda, beneficiários): diz que não consta, em vez de a IA chutar.
+const BV_RE_DADO_POR_BAIRRO = /\b(?:populacao|habitantes|moradores|renda|beneficiarios|familias|alunos|matriculas|desemprego|salario|pib|idh|densidade|violencia|homicidios|crimes)\b/;
+function bvRespostaDeLacuna(n, conhecidos, comCidade) {
+  const b = bvBairroDaPergunta(n, conhecidos, comCidade);
+  if (!b || !BV_RE_DADO_POR_BAIRRO.test(n)) return null;
+  return bvSaida('Não tenho esse número por bairro (**' + b.nome + '**): o que o Paulus traz de Boa Vista por bairro é o que existe de equipamento e serviço (diretório do Argo e mapa colaborativo), não população, renda nem beneficiários. A população só aparece para a cidade toda e por zona em 2000 (dado antigo). Para o bairro, consulte o IBGE (Censo 2022, setores censitários) ou a vigilância socioassistencial da SEMADS.',
+    [BV_FONTE_DIRETORIO], { tipoBoaVista: 'lacuna', bairro: b.nome });
+}
+
+// ------------------------------------------------------------------ extração e panorama
+
+const BV_RE_ABERTA = /^(?:me )?(?:fale|conte|explique|resuma|fala|conta|diga)\b|\b(?:o que (?:e|foi|sao)|como (?:e|era|foi|surgiu)|sobre)\b/;
+
+function bvRespostaPorExtracao(pergunta, n, ix) {
+  let achados = [];
+  try { achados = buscarFontes(ix.indice, pergunta, { k: 6 }); } catch (e) { achados = []; }
+  achados = achados.filter((a) => a && a.trecho && a.trecho.doc !== 'argo-enderecos-diretorio' && a.trecho.doc !== 'mapa-boa-vista-osm');
+  if (!achados.length) return null;
+  let ext = null;
+  try { ext = responderPorExtracao(pergunta.replace(/\b(?:boa vista|bv)\b/gi, ' ').trim() || pergunta, achados); } catch (e) { ext = null; }
+  const fontesDe = (lista) => lista.map((a) => (a.trecho.doc === 'bv-roteiro' ? { documento: 'Roteiro do Paulus: ' + a.trecho.titulo, norma: a.trecho.norma, ano: a.trecho.ano, tipo: 'apoio' } : fonteDe(a.trecho, a)));
+  if (ext) {
+    const usados = ext.fontes.map((i) => achados[i]);
+    return bvSaida(ext.texto.replace(/^O que a base de normas diz sobre isso/, 'O que a base de Boa Vista diz sobre isso'), fontesDe(usados), { tipoBoaVista: 'extracao', extrativa: true, frases: ext.frases });
+  }
+  // Pergunta aberta ("me fale da história de Boa Vista"): os trechos de aderência alta, copiados, com a fonte. Nunca trecho fraco.
+  const altos = achados.filter((a) => a.aderencia === 'alta').slice(0, 2);
+  if (!altos.length) return null;
+  // pergunta fechada ("fica ao norte do equador?") só vale com um trecho de documento da cidade; a aberta ("me fale de...") aceita também o roteiro
+  if (!BV_RE_ABERTA.test(n) && altos[0].trecho.doc === 'bv-roteiro') return null;
+  const corte = (s) => { const t = bvLimpo(s); if (t.length <= 650) return t; const c = t.slice(0, 650); const fim = Math.max(c.lastIndexOf('. '), c.lastIndexOf('; ')); return (fim > 300 ? c.slice(0, fim + 1) : c.replace(/\s+\S*$/, '')) + ' [...]'; };
+  const blocos = altos.map((a, i) => (altos.length > 1 ? (i + 1) + ') ' : '') + '**' + [a.trecho.titulo, a.trecho.referencia].filter((x, k, l) => x && l.indexOf(x) === k).join(' — ') + '**\n' + corte(a.trecho.texto));
+  return bvSaida(blocos.join('\n\n'), fontesDe(altos), { tipoBoaVista: 'trechos' });
+}
+
+const BV_RE_O_QUE_SEI = /\bo que (?:voce|vc|o paulus|paulus|tu) (?:sabe|conhece|tem|aprendeu)\b.*\b(?:boa vista|bv|cidade)\b|\b(?:boa vista|cidade)\b.*\bo que (?:voce|vc|o paulus|tu) (?:sabe|conhece)\b|\bpergunt(?:ar|o) sobre boa vista\b|\bo que (?:posso|da para) perguntar sobre boa vista\b/;
+
+function bvResumoDoQueSei(ctx) {
+  const c = ctx || {};
+  const ix = bvIndiceDaBase(c.base);
+  const app = bvAprenderDoApp(c.extras);
+  const conhecidos = bvBairrosConhecidos(app.bairros);
+  const docs = {};
+  ix.trechos.forEach((t) => { docs[t.doc] = (docs[t.doc] || 0) + 1; });
+  const tipos = {};
+  BV_LUGARES.forEach((l) => { tipos[l.t] = (tipos[l.t] || 0) + 1; });
+  return { unidades: ix.fichas.length, unidadesDoApp: app.unidades.length, diretorioEmbutido: DIRETORIO_BOA_VISTA.length, bairros: conhecidos.size, lugares: BV_LUGARES.length, tiposDeLugar: tipos,
+    trechos: ix.trechos.length, roteiros: ix.roteiros.length, documentos: docs, lugaresDoMapa: MAPA_BAIRROS.total || 0, territorios: { conselhosTutelares: territoriosCT.length, distritosPoliciais: distritosPoliciais.length, macroareasSaudeMental: Object.keys(territoriosSaudeMental.macroareas || {}).length } };
+}
+
+function bvRespostaDoQueSei(ctx) {
+  const r = bvResumoDoQueSei(ctx);
+  const t = 'Sobre Boa Vista eu respondo aqui no aparelho, sem IA e sem rede, com o que o app traz:\n' +
+    '- **Unidades e serviços** (' + r.unidades + ' fichas com endereço, telefone, horário e serviços, além de ' + r.diretorioEmbutido + ' no diretório embutido): CRAS, CREAS, CAPS, UBS, escolas, hospitais, conselhos, delegacias, abrigos, órgãos de justiça e outros. Ex.: "telefone do CRAS Cristiana", "onde fica a UBS Pricumã?".\n' +
+    '- **Bairros** (' + r.bairros + '): quantos equipamentos há, o que tem em cada um, qual Conselho Tutelar, Distrito Policial, CAPS/UBS e CRAS listam o bairro. Ex.: "o que tem no bairro Caimbé?".\n' +
+    '- **Lugares da cidade** (' + r.lugares + ' no mapa): avenidas, pontes, rios, igarapés, lagoas e praças, com os bairros por onde passam. Ex.: "por onde passa a Avenida Ville Roy?", "quais praças tem no Centro?".\n' +
+    '- **A cidade em si** (' + r.trechos + ' trechos da base e ' + r.roteiros + ' roteiros): geografia e plano em leque, história, população, economia, transporte, zona rural e o diagnóstico socioterritorial. Ex.: "quando Boa Vista foi fundada?", "como é o plano em leque?".\n' +
+    '- **Contagens**: "quantas escolas tem no Centro?", "qual bairro tem mais UBS?".\n' +
+    'O que não sei por bairro: população, renda e beneficiários. Quando a base não tem a resposta, a pergunta segue para a IA.';
+  return bvSaida(t, [BV_FONTE_DIRETORIO, BV_FONTE_MAPA_FISICO], { tipoBoaVista: 'panorama' });
+}
+
+// ------------------------------------------------------------------ a função principal
+
+// Devolve { texto, fontes, avisos, via, tipoBoaVista } ou null.
+function respostaDeBoaVista(pergunta, ctx) {
+  const c = ctx || {};
+  const bruto = String(pergunta == null ? '' : pergunta);
+  const n = normalizar(bruto);
+  if (!n || n.split(' ').length > BV_MAX_PALAVRAS || n.split(' ').length < 2) return null;
+  if (RE_TEMA_SENSIVEL.test(n) || RE_PEDE_MAIS.test(n) || BV_RE_PESSOAL.test(n) || BV_RE_TAREFA.test(n)) return null;
+  const comCidade = BV_RE_BOA_VISTA.test(n) || BV_RE_MARCOS.test(n);
+  if (BV_RE_OUTRO_LUGAR.test(n)) return null;
+
+  if (BV_RE_O_QUE_SEI.test(n)) return bvRespostaDoQueSei(c);
+
+  const ix = bvIndiceDaBase(c.base);
+  const app = bvAprenderDoApp(c.extras);
+  const unidades = ix.fichas.concat(app.unidades);
+  const conhecidos = bvBairrosConhecidos(app.bairros);
+
+  // 2) unidade pelo nome (telefone, horário, endereço, serviços, território), com a ficha completa
+  const ficha = bvRespostaDeFicha(n, unidades, conhecidos) || bvRespostaDeCategoriaComContato(n, unidades);
+  if (ficha) return ficha;
+  // 1) fato exato da cidade (população, PIB, fundação...): a seção certa da base
+  const falaDeServico = /\b(?:cadunico|cadastro unico|bolsa familia|cras|creas|caps|ubs|escolas?|hospita\w+|delegacia\w*|conselhos?|abrigos?)\b/.test(n) && !/\b(?:habitantes|populacao|pib|fundad\w+|prefeito)\b/.test(n);
+  if (comCidade && !falaDeServico && Array.isArray(c.base) && c.base.length) {
+    const d = respostaDeFatoBoaVista(bruto, c.base);
+    if (d) return bvSaida(d.texto, d.escolhidos.map((a) => fonteDe(a.trecho, a)), { tipoBoaVista: 'fato' });
+  }
+  // 3) número por bairro que não existe aqui
+  const lacuna = bvRespostaDeLacuna(n, conhecidos, comCidade);
+  if (lacuna) return lacuna;
+  // 3b) perfil do bairro e "qual CRAS lista o bairro": antes da contagem, que não sabe o território
+  const bairroAntes = bvRespostaDoBairro(n, conhecidos, unidades, comCidade, ix.trechos.concat(ix.roteiros));
+  if (bairroAntes) return bairroAntes;
+  // 4) contagem e "tem X no bairro Y" (o que já existia, agora também antes da IA)
+  const dentro = comCidade || !!bvBairroDaPergunta(n, conhecidos, false);
+  if (dentro) {
+    const cont = respostaDeContagem(bruto);
+    if (cont) return bvSaida(cont.texto, cont.fontes || [], { tipoBoaVista: 'contagem' });
+    const un = respostaDeUnidade(bruto);
+    if (un) return bvSaida(un.texto, un.fontes || [], { tipoBoaVista: 'unidade-categoria' });
+  }
+  // 5) avenida, ponte, praça, rio, igarapé
+  const lug = bvRespostaDeLugar(n, ix, conhecidos);
+  if (lug) return lug;
+  // 7) a cidade em si: frases da base de Boa Vista (só com a cidade na pergunta)
+  if (comCidade) return bvRespostaPorExtracao(bruto, n, ix);
+  return null;
 }
 
 // ---- shared/rota.mjs ----
@@ -41648,6 +43730,10 @@ function respostaDeMiniApp(texto) {
 
 
 
+
+
+
+
 const AVISO_PESSOAL = 'Para proteger as famílias, não consigo analisar mensagens com nome, documento, telefone ou endereço residencial. Reescreva a pergunta sem identificar ninguém.';
 
 // Igual ao limite do Worker (worker/prompt.mjs). Antes eram 5 aqui, e o Argo mandava até 10 (lista de bairros, "liste todos").
@@ -41675,12 +43761,14 @@ const PADRAO = {
   memoria: true,           // aprende com o uso, só no aparelho (veja client/memoria.mjs); false = desligada
   aoNegar: null,           // chamada quando o Worker responde 401 (sessão vencida ou sem login): o app volta à tela de login
   token: null,             // sessão do login (texto ou função que devolve o texto); vai no cabeçalho Authorization
+  boaVistaLocal: true,     // perguntas sobre Boa Vista (unidades, bairros, lugares, a cidade) respondidas no aparelho, ANTES da IA (shared/boa-vista-saber.mjs); false = tudo vai para a IA como antes
   pseudonimizar: true,     // nome e CPF digitados são lidos no aparelho e trocados por marcadores antes de ir à IA (shared/pseudonimo.mjs); false = volta a bloquear
   perfil: ''               // id opaco da conta no app (nunca e-mail/nome): memórias separadas por pessoa no mesmo navegador
 };
 
 let cfg = Object.assign({}, PADRAO);
 const estado = {
+  ultimoBV: '',     // última pergunta respondida pelo módulo de Boa Vista (para "e o horário?")
   ultimosPdf: [],   // PDFs/Word da última conversa com anexo: só na memória do aparelho, para "agora numere as páginas" sem anexar de novo
   base: [],
   indice: null,
@@ -42169,6 +44257,33 @@ function tratarNavegacaoNatural(t, prefixoId) {
   const dito = a.executar();
   estado.mem.aprenderAcao(a.id);
   return { tipo: 'acao', acao: a.id, texto: typeof dito === 'string' && dito ? dito : 'Abri: ' + a.titulo + '.', executada: true, entendidoComo: r.motivo };
+}
+
+// Guia do app: o texto vem de shared/guia-app.mjs; as ações de aba que o app registrou viram botões "Abrir ..." (quem toca é a pessoa).
+function tratarGuiaDoApp(t) {
+  let g = null;
+  try { g = respostaDoGuia(t, estado.acoes, { semIA: !iaLigada() }); } catch (e) { g = null; }
+  if (!g) return null;
+  const botoes = (g.abrir || []).map(function (id) {
+    const a = estado.acoes.filter(function (x) { return x.id === id; })[0];
+    return a ? { id: a.id, rotulo: 'Abrir ' + a.titulo, confirmar: a.confirmar, executar: a.executar } : null;
+  }).filter(Boolean);
+  return { tipo: 'guia', texto: g.texto, fontes: [], avisos: [], local: true, sugestoes: g.sugestoes || [], acoes: botoes, painel: g.painel || '' };
+}
+
+// Guia de Relatórios locais: o chat explica cada etapa (passo a passo, limites, arquivo gerado, privacidade) e abre a aba pelo botão; o texto vem de
+// shared/relatorios-guia.mjs, no aparelho, sem IA e sem rede. Os arquivos continuam sendo escolhidos na janela de Relatórios locais, nunca no chat.
+function tratarGuiaRelatorios(t) {
+  let g = null;
+  const ult = estado.relUltima && Date.now() - estado.relUltima.quando < 15 * 60 * 1000 ? { etapa: estado.relUltima.etapa } : null;
+  try { g = respostaRelatorios(t, estado.acoes, ult); } catch (e) { g = null; }
+  if (!g) return null;
+  estado.relUltima = g.etapa ? { etapa: g.etapa, quando: Date.now() } : null;
+  const botoes = (g.abrir || []).map(function (id) {
+    const a = estado.acoes.filter(function (x) { return x.id === id; })[0];
+    return a ? { id: a.id, rotulo: 'Abrir ' + a.titulo, confirmar: a.confirmar, executar: a.executar } : null;
+  }).filter(Boolean);
+  return { tipo: 'guia', texto: g.texto, fontes: [], avisos: [], local: true, sugestoes: g.sugestoes || [], acoes: botoes, painel: 'painel-relatorios' };
 }
 
 function tratarAcao(resto, fechando) {
@@ -43341,7 +45456,7 @@ async function perguntar(texto, opcoes) {
   if (anexoQr && r && typeof r === 'object' && r.tipo !== 'bloqueio' && r.tipo !== 'crise') { r.qrs = anexoQr.qrs; r.avisos = (r.avisos || []).concat(anexoQr.avisos); }
   if (r && typeof r === 'object' && r.pergunta) {
     if (r.tipo === 'ia' && !r.deMemoria) { if (estado.pendentes.length) removerPendente(r.pergunta); }
-    else if (motivoSemIA() && (r.tipo === 'norma' || r.deMemoria)) { registrarPendente(r.pergunta); r.pendente = true; }
+    else if (motivoSemIA() && !r.boaVista && (r.tipo === 'norma' || r.deMemoria)) { registrarPendente(r.pergunta); r.pendente = true; }
     avisarMudancaIA();
   }
   return r;
@@ -43415,11 +45530,19 @@ async function perguntarFluxo(texto, opcoes) {
     if (!escolha.aba && docCad && (docCad.cadastro || docCad.rma || docCad.repercussao)) { const fa = docCad.repercussao ? repercussaoAbaPorTema(docCad, t) : docCad.rma ? rmaAbaPorTema(docCad, t) : cadastroAbaPorTema(docCad, t); if (fa) escolha = { texto: fa.texto, pergunta: escolha.pergunta, aba: fa.nome, abas: escolha.abas }; }
     const tx = escolha.pergunta;
     const tabelaGrafico = docCad && typeof docCad.texto === 'string' ? tabelaLimpar(escolha.texto).texto : '';
+    // habilidades da Central de Gráficos no chat (shared/grafico-chat.mjs): panorama da tabela, resumo das colunas e ajuste do último gráfico ("agora em tons frios", "deixe horizontal"); no aparelho, sem IA
+    if (tabelaGrafico) {
+      let gch = null; try { gch = graficoChatResponder(tx, tabelaGrafico, { desenhar: function (p) { return graficoDesenhar(p, tabelaGrafico); }, ultimoPedido: o.ultimoGraficoPedido }); } catch (e) { gch = null; }
+      if (gch) return gch;
+    }
     // só "gráficos" (ou "que gráficos dá para fazer?") com tabela anexada: abre o menu de opções para esta tabela, cada botão já testado
     const menuGraficos = graficoMenuResponder(tx, tabelaGrafico, function (p) { return graficoDesenhar(p, tabelaGrafico); }, { aba: escolha.aba, abas: escolha.abas });
     if (menuGraficos) return menuGraficos;
     // cadeia única (shared/grafico-cadeia.mjs): previsão, divergentes, gantt, ranking no tempo, novos, extras, mais e simples, com título e proteção de grupos pequenos
-    const grafico = graficoDesenhar(tx, tabelaGrafico);
+    // palavras de aparência no pedido ("em tons quentes", "tema escuro", "barras deitadas", "do maior para o menor") viram a cláusula "com aparência (...)" que o motor entende
+    const txGrafico = tabelaGrafico ? graficoChatPreparar(tx) : tx;
+    const grafico = graficoDesenhar(txGrafico, tabelaGrafico);
+    if (grafico && grafico.svg) grafico.pedidoGrafico = txGrafico;   // o console guarda para ajustar, salvar como receita e refazer
     if (grafico && grafico.svg && typeof grafico.texto === 'string') { try { const cl = graficoComoLer(grafico.grafico); if (cl) grafico.texto += '\n\n' + cl; } catch (e) { /* segue sem o bloco */ } }
     if (grafico) { if (escolha.aba && grafico.svg) grafico.sugestoes = ['quais outros gráficos dá para fazer na aba ' + escolha.aba + '?']; return grafico; }
     // Tabela agrupada (contagem/soma/média por coluna, tabela cruzada, faixas, datas, filtros, top N, CSV): no aparelho, sem IA.
@@ -43587,6 +45710,15 @@ async function perguntarFluxo(texto, opcoes) {
     }
   }
 
+  // Guia do app ("o que você faz no aplicativo?", "quais abas tem?", "como uso a aba despesas?", "o que posso pedir pelo chat?"): no aparelho, sem IA,
+  // sem rede e sem cota (shared/guia-app.mjs). Pergunta de conceito ("o que é um boxplot?") não entra aqui. Não vai para o histórico de perguntas frequentes.
+  if (!o.semGuia && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    const guiaRel = tratarGuiaRelatorios(t);
+    if (guiaRel) return guiaRel;
+    const guia = tratarGuiaDoApp(t);
+    if (guia) return guia;
+  }
+
   // Último atalho antes da base de normas e da IA: pedido de abrir uma aba dito do jeito do dia a dia (sem IA, sem rede, sem gastar cota).
   if (!o.semAcoes && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
     const nav = tratarNavegacaoNatural(t);
@@ -43602,6 +45734,13 @@ async function perguntarFluxo(texto, opcoes) {
   // Cumprimento, ajuste e seguimento não dizem nada sobre o assunto: não entram nas "perguntas frequentes" nem nos temas aprendidos.
   const aprende = modo === 'normal' || modo === 'consulta';
   const docs = achados.map(function (a) { return a.trecho.doc; }).filter(function (d, i, l) { return d && l.indexOf(d) === i; });
+
+  // Boa Vista no aparelho (shared/boa-vista-saber.mjs): unidades com telefone e horário, bairros, territórios, avenidas, pontes, praças e a cidade em si, com o que o
+  // Paulus traz e o que o app anfitrião passou. Responde ANTES da IA (sem rede, sem cota); na dúvida devolve null e a pergunta segue para a IA. { semBoaVista: true } desliga.
+  if (!o.semBoaVista && cfg.boaVistaLocal !== false && !comImagem && !(o.documento && typeof o.documento.texto === 'string') && (modo === 'normal' || modo === 'consulta' || (modo === 'seguimento' && estado.ultimoBV))) {
+    const bv = tratarBoaVista(t, o);
+    if (bv) return bv;
+  }
 
   let motivo = '';
   if (comImagem && !iaLigada()) return { tipo: 'erro', texto: 'Para ler a imagem preciso da IA, que não está ligada agora (sem internet ou sem login).' };
@@ -43721,6 +45860,29 @@ async function perguntarFluxo(texto, opcoes) {
   };
 }
 
+// Boa Vista no aparelho. Devolve o resultado do chat (tipo 'norma', boaVista: true) ou null (a pergunta segue o fluxo normal, até a IA).
+// O que o app anfitrião passou (pontos, lugares, bairros, ruas e as fichas públicas escolhidas para esta pergunta) entra junto com o que o Paulus já traz.
+function tratarBoaVista(t, o) {
+  if (idiomaDoPedido(t, []).resposta !== 'pt') return null;
+  let b = null;
+  const ctxBV = () => ({ base: estado.base, extras: { pontos: o.pontos || estado.pontos, lugares: o.lugares || estado.lugares, bairros: o.bairros || estado.bairros, ruas: o.ruas || estado.ruas, fichas: fichasPublicas(t, o.aba, o.fichas) } });
+  try {
+    b = respostaDeBoaVista(t, ctxBV());
+  } catch (e) { b = null; }
+  // "e o horário?" logo depois de uma resposta de Boa Vista: junta com a pergunta anterior (só pergunta curta, e só se a anterior foi daqui)
+  if (!b && estado.ultimoBV && t.split(' ').length <= 6 && /^(?:e|qual|quais|onde)\b/i.test(t)) {
+    try { b = respostaDeBoaVista(estado.ultimoBV.replace(/\b(?:qual|quais|o|a|os|as|e|endere[cç]o|telefone|hor[aá]rio|contato|onde fica|servi[cç]os?|de|do|da)\b/gi, ' ').replace(/\s+/g, ' ').trim() + ' ' + t, ctxBV()); } catch (e) { b = null; }
+  }
+  if (!b) return null;
+  estado.ultimoBV = t.split(' ').length <= 6 && estado.ultimoBV ? estado.ultimoBV : t;
+  if (!Array.isArray(o.historico)) {
+    estado.historico.push({ papel: 'usuario', texto: t }, { papel: 'paulus', texto: b.texto });
+    estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
+  }
+  estado.mem.aprenderPergunta(t, []);
+  return { tipo: 'norma', local: true, boaVista: true, tipoBoaVista: b.tipoBoaVista, texto: b.texto, fontes: b.fontes || [], avisos: b.avisos || [], extrativa: !!b.extrativa, frases: b.frases, pergunta: t, docs: [] };
+}
+
 // Resposta local da base, sem IA: só português, só pergunta simples (sem caso concreto, conta ou assunto sensível). Devolve { texto, fontes, avisos } ou null.
 function respostaLocalDoAparelho(t, achados, modo) {
   if (modo !== 'normal' && modo !== 'consulta') return null;
@@ -43731,6 +45893,8 @@ function respostaLocalDoAparelho(t, achados, modo) {
     if (mr) return { texto: mr.texto, fontes: mr.fontes || [], avisos: ['Calculado pelo Paulus a partir do contorno simplificado dos municípios (IBGE): aproximado.'] };
     const c = respostaDeContagem(t);
     if (c) return { texto: c.texto, fontes: c.fontes || [], avisos: ['Dado do diretório de Boa Vista do Paulus, que pode estar desatualizado ou incompleto: confirme antes de usar em atendimento.'] };
+    const un = respostaDeUnidade(t);
+    if (un) return { texto: un.texto, fontes: un.fontes || [], avisos: ['Dado do diretório de Boa Vista do Paulus, que pode estar desatualizado ou incompleto: confirme antes de encaminhar alguém.'] };
     const base = estado.base;
     const d = respostaDeFatoBoaVista(t, base) || respostaDePolitica(t, base) || respostaDaBase(t, achados, { analise: false, partes: 0, sobreSi: false, rota: false });
     if (!d) return null;
@@ -43786,6 +45950,8 @@ async function consultarMapa(pergunta, mapa, historico, sinal) {
 }
 
 const Paulus = { init, perguntar, vigenciaTexto,
+  // Boa Vista no aparelho (v0.101.0): responder(texto, { extras }) -> { texto, fontes, avisos, tipoBoaVista } ou null; resumo() -> o que o Paulus sabe da cidade (contagens).
+  boaVista: { responder: function (texto, opcoes) { const o = opcoes || {}; return respostaDeBoaVista(String(texto || ''), { base: estado.base, extras: o.extras || {} }); }, resumo: function (opcoes) { return bvResumoDoQueSei({ base: estado.base, extras: (opcoes || {}).extras || {} }); } },
   mapa: { consultar: consultarMapa },
   // Cota da IA (v0.25.0): estado() -> { pausada, renova, renovaEm } para o app mostrar "IA em pausa até 20:00"; retomar() força testar a IA de novo (ex.: botão "tentar agora").
   ia: { estado: estadoDaIA, retomar: retomarIA, aoMudar: aoMudarIA, pendentes: pendentesIA, refazerPendentes: refazerPendentes },
@@ -43795,7 +45961,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   // Psicometria/estatística no aparelho, sem IA: ler(csv) -> tabela ou null; responder(texto, tabela) -> { texto, analise, avisos } ou null
   psicometria: { ler: psiLerTabela, responder: function (t, tb) { return relRespostaDoPedido(t, tb) || cinRespostaDoPedido(t, tb) || afcRespostaDoPedido(t, tb) || spss2RespostaDoPedido(t, tb) || spssRespostaDoPedido(t, tb) || estRespostaDoPedido(t, tb) || psiRespostaDoPedido(t, tb); } },
   // Gráficos no aparelho, sem IA ou rede; devolve SVG exportável.
-  grafico: { compreensao: graficoCompreensaoResponder, comoLer: graficoComoLer, responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba, cadastro: function (d) { return rmaExpandir(cadastroExpandir(d)); }, rma: rmaExpandir, rmaAba: rmaAbaPorTema, cadastroAba: cadastroAbaPorTema, cadastroResumo: function (d) { return d && d.rma ? rmaResumoTexto(d) : cadastroResumoTexto(d); } },
+  grafico: { chat: { ler: graficoChatLer, preparar: graficoChatPreparar, mesclar: graficoChatMesclar, responder: graficoChatResponder, comando: graficoChatComando, perfil: graficoChatPerfil, panorama: graficoChatPanorama, resumoTexto: graficoChatResumoTexto }, compreensao: graficoCompreensaoResponder, comoLer: graficoComoLer, responder: graficoResponder, svg: graficoSVG, mais: graficoMaisResponder, maisSvg: graficoMaisSVG, extra: graficoExtraResponder, extraSvg: graficoExtraSVG, novos: graficoNovosResponder, novosSvg: graficoNovosSVG, titulo: graficoTituloPersonalizado, menu: graficoMenuResponder, limpar: tabelaLimpar, desenhar: graficoDesenhar, abas: tabelaEscolherAba, cadastro: function (d) { return rmaExpandir(cadastroExpandir(d)); }, rma: rmaExpandir, rmaAba: rmaAbaPorTema, cadastroAba: cadastroAbaPorTema, cadastroResumo: function (d) { return d && d.rma ? rmaResumoTexto(d) : cadastroResumoTexto(d); } },
   consulta: { responder: consultaResponder },
   // Busca por pessoa e por curso nas planilhas do CAS e da Repercussão (aba Buscar dos Gráficos), sem IA e sem rede: indexar(fontes) -> índice; comando(ind, texto); ficha(ind, chave); curso(ind, chave)
   cadastroBusca: { chat: buscaChatResponderIndice, baixarPedido: buscaChatBaixarPedido, indexar: ccIndexar, pessoas: ccBuscarPessoas, cursos: ccBuscarCursos, campo: ccBuscarCampo, comando: ccComando, ficha: ccFicha, fichaAoa: ccFichaAoa, fichaTexto: ccFichaTexto, curso: ccCurso, cursoAbas: ccCursoAbas, cursoTexto: ccCursoTexto, resumoTexto: ccResumoTexto, fichaPdf: ccFichaPdf, cursoPdf: ccCursoPdf, listaPdf: ccListaPdf, listaAbas: ccListaAbas },
@@ -43823,7 +45989,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.95.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.100.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
