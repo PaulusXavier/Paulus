@@ -8,8 +8,8 @@ const lista = lerTodas();
 const ids = (q) => escolherHabilidades(lista, q, [], 'paulus').map((h) => h.id);
 const arquivos = readdirSync(new URL('../habilidades/', import.meta.url)).filter((f) => /^psicologia-.*\.md$/.test(f));
 
-test('psicologia: 22 roteiros válidos e dentro do limite', () => {
-  assert.equal(arquivos.length, 22);
+test('psicologia: 42 roteiros válidos e dentro do limite', () => {
+  assert.equal(arquivos.length, 42);
   for (const f of arquivos) assert.ok(lista.some((h) => h.id === f.replace(/\.md$/, '')), f);
 });
 
@@ -24,7 +24,27 @@ test('psicologia: perguntas chamam o roteiro certo', () => {
     ['quais os estágios de Piaget', 'psicologia-desenvolvimento-infancia'],
     ['o que é entrevista motivacional', 'psicologia-entrevista-motivacional'],
     ['como estudar psicologia para concurso', 'psicologia-trilha-estudo'],
-    ['o que é o Big Five de personalidade', 'psicologia-personalidade']
+    ['o que é o Big Five de personalidade', 'psicologia-personalidade'],
+    ['qual a história da psicologia no brasil', 'psicologia-historia'],
+    ['explique as leis da gestalt na percepção', 'psicologia-percepcao-atencao'],
+    ['explique a teoria da autodeterminação', 'psicologia-motivacao'],
+    ['o que é o efeito flynn', 'psicologia-inteligencia'],
+    ['higiene do sono', 'psicologia-sono-consciencia'],
+    ['o que são funções executivas', 'psicologia-neuropsicologia'],
+    ['o que é terapia familiar sistêmica', 'psicologia-sistemica-familia'],
+    ['o que é terapia de aceitação e compromisso', 'psicologia-terceira-onda'],
+    ['explique o modelo perma da psicologia positiva', 'psicologia-positiva'],
+    ['explique o experimento de milgram', 'psicologia-social-classica'],
+    ['o que é burnout', 'psicologia-organizacional-trabalho'],
+    ['como funciona o depoimento especial', 'psicologia-juridica-forense'],
+    ['o que são benzodiazepínicos', 'psicologia-psicofarmacos-nocoes'],
+    ['o que é inconsciente coletivo', 'psicologia-analitica-jung'],
+    ['quais os estágios de kohlberg', 'psicologia-moral-desenvolvimento'],
+    ['como a criança aprende a falar linguagem e pensamento', 'psicologia-linguagem-pensamento'],
+    ['o que é crise de replicação', 'psicologia-pesquisa-metodos'],
+    ['o que é aliança terapêutica', 'psicologia-clinica-processo'],
+    ['o que é logoterapia de viktor frankl', 'psicologia-existencial-fenomenologia'],
+    ['quem foi martín-baró e a psicologia da libertação', 'psicologia-critica-latino-americana']
   ];
   for (const [q, id] of casos) assert.ok(ids(q).includes(id), q + ' -> ' + ids(q));
 });
