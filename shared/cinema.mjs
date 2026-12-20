@@ -73,3 +73,33 @@ export function flmResposta(d) {
     'Programação sujeita a alteração sem aviso. Toque no filme para ver horários e comprar.' + (falhas ? (falhas === 1 ? ' Um dos sites não trouxe sessões agora.' : ` ${falhas} sites não trouxeram sessões agora.`) : '')
   ].filter(Boolean).join('\n\n');
 }
+
+// Dados para os cartões do console (estilo MSN, igual às notícias): um cartão por filme, com o pôster, a classificação e os cinemas
+// que o exibem (com os horários de hoje, quando o site traz). null se nenhum cinema trouxe filme.
+export function flmCartoes(d) {
+  const cinemas = (d && d.cinemas) || [];
+  const https = (u) => (/^https:\/\//.test(u || '') ? String(u) : '');
+  const comFilmes = cinemas.filter((c) => c.status === 'ok' && (c.filmes || []).length);
+  if (!comFilmes.length) return null;
+  const mapa = new Map();
+  for (const c of comFilmes) for (const f of c.filmes) {
+    if (!f || !f.titulo) continue;
+    const k = flmChave(f.titulo) + (f.preVenda ? '|pre' : '');
+    let e = mapa.get(k);
+    if (!e) { e = { titulo: flmCapital(f.titulo), url: https(f.url), imagem: '', classificacao: flmClasse(f.classificacao), generos: flmLimpa(f.generos), duracao: flmLimpa(f.duracao), estreia: !!f.estreia, preVenda: !!f.preVenda, cinemas: [] }; mapa.set(k, e); }
+    if (!e.imagem) e.imagem = https(f.imagem);
+    if (!e.url) e.url = https(f.url);
+    if (!e.classificacao) e.classificacao = flmClasse(f.classificacao);
+    if (!e.generos) e.generos = flmLimpa(f.generos);
+    if (!e.duracao) e.duracao = flmLimpa(f.duracao);
+    if (f.estreia) e.estreia = true;
+    e.cinemas.push({ nome: flmLimpa(c.nome).replace(/\s*\(Ingresso\.com\)/, '').replace(/^Cine Araújo · /, 'Cine Araújo, '), url: https(f.url) || https(c.url), sessoes: (f.sessoes || []).map((s) => s.hora + (s.esgotado ? ' (esgotado)' : '')), semMaisHoje: f.sessoesHoje === 0 });
+  }
+  // estreias primeiro, depois os que passam em mais de um cinema; pré-venda por último
+  const lista = [...mapa.values()].filter((e) => e.url || e.cinemas.some((c) => c.url)).sort((a, b) =>
+    (a.preVenda - b.preVenda) || (b.estreia - a.estreia) || (b.cinemas.length - a.cinemas.length));
+  if (!lista.length) return null;
+  return { dia: d.dia || '', atualizado: d.atualizado || '', falhas: cinemas.length - comFilmes.length,
+    cinemas: cinemas.map((c) => ({ nome: flmLimpa(c.nome), url: https(c.url), endereco: flmLimpa(c.endereco), status: c.status })),
+    filmes: lista.map((e) => Object.assign(e, { url: e.url || e.cinemas.map((c) => c.url).find(Boolean) })) };
+}
