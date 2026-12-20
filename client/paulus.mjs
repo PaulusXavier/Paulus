@@ -23,6 +23,7 @@ import { temDadoPessoal } from '../shared/pii.mjs';
 import { criarRegistro } from '../shared/pseudonimo.mjs';
 import { docPreparar } from '../shared/documento.mjs';
 import { detectarCrise } from '../shared/crise.mjs';
+import { pslResponder } from '../shared/psicologia-local.mjs';
 import { respostaLocalDeIdioma, paraBusca, idiomaDoPedido, avisoPessoalNoIdioma } from '../shared/idioma.mjs';
 import { normalizar, tokenizar, criarIndice, criarIndiceEmFatias, buscarFontes, fonteDe, vigenciaTexto, K_PADRAO } from '../shared/busca.mjs';
 import { semSentido, respostaSemSentido, consultaLocal } from '../shared/interpretacao-local.mjs';
@@ -2000,6 +2001,13 @@ async function perguntarFluxo(texto, opcoes) {
     if (ma) return ma;
   }
 
+  // Conhecimento de psicologia (conceitos, autores, abordagens, psicopatologia, avaliação, psicologia social), comparação e busca por tema: no aparelho, sem IA e sem rede.
+  // Só pergunta de conceito; caso concreto, tema de risco, tarefa e norma seguem o fluxo normal. Não entra no histórico.
+  if (!o.semPsicologia && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    let ps = null; try { ps = pslResponder(t); } catch (e) { ps = null; }
+    if (ps) return ps;
+  }
+
   // Glossários, frases, falsos amigos e trilhas de estudo PT↔ES/PT↔EN: no aparelho, sem IA e sem rede. Não entra no histórico.
   if (!o.semEspanhol) {
     const esp = respostaLocalDeIdioma(t, o.historico || estado.historico);
@@ -2365,7 +2373,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.101.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.102.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
