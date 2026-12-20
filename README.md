@@ -4,7 +4,7 @@ Copiloto de IA compartilhado pelos apps de **Paulo Xavier** (Argo SUAS, Anona, T
 
 > **USO INDIVIDUAL, SEM FINS COMERCIAIS.** O Paulus é um projeto pessoal e **só Paulo Xavier o usa**: não é serviço oferecido ao público, não é vendido, não tem clientes nem outros usuários. O repositório é público apenas por conveniência de publicação (GitHub Pages e Worker). Sem licença de uso por terceiros (`UNLICENSED`). Detalhes em [USO-INDIVIDUAL.md](USO-INDIVIDUAL.md).
 
-**Versão atual:** 0.100.0 · **Testes:** 2352 (todos passam) · **Base de normas:** 134 documentos · **Habilidades:** 897 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
+**Versão atual:** 0.101.0 · **Testes:** 2363 (todos passam) · **Base de normas:** 134 documentos · **Habilidades:** 897 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
 
 ## Sumário
 
@@ -33,6 +33,7 @@ O princípio é **fazer no aparelho tudo o que dá para fazer sem IA** (poupa a 
 | **Mapas e rotas** | Traça rota entre unidades, mapa com paradas, geografia (coordenadas, distância, bairro), mapas 3D (Sistema Solar, Roraima) | Aparelho |
 | **Idiomas e escrita** | Entende e responde em espanhol e inglês, aulas básicas de idioma, corretor ortográfico com dicionário pt-BR, desenhos vetoriais (SVG), QR Code | Aparelho (+ IA) |
 | **Meu dia a dia (console)** | Agenda com avisos (inclusive com o app fechado), anotações e compras, despesas, apartamento, clima, música, vídeos, abertura de 120+ sites por nome | Aparelho + Firebase |
+| **Boa Vista no aparelho** | Responde **antes da IA**, sem rede e sem cota: telefone, horário, endereço e serviços de unidades (fichas do diretório), perfil de bairro (equipamentos, CRAS/CREAS, Conselho Tutelar, Distrito Policial, CAPS/UBS que listam o bairro), avenidas, pontes, rios, igarapés e praças com os bairros por onde passam, e a cidade (história, geografia, população, economia, transporte, diagnóstico). Soma o que o app anfitrião passa (`pontos`, `lugares`, `bairros`, `ruas`, `fichas`). Na dúvida devolve nada e a pergunta segue para a IA. `perguntar(t, { semBoaVista: true })` ou `init({ boaVistaLocal: false })` desligam | Aparelho |
 | **Segurança** | Filtro de dados pessoais, pseudônimo para nome e CPF, detector de socorro (telefones de emergência sem rede, vem antes de tudo) | Aparelho |
 
 **O que não faz:** não guarda dado de família, não lê planilha nem registro dos apps e não decide caso individual.
