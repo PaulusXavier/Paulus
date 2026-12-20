@@ -1,3 +1,4 @@
+// Investigação com busca na web: planeja subquestões, lê páginas públicas e confere as citações antes de responder (núcleo usado pelo workflow do Worker).
 import { buscarWeb, lerPaginaWeb, validarUrlPublicaHttps } from './pesquisa-web.mjs';
 import { temDadoPessoal } from '../shared/pii.mjs';
 import { verificarCitacoes } from '../shared/citacoes.mjs';
