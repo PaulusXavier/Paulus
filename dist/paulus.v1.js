@@ -45607,7 +45607,7 @@ async function perguntarFluxo(texto, opcoes) {
     let texto, cartoes = null;
     try { const dn = await (await pedidoAuxiliar('/noticias', ntc, { signal: o.signal })).json(); texto = ntcResposta(dn); cartoes = ntcCartoes(dn); }
     catch (e) { return { tipo: 'erro', texto: 'Não consegui buscar as notícias agora: ' + e.message }; }
-    return { tipo: 'busca', texto: texto, noticias: cartoes, fontes: [], avisos: [], pergunta: '', docs: [] };
+    return { tipo: 'busca', texto: texto, noticias: cartoes, formatado: true, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
 
   // Filmes em cartaz em Boa Vista: o Worker lê os sites dos cinemas; não usa a IA.
@@ -45616,7 +45616,7 @@ async function perguntarFluxo(texto, opcoes) {
     let texto, cartoes = null;
     try { const dc = await (await pedidoAuxiliar('/cinema', flm, { signal: o.signal })).json(); texto = flmResposta(dc); cartoes = flmCartoes(dc); }
     catch (e) { return { tipo: 'erro', texto: 'Não consegui buscar os filmes agora: ' + e.message }; }
-    return { tipo: 'busca', texto: texto, filmes: cartoes, fontes: [], avisos: [], pergunta: '', docs: [] };
+    return { tipo: 'busca', texto: texto, filmes: cartoes, formatado: true, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
 
   // Lógica (tabela-verdade, argumento válido ou não, negação, silogismo, quem mente): no aparelho, sem IA e sem rede. Gatilhos estritos; não entra no histórico.
