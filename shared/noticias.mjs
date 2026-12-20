@@ -18,6 +18,14 @@ export function ntcPedido(texto) {
 }
 
 // Leitura em duas partes: "Em destaque" (cartões com resumo, fonte e hora) e "Mais notícias" (lista curta).
+// Dados para os cartões do console (estilo MSN): só o que a tela precisa, com endereços https. null se não há notícia.
+export function ntcCartoes(d) {
+  const itens = ((d && d.itens) || []).filter((n) => n && n.titulo && /^https:\/\//.test(n.url || ''));
+  if (!itens.length) return null;
+  return { regiao: d.regiao === 'roraima' ? 'roraima' : 'brasil', dia: d.dia || '', atualizado: d.atualizado || '', fontes: d.fontes || [], falhas: d.falhas || 0,
+    itens: itens.map((n) => ({ titulo: String(n.titulo), url: n.url, resumo: n.resumo || '', fonte: n.fonte || '', hora: n.hora || '', imagem: /^https:\/\//.test(n.imagem || '') ? n.imagem : '' })) };
+}
+
 export function ntcResposta(d) {
   const itens = (d && d.itens) || [];
   if (!itens.length) return 'Não consegui ler as manchetes agora (as fontes não responderam). Tente de novo em instantes.';
