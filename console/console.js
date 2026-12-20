@@ -720,6 +720,50 @@
     x.m.appendChild(form);
   }
   var SEGUE_LOCAL = { calculo: ['explique essa conta passo a passo'], sem_resposta: ['o que você sabe fazer?'] };
+  // Notícias do dia em cartões, no estilo do MSN: capa grande, grade com foto, veículo e hora, e lista curta. Sem foto, o cartão mostra a inicial do veículo.
+  function cartoesNoticias(d) {
+    var raiz = h('div', { class: 'ntc' });
+    var cor = function (nome) { var n = 0; String(nome || '?').split('').forEach(function (c) { n = (n * 31 + c.charCodeAt(0)) % 360; }); return 'hsl(' + n + ',55%,28%)'; };
+    function foto(n, cls) {
+      var box = h('div', { class: 'ntc-foto ' + (cls || '') });
+      var ini = h('span', { class: 'ntc-ini', text: String(n.fonte || '?').replace(/^g1\b.*/i, 'g1').trim().slice(0, 2).toUpperCase() });
+      box.style.background = 'linear-gradient(135deg,' + cor(n.fonte) + ',#04151f)';
+      box.appendChild(ini);
+      if (n.imagem) {
+        var im = h('img', { src: n.imagem, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', decoding: 'async' });
+        im.addEventListener('error', function () { im.remove(); });
+        box.appendChild(im);
+      }
+      return box;
+    }
+    function meta(n) { return h('div', { class: 'ntc-meta' }, [h('b', { text: n.fonte || '' }), n.hora ? h('span', { text: n.hora }) : null]); }
+    function cartao(n, cls) {
+      var a = h('a', { class: 'ntc-card ' + (cls || ''), href: n.url, target: '_blank', rel: 'noopener noreferrer' });
+      a.appendChild(foto(n, cls));
+      var t = h('div', { class: 'ntc-txt' }, [meta(n), h('div', { class: 'ntc-tit', text: n.titulo })]);
+      if (n.resumo && cls === 'capa') t.appendChild(h('div', { class: 'ntc-res', text: n.resumo }));
+      a.appendChild(t);
+      return a;
+    }
+    raiz.appendChild(h('div', { class: 'ntc-cab' }, [
+      h('div', { class: 'ntc-h', text: 'Principais notícias' + (d.regiao === 'roraima' ? ' de Roraima' : ' do Brasil') }),
+      h('div', { class: 'ntc-sub', text: [d.dia, d.atualizado ? 'atualizado às ' + d.atualizado : ''].filter(Boolean).join(' · ') })
+    ]));
+    var it = d.itens || [];
+    var grade = h('div', { class: 'ntc-grade' });
+    if (it[0]) grade.appendChild(cartao(it[0], 'capa'));
+    it.slice(1, 7).forEach(function (n) { grade.appendChild(cartao(n, 'peq')); });
+    raiz.appendChild(grade);
+    if (it.length > 7) {
+      var lista = h('div', { class: 'ntc-lista' }, [h('div', { class: 'ntc-h2', text: 'Mais notícias' })]);
+      it.slice(7).forEach(function (n) {
+        lista.appendChild(h('a', { class: 'ntc-li', href: n.url, target: '_blank', rel: 'noopener noreferrer' }, [h('span', { text: n.titulo }), h('small', { text: [n.fonte, n.hora].filter(Boolean).join(' · ') })]));
+      });
+      raiz.appendChild(lista);
+    }
+    raiz.appendChild(h('div', { class: 'ntc-rod', text: 'Fontes: ' + (d.fontes || []).join(', ') + '. Toque no cartão para ler a matéria.' + (d.falhas ? ' ' + d.falhas + (d.falhas === 1 ? ' fonte não respondeu agora.' : ' fontes não responderam agora.') : '') }));
+    return raiz;
+  }
   function desenhar(x, r) {
     var corpo = x.corpo;
     fimPensando(x);
@@ -732,6 +776,7 @@
     if (r.tipo === 'crise') x.m.classList.add('alerta');
     if (r.tipo === 'ia' || r.tipo === 'norma' || r.tipo === 'revisao' || r.tipo === 'psicometria' || r.tipo === 'logica' || r.tipo === 'grafico' || r.tipo === 'tabela' || r.tipo === 'consulta' || r.tipo === 'espanhol' || r.tipo === 'ingles') pintar(corpo, r.texto);
     else corpo.textContent = r.texto || '';
+    if (r.noticias && r.noticias.itens && r.noticias.itens.length) { try { var cn = cartoesNoticias(r.noticias); corpo.textContent = ''; corpo.appendChild(cn); } catch (e) { /* fica o texto */ } }
     if (r.tipo === 'desenho' && r.svg) { var dwl = desenho(r.svg); if (dwl) x.m.appendChild(dwl); }
     if (r.tipo === 'grafico' && r.svg) {
       var figura = h('img', { class: 'grafico-local', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg), alt: r.grafico && r.grafico.titulo ? 'Gráfico: ' + r.grafico.titulo : 'Gráfico gerado localmente', loading: 'lazy' });
