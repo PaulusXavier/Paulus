@@ -34,6 +34,7 @@ import { respostaDeSaudacao } from '../shared/saudacao-local.mjs';
 import { respostaDeMiniApp } from '../shared/miniapp.mjs';
 import { respostaDeMapaRR } from '../shared/mapa-rr-saber.mjs';
 import { respostaDeContagem, respostaDeUnidade, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
+import { respostaDeBoaVista, bvResumoDoQueSei } from '../shared/boa-vista-saber.mjs';
 import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
 import { ntcPedido, ntcResposta } from '../shared/noticias.mjs';
@@ -126,12 +127,14 @@ const PADRAO = {
   memoria: true,           // aprende com o uso, só no aparelho (veja client/memoria.mjs); false = desligada
   aoNegar: null,           // chamada quando o Worker responde 401 (sessão vencida ou sem login): o app volta à tela de login
   token: null,             // sessão do login (texto ou função que devolve o texto); vai no cabeçalho Authorization
+  boaVistaLocal: true,     // perguntas sobre Boa Vista (unidades, bairros, lugares, a cidade) respondidas no aparelho, ANTES da IA (shared/boa-vista-saber.mjs); false = tudo vai para a IA como antes
   pseudonimizar: true,     // nome e CPF digitados são lidos no aparelho e trocados por marcadores antes de ir à IA (shared/pseudonimo.mjs); false = volta a bloquear
   perfil: ''               // id opaco da conta no app (nunca e-mail/nome): memórias separadas por pessoa no mesmo navegador
 };
 
 let cfg = Object.assign({}, PADRAO);
 const estado = {
+  ultimoBV: '',     // última pergunta respondida pelo módulo de Boa Vista (para "e o horário?")
   ultimosPdf: [],   // PDFs/Word da última conversa com anexo: só na memória do aparelho, para "agora numere as páginas" sem anexar de novo
   base: [],
   indice: null,
@@ -1819,7 +1822,7 @@ async function perguntar(texto, opcoes) {
   if (anexoQr && r && typeof r === 'object' && r.tipo !== 'bloqueio' && r.tipo !== 'crise') { r.qrs = anexoQr.qrs; r.avisos = (r.avisos || []).concat(anexoQr.avisos); }
   if (r && typeof r === 'object' && r.pergunta) {
     if (r.tipo === 'ia' && !r.deMemoria) { if (estado.pendentes.length) removerPendente(r.pergunta); }
-    else if (motivoSemIA() && (r.tipo === 'norma' || r.deMemoria)) { registrarPendente(r.pergunta); r.pendente = true; }
+    else if (motivoSemIA() && !r.boaVista && (r.tipo === 'norma' || r.deMemoria)) { registrarPendente(r.pergunta); r.pendente = true; }
     avisarMudancaIA();
   }
   return r;
@@ -2098,6 +2101,13 @@ async function perguntarFluxo(texto, opcoes) {
   const aprende = modo === 'normal' || modo === 'consulta';
   const docs = achados.map(function (a) { return a.trecho.doc; }).filter(function (d, i, l) { return d && l.indexOf(d) === i; });
 
+  // Boa Vista no aparelho (shared/boa-vista-saber.mjs): unidades com telefone e horário, bairros, territórios, avenidas, pontes, praças e a cidade em si, com o que o
+  // Paulus traz e o que o app anfitrião passou. Responde ANTES da IA (sem rede, sem cota); na dúvida devolve null e a pergunta segue para a IA. { semBoaVista: true } desliga.
+  if (!o.semBoaVista && cfg.boaVistaLocal !== false && !comImagem && !(o.documento && typeof o.documento.texto === 'string') && (modo === 'normal' || modo === 'consulta' || (modo === 'seguimento' && estado.ultimoBV))) {
+    const bv = tratarBoaVista(t, o);
+    if (bv) return bv;
+  }
+
   let motivo = '';
   if (comImagem && !iaLigada()) return { tipo: 'erro', texto: 'Para ler a imagem preciso da IA, que não está ligada agora (sem internet ou sem login).' };
   if (comImagem && motivoSemIA()) return { tipo: 'erro', texto: 'Para ler a imagem preciso da IA. ' + quandoVoltaIA(), semIA: true };
@@ -2216,6 +2226,29 @@ async function perguntarFluxo(texto, opcoes) {
   };
 }
 
+// Boa Vista no aparelho. Devolve o resultado do chat (tipo 'norma', boaVista: true) ou null (a pergunta segue o fluxo normal, até a IA).
+// O que o app anfitrião passou (pontos, lugares, bairros, ruas e as fichas públicas escolhidas para esta pergunta) entra junto com o que o Paulus já traz.
+function tratarBoaVista(t, o) {
+  if (idiomaDoPedido(t, []).resposta !== 'pt') return null;
+  let b = null;
+  const ctxBV = () => ({ base: estado.base, extras: { pontos: o.pontos || estado.pontos, lugares: o.lugares || estado.lugares, bairros: o.bairros || estado.bairros, ruas: o.ruas || estado.ruas, fichas: fichasPublicas(t, o.aba, o.fichas) } });
+  try {
+    b = respostaDeBoaVista(t, ctxBV());
+  } catch (e) { b = null; }
+  // "e o horário?" logo depois de uma resposta de Boa Vista: junta com a pergunta anterior (só pergunta curta, e só se a anterior foi daqui)
+  if (!b && estado.ultimoBV && t.split(' ').length <= 6 && /^(?:e|qual|quais|onde)\b/i.test(t)) {
+    try { b = respostaDeBoaVista(estado.ultimoBV.replace(/\b(?:qual|quais|o|a|os|as|e|endere[cç]o|telefone|hor[aá]rio|contato|onde fica|servi[cç]os?|de|do|da)\b/gi, ' ').replace(/\s+/g, ' ').trim() + ' ' + t, ctxBV()); } catch (e) { b = null; }
+  }
+  if (!b) return null;
+  estado.ultimoBV = t.split(' ').length <= 6 && estado.ultimoBV ? estado.ultimoBV : t;
+  if (!Array.isArray(o.historico)) {
+    estado.historico.push({ papel: 'usuario', texto: t }, { papel: 'paulus', texto: b.texto });
+    estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
+  }
+  estado.mem.aprenderPergunta(t, []);
+  return { tipo: 'norma', local: true, boaVista: true, tipoBoaVista: b.tipoBoaVista, texto: b.texto, fontes: b.fontes || [], avisos: b.avisos || [], extrativa: !!b.extrativa, frases: b.frases, pergunta: t, docs: [] };
+}
+
 // Resposta local da base, sem IA: só português, só pergunta simples (sem caso concreto, conta ou assunto sensível). Devolve { texto, fontes, avisos } ou null.
 function respostaLocalDoAparelho(t, achados, modo) {
   if (modo !== 'normal' && modo !== 'consulta') return null;
@@ -2283,6 +2316,8 @@ async function consultarMapa(pergunta, mapa, historico, sinal) {
 }
 
 const Paulus = { init, perguntar, vigenciaTexto,
+  // Boa Vista no aparelho (v0.101.0): responder(texto, { extras }) -> { texto, fontes, avisos, tipoBoaVista } ou null; resumo() -> o que o Paulus sabe da cidade (contagens).
+  boaVista: { responder: function (texto, opcoes) { const o = opcoes || {}; return respostaDeBoaVista(String(texto || ''), { base: estado.base, extras: o.extras || {} }); }, resumo: function (opcoes) { return bvResumoDoQueSei({ base: estado.base, extras: (opcoes || {}).extras || {} }); } },
   mapa: { consultar: consultarMapa },
   // Cota da IA (v0.25.0): estado() -> { pausada, renova, renovaEm } para o app mostrar "IA em pausa até 20:00"; retomar() força testar a IA de novo (ex.: botão "tentar agora").
   ia: { estado: estadoDaIA, retomar: retomarIA, aoMudar: aoMudarIA, pendentes: pendentesIA, refazerPendentes: refazerPendentes },
