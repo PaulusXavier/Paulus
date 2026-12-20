@@ -72,3 +72,19 @@ test('a resposta separa destaques (com resumo) das demais notícias', () => {
   assert.match(t, /#### Mais notícias\n\n- \[Título 5\]\(https:\/\/e\.org\/4\) — g1 · hoje 14:00/);
   assert.equal((t.match(/^> \*\*/gm) || []).length, 4);
 });
+
+test('foto da matéria: media:content, enclosure ou <img> da descrição; só https; cartões para o console', async () => {
+  const { imagemDe } = await import('../worker/noticias.mjs');
+  const { ntcCartoes } = await import('../shared/noticias.mjs');
+  assert.equal(imagemDe('<media:content url="https://s.glbimg.com/a.jpg" medium="image"/>'), 'https://s.glbimg.com/a.jpg');
+  assert.equal(imagemDe('<enclosure url="https://x.org/f.png" type="image/png" length="1"/>'), 'https://x.org/f.png');
+  assert.equal(imagemDe('<description><![CDATA[<img src="https://x.org/i.jpg"> texto]]></description>'), 'https://x.org/i.jpg');
+  assert.equal(imagemDe('<media:content url="http://x.org/a.jpg" medium="image"/>'), '');
+  assert.equal(imagemDe('<enclosure url="https://x.org/a.mp3" type="audio/mpeg"/>'), '');
+  const it = lerFeed('<rss><channel><item><title>Título longo da matéria de hoje</title><link>https://g/1</link><pubDate>Thu, 17 Dec 2026 17:00:00 GMT</pubDate><media:content url="https://s.glbimg.com/a.jpg" medium="image"/></item></channel></rss>', 5, AGORA);
+  assert.equal(it[0].imagem, 'https://s.glbimg.com/a.jpg');
+  const c = ntcCartoes({ regiao: 'brasil', itens: [it[0], { titulo: 'x', url: 'javascript:alert(1)' }] });
+  assert.equal(c.itens.length, 1);
+  assert.equal(c.itens[0].imagem, 'https://s.glbimg.com/a.jpg');
+  assert.equal(ntcCartoes({ itens: [] }), null);
+});
