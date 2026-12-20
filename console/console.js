@@ -1325,7 +1325,6 @@
 
   // Ponte para ferramentas.js (botões "Central de PDF" e "Gráficos" do cabeçalho): leem os anexos, mandam pedidos e mostram resultados na conversa.
   window.PaulusConsole = {
-    docAtivo: function () { return docAtivo ? { nome: docAtivo.nome, texto: docAtivo.texto } : null; },
     anexos: function () { return anexos.slice(); },
     adicionar: adicionar,
     enviar: enviar,

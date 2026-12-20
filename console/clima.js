@@ -210,7 +210,8 @@
     U.corpo.textContent = '';
     if (erro) U.corpo.appendChild(h('p', { class: 'cl-erro', role: 'status', text: erro }));
     if (!d) { U.corpo.appendChild(h('p', { class: 'cl-erro', text: carregando ? 'Buscando a previsão…' : 'Sem previsão ainda.' })); return; }
-    var a = d.agora, ds = descricao(a.cod, a.dia), av = aviso(d);
+    var a = d.agora, av = aviso(d);
+    ds = descricao(a.cod, a.dia);
     if (av) U.corpo.appendChild(h('p', { class: 'cl-aviso', text: av }));
     U.corpo.appendChild(h('div', { class: 'cl-agora' }, [h('span', { class: 'g', 'aria-hidden': 'true', text: ds.icone }), h('div', {}, [h('b', { text: a.temp + '°C' }), h('small', { text: ds.texto + (a.sens != null ? ' · sensação ' + a.sens + '°' : '') })])]));
     U.corpo.appendChild(h('div', { class: 'cl-det' }, [
