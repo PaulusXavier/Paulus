@@ -37,7 +37,7 @@ import { respostaDeContagem, respostaDeUnidade, respostaDeFatoBoaVista, resposta
 import { respostaDeBoaVista, bvResumoDoQueSei } from '../shared/boa-vista-saber.mjs';
 import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
-import { ntcPedido, ntcResposta } from '../shared/noticias.mjs';
+import { ntcPedido, ntcResposta, ntcCartoes } from '../shared/noticias.mjs';
 import { lgtResponder } from '../shared/logica-cotidiano.mjs';
 import { lgmResponder } from '../shared/logica-mais.mjs';
 import { lgeResponder } from '../shared/logica-enigma.mjs';
@@ -1852,10 +1852,10 @@ async function perguntarFluxo(texto, opcoes) {
   // Notícias do dia: o Worker lê o RSS de portais; não usa a IA.
   const ntc = !comImagem && !o.documento ? ntcPedido(t) : null;
   if (ntc) {
-    let texto;
-    try { texto = ntcResposta(await (await pedidoAuxiliar('/noticias', ntc, { signal: o.signal })).json()); }
+    let texto, cartoes = null;
+    try { const dn = await (await pedidoAuxiliar('/noticias', ntc, { signal: o.signal })).json(); texto = ntcResposta(dn); cartoes = ntcCartoes(dn); }
     catch (e) { return { tipo: 'erro', texto: 'Não consegui buscar as notícias agora: ' + e.message }; }
-    return { tipo: 'busca', texto: texto, fontes: [], avisos: [], pergunta: '', docs: [] };
+    return { tipo: 'busca', texto: texto, noticias: cartoes, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
 
   // Lógica (tabela-verdade, argumento válido ou não, negação, silogismo, quem mente): no aparelho, sem IA e sem rede. Gatilhos estritos; não entra no histórico.
@@ -2355,7 +2355,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.100.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.101.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
