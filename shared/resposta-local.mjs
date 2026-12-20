@@ -24,10 +24,10 @@ const FONTE_DIRETORIO = {
 };
 
 // Tema delicado (violência, crise, suicídio...): nunca sai de tabela, a IA e o cartão de socorro cuidam.
-const RE_TEMA_SENSIVEL = /\b(?:suicid\w*|autolesao|automutil\w*|me matar|se matar|matar|violencia|violent\w*|abuso\w*|estupr\w*|maus tratos|agress\w*|ameaca\w*|denunci\w*|crise|surto|overdose|abandono|trafico|tortura|negligencia)\b/;
+export const RE_TEMA_SENSIVEL = /\b(?:suicid\w*|autolesao|automutil\w*|me matar|se matar|matar|violencia|violent\w*|abuso\w*|estupr\w*|maus tratos|agress\w*|ameaca\w*|denunci\w*|crise|surto|overdose|abandono|trafico|tortura|negligencia)\b/;
 
 // Qualquer sinal de decisão, caso concreto, texto a produzir ou conta: a IA responde.
-const RE_PEDE_MAIS = /\b(?:posso|devo|deve|pode(?:m)?|preciso|caso|situacao|dilema|etic[ao]s?|sigilo|recus\w*|e se|o que fazer|como (?:lidar|conduzir|abordar|proceder)|vale a pena|melhor|estou em duvida|nao sei|sera que|o que voce acha|explique|explica|compare|diferenca|resuma|resumo|escreva|redija|elabore|monte|crie|gere|faca|calcule|conta|simule|exemplo|passo a passo|minha|meu|nossa|nosso|aqui|vizinh\w*|essa familia|a familia|uma familia|ele|ela)\b/;
+export const RE_PEDE_MAIS = /\b(?:posso|devo|deve|pode(?:m)?|preciso|caso|situacao|dilema|etic[ao]s?|sigilo|recus\w*|e se|o que fazer|como (?:lidar|conduzir|abordar|proceder)|vale a pena|melhor|estou em duvida|nao sei|sera que|o que voce acha|explique|explica|compare|diferenca|resuma|resumo|escreva|redija|elabore|monte|crie|gere|faca|calcule|conta|simule|exemplo|passo a passo|minha|meu|nossa|nosso|aqui|vizinh\w*|essa familia|a familia|uma familia|ele|ela)\b/;
 
 const MAX_PALAVRAS_PERGUNTA = 20;
 const TETO_TRECHO = 700;
