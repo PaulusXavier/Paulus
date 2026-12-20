@@ -2646,8 +2646,8 @@
   log.addEventListener('scroll', function () { dn.hidden = perto(); if (dn.hidden) dn.textContent = '↓ Ir para o fim'; });
   dn.addEventListener('click', function () { log.scrollTop = log.scrollHeight; dn.hidden = true; dn.textContent = '↓ Ir para o fim'; });
   // exemplos que giram no campo vazio: ensinam o que o Paulus faz sem ocupar a tela
-  var EXEMPLOS = ['Pergunte ou digite /', 'quanto é 15% de 1200?', 'traçar rota saindo daqui: CAPS II', 'corrija a ortografia e a gramática: …', 'qual a diferença entre PAIF e PAEFI?', 'quando a cota da IA renova?'], iEx = 0;
-  setInterval(function () { if (!q.value && !ocupado && document.activeElement !== q) { iEx = (iEx + 1) % EXEMPLOS.length; q.placeholder = EXEMPLOS[iEx] + (iEx ? '' : '  ·  Shift+Enter quebra a linha'); } }, 7000);
+  var EXEMPLOS = ['Pergunte ao Paulus ou digite /', 'quanto é 15% de 1200?', 'traçar rota saindo daqui: CAPS II', 'corrija a ortografia e a gramática: …', 'qual a diferença entre PAIF e PAEFI?', 'quando a cota da IA renova?'], iEx = 0;
+  setInterval(function () { if (!q.value && !ocupado && document.activeElement !== q) { iEx = (iEx + 1) % EXEMPLOS.length; q.placeholder = EXEMPLOS[iEx]; } }, 7000);
   window.addEventListener('resize', function () { ajustarBarra(); if (document.activeElement && document.activeElement.id === 'q') rolar(true); });
 
   // ------------------------------------------------------------ telemetria (números reais da sessão, nada inventado)
