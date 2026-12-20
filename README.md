@@ -4,7 +4,7 @@ Copiloto de IA compartilhado pelos apps de **Paulo Xavier** (Argo SUAS, Anona, T
 
 > **USO INDIVIDUAL, SEM FINS COMERCIAIS.** O Paulus é um projeto pessoal e **só Paulo Xavier o usa**: não é serviço oferecido ao público, não é vendido, não tem clientes nem outros usuários. O repositório é público apenas por conveniência de publicação (GitHub Pages e Worker). Sem licença de uso por terceiros (`UNLICENSED`). Detalhes em [USO-INDIVIDUAL.md](USO-INDIVIDUAL.md).
 
-**Versão atual:** 0.101.0 · **Testes:** 2363 (todos passam) · **Base de normas:** 134 documentos · **Habilidades:** 897 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
+**Versão atual:** 0.101.0 · **Testes:** 2364 (todos passam) · **Base de normas:** 134 documentos · **Habilidades:** 897 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
 
 ## Sumário
 
