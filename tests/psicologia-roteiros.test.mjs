@@ -8,8 +8,8 @@ const lista = lerTodas();
 const ids = (q) => escolherHabilidades(lista, q, [], 'paulus').map((h) => h.id);
 const arquivos = readdirSync(new URL('../habilidades/', import.meta.url)).filter((f) => /^psicologia-.*\.md$/.test(f));
 
-test('psicologia: 42 roteiros válidos e dentro do limite', () => {
-  assert.equal(arquivos.length, 42);
+test('psicologia: 44 roteiros válidos e dentro do limite', () => {
+  assert.equal(arquivos.length, 44);
   for (const f of arquivos) assert.ok(lista.some((h) => h.id === f.replace(/\.md$/, '')), f);
 });
 
