@@ -9,7 +9,7 @@ revisao: pendente
 ---
 
 <!--
-Material de estudo, não norma. Serve para o Paulus explicar conceitos com as próprias palavras e indicar o roteiro certo. Os roteiros práticos estão em habilidades/psicologia-*.md (22). A parte normativa está nos documentos do CFP e nos guias de avaliação psicológica e psicometria.
+Material de estudo, não norma. Serve para o Paulus explicar conceitos com as próprias palavras e indicar o roteiro certo. Os roteiros práticos estão em habilidades/psicologia-*.md (42). A parte normativa está nos documentos do CFP e nos guias de avaliação psicológica e psicometria.
 -->
 
 ## O que é psicologia
@@ -51,3 +51,47 @@ Entrevista motivacional (parceria, ambivalência, perguntas abertas, reflexões 
 ## Evidência e pseudociência
 
 Perguntas para avaliar alegações, hierarquia de evidências, vieses, crise de replicação e mitos comuns. Na dúvida, dizer que há debate ou que não há fonte, sem inventar estudo, número ou ano.
+
+## Ampliação (dezembro de 2026): mais 20 áreas e temas
+
+Os roteiros `habilidades/psicologia-*.md` passaram de 22 para 42. Resumo do que cada novo cobre; conceitos, autores e datas devem ser conferidos nos livros.
+
+**História da psicologia.** Da filosofia e da medicina ao laboratório de Wundt (1879); estruturalismo, funcionalismo, behaviorismo, psicanálise, Gestalt, histórico-cultural, humanismo, revolução cognitiva, neurociência. Crítica às amostras WEIRD. Brasil: regulamentação da profissão em 1962, Conselho Federal em 1971, presença no SUS e no SUAS.
+
+**Percepção e atenção.** Sensação x percepção; leis da Gestalt (proximidade, semelhança, continuidade, fechamento, figura e fundo); processamento de baixo para cima e de cima para baixo; atenção seletiva, dividida e sustentada; cegueira por desatenção.
+
+**Motivação.** Impulso, incentivo, Maslow (útil, mas sem sustentação como hierarquia rígida), autodeterminação (autonomia, competência e vínculo), expectativa e valor, autoeficácia, metas, desamparo aprendido.
+
+**Inteligência.** Fator g, inteligência fluida e cristalizada, modelo CHC, crítica às inteligências múltiplas, efeito Flynn, limites do QI e uso responsável de testes.
+
+**Sono e consciência.** Ciclos, ritmo circadiano, privação, insônia e TCC-I, higiene do sono, sinais para encaminhar, sonhos e hipnose.
+
+**Neuropsicologia.** Redes cerebrais, neurotransmissores, funções executivas, plasticidade, avaliação neuropsicológica e neuromitos.
+
+**Sistêmica e família.** Circularidade, homeostase, triangulação, fronteiras, ciclo vital, genograma e ecomapa, terapia narrativa; cuidado para não culpabilizar famílias.
+
+**Terceira onda.** ACT, DBT, mindfulness, terapia da compaixão e do esquema; limites e cuidados.
+
+**Psicologia positiva.** Bem-estar hedônico e eudaimônico, PERMA, fluxo, forças, resiliência e críticas.
+
+**Psicologia social clássica.** Asch, Milgram, Festinger, atribuição, efeito espectador, contato entre grupos; cautela com replicação.
+
+**Trabalho e organizações.** Burnout, clima, liderança, assédio moral, saúde do trabalhador.
+
+**Jurídica e forense.** Papéis (perito, assistente técnico, psicólogo de serviço), documentos psicológicos, depoimento especial, guarda; limites do psicólogo do CRAS.
+
+**Psicofármacos.** Classes gerais, tempo de efeito, retirada, dependência de benzodiazepínicos, papel do psicólogo (não prescreve nem ajusta).
+
+**Jung.** Inconsciente coletivo, arquétipos, persona, sombra, self, individuação, crítica ao MBTI.
+
+**Desenvolvimento moral.** Piaget, Kohlberg, Gilligan, Haidt, empatia e comportamento pró-social.
+
+**Linguagem e pensamento.** Aquisição, teorias (Skinner, Chomsky, Vygotsky), bilinguismo, sinais para encaminhar.
+
+**Métodos de pesquisa.** Delineamentos, validade, qualitativa, replicação, ética em pesquisa.
+
+**Processo psicoterápico.** Enquadre, aliança, fatores comuns, como orientar quem busca terapia.
+
+**Existencial e fenomenológica.** Husserl, Heidegger, May, Yalom, Frankl; atitude fenomenológica na escuta.
+
+**Psicologia crítica e latino-americana.** Martín-Baró, Freire, Foucault, Fanon, decolonialidade, psicologia brasileira antirracista.
