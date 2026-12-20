@@ -427,8 +427,8 @@
 
   // ------------------------------------------------------------ mensagens
   function limparBoasVindas() { var o = log.querySelector('.hi'); if (o) o.remove(); document.body.classList.remove('vazio'); }
-  var KIND = { ia: 'IA', norma: 'NORMA', busca: 'BUSCA', acao: 'AÇÃO', acao_desconhecida: 'AÇÃO', calculo: 'CÁLCULO', matematica: 'MATEMÁTICA', logica: 'LÓGICA', psicometria: 'ANÁLISE DE DADOS', grafico: 'GRÁFICO', desenho: 'DESENHO', tabela: 'TABELA AGRUPADA', consulta: 'TABELA', rota: 'ROTA', geo: 'GEO', pdf: 'PDF', modelo: 'MODELO 3D', qr: 'QR CODE', miniapp: 'MINI-APP', revisao: 'REVISÃO', espanhol: 'IDIOMA', ingles: 'IDIOMA', crise: 'SOCORRO', bloqueio: 'PRIVACIDADE', erro: 'ERRO', sem_resposta: 'SEM RESPOSTA', saudacao: 'CONVERSA', guia: 'GUIA DO APP', pens: 'PROCESSANDO' };
-  var LOCAL = { norma: 1, busca: 1, acao: 1, acao_desconhecida: 1, calculo: 1, matematica: 1, logica: 1, psicometria: 1, grafico: 1, desenho: 1, tabela: 1, consulta: 1, rota: 1, geo: 1, pdf: 1, modelo: 1, qr: 1, miniapp: 1, revisao: 1, espanhol: 1, ingles: 1, crise: 1, bloqueio: 1, sem_resposta: 1, saudacao: 1, guia: 1 };
+  var KIND = { ia: 'IA', norma: 'NORMA', busca: 'BUSCA', acao: 'AÇÃO', acao_desconhecida: 'AÇÃO', calculo: 'CÁLCULO', matematica: 'MATEMÁTICA', logica: 'LÓGICA', psicometria: 'ANÁLISE DE DADOS', grafico: 'GRÁFICO', desenho: 'DESENHO', tabela: 'TABELA AGRUPADA', consulta: 'TABELA', rota: 'ROTA', geo: 'GEO', pdf: 'PDF', modelo: 'MODELO 3D', qr: 'QR CODE', miniapp: 'MINI-APP', psicologia: 'PSICOLOGIA', revisao: 'REVISÃO', espanhol: 'IDIOMA', ingles: 'IDIOMA', crise: 'SOCORRO', bloqueio: 'PRIVACIDADE', erro: 'ERRO', sem_resposta: 'SEM RESPOSTA', saudacao: 'CONVERSA', guia: 'GUIA DO APP', pens: 'PROCESSANDO' };
+  var LOCAL = { norma: 1, busca: 1, acao: 1, acao_desconhecida: 1, calculo: 1, matematica: 1, logica: 1, psicometria: 1, grafico: 1, desenho: 1, tabela: 1, consulta: 1, rota: 1, geo: 1, pdf: 1, modelo: 1, qr: 1, miniapp: 1, revisao: 1, espanhol: 1, ingles: 1, psicologia: 1, crise: 1, bloqueio: 1, sem_resposta: 1, saudacao: 1, guia: 1 };
   var nResp = 0, vozPendente = false;
   function cabeca(quem, kind, id) {
     var c = h('div', { class: 'mh' }, [h('span', { class: 'q', text: quem })]);
@@ -873,7 +873,7 @@
     var kk = x.m.querySelector('.mh .k'); if (kk) decod(kk, (r.boaVista ? 'BOA VISTA' : (KIND[r.tipo] || 'IA')) + (LOCAL[r.tipo] && r.tipo !== 'busca' && r.tipo !== 'acao' ? ' · NO APARELHO' : ''), 420);
     legenda('');
     if (r.tipo === 'crise') x.m.classList.add('alerta');
-    if (r.tipo === 'ia' || r.tipo === 'norma' || r.tipo === 'revisao' || r.tipo === 'psicometria' || r.tipo === 'logica' || r.tipo === 'grafico' || r.tipo === 'tabela' || r.tipo === 'consulta' || r.tipo === 'espanhol' || r.tipo === 'ingles') pintar(corpo, r.texto);
+    if (r.tipo === 'ia' || r.tipo === 'norma' || r.tipo === 'revisao' || r.tipo === 'psicometria' || r.tipo === 'logica' || r.tipo === 'grafico' || r.tipo === 'tabela' || r.tipo === 'consulta' || r.tipo === 'espanhol' || r.tipo === 'ingles' || r.tipo === 'psicologia') pintar(corpo, r.texto);
     else corpo.textContent = r.texto || '';
     if (r.noticias && r.noticias.itens && r.noticias.itens.length) { try { var cn = cartoesNoticias(r.noticias); corpo.textContent = ''; corpo.appendChild(cn); } catch (e) { /* fica o texto */ } }
     if (r.filmes && r.filmes.filmes && r.filmes.filmes.length) { try { var cf = cartoesFilmes(r.filmes); corpo.textContent = ''; corpo.appendChild(cf); } catch (e) { /* fica o texto */ } }
@@ -1211,7 +1211,7 @@
     ocupado = enviando; estadoUI(enviando ? 'busy' : (gravando ? 'listen' : 'idle'));
   }
   // Respostas que não vieram em fluxo (norma, revisão, idioma, memória) também "são digitadas", em ~1 s.
-  var TIPA = { ia: 1, norma: 1, revisao: 1, espanhol: 1, ingles: 1 };
+  var TIPA = { ia: 1, norma: 1, revisao: 1, espanhol: 1, ingles: 1, psicologia: 1 };
   function digitar(x, texto, vivo) {
     return new Promise(function (resolve) {
       var i = 0, passo = Math.max(4, Math.ceil(texto.length / 50));
