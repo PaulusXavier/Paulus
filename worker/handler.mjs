@@ -37,6 +37,7 @@
 // O Worker não grava nada: nem pergunta, nem resposta, nem IP (o IP só fica na memória, por um minuto).
 
 import { buscarNoticias } from './noticias.mjs';
+import { buscarCinemas } from './cinema.mjs';
 import { lerTextoLimitado, CABECALHOS_SEGURANCA } from './corpo.mjs';
 import { firebaseLigado, verificarFirebase } from './firebase.mjs';
 import { tratarPush } from './push.mjs';
@@ -503,6 +504,11 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       let regiao = '';
       try { regiao = JSON.parse(lido.texto).regiao; } catch (e) { /* vale Brasil */ }
       return json(await buscarNoticias(regiao));
+    }
+    // Filmes em cartaz (Cine Super K, Cine Araújo, Cine Yanomax): o Worker lê os sites de endereço fixo; não usa a IA e não recebe nada do usuário.
+    if (rota === '/cinema') {
+      if (estourouLimite(ipDoPedido)) return json({ erro: 'Muitos pedidos. Aguarde para tentar de novo.' }, 429);
+      return json(await buscarCinemas());
     }
     if (rota === '/voz-ia') return tratarVozIA(request, env, json, cors);
     if (rota === '/pesquisa/pdf') {
