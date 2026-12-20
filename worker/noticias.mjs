@@ -2,9 +2,9 @@
 // Lê todas as fontes ao mesmo tempo, junta, tira repetidas e intercala (a 1ª fonte da lista vem primeiro).
 const FONTES = {
   brasil: [
-    ['Google Notícias', 'https://news.google.com/rss?hl=pt-BR&gl=BR&ceid=BR:pt-419'],
     ['g1', 'https://g1.globo.com/rss/g1/'],
-    ['Agência Brasil', 'https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml']
+    ['Agência Brasil', 'https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml'],
+    ['Google Notícias', 'https://news.google.com/rss?hl=pt-BR&gl=BR&ceid=BR:pt-419']
   ],
   roraima: [
     ['g1 Roraima', 'https://g1.globo.com/rss/g1/rr/roraima/'],
@@ -35,6 +35,24 @@ export function resumoDe(bloco, titulo) {
   return ponto > 100 ? corte.slice(0, ponto + 1) : corte.replace(/\s+\S*$/, '') + '…';
 }
 
+// Foto da matéria (estilo MSN): <media:content>, <media:thumbnail>, <enclosure> de imagem ou o primeiro <img> da descrição. Só https; senão vazio.
+export function imagemDe(bloco) {
+  const b = String(bloco);
+  const ok = (u) => { u = decodificar(u).trim(); return /^https:\/\/[^\s"'<>]+$/.test(u) && !/\.(?:gif|svg)(?:\?|$)/i.test(u) && !/(?:pixel|tracking|1x1|blank)/i.test(u) ? u : ''; };
+  const eImg = (tag) => /type=["']image\//i.test(tag) || /medium=["']image["']/i.test(tag) || (!/type=|medium=/i.test(tag));
+  for (const m of b.matchAll(/<media:(?:content|thumbnail)\b([^>]*)>/gi)) {
+    const u = (/url=["']([^"']+)["']/i.exec(m[1]) || [])[1];
+    if (u && eImg(m[1]) && ok(u)) return ok(u);
+  }
+  for (const m of b.matchAll(/<enclosure\b([^>]*)>/gi)) {
+    const u = (/url=["']([^"']+)["']/i.exec(m[1]) || [])[1];
+    if (u && /type=["']image\//i.test(m[1]) && ok(u)) return ok(u);
+  }
+  const desc = decodificar((/<(?:description|content|summary)(?:\s[^>]*)?>([\s\S]*?)<\/(?:description|content|summary)>/.exec(b) || [])[1] || '');
+  const im = /<img\b[^>]*\bsrc=["']([^"']+)["']/i.exec(desc);
+  return im ? ok(im[1]) : '';
+}
+
 const FUSO = 'America/Boa_Vista';
 const dia = (d) => d.toLocaleDateString('pt-BR', { timeZone: FUSO });
 function formatarHora(data, agora) {
@@ -57,7 +75,7 @@ export function lerFeed(xml, maximo = 12, agora = new Date()) {
     titulo = titulo.slice(0, 220);
     if (!titulo || !/^https:\/\/\S+$/.test(url)) continue;
     const data = new Date(campo(bloco, 'pubDate') || campo(bloco, 'published') || campo(bloco, 'updated') || campo(bloco, 'dc:date'));
-    itens.push({ titulo, url, hora: formatarHora(data, agora), ts: isNaN(data) ? 0 : data.getTime(), fonte, resumo: resumoDe(bloco, titulo) });
+    itens.push({ titulo, url, hora: formatarHora(data, agora), ts: isNaN(data) ? 0 : data.getTime(), fonte, resumo: resumoDe(bloco, titulo), imagem: imagemDe(bloco) });
     if (itens.length >= maximo) break;
   }
   return itens;
