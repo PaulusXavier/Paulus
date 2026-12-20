@@ -134,6 +134,47 @@ export function lerIngresso(html) {
   return { filmes, status: filmes.length ? 'ok' : 'sem_sessoes' };
 }
 
+// Pôster de cada filme (estilo MSN), melhor esforço: cada <img> da página vai para o filme cujo link está mais perto dela
+// (assim o pôster de um filme nunca vira o do vizinho). Só https; sem ícones, logos, gif ou svg.
+// Sem pôster, o cartão no console mostra um fundo colorido com as iniciais. Nunca derruba a leitura dos filmes.
+export function postersDe(html, filmes, base) {
+  const saida = filmes.map(() => '');
+  try {
+    const H = String(html || '').replace(/&amp;/g, '&');
+    const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const posicoes = filmes.map((f) => {
+      const pos = [];
+      try {
+        const u = new URL(f.url);
+        for (const c of [u.href, u.pathname + u.search]) { let i = H.indexOf(c); while (i !== -1 && pos.length < 12) { pos.push(i); i = H.indexOf(c, i + c.length); } }
+      } catch (e) { /* sem endereço válido */ }
+      return pos;
+    });
+    const melhores = filmes.map(() => null);
+    for (const m of H.matchAll(/<img\b[^>]*>/gi)) {
+      const tag = m[0];
+      const src = (/\b(?:data-src|data-lazy-src|data-original|src)\s*=\s*(?:"([^"]+)"|'([^']+)')/i.exec(tag) || []);
+      let raw = (src[1] || src[2] || '').trim();
+      const ss = /\bsrcset\s*=\s*(?:"([^"]+)"|'([^']+)')/i.exec(tag);
+      if (!raw && ss) raw = (ss[1] || ss[2]).split(',')[0].trim().split(/\s+/)[0];
+      if (!raw || /^data:/i.test(raw)) continue;
+      const url = absoluta(raw, base);
+      if (!url || /\.(?:gif|svg)(?:\?|$)/i.test(url) || /(?:logo|icon|sprite|avatar|pixel|1x1|blank|placeholder|selo|flag)/i.test(url)) continue;
+      const altN = norm((/\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag) || [])[1] || (/\balt\s*=\s*'([^']*)'/i.exec(tag) || [])[1]);
+      // filme mais perto desta imagem
+      let dono = -1, dist = Infinity;
+      posicoes.forEach((pos, k) => { for (const p of pos) { const d = Math.abs(p - m.index); if (d < dist) { dist = d; dono = k; } } });
+      if (dono < 0 || dist > 1800) continue;
+      const t = norm(filmes[dono].titulo);
+      const bonus = (t && altN && (altN.includes(t.slice(0, 12)) || t.includes(altN.slice(0, 12))) ? 1200 : 0) + (/(poster|cartaz|capa|cover|filme|movie)/i.test(url) ? 300 : 0);
+      const nota = dist - bonus;
+      if (!melhores[dono] || nota < melhores[dono].nota) melhores[dono] = { nota, url };
+    }
+    melhores.forEach((x, k) => { if (x) saida[k] = x.url; });
+  } catch (e) { /* melhor esforço */ }
+  return saida;
+}
+
 async function lerFonte(f, buscar) {
   const r = await buscar(f.url, {
     signal: AbortSignal.timeout(7000),
@@ -143,6 +184,7 @@ async function lerFonte(f, buscar) {
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const html = String(await r.text()).slice(0, 3000000);
   const lido = f.ler(html);
+  { const ims = postersDe(html, lido.filmes, f.url); lido.filmes.forEach((fl, k) => { if (!fl.imagem && ims[k]) fl.imagem = ims[k]; }); }
   return { id: f.id, nome: f.nome, url: f.pagina || f.url, endereco: f.endereco, status: lido.status, filmes: lido.filmes };
 }
 
