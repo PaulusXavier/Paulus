@@ -727,7 +727,7 @@
     x.m.setAttribute('data-k', r.tipo || 'ia');
     if (!x.cotaContada) { x.cotaContada = true; try { if (window.PaulusCotaLocal && window.PaulusCotaLocal.registrar(r)) cota.pintar(); } catch (e) { /* a contagem nunca atrapalha a resposta */ } }
     if (reagirMascote) { try { reagirMascote(r); } catch (e) { /* o mascote nunca atrapalha a resposta */ } }
-    var kk = x.m.querySelector('.mh .k'); if (kk) decod(kk, (KIND[r.tipo] || 'IA') + (LOCAL[r.tipo] && r.tipo !== 'busca' && r.tipo !== 'acao' ? ' · NO APARELHO' : ''), 420);
+    var kk = x.m.querySelector('.mh .k'); if (kk) decod(kk, (r.boaVista ? 'BOA VISTA' : (KIND[r.tipo] || 'IA')) + (LOCAL[r.tipo] && r.tipo !== 'busca' && r.tipo !== 'acao' ? ' · NO APARELHO' : ''), 420);
     legenda('');
     if (r.tipo === 'crise') x.m.classList.add('alerta');
     if (r.tipo === 'ia' || r.tipo === 'norma' || r.tipo === 'revisao' || r.tipo === 'psicometria' || r.tipo === 'logica' || r.tipo === 'grafico' || r.tipo === 'tabela' || r.tipo === 'consulta' || r.tipo === 'espanhol' || r.tipo === 'ingles') pintar(corpo, r.texto);
