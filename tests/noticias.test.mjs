@@ -42,11 +42,11 @@ test('uma fonte fora do ar não derruba as outras', async () => {
     return { ok: false, status: 503, text: async () => '' };
   }, AGORA);
   assert.deepEqual(d.fontes, ['g1']);
-  assert.equal(d.falhas, 2);
+  assert.equal(d.falhas, 5);
   const txt = ntcResposta(d);
   assert.match(txt, /> \*\*1\. \[Manchete A\]\(https:\/\/exemplo\.org\/a\)\*\*\n> g1 · hoje 13:00/);
   assert.match(txt, /Quinta-feira, 17 de dezembro/);
-  assert.match(txt, /2 fontes não responderam/);
+  assert.match(txt, /5 fontes não responderam/);
 });
 
 test('sem nenhuma fonte, avisa sem inventar', async () => {
@@ -87,4 +87,45 @@ test('foto da matéria: media:content, enclosure ou <img> da descrição; só ht
   assert.equal(c.itens.length, 1);
   assert.equal(c.itens[0].imagem, 'https://s.glbimg.com/a.jpg');
   assert.equal(ntcCartoes({ itens: [] }), null);
+});
+
+test('portais gov.br: sem feed, lê a lista de notícias da página; com feed, usa o feed', async () => {
+  const { lerListaGov } = await import('../worker/noticias.mjs');
+  const html = `<a href="/mds/pt-br/noticias-e-conteudos/Noticias">Notícias</a>
+  <article><a href="/mds/pt-br/noticias-e-conteudos/Noticias/2026/wellington-dias-reforca-protecao-social"><img src="/img/capa.jpg"><span>Wellington Dias reforça a proteção social no Natal dos Catadores</span></a><span>19/12/2026 10h30</span></article>
+  <a href="/mds/pt-br/noticias-e-conteudos/Noticias/2026/wellington-dias-reforca-protecao-social">Leia mais</a>
+  <a href="http://gov.br/x/noticias/2026/inseguro-sem-https-no-link">Notícia com link http inseguro aqui</a>
+  <a href="https://exemplo.com/noticias/2026/de-outro-site-qualquer">Notícia de outro domínio que deve ser ignorada</a>
+  <a href="/mds/pt-br/noticias-e-conteudos/Noticias/2024/materia-antiga-de-dois-anos">Matéria antiga de dois anos atrás no portal</a>`;
+  const l = lerListaGov(html, 'https://www.gov.br/mds/pt-br/noticias-e-conteudos/Noticias', 8, AGORA);
+  assert.equal(l.length, 1);
+  assert.match(l[0].titulo, /^Wellington Dias/);
+  assert.equal(l[0].imagem, 'https://www.gov.br/img/capa.jpg');
+  assert.match(l[0].hora, /19\/12 10:30/);
+  const d = await buscarNoticias('brasil', async (u) => {
+    if (u.endsWith('/Noticias/RSS')) return { ok: false, status: 404, text: async () => '' };
+    if (u.endsWith('/Noticias')) return { ok: true, text: async () => html };
+    if (u.includes('saude') && u.endsWith('/RSS')) return { ok: true, text: async () => rss([['Campanha de vacinação ampliada', 'https://www.gov.br/saude/pt-br/assuntos/noticias/2026/dezembro/campanha', 'Thu, 17 Dec 2026 17:00:00 GMT']]) };
+    return { ok: false, status: 503, text: async () => '' };
+  }, AGORA);
+  assert.deepEqual(d.fontes.sort(), ['MDS', 'Ministério da Saúde']);
+  assert.ok(d.itens.some((n) => n.fonte === 'MDS') && d.itens.some((n) => n.fonte === 'Ministério da Saúde'));
+});
+
+test('gov.br: foto e resumo vêm da página da matéria (og:image, og:description); http e svg ficam de fora', async () => {
+  const { metaDaPagina } = await import('../worker/noticias.mjs');
+  const m = metaDaPagina('<head><meta property="og:image" content="https://www.gov.br/mds/imagem.jpg?x=1&amp;y=2"><meta name="description" content="Programa amplia o acesso a alimentos para famílias de baixa renda em todo o país, informa o ministério."></head>');
+  assert.equal(m.imagem, 'https://www.gov.br/mds/imagem.jpg?x=1&y=2');
+  assert.match(m.resumo, /^Programa amplia/);
+  assert.equal(metaDaPagina('<meta property="og:image" content="http://x.com/a.jpg">').imagem, '');
+  assert.equal(metaDaPagina('<meta property="og:image" content="https://x.gov.br/logo.svg">').imagem, '');
+  const html = '<a href="/mds/pt-br/noticias-e-conteudos/Noticias/2026/wellington-dias-reforca-protecao-social">Wellington Dias reforça a proteção social no Natal dos Catadores</a>';
+  const d = await buscarNoticias('brasil', async (u) => {
+    if (u.endsWith('/Noticias')) return { ok: true, text: async () => html };
+    if (u.includes('/2026/wellington')) return { ok: true, text: async () => '<meta property="og:image" content="https://www.gov.br/mds/capa.jpg"><meta property="og:description" content="Ministro participa do evento e reforça a importância da proteção social para catadores.">' };
+    return { ok: false, status: 503, text: async () => '' };
+  }, AGORA);
+  const n = d.itens.find((x) => x.fonte === 'MDS');
+  assert.equal(n.imagem, 'https://www.gov.br/mds/capa.jpg');
+  assert.match(n.resumo, /^Ministro participa/);
 });

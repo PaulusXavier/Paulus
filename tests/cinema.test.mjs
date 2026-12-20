@@ -174,3 +174,27 @@ test('Worker: rota /cinema lê os sites de endereço fixo e devolve o JSON', asy
     assert.ok(vistos.every((u) => /^https:\/\/(cinesuperk\.com|cinearaujo\.com\.br|www\.ingresso\.com)\//.test(u)), vistos.join(','));
   } finally { globalThis.fetch = antes; }
 });
+
+test('pôster: cada imagem vai para o filme mais perto; ignora logo, svg e http', async () => {
+  const { postersDe } = await import('../worker/cinema.mjs');
+  const html = `<img src="/img/logo.png"><div><a href="/cartaz/index.php?filme=duna"><img alt="Duna: Parte 3" data-src="https://cdn.exemplo.com/posters/duna.jpg"></a><a href="/cartaz/index.php?filme=duna">DUNA</a></div><div><img src="http://inseguro.com/a.jpg"><a href="/cartaz/index.php?filme=outro">OUTRO</a></div>`;
+  const r = postersDe(html, [{ url: 'https://cinesuperk.com/cartaz/index.php?filme=duna', titulo: 'DUNA' }, { url: 'https://cinesuperk.com/cartaz/index.php?filme=outro', titulo: 'OUTRO' }], 'https://cinesuperk.com/');
+  assert.deepEqual(r, ['https://cdn.exemplo.com/posters/duna.jpg', '']);
+  assert.deepEqual(postersDe('', [{ url: 'https://x.com/a', titulo: '' }], ''), ['']);
+});
+
+test('cartões: um por filme, junta cinemas, estreia primeiro, pré-venda por último, só https', async () => {
+  const { flmCartoes } = await import('../shared/cinema.mjs');
+  const d = await buscarCinemas(async (u) => ({ ok: true, status: 200, text: async () => (u.includes('cinesuperk') ? SUPERK.replace('<img alt="Pôster do filme DUNA">', '<img alt="DUNA: PARTE 3" src="/posters/duna.jpg">') : u.includes('cinearaujo') ? ARAUJO : INGRESSO_VAZIO) }), AGORA);
+  const c = flmCartoes(d);
+  assert.ok(c && c.filmes.length >= 5);
+  assert.equal(c.atualizado, '15:30');
+  const duna = c.filmes.find((f) => /^Duna/.test(f.titulo));
+  assert.equal(duna.cinemas.length, 2);
+  assert.equal(duna.imagem, 'https://cinesuperk.com/posters/duna.jpg');
+  assert.ok(c.filmes.findIndex((f) => f.preVenda) > c.filmes.findIndex((f) => !f.preVenda));
+  assert.ok(c.filmes.every((f) => /^https:\/\//.test(f.url) && (!f.imagem || /^https:\/\//.test(f.imagem))));
+  const ving = c.filmes.find((f) => /^Vingadores/.test(f.titulo));
+  assert.ok(ving.cinemas.some((x) => x.sessoes.includes('22:00 (esgotado)')));
+  assert.equal(flmCartoes({ cinemas: [{ nome: 'x', status: 'falhou', filmes: [] }] }), null);
+});
