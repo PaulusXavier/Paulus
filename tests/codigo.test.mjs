@@ -137,3 +137,12 @@ test('versões e contagem de habilidades do repositório batem (README, cliente 
   assert.equal(f.versoes.readme, f.versoes.pacote);
   assert.equal(f.habilidades.readme, f.habilidades.reais);
 });
+
+test('pendências: conta TODO/FIXME em comentário, mas não "MÉTODO" nem "TODO" em português', async () => {
+  const { MARCA_PENDENCIA } = await import('../shared/mapa-codigo.mjs');
+  const n = (t) => (t.match(MARCA_PENDENCIA) || []).length;
+  assert.equal(n('// TODO ajustar\n/* FIXME: quebra */\n# HACK temporário'), 3);
+  assert.equal(n('// MÉTODO: usa bytes()\nconst RE = /(MÉTODO|PASSOS)/;'), 0);
+  assert.equal(n('// TODO INÍCIO DE ANO: adicione a chave nova'), 0);
+  assert.equal(n('const GCH_TODOS = 1; // todos os itens'), 0);
+});
