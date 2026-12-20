@@ -720,6 +720,19 @@
     x.m.appendChild(form);
   }
   var SEGUE_LOCAL = { calculo: ['explique essa conta passo a passo'], sem_resposta: ['o que você sabe fazer?'] };
+  // Fichas de filtro (estilo abas do MSN) para os cartões de notícias e filmes: tocar numa ficha mostra só aquela fonte ou cinema.
+  function fichasFiltro(nomes, aoEscolher) {
+    var barra = h('div', { class: 'ntc-fichas', role: 'tablist' });
+    nomes.forEach(function (nome, i) {
+      var b = h('button', { type: 'button', class: 'ntc-ficha' + (i === 0 ? ' on' : ''), role: 'tab', 'aria-selected': i === 0 ? 'true' : 'false', text: nome });
+      b.addEventListener('click', function () {
+        Array.prototype.forEach.call(barra.children, function (x) { x.classList.remove('on'); x.setAttribute('aria-selected', 'false'); });
+        b.classList.add('on'); b.setAttribute('aria-selected', 'true'); aoEscolher(nome);
+      });
+      barra.appendChild(b);
+    });
+    return barra;
+  }
   // Notícias do dia em cartões, no estilo do MSN: capa grande, grade com foto, veículo e hora, e lista curta. Sem foto, o cartão mostra a inicial do veículo.
   function cartoesNoticias(d) {
     var raiz = h('div', { class: 'ntc' });
@@ -749,19 +762,99 @@
       h('div', { class: 'ntc-h', text: 'Principais notícias' + (d.regiao === 'roraima' ? ' de Roraima' : ' do Brasil') }),
       h('div', { class: 'ntc-sub', text: [d.dia, d.atualizado ? 'atualizado às ' + d.atualizado : ''].filter(Boolean).join(' · ') })
     ]));
-    var it = d.itens || [];
-    var grade = h('div', { class: 'ntc-grade' });
-    if (it[0]) grade.appendChild(cartao(it[0], 'capa'));
-    it.slice(1, 7).forEach(function (n) { grade.appendChild(cartao(n, 'peq')); });
-    raiz.appendChild(grade);
-    if (it.length > 7) {
-      var lista = h('div', { class: 'ntc-lista' }, [h('div', { class: 'ntc-h2', text: 'Mais notícias' })]);
-      it.slice(7).forEach(function (n) {
-        lista.appendChild(h('a', { class: 'ntc-li', href: n.url, target: '_blank', rel: 'noopener noreferrer' }, [h('span', { text: n.titulo }), h('small', { text: [n.fonte, n.hora].filter(Boolean).join(' · ') })]));
-      });
-      raiz.appendChild(lista);
+    var todas = d.itens || [];
+    var area = h('div', { class: 'ntc-area' });
+    function pintarArea(fonte) {
+      area.textContent = '';
+      var it = fonte ? todas.filter(function (n) { return n.fonte === fonte; }) : todas;
+      var grade = h('div', { class: 'ntc-grade' });
+      if (it[0]) grade.appendChild(cartao(it[0], 'capa'));
+      it.slice(1, 7).forEach(function (n) { grade.appendChild(cartao(n, 'peq')); });
+      area.appendChild(grade);
+      if (it.length > 7) {
+        var lista = h('div', { class: 'ntc-lista' }, [h('div', { class: 'ntc-h2', text: 'Mais notícias' })]);
+        it.slice(7).forEach(function (n) {
+          lista.appendChild(h('a', { class: 'ntc-li', href: n.url, target: '_blank', rel: 'noopener noreferrer' }, [h('span', { text: n.titulo }), h('small', { text: [n.fonte, n.hora].filter(Boolean).join(' · ') })]));
+        });
+        area.appendChild(lista);
+      }
     }
+    var nomes = []; todas.forEach(function (n) { if (n.fonte && nomes.indexOf(n.fonte) === -1) nomes.push(n.fonte); });
+    if (nomes.length > 1) raiz.appendChild(fichasFiltro(['Todas'].concat(nomes), function (v) { pintarArea(v === 'Todas' ? '' : v); }));
+    pintarArea('');
+    raiz.appendChild(area);
     raiz.appendChild(h('div', { class: 'ntc-rod', text: 'Fontes: ' + (d.fontes || []).join(', ') + '. Toque no cartão para ler a matéria.' + (d.falhas ? ' ' + d.falhas + (d.falhas === 1 ? ' fonte não respondeu agora.' : ' fontes não responderam agora.') : '') }));
+    return raiz;
+  }
+  // Filmes em cartaz em cartões, no mesmo estilo das notícias: capa grande, grade com pôster, cinemas e horários, e lista de pré-venda.
+  // Sem pôster, o cartão mostra as iniciais do filme sobre um fundo colorido.
+  function cartoesFilmes(d) {
+    var raiz = h('div', { class: 'ntc flm' });
+    var cor = function (nome) { var n = 0; String(nome || '?').split('').forEach(function (c) { n = (n * 31 + c.charCodeAt(0)) % 360; }); return 'hsl(' + n + ',55%,28%)'; };
+    function iniciais(t) { var p = String(t || '?').replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(function (w) { return w.length > 2; }); return (p.length ? p : [String(t || '?')]).slice(0, 2).map(function (w) { return w.charAt(0); }).join('').toUpperCase(); }
+    function foto(f, cls) {
+      var box = h('div', { class: 'ntc-foto flm-foto ' + (cls || '') });
+      box.style.background = 'linear-gradient(135deg,' + cor(f.titulo) + ',#04151f)';
+      box.appendChild(h('span', { class: 'ntc-ini', text: iniciais(f.titulo) }));
+      if (f.imagem) {
+        var im = h('img', { src: f.imagem, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', decoding: 'async' });
+        im.addEventListener('error', function () { im.remove(); });
+        box.appendChild(im);
+      }
+      var sel = [f.estreia ? 'Estreia' : '', f.preVenda ? 'Pré-venda' : ''].filter(Boolean).join(' · ');
+      if (sel) box.appendChild(h('span', { class: 'flm-selo', text: sel }));
+      if (f.classificacao) box.appendChild(h('span', { class: 'flm-cl', text: f.classificacao === 'livre' ? 'L' : String(f.classificacao).replace(/\s*anos/, '') }));
+      return box;
+    }
+    function cartao(f, cls) {
+      var a = h('a', { class: 'ntc-card ' + (cls || ''), href: f.url, target: '_blank', rel: 'noopener noreferrer' });
+      a.appendChild(foto(f, cls));
+      var meta = [f.generos, f.duracao].filter(Boolean).join(' · ');
+      var t = h('div', { class: 'ntc-txt' }, [h('div', { class: 'ntc-tit', text: f.titulo })]);
+      if (meta) t.appendChild(h('div', { class: 'ntc-meta', text: meta }));
+      (f.cinemas || []).forEach(function (c) {
+        var linha = c.sessoes && c.sessoes.length ? c.sessoes.join(' · ') : (c.semMaisHoje ? 'sem mais sessões hoje' : '');
+        t.appendChild(h('div', { class: 'flm-cine' }, [h('b', { text: c.nome }), linha ? h('span', { text: linha }) : null]));
+      });
+      a.appendChild(t);
+      return a;
+    }
+    raiz.appendChild(h('div', { class: 'ntc-cab' }, [
+      h('div', { class: 'ntc-h', text: 'Filmes em cartaz em Boa Vista' }),
+      h('div', { class: 'ntc-sub', text: [d.dia, d.atualizado ? 'atualizado às ' + d.atualizado : ''].filter(Boolean).join(' · ') })
+    ]));
+    var area = h('div', { class: 'ntc-area' });
+    function pintarArea(cine) {
+      area.textContent = '';
+      var base = (d.filmes || []).map(function (f) {
+        if (!cine) return f;
+        var cs = (f.cinemas || []).filter(function (c) { return c.nome === cine; });
+        return cs.length ? Object.assign({}, f, { cinemas: cs }) : null;
+      }).filter(Boolean);
+      var emCartaz = base.filter(function (f) { return !f.preVenda; });
+      var pre = base.filter(function (f) { return f.preVenda; });
+      var grade = h('div', { class: 'ntc-grade' });
+      if (emCartaz[0]) grade.appendChild(cartao(emCartaz[0], 'capa'));
+      emCartaz.slice(1, 9).forEach(function (f) { grade.appendChild(cartao(f, 'peq')); });
+      area.appendChild(grade);
+      var resto = emCartaz.slice(9).concat(pre);
+      if (resto.length) {
+        var lista = h('div', { class: 'ntc-lista' }, [h('div', { class: 'ntc-h2', text: pre.length && !emCartaz.slice(9).length ? 'Em pré-venda' : 'Mais filmes' })]);
+        resto.forEach(function (f) {
+          lista.appendChild(h('a', { class: 'ntc-li', href: f.url, target: '_blank', rel: 'noopener noreferrer' }, [h('span', { text: f.titulo }), h('small', { text: [f.preVenda ? 'pré-venda' : '', f.classificacao, f.generos, (f.cinemas || []).map(function (c) { return c.nome; }).join(', ')].filter(Boolean).join(' · ') })]));
+        });
+        area.appendChild(lista);
+      }
+    }
+    var nomesCine = []; (d.filmes || []).forEach(function (f) { (f.cinemas || []).forEach(function (c) { if (nomesCine.indexOf(c.nome) === -1) nomesCine.push(c.nome); }); });
+    if (nomesCine.length > 1) raiz.appendChild(fichasFiltro(['Todos'].concat(nomesCine), function (v) { pintarArea(v === 'Todos' ? '' : v); }));
+    pintarArea('');
+    raiz.appendChild(area);
+    var cines = (d.cinemas || []).filter(function (c) { return c.url; }).map(function (c) { return h('a', { href: c.url, target: '_blank', rel: 'noopener noreferrer', text: c.nome }); });
+    var rod = h('div', { class: 'ntc-rod' }, ['Cinemas: ']);
+    cines.forEach(function (a, i) { if (i) rod.appendChild(document.createTextNode(', ')); rod.appendChild(a); });
+    rod.appendChild(document.createTextNode('. Programação sujeita a alteração. Toque no cartão para ver horários e comprar.' + (d.falhas ? ' ' + d.falhas + (d.falhas === 1 ? ' site não trouxe sessões agora.' : ' sites não trouxeram sessões agora.') : '')));
+    raiz.appendChild(rod);
     return raiz;
   }
   function desenhar(x, r) {
@@ -777,6 +870,7 @@
     if (r.tipo === 'ia' || r.tipo === 'norma' || r.tipo === 'revisao' || r.tipo === 'psicometria' || r.tipo === 'logica' || r.tipo === 'grafico' || r.tipo === 'tabela' || r.tipo === 'consulta' || r.tipo === 'espanhol' || r.tipo === 'ingles') pintar(corpo, r.texto);
     else corpo.textContent = r.texto || '';
     if (r.noticias && r.noticias.itens && r.noticias.itens.length) { try { var cn = cartoesNoticias(r.noticias); corpo.textContent = ''; corpo.appendChild(cn); } catch (e) { /* fica o texto */ } }
+    if (r.filmes && r.filmes.filmes && r.filmes.filmes.length) { try { var cf = cartoesFilmes(r.filmes); corpo.textContent = ''; corpo.appendChild(cf); } catch (e) { /* fica o texto */ } }
     if (r.tipo === 'desenho' && r.svg) { var dwl = desenho(r.svg); if (dwl) x.m.appendChild(dwl); }
     if (r.tipo === 'grafico' && r.svg) {
       var figura = h('img', { class: 'grafico-local', src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg), alt: r.grafico && r.grafico.titulo ? 'Gráfico: ' + r.grafico.titulo : 'Gráfico gerado localmente', loading: 'lazy' });
