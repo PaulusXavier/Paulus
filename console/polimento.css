@@ -148,6 +148,9 @@ body.claro .ntc-li{color:#14232b}
 .ntc:not(.flm) .ntc-card.capa .ntc-meta,.ntc:not(.flm) .ntc-card.capa .ntc-res{color:#e6f3f7}
 .ntc:not(.flm) .ntc-card.capa .ntc-meta b{color:#8ff4ff}
 .ntc:not(.flm) .ntc-card.capa .ntc-res{-webkit-line-clamp:2}
+.ntc-atualizar{margin-top:10px;font:600 .78rem/1 var(--hud,system-ui);padding:8px 14px;border-radius:999px;border:1px solid var(--bd,#37e6ff44);background:transparent;color:var(--c,#37e6ff);cursor:pointer}
+.ntc-atualizar:hover,.ntc-atualizar:focus-visible{border-color:var(--bd2,#37e6ff88);outline:none}
+.ntc-atualizar:disabled{opacity:.5;cursor:default}
 body.claro .ntc-ficha{color:#14232b;border-color:#0003}
 /* filmes em cartaz (mesmo molde das notícias) */
 .flm .ntc-foto{aspect-ratio:3/4}
