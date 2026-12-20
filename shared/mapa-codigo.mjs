@@ -83,11 +83,15 @@ export function analisarModulo(caminho, texto) {
   const reDin = /\b(?:import|require)\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g;
   while ((m = reDin.exec(t))) { const r = resolver(caminho, m[1]); if (r && dinamicos.indexOf(r) === -1 && imports.indexOf(r) === -1) dinamicos.push(r); }
   // o próprio mapa e seus testes citam TODO/FIXME como texto, não como pendência
-  const pendencias = /(^|\/)(mapa-codigo|codigo)(\.test)?\.mjs$/.test(caminho) ? 0 : (t.match(/\b(?:TODO|FIXME|XXX|HACK)\b/g) || []).length;
+  const pendencias = /(^|\/)(mapa-codigo|codigo)(\.test)?\.mjs$/.test(caminho) ? 0 : (t.match(MARCA_PENDENCIA) || []).length;
   const q = qualidadeDe(t);
   return { caminho: caminho, linhas: t ? t.split(/\r?\n/).length : 0, resumo: resumoDe(t), exports: exports, imports: imports, dinamicos: dinamicos, pendencias: pendencias, area: areaDe(caminho),
     funcoes: q.funcoes, linhasLongas: q.linhasLongas, catchVazios: q.catchVazios, consoleLog: q.consoleLog, usaEval: q.usaEval };
 }
+
+// Pendência de verdade: marca logo depois de abrir um comentário (// TODO, /* FIXME, * XXX, # HACK) e fora de palavra.
+// Antes, \b contava "MÉTODO" (o É não é letra para o \b) e "TODO INÍCIO DE ANO" (português: "todo" = cada) como pendências.
+export const MARCA_PENDENCIA = /(?:\/\/|\/\*|\*|#)[ \t]*(?:TODO|FIXME|XXX|HACK)(?![\p{L}\p{N}_])(?![ \t]+\p{Lu}{2,})/gu;
 
 export const MAX_LINHAS_FUNCAO = 120;
 export const LINHA_LONGA = 300;

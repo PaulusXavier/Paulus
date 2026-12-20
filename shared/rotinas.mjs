@@ -1,3 +1,4 @@
+// Rotinas do Paulus: motor puro (sem timers, rede nem dependências de ambiente) que agenda e executa tarefas recorrentes por injeção de storage e execute().
 const STORAGE_KEY = 'paulus:rotinas';
 const DEFAULT_GRACE_MS = 60_000;
 

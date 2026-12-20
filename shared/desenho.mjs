@@ -1,7 +1,8 @@
-import { dsxNormTipo, dsxDesenhar, dsxLerPedido } from './desenho-mais.mjs';
 // Desenho local de diagramas: fluxograma, organograma, mapa mental, linha do tempo, ciclo, matriz, Venn, pirâmide, funil e comparativo.
 // Layout automático no aparelho (sem IA, sem rede, sem cota): posições, quebra de texto e setas calculadas aqui, sem caixa sobreposta.
 // A IA pode escrever um bloco ```diagrama com JSON curto; o console chama desenhoDeBloco() e desenha. Nomes com prefixo dsn/DSN/desenho (o build concatena módulos).
+
+import { dsxNormTipo, dsxDesenhar, dsxLerPedido } from './desenho-mais.mjs';
 
 export const DSN_FONTE = "Roboto,'Helvetica Neue',Arial,'Liberation Sans',sans-serif";
 const DSN_TEMAS = {
