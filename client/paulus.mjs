@@ -27,7 +27,7 @@ import { pslResponder } from '../shared/psicologia-local.mjs';
 import { respostaLocalDeIdioma, paraBusca, idiomaDoPedido, avisoPessoalNoIdioma } from '../shared/idioma.mjs';
 import { normalizar, tokenizar, criarIndice, criarIndiceEmFatias, buscarFontes, fonteDe, vigenciaTexto, K_PADRAO } from '../shared/busca.mjs';
 import { semSentido, respostaSemSentido, consultaLocal } from '../shared/interpretacao-local.mjs';
-import { classificarPedido, ehRefinamento, pedidoSobreResposta, consultaDoPedido, trechosParaOPedido, pedidoDeMatematica } from '../shared/pedido.mjs';
+import { classificarPedido, ehRefinamento, pedidoSobreResposta, consultaDoPedido, trechosParaOPedido, pedidoDeMatematica, pareceAjuste } from '../shared/pedido.mjs';
 import { marcarFontesUsadas, citacoesSemFonte } from '../shared/verificacao.mjs';
 import { respostaDoPedido } from '../shared/calculo-mais.mjs';
 import { responderPorExtracao } from '../shared/resposta-extrativa.mjs';
@@ -56,6 +56,7 @@ import { psiLerTabela, psiRespostaDoPedido, psiSemBase } from '../shared/psicome
 import { graficoResponder, graficoSVG } from '../shared/grafico.mjs';
 import { agruparResponder } from '../shared/tabela-agrupar.mjs';
 import { tabelaCriarResponder, tabelaCriarEhPedido } from '../shared/tabela-criar.mjs';
+import { raciocinioLocalResponder } from '../shared/raciocinio-local.mjs';
 import { graficoMaisResponder, graficoMaisSVG } from '../shared/grafico-mais.mjs';
 import { graficoExtraResponder, graficoExtraSVG } from '../shared/grafico-extra.mjs';
 import { graficoNovosResponder, graficoNovosSVG, graficoTituloPersonalizado, graficoSemTitulo } from '../shared/grafico-novos.mjs';
@@ -1870,6 +1871,14 @@ async function perguntarFluxo(texto, opcoes) {
     return { tipo: 'busca', texto: texto, filmes: cartoes, formatado: true, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
 
+  // Raciocínio no aparelho (shared/raciocinio-local.mjs): desvio padrão/variância/moda de uma lista, silogismo com letras, idades, encontro de móveis, etiquetas trocadas, hora e dia de hoje
+  // e seguimento de conta ("e 20%?"). Antes da lógica para o desvio padrão não virar "sequência". Sem IA, sem rede, fora do histórico.
+  if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    let rc = null; try { rc = raciocinioLocalResponder(t, { hoje: new Date(), ultimaConta: estado.ultimaContaLocal, calcular: function (s) { return respostaDoPedido(s); } }); } catch (e) { rc = null; }
+    if (rc && rc.seguimento) { estado.ultimaContaLocal = rc.seguimento.reescrita; return respostaDeCalculo(rc.seguimento.reescrita, o, rc.seguimento.conta); }
+    if (rc) return { tipo: 'logica', texto: rc.texto, analise: rc.analise, sensivel: true, fontes: [], avisos: rc.avisos, pergunta: '', docs: [] };
+  }
+
   // Lógica (tabela-verdade, argumento válido ou não, negação, silogismo, quem mente): no aparelho, sem IA e sem rede. Gatilhos estritos; não entra no histórico.
   if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
     // Enigma de lógica (casas, cores, quem cria os peixes): o enunciado passa de maxPergunta, então lê o texto inteiro (até 8000), só para este atalho.
@@ -2011,7 +2020,7 @@ async function perguntarFluxo(texto, opcoes) {
   // Conhecimento de psicologia (conceitos, autores, abordagens, psicopatologia, avaliação, psicologia social), comparação e busca por tema: no aparelho, sem IA e sem rede.
   // Só pergunta de conceito; caso concreto, tema de risco, tarefa e norma seguem o fluxo normal. Não entra no histórico.
   if (!o.semPsicologia && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
-    let ps = null; try { ps = pslResponder(t); } catch (e) { ps = null; }
+    let ps = null; try { ps = pareceAjuste(t) ? null : pslResponder(t); } catch (e) { ps = null; }
     if (ps) return ps;
   }
 
@@ -2032,7 +2041,7 @@ async function perguntarFluxo(texto, opcoes) {
   // Pergunta com mais assunto ("renda per capita de 3200 / 4, posso incluir no BPC?") segue para a IA, que recebe a conta já feita.
   if (!o.semCalculo) {
     const conta = respostaDoPedido(t);
-    if (conta) return respostaDeCalculo(t, o, conta);
+    if (conta) { estado.ultimaContaLocal = t; return respostaDeCalculo(t, o, conta); }
     // Derivada, integral ou limite pedido de forma direta: resolvido no aparelho, conferido por conta numérica, sem gastar a cota da IA.
     const mdir = respostaDeMatematicaDireta(t);
     if (mdir) return { tipo: 'matematica', texto: mdir.texto, itens: mdir.itens, resolvida: true, parcial: false, topicos: mdir.topicos, fontes: [], avisos: mdir.avisos.slice(), pergunta: '', docs: [] };
@@ -2229,7 +2238,8 @@ async function perguntarFluxo(texto, opcoes) {
     estado.mem.aprenderPergunta(t, docs);
     return rr;
   }
-  if (achados.length) {
+  // Sem IA, só mostra trechos quando algum tem aderência real à pergunta: trecho de norma sem relação ("capital de Roraima", "o que você faz") enganaria mais do que ajuda.
+  if (achados.length && (!pausada || achados.some(function (a) { return a.aderencia !== 'baixa'; }))) {
     const rn = pausada ? respostaDasNormasSemIA(achados, t) : respostaDasNormas(achados, t);
     rn.pergunta = t; rn.docs = docs;
     estado.mem.aprenderPergunta(t, docs);
@@ -2380,7 +2390,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.103.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.104.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
