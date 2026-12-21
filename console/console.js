@@ -877,6 +877,7 @@
     }
     raiz.appendChild(h('div', { class: 'ntc-cab' }, [
       h('div', { class: 'ntc-h', text: 'Filmes em cartaz em Boa Vista' }),
+      d.filtro ? h('div', { class: 'ntc-sub', text: 'Filtro: ' + d.filtro + '. ' + (d.avisoFiltro || '') }) : null,
       h('div', { class: 'ntc-sub', text: [d.dia, d.atualizado ? 'atualizado às ' + d.atualizado : ''].filter(Boolean).join(' · ') })
     ]));
     var area = h('div', { class: 'ntc-area' });
