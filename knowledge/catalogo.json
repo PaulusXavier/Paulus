@@ -1062,6 +1062,16 @@
     "caracteres": 4911
   },
   {
+    "doc": "programacao-automelhoria-guia-apoio",
+    "titulo": "Programação voltada a automelhoria: guia de apoio (não é norma)",
+    "norma": "Síntese própria de engenharia de software (melhoria contínua, testes, avaliação de IA, mudança segura, desempenho e privacidade) escrita para o Paulus explicar e propor melhorias no próprio código. Não reproduz livro nem documentação. Não é norma.",
+    "ano": 2026,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 33,
+    "caracteres": 13113
+  },
+  {
     "doc": "pse-alta-complexidade-acolhimento-tipificacao-sintese",
     "titulo": "Proteção Social Especial de alta complexidade: síntese dos serviços de acolhimento da Tipificação (institucional, repúblicas, família acolhedora, calamidades e emergências)",
     "norma": "Síntese escrita para o Paulus a partir do texto original da Tipificação Nacional de Serviços Socioassistenciais (Resolução CNAS nº 109/2009), documento tipificacao-2009 da base. Não é o texto literal. Para citar, use o documento original da base e confira alterações posteriores e normas específicas de acolhimento.",
@@ -1100,8 +1110,8 @@
     "tipo": "apoio",
     "pacote": "psicologia",
     "revisao": "pendente",
-    "trechos": 10,
-    "caracteres": 3062
+    "trechos": 11,
+    "caracteres": 6118
   },
   {
     "doc": "psicometria-guia-apoio",
