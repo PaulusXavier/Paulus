@@ -169,7 +169,7 @@ O que o Paulus diz de cada app vem só de `worker/apps.mjs` (um bloco por app, m
 | Grafia | paulusxavier.github.io/Grafia | |
 | Verbus | paulusxavier.github.io/Verbus | `paulus-verbus.js` no repositório do app (confirme se já foi copiado) |
 
-**Estado da última revisão:** os textos de Toth, Umbrella, Anona, Grafia e Verbus foram escritos a partir do README e do código de cada app e **ainda não foram comparados de novo com as versões atuais deles**. Para isso é preciso abrir cada app (ou enviar o zip dele ao Paulus).
+**Estado da última revisão (20/12/2026):** os textos de Argo, Umbrella, Grafia e Verbus foram comparados com os zips enviados nesta data e atualizados em `worker/apps.mjs` (Argo: prazos e alertas, ferramentas, corretor e tarefas com o Paulus; Umbrella: histórico de evolução, anotações, atalhos, armazenamento e a diferença entre desistência e exclusão; Grafia: filtros, modelos, foto, corretor e compartilhar; Verbus: salvar no mesmo arquivo, modelos prontos, ofício e memorando, referências e modos de exibição). Anona e Toth não mudaram de forma que exigisse ajuste. **Falta publicar o Worker** (`npm run deploy:worker`). O Verbus ainda não tem `paulus-verbus.js` no zip enviado.
 
 ## 2. Outros apps
 
