@@ -38,6 +38,7 @@ import { respostaDeContagem, respostaDeUnidade, respostaDeFatoBoaVista, resposta
 import { respostaDeBoaVista, bvResumoDoQueSei } from '../shared/boa-vista-saber.mjs';
 import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
+import { lgnResponder } from '../shared/logica-natural.mjs';
 import { ntcPedido, ntcResposta, ntcCartoes } from '../shared/noticias.mjs';
 import { flmPedido, flmFiltrar, flmChave, flmResposta, flmCartoes } from '../shared/cinema.mjs';
 import { lgtResponder } from '../shared/logica-cotidiano.mjs';
@@ -1862,6 +1863,16 @@ async function perguntarFluxo(texto, opcoes) {
   const crise = detectarCrise(t);
   if (crise) return crise;
 
+  // Enigma de Einstein e parecidos, colado inteiro: é resolvido aqui e nada sai do aparelho, por isso vem antes do filtro de dado pessoal
+  // ("o norueguês vive na casa... 2." parece endereço para o filtro). Exige lista de categorias e dicas; o socorro continua valendo sobre o texto todo.
+  if (!o.semLogica && !comImagem && !o.documento) {
+    const todo = String(texto == null ? '' : texto).trim();
+    if (todo.length <= 8000 && /(?:dicas?|pistas?|regras?|condi[çc][õo]es|informa[çc][õo]es)(?:\s*:|\s+(?:1\s*[.)]|[*•]\s|-\s))|\s1\s*[.)]\s[^]*\s2\s*[.)]\s[^]*\s3\s*[.)]\s/i.test(todo) && !detectarCrise(todo.replace(/\s+/g, ' '))) {
+      let en = null; try { en = lgeResponder(todo); } catch (e) { en = null; }
+      if (en) return { tipo: 'logica', texto: en.texto, analise: en.analise, sensivel: true, fontes: [], avisos: en.avisos, pergunta: '', docs: [] };
+    }
+  }
+
   // Planilhas lidas na aba Gráficos → Buscar pessoa ou curso (o console passa o índice em o.cadastroIndice): pedido explícito de pessoa, curso, CPF/NIS ou coluna + valor
   // é respondido AQUI, no aparelho, antes dos outros atalhos. Nome solto fica para mais adiante (depois dos atalhos), para não atrapalhar conversa. Sem IA, sem rede, fora do histórico.
   if (!comImagem && !o.documento && o.cadastroIndice) {
@@ -1922,7 +1933,7 @@ async function perguntarFluxo(texto, opcoes) {
   if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
     // Enigma de lógica (casas, cores, quem cria os peixes): o enunciado passa de maxPergunta, então lê o texto inteiro (até 8000), só para este atalho.
     const tLongo = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim().slice(0, 8000);
-    let lg = null; try { lg = (tLongo.length > t.length ? lgeResponder(tLongo) : null) || lgeResponder(t) || lgdResponder(t) || lgsResponder(t) || lgjResponder(t) || lgqResponder(tLongo) || lgaResponder(tLongo) || lgkResponder(t) || lgbResponder(t) || lgzResponder(t) || lgrResponder(t) || lgcResponder(t) || lgmResponder(t) || lgtResponder(t); } catch (e) { lg = null; }
+    let lg = null; try { lg = (tLongo.length > t.length ? lgeResponder(tLongo) : null) || lgeResponder(t) || lgdResponder(t) || lgsResponder(t) || lgjResponder(t) || lgqResponder(tLongo) || lgaResponder(tLongo) || lgkResponder(t) || lgbResponder(t) || lgzResponder(t) || lgrResponder(t) || lgnResponder(tLongo) || lgcResponder(t) || lgmResponder(t) || lgtResponder(t); } catch (e) { lg = null; }
     if (lg) return { tipo: 'logica', texto: lg.texto, analise: lg.analise, sensivel: true, fontes: [], avisos: lg.avisos, pergunta: '', docs: [] };
   }
 
@@ -2435,7 +2446,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.109.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.110.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
