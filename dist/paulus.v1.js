@@ -13312,7 +13312,11 @@ const ntcSemAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u
 const NTC_LIVRES = new Set(('paulus me mostre mostra mostrar diga fale traga trazer procure busque buscar quero queria gostaria ver saber ler ' +
   'quais qual quem sao e eh as os o a de do da dos das no na nos nas em por favor pode poderia voce algumas novas ' +
   'principais ultimas recentes noticias noticia manchetes manchete novidades dia hoje agora brasil roraima boa vista rr ' +
-  'o que esta estao acontecendo aconteceu rolou ai').split(' '));
+  'o que esta estao acontecendo aconteceu rolou ai me passa passe manda mande bom boa dia tarde noite oi ola tem de novo resumo sobre area ' +
+  'mundo internacional internacionais politica economia esporte esportes saude educacao tecnologia assistencia social').split(' '));
+const NTC_TEMAS = [['assistencia social', /\bassistencia social\b/], ['politica', /\bpolitica\b/], ['economia', /\beconomia\b/], ['esportes', /\besportes?\b/],
+  ['saude', /\bsaude\b/], ['educacao', /\beducacao\b/], ['tecnologia', /\btecnologia\b/], ['mundo', /\b(mundo|internaciona(?:l|is))\b/]];
+const NTC_ROTULOS = { 'assistencia social': 'assistência social', politica: 'política', economia: 'economia', esportes: 'esportes', saude: 'saúde', educacao: 'educação', tecnologia: 'tecnologia', mundo: 'mundo' };
 
 function ntcPedido(texto) {
   const t = ntcSemAcento(texto).replace(/[?.!,;:]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -13320,9 +13324,13 @@ function ntcPedido(texto) {
   const palavras = t.split(' ');
   if (palavras.length > 12 || palavras.some((p) => !NTC_LIVRES.has(p))) return null;
   const pedeNoticia = /\b(noticias?|manchetes?|novidades)\b/.test(t);
+  const pedeNovo = /\bo que (?:tem|ha) de novo\b/.test(t) && /\b(hoje|agora)\b/.test(t);
   const pedeAconteceu = /\bo que (esta acontecendo|aconteceu|rolou)\b/.test(t) && /\b(hoje|agora)\b/.test(t);
-  if (!pedeNoticia && !pedeAconteceu) return null;
-  return { regiao: /\b(roraima|boa vista|rr)\b/.test(t) ? 'roraima' : 'brasil' };
+  if (!pedeNoticia && !pedeAconteceu && !pedeNovo) return null;
+  const r = { regiao: /\b(roraima|boa vista|rr)\b/.test(t) ? 'roraima' : 'brasil' };
+  const tema = NTC_TEMAS.find((x) => x[1].test(t));
+  if (tema) r.tema = tema[0];
+  return r;
 }
 
 // Leitura em duas partes: "Em destaque" (cartões com resumo, fonte e hora) e "Mais notícias" (lista curta).
@@ -13330,7 +13338,7 @@ function ntcPedido(texto) {
 function ntcCartoes(d) {
   const itens = ((d && d.itens) || []).filter((n) => n && n.titulo && /^https:\/\//.test(n.url || ''));
   if (!itens.length) return null;
-  return { regiao: d.regiao === 'roraima' ? 'roraima' : 'brasil', dia: d.dia || '', atualizado: d.atualizado || '', fontes: d.fontes || [], falhas: d.falhas || 0,
+  return { regiao: d.regiao === 'roraima' ? 'roraima' : 'brasil', tema: NTC_ROTULOS[d.tema] || '', dia: d.dia || '', atualizado: d.atualizado || '', fontes: d.fontes || [], falhas: d.falhas || 0,
     itens: itens.map((n) => ({ titulo: String(n.titulo), url: n.url, resumo: n.resumo || '', fonte: n.fonte || '', hora: n.hora || '', imagem: /^https:\/\//.test(n.imagem || '') ? n.imagem : '' })) };
 }
 
@@ -13349,7 +13357,7 @@ function ntcResposta(d) {
   const demais = itens.slice(nDestaque).map((n, i) => `- [${limpa(n.titulo)}](${n.url})${meta(n) ? ' — ' + meta(n) : ''}`);
   const fontes = (d.fontes && d.fontes.length ? d.fontes : [d.fonte]).filter(Boolean).join(', ');
   const quando = [d.dia, d.atualizado ? `atualizado às ${d.atualizado} (horário de Boa Vista)` : ''].filter(Boolean).join(' · ');
-  return ['### Principais notícias' + (d.regiao === 'roraima' ? ' de Roraima' : ' do Brasil'),
+  return ['### Principais notícias' + (d.tema === 'mundo' ? ' do mundo' : (NTC_ROTULOS[d.tema] ? ' de ' + NTC_ROTULOS[d.tema] : '') + (d.regiao === 'roraima' ? (d.tema ? ' em Roraima' : ' de Roraima') : (d.tema ? ' no Brasil' : ' do Brasil'))),
     quando,
     '#### Em destaque',
     cartoes.join('\n\n'),
@@ -13367,16 +13375,65 @@ const flmSemAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u
 const FLM_LIVRES = new Set(('paulus me mostre mostra mostrar diga fale traga trazer procure busque buscar quero queria gostaria ver saber ' +
   'quais qual quem sao e eh as os o a de do da dos das no na nos nas em por favor pode poderia voce que ' +
   'filme filmes cinema cinemas cartaz programacao sessao sessoes horario horarios hoje agora hoje passando passa esta estao ' +
-  'tem ter rolando exibicao exibindo semana fim de boa vista rr cidade aqui ai pra para ir').split(' '));
+  'tem ter rolando exibicao exibindo semana fim de boa vista rr cidade aqui ai pra para ir ' +
+  'algum alguma um uma bom bons assistir ta tao infantil infantis crianca criancas livre so apenas com ' +
+  'animacao desenho terror acao comedia drama aventura suspense romance ficcao fantasia documentario ' +
+  'cine araujo super k superk yanomax patio roraima estreia estreias amanha dublado dublados legendado legendados').split(' '));
+const FLM_CINEMAS = [['superk', /\bsuper ?k\b/, 'no Cine Super K'], ['araujo', /\b(araujo|patio)\b/, 'no Cine Araújo'], ['yanomax', /\byanomax\b/, 'no Cine Yanomax']];
+// os sites escrevem o mesmo gênero de formas diferentes (o Araújo usa "Horror" e "Thriller")
+const FLM_SINONIMOS = { terror: ['terror', 'horror'], suspense: ['suspense', 'thriller'] };
+const flmTemGenero = (generos, g) => (FLM_SINONIMOS[flmSemAcento(g)] || [flmSemAcento(g)]).some((x) => flmSemAcento(generos).includes(x));
+const FLM_GENEROS = { animacao: 'animação', desenho: 'animação', terror: 'terror', acao: 'ação', comedia: 'comédia', drama: 'drama', aventura: 'aventura', suspense: 'suspense', romance: 'romance', ficcao: 'ficção', fantasia: 'fantasia', documentario: 'documentário' };
 
 function flmPedido(texto) {
-  const t = flmSemAcento(texto).replace(/[?.!,;:]/g, ' ').replace(/\s+/g, ' ').trim();
+  let apos = '';
+  const semHora = flmSemAcento(texto).replace(/\b(?:depois|apos|a partir) d[aeo]s? (\d{1,2})(?:(?::|h)(\d{2}))? ?(?:h|horas)?(?![\w:])/, (m, h, min) => { if (Number(h) > 23) return m; apos = h.padStart(2, '0') + ':' + (min || '00'); return ' '; });
+  const t = semHora.replace(/[?.!,;:]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t || t.length > 90) return null;
   const palavras = t.split(' ');
-  if (palavras.length > 14 || palavras.some((p) => !FLM_LIVRES.has(p))) return null;
+  if (palavras.length > 14 || palavras.some((p) => !FLM_LIVRES.has(p))) return flmPorNome(t);
   // precisa citar filme, cinema ou cartaz; "sessão" ou "programação" sozinhas podem ser outra coisa (sessão de grupo, programação do CRAS)
   if (!/\b(filmes?|cinemas?|cartaz)\b/.test(t)) return null;
-  return { fonte: 'cinemas' };
+  const filtro = {};
+  const cine = FLM_CINEMAS.find((x) => x[1].test(t)); if (cine) filtro.cinema = cine[0];
+  const g = t.split(' ').find((p) => Object.hasOwn(FLM_GENEROS, p)); if (g) filtro.genero = FLM_GENEROS[g];
+  if (/\b(infanti[lr]|infantis|criancas?|livre)\b/.test(t)) filtro.livre = true;
+  if (/\bestreias?\b/.test(t)) filtro.estreia = true;
+  if (apos) filtro.apos = apos;
+  if (/\bamanha\b/.test(t)) filtro.dia = 'amanha';
+  const v = /\b(dublad|legendad)os?\b/.exec(t); if (v) filtro.versao = v[1] === 'dublad' ? 'dub' : 'leg';
+  return Object.keys(filtro).length ? { fonte: 'cinemas', filtro: filtro } : { fonte: 'cinemas' };
+}
+
+// "que horas passa o filme Duna?", "tem Duna no cinema amanhã?": exige "filme" ou "cinema" na frase, para "que horas passa o ônibus" seguir para a IA.
+function flmPorNome(t) {
+  if (!/\b(filme|cinema)\b/.test(t)) return null;
+  const m = /^(?:paulus )?(?:(?:que horas|que hora|quando|onde) (?:que )?(?:passa|vai passar|esta passando|ta passando)|(?:qual )?(?:o )?horarios? (?:de|do|da)|tem sessao (?:de|do|da)|tem) (.+)$/.exec(t);
+  if (!m) return null;
+  const amanha = /\bamanha\b/.test(m[1]);
+  const nome = m[1].replace(/\b(?:no|em) cinema\b|\bno cine \w+\b|\b(?:hoje|amanha|em cartaz)\b/g, ' ').replace(/^ *(?:o |a )?(?:filme )?/, '').replace(/\s+/g, ' ').trim();
+  if (nome.length < 3 || /^(?:algum|alguma|um|uma|filmes?|sessao|sessoes)\b/.test(nome) || (!/\bfilme\b/.test(t) && !/\bcinema\b/.test(t))) return null;
+  return { fonte: 'cinemas', filtro: Object.assign({ titulo: nome }, amanha ? { dia: 'amanha' } : {}) };
+}
+
+// Aplica o filtro pedido ao que o Worker leu. Filme sem a informação (gênero, classificação ou horário) fica de fora, e a resposta avisa.
+function flmFiltrar(d, filtro) {
+  if (!filtro || !d || !d.cinemas) return d;
+  const amanha = filtro.dia === 'amanha';
+  const daSessao = (s) => (!filtro.apos || s.hora >= filtro.apos) && (!filtro.versao || (s.versoes || []).includes(filtro.versao));
+  const comSessao = amanha || filtro.apos || filtro.versao;
+  const serve = (f) => (!filtro.titulo || flmChave(f.titulo).includes(flmChave(filtro.titulo))) && (!filtro.genero || flmTemGenero(f.generos, filtro.genero)) && (!filtro.livre || flmClasse(f.classificacao) === 'livre') &&
+    (!filtro.estreia || f.estreia) && (!comSessao || (f.sessoes || []).some((s) => daSessao(s) && !s.esgotado));
+  const cine = FLM_CINEMAS.find((x) => x[0] === filtro.cinema);
+  const cinemas = d.cinemas.filter((c) => !filtro.cinema || c.id === filtro.cinema).map((c) => {
+    if (c.status !== 'ok') return c;
+    const doDia = amanha ? c.filmes.map((f) => Object.assign({}, f, { sessoes: f.amanha || [], sessoesHoje: null })) : c.filmes;
+    const filmes = doDia.filter(serve).map((f) => (comSessao ? Object.assign({}, f, { sessoes: f.sessoes.filter(daSessao) }) : f));
+    return Object.assign({}, c, { filmes: filmes, status: filmes.length ? 'ok' : 'sem_filtro' });
+  });
+  const rotulo = [filtro.titulo ? 'filme “' + filtro.titulo + '”' : '', amanha ? 'amanhã' : '', filtro.versao === 'dub' ? 'dublado' : filtro.versao === 'leg' ? 'legendado' : '', filtro.genero, filtro.livre ? 'classificação livre' : '', filtro.estreia ? 'estreias' : '', filtro.apos ? 'a partir das ' + filtro.apos : '', cine ? cine[2] : ''].filter(Boolean).join(' · ');
+  const incompleto = filtro.genero || filtro.livre || filtro.estreia || comSessao;
+  return Object.assign({}, d, { cinemas: cinemas, diaSessoes: amanha ? 'Amanhã' : 'Hoje', filtro: rotulo, avisoFiltro: incompleto ? 'Nem todo site informa gênero, classificação, estreia, horário ou versão; filme sem essa informação ficou de fora.' : '' });
 }
 
 // Chave para reconhecer o mesmo filme com grafias diferentes entre os cinemas ("DUNA: PARTE 3" x "Duna - Parte Três").
@@ -13399,6 +13456,9 @@ const flmClasse = (c) => (!c ? '' : String(c).toUpperCase() === 'L' ? 'livre' : 
 function flmResposta(d) {
   const cinemas = (d && d.cinemas) || [];
   const comFilmes = cinemas.filter((c) => c.status === 'ok' && (c.filmes || []).length);
+  if (!comFilmes.length && cinemas.some((c) => c.status === 'sem_filtro')) {
+    return ['Não achei filme para este filtro: ' + d.filtro + '.', d.avisoFiltro, cinemas.map((c) => `- [${flmLimpa(c.nome)}](${c.url})`).join('\n')].filter(Boolean).join('\n\n');
+  }
   if (!comFilmes.length) {
     const links = cinemas.map((c) => `- [${flmLimpa(c.nome)}](${c.url})`).join('\n');
     return 'Não consegui ler os filmes em cartaz agora (os sites dos cinemas não responderam ou não têm sessões publicadas). Veja direto:\n\n' + links;
@@ -13407,13 +13467,14 @@ function flmResposta(d) {
   const blocos = cinemas.map((c) => {
     const cab = `#### [${flmLimpa(c.nome)}](${c.url})`;
     if (c.status === 'falhou') return cab + '\n\nO site não respondeu agora. Toque no nome para abrir.';
+    if (c.status === 'sem_filtro') return cab + '\n\nNenhum filme deste site atende ao filtro.';
     if (c.status === 'sem_sessoes' || !(c.filmes || []).length) return cab + '\n\nSem sessões publicadas neste site agora. Toque no nome para conferir.';
     const emCartaz = c.filmes.filter((f) => !f.preVenda), preVenda = c.filmes.filter((f) => f.preVenda);
     const linha = (f) => {
       const meta = [flmClasse(f.classificacao), f.generos, f.duracao].filter(Boolean).map(flmLimpa).join(' · ');
       const nome = f.url ? `[${flmCapital(f.titulo)}](${f.url})` : flmCapital(f.titulo);
       const sess = (f.sessoes || []).length
-        ? '\n  - Hoje: ' + f.sessoes.map((s) => s.hora + (s.esgotado ? ' (esgotado)' : '')).join(', ')
+        ? '\n  - ' + (d.diaSessoes || 'Hoje') + ': ' + f.sessoes.map((s) => s.hora + (s.esgotado ? ' (esgotado)' : '')).join(', ')
         : (f.sessoesHoje === 0 ? '\n  - Sem mais sessões hoje' : '');
       return `- **${nome}**${f.estreia ? ' (estreia)' : ''}${meta ? ' — ' + meta : ''}${sess}`;
     };
@@ -13430,8 +13491,8 @@ function flmResposta(d) {
   const total = cont.size;
   const emVarios = [...cont.values()].filter((e) => e.cines.length > 1);
   const resumo = `${total} ${total === 1 ? 'filme' : 'filmes'} em cartaz em Boa Vista` + (emVarios.length ? `; em mais de um cinema: ${emVarios.map((e) => flmCapital(e.titulo)).join(', ')}` : '') + '.';
-  const falhas = cinemas.length - comFilmes.length;
-  return ['### Filmes em cartaz em Boa Vista', quando, resumo, blocos.join('\n\n'),
+  const falhas = cinemas.filter((c) => c.status === 'falhou' || c.status === 'sem_sessoes').length;
+  return ['### Filmes em cartaz em Boa Vista', quando, d.filtro ? 'Filtro: ' + d.filtro + '.' : '', d.avisoFiltro || '', resumo, blocos.join('\n\n'),
     'Programação sujeita a alteração sem aviso. Toque no filme para ver horários e comprar.' + (falhas ? (falhas === 1 ? ' Um dos sites não trouxe sessões agora.' : ` ${falhas} sites não trouxeram sessões agora.`) : '')
   ].filter(Boolean).join('\n\n');
 }
@@ -13461,7 +13522,7 @@ function flmCartoes(d) {
   const lista = [...mapa.values()].filter((e) => e.url || e.cinemas.some((c) => c.url)).sort((a, b) =>
     (a.preVenda - b.preVenda) || (b.estreia - a.estreia) || (b.cinemas.length - a.cinemas.length));
   if (!lista.length) return null;
-  return { dia: d.dia || '', atualizado: d.atualizado || '', falhas: cinemas.length - comFilmes.length,
+  return { dia: d.dia || '', atualizado: d.atualizado || '', filtro: d.filtro || '', avisoFiltro: d.avisoFiltro || '', falhas: cinemas.filter((c) => c.status === 'falhou' || c.status === 'sem_sessoes').length,
     cinemas: cinemas.map((c) => ({ nome: flmLimpa(c.nome), url: https(c.url), endereco: flmLimpa(c.endereco), status: c.status })),
     filmes: lista.map((e) => Object.assign(e, { url: e.url || e.cinemas.map((c) => c.url).find(Boolean) })) };
 }
@@ -45063,7 +45124,7 @@ function registrarBusca(b) {
   estado.buscas.push({ id: b.id, rotulos: (b.rotulos || []).map(normalizar).filter(Boolean), buscar: b.buscar });
 }
 
-function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.ultimaContaLocal = ''; estado.ultimoNumeroLocal = NaN; estado.ultimoBV = ''; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
+function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.ultimaContaLocal = ''; estado.ultimoNumeroLocal = NaN; estado.ultimoBV = ''; estado.ultimoAux = null; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
 function skin(app) { return SKINS[String(app || cfg.app).toLowerCase()] || null; }
 function iaLigada() {
   return !!cfg.endpoint && (typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -46569,6 +46630,7 @@ async function perguntar(texto, opcoes) {
 // "quem tem direito a ele?" herdar o assunto; pergunta com dado pessoal ou assunto sensível fica de fora.
 function lembrarContexto(r, opcoes) {
   const conta = r && r.tipo === 'calculo' && !r.sensivel;
+  if (!r || (r.noticias === undefined && r.filmes === undefined)) estado.ultimoAux = null;
   estado.ultimoNumeroLocal = conta ? raciocinioLocalNumero(r.texto) : NaN;
   if (!conta) estado.ultimaContaLocal = '';
   if (!r || r.tipo !== 'norma' || r.boaVista || !r.pergunta || (opcoes && Array.isArray(opcoes.historico))) return;
@@ -46599,19 +46661,41 @@ async function perguntarFluxo(texto, opcoes) {
   }
 
   // Notícias do dia: o Worker lê o RSS de portais; não usa a IA.
-  const ntc = !comImagem && !o.documento ? ntcPedido(t) : null;
+  // Acompanhamento curto ("e de esportes?", "só os infantis", "e no Super K?") continua o último pedido de notícias ou filmes.
+  const anterior = !comImagem && !o.documento && t.length <= 60 && /^(?:e|s[oó]|apenas)\s/i.test(t) ? estado.ultimoAux : null;
+  const resto = anterior ? t.replace(/^(?:e|s[oó]|apenas)\s+/i, '') : '';
+  let ntc = !comImagem && !o.documento ? ntcPedido(t) : null;
+  if (!ntc && anterior && anterior.tipo === 'ntc') {
+    const s = ntcPedido('notícias ' + resto);
+    if (s && (s.tema || /roraima|boa vista|brasil/i.test(resto))) ntc = Object.assign({ regiao: /brasil/i.test(resto) ? 'brasil' : (s.regiao === 'roraima' ? 'roraima' : anterior.pedido.regiao) }, s.tema || anterior.pedido.tema ? { tema: s.tema || anterior.pedido.tema } : {});
+  }
   if (ntc) {
     let texto, cartoes = null;
-    try { const dn = await (await pedidoAuxiliar('/noticias', ntc, { signal: o.signal })).json(); texto = ntcResposta(dn); cartoes = ntcCartoes(dn); }
+    try { const dn = await (await pedidoAuxiliar('/noticias', ntc, { signal: o.signal })).json(); texto = ntcResposta(dn); cartoes = ntcCartoes(dn);
+      // Worker antigo (sem publicar a versão nova) ignora o tema: avisa em vez de parecer que filtrou.
+      if (ntc.tema && !dn.tema) texto = 'O servidor ainda não separa notícias por tema; estas são as gerais.\n\n' + texto;
+      if (ntc.tema && !dn.tema) cartoes = null;
+      estado.ultimoAux = { tipo: 'ntc', pedido: ntc };
+    }
     catch (e) { return { tipo: 'erro', texto: 'Não consegui buscar as notícias agora: ' + e.message }; }
     return { tipo: 'busca', texto: texto, noticias: cartoes, formatado: true, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
 
   // Filmes em cartaz em Boa Vista: o Worker lê os sites dos cinemas; não usa a IA.
-  const flm = !comImagem && !o.documento ? flmPedido(t) : null;
+  let flm = !comImagem && !o.documento ? flmPedido(t) : null;
+  if (!flm && anterior && anterior.tipo === 'flm') {
+    const s = flmPedido('filmes ' + resto);
+    if (s && s.filtro) flm = { fonte: 'cinemas', filtro: Object.assign({}, anterior.pedido.filtro, s.filtro) };
+  }
+  // Depois de uma lista de filmes, "que horas passa Duna?" vale sem a palavra "filme", mas só para um título que estava na lista.
+  const lista = estado.ultimoAux;
+  if (!flm && !comImagem && !o.documento && lista && lista.tipo === 'flm') {
+    const m = /^(?:e )?(?:(?:que horas|quando|onde) (?:que )?(?:passa|vai passar)|(?:o )?hor[aá]rios? (?:de|do|da)) (?:o |a )?(.{3,60}?)(?: (hoje|amanh[aã]))?[?.!]*$/i.exec(t);
+    if (m && (lista.titulos || []).some(function (x) { return flmChave(x).indexOf(flmChave(m[1])) !== -1; })) flm = { fonte: 'cinemas', filtro: Object.assign({ titulo: m[1] }, /amanh/i.test(m[2] || '') ? { dia: 'amanha' } : {}) };
+  }
   if (flm) {
     let texto, cartoes = null;
-    try { const dc = await (await pedidoAuxiliar('/cinema', flm, { signal: o.signal })).json(); texto = flmResposta(dc); cartoes = flmCartoes(dc); }
+    try { const dc = flmFiltrar(await (await pedidoAuxiliar('/cinema', { fonte: 'cinemas' }, { signal: o.signal })).json(), flm.filtro); texto = flmResposta(dc); cartoes = flmCartoes(dc); estado.ultimoAux = { tipo: 'flm', pedido: flm, titulos: cartoes ? cartoes.filmes.map(function (f) { return f.titulo; }) : (lista && lista.titulos) || [] }; }
     catch (e) { return { tipo: 'erro', texto: 'Não consegui buscar os filmes agora: ' + e.message }; }
     return { tipo: 'busca', texto: texto, filmes: cartoes, formatado: true, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
@@ -47142,7 +47226,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.105.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.107.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
