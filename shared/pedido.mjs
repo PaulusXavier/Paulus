@@ -130,6 +130,28 @@ export function ehSeguimento(texto) {
   return false;
 }
 
+// Busca SEM IA: troca "ele", "isso", "o primeiro" pelo assunto da última pergunta completa ("e a renda?" depois de "o que é o BPC" -> "a renda bpc").
+// Juntar as perguntas inteiras fazia a busca repetir o trecho da primeira. Devolve '' quando não há o que reescrever.
+const FORA_DO_ASSUNTO = new Set('diferenca entre significa serve conceito definicao voce sabe quero queria saber'.split(' '));
+export function consultaReescrita(pergunta, historico) {
+  const palavras = normalizar(pergunta).split(' ').filter(Boolean);
+  if (!palavras.length || palavras.some(function (p) { return SIGLAS[p]; })) return '';
+  const lista = Array.isArray(historico) ? historico : [];
+  let assunto = [];
+  for (let i = lista.length - 1; i >= 0; i--) {
+    const h = lista[i];
+    if (!h || h.papel !== 'usuario' || !h.texto || ehSaudacao(h.texto) || ehSeguimento(h.texto)) continue;
+    assunto = normalizar(h.texto).split(' ').filter(function (p) { return p && !SEM_ASSUNTO.has(p) && !FORA_DO_ASSUNTO.has(p); });
+    break;
+  }
+  if (!assunto.length || assunto.length > 4) return '';
+  if (palavras.indexOf('primeiro') !== -1 || palavras.indexOf('primeira') !== -1) assunto = assunto.slice(0, 1);
+  else if (palavras.indexOf('segundo') !== -1 || palavras.indexOf('segunda') !== -1) assunto = assunto.slice(1, 2);
+  if (!assunto.length) return '';
+  const resto = palavras.filter(function (p, i) { return !(i === 0 && (p === 'e' || p === 'mas')) && !ANAFORA.has(p) && !/^(?:primeir|segund)[oa]$/.test(p); });
+  return resto.concat(assunto).join(' ');
+}
+
 // Texto usado na BUSCA de normas. Pergunta que depende da anterior herda o assunto dela; pedido de ajuste
 // ("mais curto") não busca por si mesmo (as palavras dele só trariam trecho ao acaso), usa só o assunto anterior.
 export function consultaDoPedido(pergunta, historico, modo) {

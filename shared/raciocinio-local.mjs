@@ -1,6 +1,6 @@
 // Raciocínio no aparelho (v0.104.0): sem IA, sem rede, sem gravar nada. FONTE ÚNICA: navegador (via build) e testes. Prefixo "rcl"/"RCL".
 //
-//   raciocinioLocalResponder(texto, { hoje, ultimaConta, calcular }) -> { texto, analise, avisos, conta? } ou null
+//   raciocinioLocalResponder(texto, { hoje, ultimaConta, ultimoNumero, calcular }) -> { texto, analise, avisos, conta? } ou null
 //
 // Cobre o que o chat deixava cair na IA (ou, sem rede, em trechos de norma sem relação):
 //   1. Estatística de uma lista:  "desvio padrão de 2, 4, 4, 4, 5, 5, 7, 9", variância, amplitude, moda, coeficiente de variação (populacional E amostral, com a conta passo a passo)
@@ -10,6 +10,7 @@
 //   5. Etiquetas trocadas (3 caixas): o raciocínio por eliminação
 //   6. Hora e dia de hoje (relógio do aparelho)
 //   7. Seguimento de conta: depois de "15% de 480", "e 20%?" refaz a mesma conta com a taxa nova (precisa de calcular(texto) do chamador)
+//   8. Seguimento sobre o resultado: "e o dobro disso?", "e a metade?", "e mais 10%", "e vezes 3"
 // Cada resposta mostra a conta e diz o que conferiu; na dúvida o módulo devolve null e o pedido segue o fluxo normal.
 
 const rclNorm = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -194,6 +195,39 @@ function rclSeguimento(texto, o) {
   return { reescrita: novo, conta: r };
 }
 
+// ------------------------------------------------------------------ 8. seguimento sobre o último resultado ("e o dobro disso?", "e a metade?", "e mais 10%")
+const RCL_DE = '(?: disso| dele| desse valor| desse resultado)?';
+const RCL_N = '(\\d+(?:,\\d+)?)';
+const rclRe = (s) => new RegExp('^(?:e )?' + s + '$');
+const RCL_OPS = [
+  [rclRe('(?:o )?dobro' + RCL_DE), (x) => [x * 2, rclFmt(x) + ' × 2']],
+  [rclRe('(?:o )?triplo' + RCL_DE), (x) => [x * 3, rclFmt(x) + ' × 3']],
+  [rclRe('(?:a )?metade' + RCL_DE), (x) => [x / 2, rclFmt(x) + ' ÷ 2']],
+  [rclRe('(?:mais|somando) ' + RCL_N + ' ?(?:%|por ?cento)'), (x, a) => [x * (1 + a / 100), rclFmt(x) + ' + ' + rclFmt(a) + '%']],
+  [rclRe('(?:menos|tirando) ' + RCL_N + ' ?(?:%|por ?cento)'), (x, a) => [x * (1 - a / 100), rclFmt(x) + ' − ' + rclFmt(a) + '%']],
+  [rclRe('(?:mais|somando) ' + RCL_N), (x, a) => [x + a, rclFmt(x) + ' + ' + rclFmt(a)]],
+  [rclRe('(?:menos|tirando) ' + RCL_N), (x, a) => [x - a, rclFmt(x) + ' − ' + rclFmt(a)]],
+  [rclRe('(?:vezes|multiplicado por) ' + RCL_N), (x, a) => [x * a, rclFmt(x) + ' × ' + rclFmt(a)]],
+  [rclRe('(?:dividido por|divido por) ' + RCL_N), (x, a) => (a ? [x / a, rclFmt(x) + ' ÷ ' + rclFmt(a)] : null)]
+];
+// Lê o número de um resultado de conta ("15% de 480 = 72"). Só a primeira linha, terminada em "= número" (com ou sem R$); com unidade ou data, devolve NaN.
+export function raciocinioLocalNumero(texto) {
+  const linha = String(texto || '').split('\n')[0];
+  const m = /=\s*\**(?:R\$\s?)?(-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?)\**\s*$/.exec(linha);
+  return m ? Number(m[1].replace(/\./g, '').replace(',', '.')) : NaN;
+}
+function rclSobreResultado(texto, o) {
+  if (!Number.isFinite(o.ultimoNumero)) return null;
+  const n = rclNorm(texto).replace(/[?!.]+$/, '').trim();
+  for (const [re, f] of RCL_OPS) {
+    const m = re.exec(n);
+    if (!m) continue;
+    const r = f(o.ultimoNumero, m[1] ? Number(m[1].replace(',', '.')) : 0);
+    return r ? { texto: r[1] + ' = ' + rclFmt(r[0]) } : null;
+  }
+  return null;
+}
+
 // ------------------------------------------------------------------ entrada
 export function raciocinioLocalResponder(texto, opcoes) {
   const o = opcoes || {};
@@ -201,6 +235,8 @@ export function raciocinioLocalResponder(texto, opcoes) {
   if (!bruto || bruto.length > 600) return null;
   const rs = [rclHora, rclApresentacao, rclEtiquetas, rclEstatistica, rclIdades, rclEncontro, rclSilogismo];
   for (const f of rs) { let r = null; try { r = f(bruto, o.hoje); } catch (e) { r = null; } if (r) return r; }
+  const u = rclSobreResultado(bruto, o);
+  if (u) return Object.assign(rclResp('', 'seguimento'), { conta: u });
   let s = null; try { s = rclSeguimento(bruto, o); } catch (e) { s = null; }
   if (s) return Object.assign(rclResp('', 'seguimento'), { seguimento: s });
   return null;
