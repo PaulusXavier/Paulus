@@ -2,6 +2,13 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## Compreensão de palavras em português (no aparelho)
+
+- O Paulus passa a ler as palavras pelo dicionário pt-BR do corretor (`shared/portugues.mjs`): volta da conjugação e do plural à palavra de origem ("fizeram" → fazer, "cidadãos" → cidadão) e entende erros de escrita comuns ("compareseu", "fasso", "acolhimeto").
+- No chat sem IA, a busca na base usa essa leitura e avisa o que entendeu ("Entendi “recorer” como “recorrer”"). Com a IA ligada, nada muda.
+- Perguntas novas, sem IA: "de que verbo vem trouxeram?", "como se escreve excessão?", "a palavra acolhida existe?".
+- O dicionário não traz definições nem sinônimos. Desligar: `Paulus.init({ portugues: false })`.
+
 ## Estado atual e pendências
 
 - **Base de normas:** veja `knowledge/catalogo.json`. Dos 129 documentos, **3 estão conferidos com o original e 126 aguardam conferência** (`npm run conferir -- <documento>`; o teste imprime um aviso por documento pendente). A resposta mostra, em cada fonte, o selo **conferida com o original** ou **não conferida** (campo `revisao` do documento, levado até a tela por `fonteDe` em `shared/busca.mjs`); conferir um documento e mudar `revisao` para `conferido` troca o selo sozinho. Teste: `tests/selo-conferencia.test.mjs`. A Tipificação Nacional, a NOB/SUAS 2012, a PNAS 2004 e a Res. CNAS/MDS 218/2025 já estão na base. Para acrescentar documentos: [docs/CONHECIMENTO.md](CONHECIMENTO.md) e `knowledge/entrada/LEIA-ME.md`.
