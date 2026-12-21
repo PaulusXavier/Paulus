@@ -129,3 +129,15 @@ test('gov.br: foto e resumo vêm da página da matéria (og:image, og:descriptio
   assert.equal(n.imagem, 'https://www.gov.br/mds/capa.jpg');
   assert.match(n.resumo, /^Ministro participa/);
 });
+
+test('frases do dia a dia e temas; o tema só escolhe um endereço fixo', async () => {
+  for (const q of ['me passa as notícias', 'bom dia, quais as notícias de hoje?', 'o que tem de novo hoje?', 'resumo das notícias']) assert.ok(ntcPedido(q), q);
+  assert.deepEqual(ntcPedido('notícias de esportes em Roraima'), { regiao: 'roraima', tema: 'esportes' });
+  const urls = [];
+  const buscar = async (u) => { urls.push(u); throw new Error('fora'); };
+  await buscarNoticias('brasil', buscar, AGORA, 'politica');
+  assert.equal(urls.length, 1); assert.match(urls[0], /news\.google\.com\/rss\/search\?q=pol%C3%ADtica/);
+  urls.length = 0;
+  assert.equal((await buscarNoticias('brasil', buscar, AGORA, '__proto__')).tema, '');
+  assert.ok(urls.length > 1);
+});

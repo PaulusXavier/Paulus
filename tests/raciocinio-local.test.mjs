@@ -85,3 +85,17 @@ test('contexto de norma: "ele", "e a renda?" e "o primeiro" buscam com o assunto
   assert.equal(consultaReescrita('e o CREAS?', h('o que é o CRAS')), '');
   assert.equal(consultaReescrita('e a renda?', []), '');
 });
+
+test('acompanhamento de filmes e notícias no chat', async () => {
+  const pedidos = [];
+  const sandbox = { self: {}, TextDecoder, AbortController, setTimeout, clearTimeout, navigator: { onLine: true },
+    fetch: async (u, i) => { pedidos.push([String(u), i && i.body]); return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ regiao: 'brasil', tema: JSON.parse(i.body).tema || '', itens: [], cinemas: [] }) }; } };
+  vm.runInNewContext(juntar(), sandbox);
+  const P = sandbox.self.Paulus; P.init({ app: 'argo', endpoint: 'https://x.workers.dev', minIntervaloMs: 0, conhecimento: [] });
+  await P.perguntar('notícias do dia');
+  await P.perguntar('e de esportes?');
+  assert.match(pedidos.at(-1)[1], /"tema":"esportes"/);
+  await P.perguntar('filmes em cartaz');
+  assert.equal((await P.perguntar('só os infantis')).tipo, 'busca');
+  assert.match(pedidos.at(-1)[0], /\/cinema$/);
+});

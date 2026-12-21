@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { flmPedido, flmResposta, flmChave } from '../shared/cinema.mjs';
+import { flmPedido, flmResposta, flmChave, flmFiltrar } from '../shared/cinema.mjs';
 import { lerSuperK, lerAraujo, lerIngresso, buscarCinemas, textosDaPagina } from '../worker/cinema.mjs';
 
 const AGORA = new Date('2026-12-19T19:30:00Z'); // 15h30 em Boa Vista
@@ -63,7 +63,7 @@ test('Cine Araújo: filmes, estreia, pré-venda e só as sessões de hoje que ai
   assert.deepEqual(Object.keys(por), ['Vingadores: Doutor Destino', 'Duna - Parte Três', 'Os Farofeiros 3', 'Galinha Pintadinha - O Filme', 'BTS World Tour ´Arirang´ in Jakarta Live Viewing', 'Nosso Lar 3: Vida Eterna']);
   const v = por['Vingadores: Doutor Destino'];
   assert.equal(v.classificacao, '14'); assert.equal(v.generos, 'Aventura e Ação'); assert.equal(v.duracao, '2h 45min');
-  assert.deepEqual(v.sessoes, [{ hora: '18:10', esgotado: false }, { hora: '21:30', esgotado: false }, { hora: '22:00', esgotado: true }]);
+  assert.deepEqual(v.sessoes.map((s) => ({ hora: s.hora, esgotado: s.esgotado })), [{ hora: '18:10', esgotado: false }, { hora: '21:30', esgotado: false }, { hora: '22:00', esgotado: true }]);
   assert.equal(por['Duna - Parte Três'].estreia, true);
   assert.equal(por['Duna - Parte Três'].sessoesHoje, 0);                 // só sessões já passadas hoje
   assert.equal(por['Os Farofeiros 3'].estreia, false);
@@ -197,4 +197,35 @@ test('cartões: um por filme, junta cinemas, estreia primeiro, pré-venda por ú
   const ving = c.filmes.find((f) => /^Vingadores/.test(f.titulo));
   assert.ok(ving.cinemas.some((x) => x.sessoes.includes('22:00 (esgotado)')));
   assert.equal(flmCartoes({ cinemas: [{ nome: 'x', status: 'falhou', filmes: [] }] }), null);
+});
+
+test('filtros de filmes: cinema, gênero, livre e horário', () => {
+  for (const q of ['o que tá passando no cinema?', 'tem algum filme bom pra assistir hoje?']) assert.ok(flmPedido(q), q);
+  assert.deepEqual(flmPedido('filmes infantis no cine araujo depois das 18h').filtro, { cinema: 'araujo', livre: true, apos: '18:00' });
+  const d = { cinemas: [{ id: 'araujo', nome: 'A', url: 'https://a.br/', status: 'ok', filmes: [
+    { titulo: 'Um', classificacao: 'L', generos: 'Animação', sessoes: [{ hora: '15:00' }, { hora: '19:00' }] },
+    { titulo: 'Dois', classificacao: '16', generos: 'Terror', sessoes: [{ hora: '14:00' }] }] }] };
+  const r = flmFiltrar(d, { apos: '18:00' });
+  assert.deepEqual(r.cinemas[0].filmes.map((f) => [f.titulo, f.sessoes.length]), [['Um', 1]]);
+  assert.match(flmResposta(flmFiltrar(d, { genero: 'comédia' })), /Não achei filme/);
+});
+
+test('Araújo como o site publica: versão, sessões de amanhã, Horror e busca pelo nome', () => {
+  const filme = (id, nome, genero, sess) => `<a href="/multiplex-patio-roraima/filme/${id}/x">${nome}</a><span>14</span><p>Gênero: ${genero}</p><p>Duração: 1h 40min</p>${sess}`;
+  const s = (v, ...h) => `<p>sala 1</p><p>${v}</p>` + h.map((x) => `<a href="https://c.example/">${x}</a>`).join('');
+  const html = filme(1, 'Alfa', 'Horror', s('DUB', 'expirado 11:00', 'comprar 21:00') + s('LEG', 'comprar 22:00')) + filme(2, 'Beta', 'Comédia', s('NAC', 'comprar 15:00'))
+    + filme(1, 'Alfa', 'Horror', s('DUB', 'comprar 13:00'));
+  const lido = lerAraujo(html);
+  assert.deepEqual(lido.filmes[0].sessoes.map((x) => [x.hora, x.versoes[0]]), [['21:00', 'dub'], ['22:00', 'leg']]);
+  assert.deepEqual(lido.filmes[0].amanha.map((x) => x.hora), ['13:00']);
+  const d = { cinemas: [{ id: 'araujo', nome: 'A', url: 'https://a.br/', status: 'ok', filmes: lido.filmes }] };
+  const horas = (filtro) => flmFiltrar(d, filtro).cinemas[0].filmes.map((f) => f.titulo + ' ' + f.sessoes.map((x) => x.hora).join(','));
+  assert.deepEqual(horas({ genero: 'terror' }), ['Alfa 21:00,22:00']);
+  assert.deepEqual(horas({ versao: 'leg' }), ['Alfa 22:00']);
+  assert.deepEqual(horas({ dia: 'amanha' }), ['Alfa 13:00']);
+  assert.deepEqual(horas({ titulo: 'beta' }), ['Beta 15:00']);
+  assert.match(flmResposta(flmFiltrar(d, { dia: 'amanha' })), /Amanhã: 13:00/);
+  assert.equal(flmPedido('que horas passa o filme Duna?').filtro.titulo, 'duna');
+  assert.deepEqual(flmPedido('tem Duna no cinema amanhã?').filtro, { titulo: 'duna', dia: 'amanha' });
+  for (const q of ['que horas passa o ônibus?', 'recomende um filme de terror', 'filme sobre psicologia']) assert.equal(flmPedido(q), null, q);
 });
