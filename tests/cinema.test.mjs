@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { flmPedido, flmResposta, flmChave, flmFiltrar } from '../shared/cinema.mjs';
-import { lerSuperK, lerAraujo, lerIngresso, buscarCinemas, textosDaPagina } from '../worker/cinema.mjs';
+import { readFileSync } from 'node:fs';
+import { flmPedido, flmResposta, flmChave, flmFiltrar, flmCartoes } from '../shared/cinema.mjs';
+import { lerSuperK, lerAraujo, lerSessoesIngresso, buscarCinemas, textosDaPagina } from '../worker/cinema.mjs';
 
 const AGORA = new Date('2026-12-19T19:30:00Z'); // 15h30 em Boa Vista
 
@@ -31,7 +32,7 @@ const ARAUJO = `<html><body><nav><a href="#pre">Pré-Venda</a></nav><p>Hoje 19 D
   dia('', [['Nosso Lar 3: Vida Eterna', 16860, 'nosso-lar-3-vida-eterna', '', 'Drama', '', comprar('20:45')]]) +
   dia('', [['Nosso Lar 3: Vida Eterna', 16860, 'nosso-lar-3-vida-eterna', '', 'Drama', '', comprar('20:45')]]) +
   `<footer><a href="#">Pré-Venda</a></footer></body></html>`;
-const INGRESSO_VAZIO = '<html><body><nav><a href="/filmes?city=boa-vista">Filmes</a></nav><h2>Ainda não temos sessões :(</h2></body></html>';
+const INGRESSO_VAZIO = '[]';
 
 test('pedido: reconhece "filmes em cartaz" e variações; deixa o resto para a IA', () => {
   for (const f of ['filmes em cartaz', 'quais filmes estão em cartaz hoje?', 'o que está passando no cinema', 'me traga os filmes em cartaz em Boa Vista', 'Paulus, cinema hoje', 'filmes em cartaz'])
@@ -84,11 +85,30 @@ test('Cine Araújo: página de um dia só não afirma sessões de "hoje"', () =>
   assert.deepEqual(r.filmes[0].sessoes, []);
 });
 
-test('Ingresso.com: "Ainda não temos sessões" vira sem_sessoes; com filmes lista os links', () => {
-  assert.equal(lerIngresso(INGRESSO_VAZIO).status, 'sem_sessoes');
-  const r = lerIngresso('<a href="/filme/duna-parte-3?city=boa-vista">Duna: Parte 3</a><a href="/filme/duna-parte-3?city=boa-vista">Comprar</a>');
-  assert.equal(r.filmes.length, 1);
-  assert.equal(r.filmes[0].url, 'https://www.ingresso.com/filme/duna-parte-3?city=boa-vista');
+// recorte de uma resposta real da API do Ingresso (cinema de São Paulo, capturada em 29/11/2026)
+const SESSOES = JSON.parse(readFileSync(new URL('./fixture-ingresso-sessoes.json', import.meta.url), 'utf8'));
+const ing = (u, dias = SESSOES) => ({ ok: true, status: 200, text: async () => JSON.stringify(
+  u.endsWith('/states') ? [{ uf: 'RR', cities: [{ id: '9', urlKey: 'boa-vista' }] }] : u.includes('/theaters/') ? { items: [{ id: '77', urlKey: 'cine-yanomax' }] } : dias) });
+
+test('Cine Yanomax pela API do Ingresso: pôster, classificação, versão e sessões que ainda não passaram', async () => {
+  const pedidos = [];
+  const d = await buscarCinemas(async (u) => { pedidos.push(u); if (!u.includes('api-content')) throw new Error('fora'); return ing(u); }, new Date('2026-11-29T21:00:00-03:00'));
+  assert.ok(pedidos.includes('https://api-content.ingresso.com/v0/sessions/city/9/theater/77/partnership/home'));
+  const y = d.cinemas[2];
+  assert.equal(y.status, 'ok');
+  assert.match(y.filmes[0].imagem, /^https:\/\//); assert.match(y.filmes[0].url, /^https:\/\/www\.ingresso\.com\/filme\//);
+  assert.equal(y.filmes[0].classificacao, '16');
+  const agora = new Date('2026-11-29T21:00:00-03:00');
+  for (const s of y.filmes.flatMap((f) => f.sessoes)) assert.ok(s.hora > '19:59', s.hora);
+  assert.ok(y.filmes.some((f) => f.amanha.length));
+  assert.ok(lerSessoesIngresso(SESSOES, agora).filmes.some((f) => f.sessoesHoje === 0 || f.sessoes.length));
+  assert.equal(lerSessoesIngresso([], agora).status, 'sem_sessoes');
+  assert.ok(flmCartoes(d).cinemas.some((c) => c.nome === 'Cine Yanomax'));
+});
+
+test('API do Ingresso bloqueada: o cinema aparece como falhou, com o motivo', async () => {
+  const d = await buscarCinemas(async () => ({ ok: false, status: 403, text: async () => '' }), AGORA);
+  assert.match(d.cinemas[2].motivo, /HTTP 403/);
 });
 
 test('só aceita links https; script e comentário não viram texto', () => {
@@ -103,17 +123,18 @@ test('buscarCinemas: um site fora do ar não derruba os outros; endereços são 
   const d = await buscarCinemas(async (u) => {
     pedidos.push(u);
     if (u.includes('cinearaujo')) throw new Error('fora');
-    const corpo = u.includes('cinesuperk') ? SUPERK : INGRESSO_VAZIO;
+    if (u.includes('api-content')) return ing(u, []);
+    const corpo = SUPERK;
     return { ok: true, status: 200, text: async () => corpo };
   }, AGORA);
-  assert.deepEqual(pedidos.sort(), ['https://cinesuperk.com/', 'https://cinearaujo.com.br/multiplex-patio-roraima/programacao', 'https://www.ingresso.com/cinema/cine-yanomax?city=boa-vista'].sort());
+  assert.deepEqual(pedidos.sort(), ['https://cinesuperk.com/', 'https://cinearaujo.com.br/multiplex-patio-roraima/programacao', 'https://api-content.ingresso.com/v0/states', 'https://api-content.ingresso.com/v0/theaters/city/9/partnership/home', 'https://api-content.ingresso.com/v0/sessions/city/9/theater/77/partnership/home'].sort());
   assert.deepEqual(d.cinemas.map((c) => c.status), ['ok', 'falhou', 'sem_sessoes']);
   assert.equal(d.atualizado, '15:30');
   assert.match(d.dia, /sábado, 19 de dezembro/i);
 });
 
 test('resposta: por cinema, filmes repetidos juntos, sessões de hoje e links; falha vira link', async () => {
-  const d = await buscarCinemas(async (u) => ({ ok: true, status: 200, text: async () => (u.includes('cinesuperk') ? SUPERK : u.includes('cinearaujo') ? ARAUJO : INGRESSO_VAZIO) }), AGORA);
+  const d = await buscarCinemas(async (u) => u.includes('api-content') ? ing(u, []) : ({ ok: true, status: 200, text: async () => (u.includes('cinesuperk') ? SUPERK : u.includes('cinearaujo') ? ARAUJO : INGRESSO_VAZIO) }), AGORA);
   const txt = flmResposta(d);
   assert.match(txt, /### Filmes em cartaz em Boa Vista/);
   assert.match(txt, /5 filmes em cartaz/);                                   // Duna, Vingadores, Enfeitiçadas, Farofeiros 3, Galinha Pintadinha
@@ -163,7 +184,7 @@ test('chat: Worker fora do ar vira mensagem de erro, não quebra', async () => {
 
 test('Worker: rota /cinema lê os sites de endereço fixo e devolve o JSON', async () => {
   const antes = globalThis.fetch, vistos = [];
-  globalThis.fetch = async (u) => { vistos.push(String(u)); return { ok: true, status: 200, text: async () => (String(u).includes('cinesuperk') ? SUPERK : INGRESSO_VAZIO) }; };
+  globalThis.fetch = async (u) => { vistos.push(String(u)); if (String(u).includes('api-content')) return ing(String(u), []); return { ok: true, status: 200, text: async () => (String(u).includes('cinesuperk') ? SUPERK : INGRESSO_VAZIO) }; };
   try {
     const manipular = criarManipulador({ base: montarBase(), apps: APPS });
     const resp = await manipular(new Request(ENDPOINT + '/cinema', { method: 'POST', headers: { Origin: ORIGEM, 'CF-Connecting-IP': '8.8.4.4', 'Content-Type': 'application/json' }, body: '{"fonte":"cinemas"}' }), { ALLOWED_ORIGINS: ORIGEM });
@@ -171,7 +192,7 @@ test('Worker: rota /cinema lê os sites de endereço fixo e devolve o JSON', asy
     const d = await resp.json();
     assert.equal(d.cinemas.length, 3);
     assert.equal(d.cinemas[0].filmes.length, 3);
-    assert.ok(vistos.every((u) => /^https:\/\/(cinesuperk\.com|cinearaujo\.com\.br|www\.ingresso\.com)\//.test(u)), vistos.join(','));
+    assert.ok(vistos.every((u) => /^https:\/\/(cinesuperk\.com|cinearaujo\.com\.br|api-content\.ingresso\.com)\//.test(u)), vistos.join(','));
   } finally { globalThis.fetch = antes; }
 });
 
@@ -185,7 +206,7 @@ test('pôster: cada imagem vai para o filme mais perto; ignora logo, svg e http'
 
 test('cartões: um por filme, junta cinemas, estreia primeiro, pré-venda por último, só https', async () => {
   const { flmCartoes } = await import('../shared/cinema.mjs');
-  const d = await buscarCinemas(async (u) => ({ ok: true, status: 200, text: async () => (u.includes('cinesuperk') ? SUPERK.replace('<img alt="Pôster do filme DUNA">', '<img alt="DUNA: PARTE 3" src="/posters/duna.jpg">') : u.includes('cinearaujo') ? ARAUJO : INGRESSO_VAZIO) }), AGORA);
+  const d = await buscarCinemas(async (u) => u.includes('api-content') ? ing(u, []) : ({ ok: true, status: 200, text: async () => (u.includes('cinesuperk') ? SUPERK.replace('<img alt="Pôster do filme DUNA">', '<img alt="DUNA: PARTE 3" src="/posters/duna.jpg">') : u.includes('cinearaujo') ? ARAUJO : INGRESSO_VAZIO) }), AGORA);
   const c = flmCartoes(d);
   assert.ok(c && c.filmes.length >= 5);
   assert.equal(c.atualizado, '15:30');

@@ -1,0 +1,249 @@
+[
+ {
+  "date": "2026-11-29",
+  "movies": [
+   {
+    "title": "Jogos Vorazes: Amanhecer Na Colheita",
+    "contentRating": "16 anos",
+    "duration": "159",
+    "genres": [
+     "Ação",
+     "Aventura"
+    ],
+    "inPreSale": false,
+    "siteURLByTheater": "https://www.ingresso.com/filme/jogos-vorazes-amanhecer-na-colheita?city=sao-paulo&partnership=home#cinema=cine-araujo-campo-limpo",
+    "images": [
+     {
+      "url": "https://ingresso-a.akamaihd.net/prd/img/movie/jogos-vorazes-amanhecer-na-colheita/e2aa2ec6-035a-41bf-834a-389a9dd01f4b.webp",
+      "type": "PosterPortrait"
+     },
+     {
+      "url": "https://ingresso-a.akamaihd.net/prd/img/movie/jogos-vorazes-amanhecer-na-colheita/6ae0b7e6-6bf1-418b-9f9c-d9f5f1679f5f.webp",
+      "type": "PosterHorizontal"
+     }
+    ],
+    "rooms": [
+     {
+      "name": "Sala 4 - LASER ",
+      "sessions": [
+       {
+        "time": "20:30",
+        "realDate": {
+         "localDate": "2026-11-29T20:30:00-03:00"
+        },
+        "types": [
+         {
+          "alias": "Dolby Atmos"
+         },
+         {
+          "alias": "DUB"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Sala 5 - LASER",
+      "sessions": [
+       {
+        "time": "21:30",
+        "realDate": {
+         "localDate": "2026-11-29T21:30:00-03:00"
+        },
+        "types": [
+         {
+          "alias": "Laser"
+         },
+         {
+          "alias": "DUB"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Os Farofeiros 3",
+    "contentRating": "12 anos",
+    "duration": "102",
+    "genres": [
+     "Comédia"
+    ],
+    "inPreSale": false,
+    "siteURLByTheater": "https://www.ingresso.com/filme/os-farofeiros-3?city=sao-paulo&partnership=home#cinema=cine-araujo-campo-limpo",
+    "images": [
+     {
+      "url": "https://ingresso-a.akamaihd.net/prd/img/movie/os-farofeiros-3/36c1b0fa-425a-456b-803f-c43906152ffe.webp",
+      "type": "PosterPortrait"
+     },
+     {
+      "url": "https://ingresso-a.akamaihd.net/prd/img/movie/os-farofeiros-3/75a055ee-569c-4371-913d-ddb0aefa0906.webp",
+      "type": "PosterHorizontal"
+     }
+    ],
+    "rooms": [
+     {
+      "name": "Sala 1 - LASER",
+      "sessions": [
+       {
+        "time": "21:30",
+        "realDate": {
+         "localDate": "2026-11-29T21:30:00-03:00"
+        },
+        "types": [
+         {
+          "alias": "Laser"
+         },
+         {
+          "alias": "NAC"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "date": "2026-11-30",
+  "movies": [
+   {
+    "title": "Jogos Vorazes: Amanhecer Na Colheita",
+    "contentRating": "16 anos",
+    "duration": "159",
+    "genres": [
+     "Ação",
+     "Aventura"
+    ],
+    "inPreSale": false,
+    "siteURLByTheater": "https://www.ingresso.com/filme/jogos-vorazes-amanhecer-na-colheita?city=sao-paulo&partnership=home#cinema=cine-araujo-campo-limpo",
+    "images": [
+     {
+      "url": "https://ingresso-a.akamaihd.net/prd/img/movie/jogos-vorazes-amanhecer-na-colheita/e2aa2ec6-035a-41bf-834a-389a9dd01f4b.webp",
+      "type": "PosterPortrait"
+     },
+     {
+      "url": "https://ingresso-a.akamaihd.net/prd/img/movie/jogos-vorazes-amanhecer-na-colheita/6ae0b7e6-6bf1-418b-9f9c-d9f5f1679f5f.webp",
+      "type": "PosterHorizontal"
+     }
+    ],
+    "rooms": [
+     {
+      "name": "Sala 1 - LASER",
+      "sessions": [
+       {
+        "time": "18:20",
+        "realDate": {
+         "localDate": "2026-11-30T18:20:00-03:00"
+        },
+        "types": [
+         {
+          "alias": "Laser"
+         },
+         {
+          "alias": "DUB"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Sala 4 - LASER ",
+      "sessions": [
+       {
+        "time": "17:20",
+        "realDate": {
+         "localDate": "2026-11-30T17:20:00-03:00"
+        },
+        "types": [
+         {
+          "alias": "Dolby Atmos"
+         },
+         {
+          "alias": "DUB"
+         }
+        ]
+       },
+       {
+        "time": "20:30",
+        "realDate": {
+         "localDate": "2026-11-30T20:30:00-03:00"
+        },
+        "types": [
+         {
+          "alias": "Dolby Atmos"
+         },
+         {
+          "alias": "DUB"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "title": "Os Farofeiros 3",
+    "contentRating": "12 anos",
+    "duration": "102",
+    "genres": [
+     "Comédia"
+    ],
+    "inPreSale": false,
+    "siteURLByTheater": "https://www.ingresso.com/filme/os-farofeiros-3?city=sao-paulo&partnership=home#cinema=cine-araujo-campo-limpo",
+    "images": [
+     {
+      "url": "https://ingresso-a.akamaihd.net/prd/img/movie/os-farofeiros-3/36c1b0fa-425a-456b-803f-c43906152ffe.webp",
+      "type": "PosterPortrait"
+     },
+     {
+      "url": "https://ingresso-a.akamaihd.net/prd/img/movie/os-farofeiros-3/75a055ee-569c-4371-913d-ddb0aefa0906.webp",
+      "type": "PosterHorizontal"
+     }
+    ],
+    "rooms": [
+     {
+      "name": "Sala 1 - LASER",
+      "sessions": [
+       {
+        "time": "21:30",
+        "realDate": {
+         "localDate": "2026-11-30T21:30:00-03:00"
+        },
+        "types": [
+         {
+          "alias": "Laser"
+         },
+         {
+          "alias": "NAC"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Sala 2 - LASER",
+      "sessions": [
+       {
+        "time": "15:00",
+        "realDate": {
+         "localDate": "2026-11-30T15:00:00-03:00"
+        },
+        "types": [
+         {
+          "alias": "Laser"
+         },
+         {
+          "alias": "NAC"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]
