@@ -548,14 +548,20 @@ export async function removerSenhaPdfLocal(arquivos, senha, deps) {
 }
 
 // A página pode estar girada: tudo é desenhado no sistema "visual" (como a pessoa vê) e convertido para as coordenadas reais da página.
-function pdfCaixa(page) {
-  const cb = page.getCropBox ? page.getCropBox() : page.getMediaBox();
+// Área que a pessoa vê: CropBox limitada à MediaBox (há PDF com a origem fora de 0,0 e com recorte maior que a folha).
+export function pdfCaixa(page) {
+  let cb = page.getCropBox ? page.getCropBox() : page.getMediaBox();
+  if (page.getMediaBox) {
+    const mb = page.getMediaBox(), x = Math.max(cb.x, mb.x), y = Math.max(cb.y, mb.y);
+    const w = Math.min(cb.x + cb.width, mb.x + mb.width) - x, h = Math.min(cb.y + cb.height, mb.y + mb.height) - y;
+    cb = w > 0 && h > 0 ? { x: x, y: y, width: w, height: h } : mb;
+  }
   const rot = ((page.getRotation().angle % 360) + 360) % 360;
   const w = cb.width, h = cb.height;
   return { x0: cb.x, y0: cb.y, w: w, h: h, rot: rot, vw: rot % 180 ? h : w, vh: rot % 180 ? w : h };
 }
 
-function pdfParaCru(c, vx, vy) {
+export function pdfParaCru(c, vx, vy) {
   if (c.rot === 90) return { x: c.x0 + c.w - vy, y: c.y0 + vx };
   if (c.rot === 180) return { x: c.x0 + c.w - vx, y: c.y0 + c.h - vy };
   if (c.rot === 270) return { x: c.x0 + vy, y: c.y0 + c.h - vx };
@@ -822,10 +828,12 @@ async function pdfAplicar(L, op, ctx) {
       if (cresc) { for (let i = total - 1; i >= 0; i--) if (idx.indexOf(i) === -1) d.doc.removePage(i); }
       else d.doc = await pdfCopiar(L, d, idx);
       marcar(d, '-paginas-' + listaPaginasPdf(idx.map(function (i) { return i + 1; })).replace(/ e /g, '-e-').replace(/ a /g, '-a-').replace(/, /g, '-'));
-      dizer(d, 'Deixei só ' + (idx.length === 1 ? 'a página ' : 'as páginas ') + listaPaginasPdf(idx.map(function (i) { return i + 1; })) + ' (' + idx.length + ').');
+      // fora da ordem original (organizar): diz a ordem final, em vez de uma lista ordenada que esconderia a mudança
+      if (cresc) dizer(d, 'Deixei só ' + (idx.length === 1 ? 'a página ' : 'as páginas ') + listaPaginasPdf(idx.map(function (i) { return i + 1; })) + ' (' + idx.length + ').');
+      else dizer(d, 'Nova ordem das páginas (' + idx.length + '): ' + idx.slice(0, 40).map(function (i) { return i + 1; }).join(', ') + (idx.length > 40 ? '…' : '') + '.');
     } else if (op.op === 'remover') {
       const idx = pdfIndices(L, d, op.spec);
-      if (idx.length >= total) throw pdfErro('Isso removeria todas as páginas. Se quer só uma parte, use "extrair".');
+      if (idx.length >= total) throw pdfErro((d.multi ? d.nome + ': ' : '') + 'Isso removeria todas as páginas. Se quer só uma parte, use "extrair".');
       idx.slice().sort(function (a, b) { return b - a; }).forEach(function (i) { d.doc.removePage(i); });
       marcar(d, '-editado');
       dizer(d, 'Removi ' + (idx.length === 1 ? 'a página ' : 'as páginas ') + listaPaginasPdf(idx.map(function (i) { return i + 1; })) + '. Agora são ' + d.doc.getPageCount() + '.');

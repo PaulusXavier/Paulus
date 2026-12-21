@@ -19,6 +19,7 @@
 // Limite honesto: página tarjada perde o texto selecionável. Sem lookbehind e sem BigInt de propósito (Safari/iOS antigos).
 
 import { montarDocx, docxParaPdf, DOCX_TIPO } from './pdf-word.mjs';
+import { pdfCaixa, pdfParaCru } from './pdf.mjs';
 
 var MAIS_MAX_PAGINAS = 3000;
 
@@ -53,7 +54,7 @@ async function maisAbrirJs(deps, bytes) {
   if (!deps || !deps.pdfjs) throw maisErro('O leitor de PDF não está disponível neste aparelho.');
   var doc;
   try { doc = await deps.pdfjs.getDocument({ data: maisCopia(bytes), isEvalSupported: false }).promise; }
-  catch (e) { throw maisErro(e && e.name === 'PasswordException' ? 'Este PDF tem senha. Remova a senha antes (Central de PDF do Argo SUAS) e envie de novo.' : 'Não consegui abrir este PDF (arquivo danificado?).'); }
+  catch (e) { throw maisErro(e && e.name === 'PasswordException' ? 'Este PDF tem senha. Use "Remover senha" na Central de PDF (você precisa saber a senha) e envie de novo.' : 'Não consegui abrir este PDF (arquivo danificado?).'); }
   if (doc.numPages > MAIS_MAX_PAGINAS) throw maisErro('PDF com páginas demais (limite ' + MAIS_MAX_PAGINAS + ').');
   return doc;
 }
@@ -75,7 +76,8 @@ export async function lerPaginasComTexto(deps, bytes, opc) {
     var pg = await doc.getPage(i), vp = pg.getViewport({ scale: 1 }), c = await pg.getTextContent(), itens = [], txt = '';
     c.items.forEach(function (it) {
       if (typeof it.str !== 'string') return;
-      if (it.str && it.str.trim()) itens.push({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width || 0, h: it.height || Math.abs(it.transform[3]) || 10 });
+      var fam = c.styles && c.styles[it.fontName] ? c.styles[it.fontName].fontFamily : '';
+      if (it.str && it.str.trim()) itens.push({ mono: fam === 'monospace', str: it.str, x: it.transform[4], y: it.transform[5], w: it.width || 0, h: it.height || Math.abs(it.transform[3]) || 10 });
       txt += it.str + (it.hasEOL ? '\n' : (it.str ? ' ' : ''));
     });
     var v = pg.view || [0, 0];
@@ -271,14 +273,33 @@ export async function ocrPdf(deps, bytes, nome) {
 }
 
 // ------------------------------------------------------------------ busca e achados
+// Onde o trecho [k, k+tam) cai dentro do item: o PDF só dá a largura do item inteiro. Contar letras por igual erra muito (dígito é largo,
+// espaço, ponto e "i" são estreitos) e a tarja deixava o fim do CPF à mostra; por isso cada letra pesa como na Helvetica (fonte de largura fixa pesa igual).
+function maisPeso(c) {
+  if (/[0-9]/.test(c)) return 556;
+  if (/[ .,:;!|'/\\\[\]ftI]/.test(c)) return 278;
+  if (/[ijl]/.test(c)) return 222;
+  if (/[()\-r{}"`]/.test(c)) return 333;
+  if (/[mMW]/.test(c)) return 860;
+  if (/[@%]/.test(c)) return 960;
+  if (/[A-ZÀ-Ý]/.test(c)) return 690;
+  if (/[cksvxyzJ]/.test(c)) return 500;
+  return 556;
+}
+function maisTrechoX(it, k, tam) {
+  var s = String(it.str), ate = [0], i;
+  for (i = 0; i < s.length; i++) ate.push(ate[i] + (it.mono ? 1 : maisPeso(s.charAt(i))));
+  var total = ate[s.length] || 1, a = Math.max(0, Math.min(k, s.length)), b = Math.max(a, Math.min(k + tam, s.length));
+  return { x: it.x + it.w * ate[a] / total, w: it.w * (ate[b] - ate[a]) / total };
+}
 function maisAchar(pagina, termo) {
   var alvo = maisSemAcento(termo).trim(), out = [];
   if (!alvo) return out;
   pagina.itens.forEach(function (it) {
     var s = maisSemAcento(it.str), ini = 0, k;
     while ((k = s.indexOf(alvo, ini)) !== -1) {
-      var n = it.str.length || 1;
-      out.push({ pagina: pagina.pagina, x: it.x + it.w * (k / n), y: it.y - it.h * 0.2, w: it.w * (alvo.length / n), h: it.h * 1.2, trecho: it.str.slice(Math.max(0, k - 25), k + alvo.length + 25) });
+      var p = maisTrechoX(it, k, alvo.length);
+      out.push({ pagina: pagina.pagina, x: p.x, y: it.y - it.h * 0.2, w: p.w, h: it.h * 1.2, trecho: it.str.slice(Math.max(0, k - 25), k + alvo.length + 25) });
       ini = k + Math.max(1, alvo.length);
     }
   });
@@ -310,10 +331,11 @@ function maisAcharPadroes(pagina, chaves) {
   pagina.itens.forEach(function (it) {
     chaves.forEach(function (k) {
       var p = MAIS_PADROES[k]; if (!p) return;
-      var re = new RegExp(p.re.source, 'g'), m, n = it.str.length || 1;
+      var re = new RegExp(p.re.source, 'g'), m;
       while ((m = re.exec(it.str))) {
         if (!m[0]) { re.lastIndex++; continue; }
-        out.push({ pagina: pagina.pagina, tipo: p.rotulo, x: it.x + it.w * (m.index / n), y: it.y - it.h * 0.2, w: it.w * (m[0].length / n), h: it.h * 1.2 });
+        var t = maisTrechoX(it, m.index, m[0].length);
+        out.push({ pagina: pagina.pagina, tipo: p.rotulo, x: t.x, y: it.y - it.h * 0.2, w: t.w, h: it.h * 1.2 });
       }
     });
   });
@@ -356,9 +378,7 @@ export async function tarjarAreasPdf(deps, bytes, pedido, nome) {
   if (!n) return { ok: false, texto: 'As áreas desenhadas ficaram pequenas demais. Arraste sobre o trecho que quer cobrir.' };
   var novo = await deps.PDFLib.PDFDocument.create();
   for (var i = 0; i < total; i++) {
-    var op = origem.getPage(i), tam = op.getSize(), ang = 0;
-    try { ang = ((op.getRotation().angle % 360) + 360) % 360; } catch (e) { ang = 0; }
-    if (ang === 90 || ang === 270) tam = { width: tam.height, height: tam.width };
+    var tam = maisTamanhoVisivel(origem.getPage(i));   // como a pessoa vê (recortada e girada): a página nova não tem rotação
     if (porPag[i + 1]) {
       var img = await deps.renderizar(i, { escala: 2, formato: 'jpeg', qualidade: 0.9, tarjas: [], tarjasFracao: porPag[i + 1] });
       var emb = await maisEmbutirImagem(novo, img), np = novo.addPage([tam.width, tam.height]);
@@ -383,13 +403,11 @@ export async function tarjarPdf(deps, bytes, opcoes, nome) {
   ach = ach.filter(function (a) { var k = a.pagina + '|' + Math.round(a.x) + '|' + Math.round(a.y) + '|' + Math.round(a.w); if (vistos[k]) return false; vistos[k] = 1; return true; });
   if (!ach.length) return { ok: true, texto: 'Não achei nada para tarjar.' + ((deps.ocr && deps.renderizar) ? ' Páginas escaneadas foram lidas por OCR, que pode não reconhecer tudo: abra o arquivo e confira se há dado sensível visível antes de enviar.' : ' Se o PDF é escaneado (foto), o texto dele não é lido sem OCR, e eu não consigo tarjar o que não leio: confira o arquivo.'), arquivos: [], achados: 0 };
   var porPag = {};
-  ach.forEach(function (a) { (porPag[a.pagina] = porPag[a.pagina] || []).push({ x: a.x - 1, y: a.y - 1, w: a.w + 2, h: a.h + 2 }); });
+  ach.forEach(function (a) { var f = Math.max(1.5, a.h * 0.25); (porPag[a.pagina] = porPag[a.pagina] || []).push({ x: a.x - f, y: a.y - 1, w: a.w + 2 * f, h: a.h + 2 }); });
   var origem = await maisAbrirLib(deps, bytes), novo = await deps.PDFLib.PDFDocument.create();
   var total = origem.getPageCount();
   for (var i = 0; i < total; i++) {
-    var op = origem.getPage(i), tam = op.getSize(), ang = 0;
-    try { ang = ((op.getRotation().angle % 360) + 360) % 360; } catch (e) { ang = 0; }
-    if (ang === 90 || ang === 270) tam = { width: tam.height, height: tam.width };   // a imagem sai já girada: a página nova não tem rotação
+    var tam = maisTamanhoVisivel(origem.getPage(i));   // como a pessoa vê (recortada e girada): a página nova não tem rotação
     if (porPag[i + 1]) {
       var img = await deps.renderizar(i, { escala: o.escala || 2, formato: 'jpeg', qualidade: 0.9, tarjas: porPag[i + 1] });
       var emb = await maisEmbutirImagem(novo, img), np = novo.addPage([tam.width, tam.height]);
@@ -466,9 +484,9 @@ export async function recortarMargens(deps, bytes, mm, nome) {
   var m = Number(mm); if (!isFinite(m) || m <= 0 || m > 100) return { ok: false, texto: 'Informe uma margem entre 1 e 100 mm.' };
   var pt = m * 72 / 25.4, doc = await maisAbrirLib(deps, bytes), n = doc.getPageCount();
   for (var i = 0; i < n; i++) {
-    var p = doc.getPage(i), t = p.getSize();
-    if (t.width <= pt * 2 + 20 || t.height <= pt * 2 + 20) return { ok: false, texto: 'A margem é grande demais para o tamanho da página.' };
-    p.setCropBox(pt, pt, t.width - pt * 2, t.height - pt * 2); p.setMediaBox(pt, pt, t.width - pt * 2, t.height - pt * 2);
+    var p = doc.getPage(i), t = pdfCaixa(p);   // corta a partir da borda visível, mesmo quando a página não começa em 0,0
+    if (t.w <= pt * 2 + 20 || t.h <= pt * 2 + 20) return { ok: false, texto: 'A margem é grande demais para o tamanho da página.' };
+    p.setCropBox(t.x0 + pt, t.y0 + pt, t.w - pt * 2, t.h - pt * 2); p.setMediaBox(t.x0 + pt, t.y0 + pt, t.w - pt * 2, t.h - pt * 2);
   }
   return { ok: true, texto: 'Cortei ' + m + ' mm de cada borda em ' + n + ' página(s). O conteúdo cortado continua dentro do arquivo, só fica escondido; para apagá-lo de verdade use a tarja.',
     arquivos: [{ nome: maisNomeBase(nome) + '-recortado.pdf', bytes: new Uint8Array(await doc.save()), tipo: 'application/pdf' }] };
@@ -480,15 +498,23 @@ async function maisEmbutirPagina(doc, pagina) {
   var temConteudo = true;
   try { temConteudo = !!(pagina && pagina.node && pagina.node.Contents && pagina.node.Contents()); } catch (e) { temConteudo = false; }
   if (!temConteudo) return null;
-  return (await doc.embedPages([pagina]))[0];
+  var c = pdfCaixa(pagina);
+  return (await doc.embedPages([pagina], [{ left: c.x0, bottom: c.y0, right: c.x0 + c.w, top: c.y0 + c.h }]))[0];
+}
+function maisTamanhoVisivel(pagina) { var c = pdfCaixa(pagina); return { width: c.vw, height: c.vh }; }
+// Desenha a página embutida no retângulo (x, y, largura visível × escala), respeitando o giro gravado nela (o embed não leva o /Rotate).
+function maisDesenharPagina(L, destino, emb, pagina, x, y, esc) {
+  var c = pdfCaixa(pagina), W = c.vw * esc, H = c.vh * esc, o = { x: x, y: y, width: c.w * esc, height: c.h * esc };
+  if (c.rot) { o.rotate = L.degrees(-c.rot); if (c.rot === 90) o.y = y + H; else if (c.rot === 180) { o.x = x + W; o.y = y + H; } else o.x = x + W; }
+  destino.drawPage(emb, o);
 }
 export async function ajustarParaA4(deps, bytes, nome) {
   var L = deps.PDFLib, origem = await maisAbrirLib(deps, bytes), novo = await L.PDFDocument.create(), W = 595.28, H = 841.89, n = origem.getPageCount();
   for (var i = 0; i < n; i++) {
-    var emb = await maisEmbutirPagina(novo, origem.getPage(i)), t = origem.getPage(i).getSize(), paisagem = t.width > t.height;
+    var emb = await maisEmbutirPagina(novo, origem.getPage(i)), t = maisTamanhoVisivel(origem.getPage(i)), paisagem = t.width > t.height;
     var pw = paisagem ? H : W, ph = paisagem ? W : H, esc = Math.min(pw / t.width, ph / t.height);
     var pg = novo.addPage([pw, ph]);
-    if (emb) pg.drawPage(emb, { x: (pw - t.width * esc) / 2, y: (ph - t.height * esc) / 2, width: t.width * esc, height: t.height * esc });
+    if (emb) maisDesenharPagina(L, pg, emb, origem.getPage(i), (pw - t.width * esc) / 2, (ph - t.height * esc) / 2, esc);
   }
   return { ok: true, texto: 'Ajustei ' + n + ' página(s) para A4 (sem esticar, centralizadas).', arquivos: [{ nome: maisNomeBase(nome) + '-a4.pdf', bytes: new Uint8Array(await novo.save()), tipo: 'application/pdf' }] };
 }
@@ -501,9 +527,9 @@ export async function paginasPorFolha(deps, bytes, quantas, nome) {
   var cw = (W - 20) / cols, ch = (H - 20) / lin, pg = null;
   for (var i = 0; i < n; i++) {
     if (i % q === 0) pg = novo.addPage([W, H]);
-    var k = i % q, c = k % cols, r = Math.floor(k / cols), emb = await maisEmbutirPagina(novo, origem.getPage(i)), t = origem.getPage(i).getSize();
+    var k = i % q, c = k % cols, r = Math.floor(k / cols), emb = await maisEmbutirPagina(novo, origem.getPage(i)), t = maisTamanhoVisivel(origem.getPage(i));
     var esc = Math.min((cw - 8) / t.width, (ch - 8) / t.height);
-    if (emb) pg.drawPage(emb, { x: 10 + c * cw + (cw - t.width * esc) / 2, y: H - 10 - (r + 1) * ch + (ch - t.height * esc) / 2, width: t.width * esc, height: t.height * esc });
+    if (emb) maisDesenharPagina(L, pg, emb, origem.getPage(i), 10 + c * cw + (cw - t.width * esc) / 2, H - 10 - (r + 1) * ch + (ch - t.height * esc) / 2, esc);
   }
   return { ok: true, texto: 'Montei ' + q + ' páginas por folha: ' + n + ' página(s) viraram ' + novo.getPageCount() + ' folha(s).', arquivos: [{ nome: maisNomeBase(nome) + '-' + q + 'por-folha.pdf', bytes: new Uint8Array(await novo.save()), tipo: 'application/pdf' }] };
 }
@@ -602,9 +628,7 @@ function maisTam(b) { return b >= 1048576 ? (b / 1048576).toFixed(2).replace('.'
 async function maisPdfPorImagens(deps, doc, degrau) {
   var novo = await deps.PDFLib.PDFDocument.create(), n = doc.getPageCount();
   for (var i = 0; i < n; i++) {
-    var t = doc.getPage(i).getSize(), ang = 0;
-    try { ang = ((doc.getPage(i).getRotation().angle % 360) + 360) % 360; } catch (e) { ang = 0; }
-    if (ang === 90 || ang === 270) t = { width: t.height, height: t.width };
+    var t = maisTamanhoVisivel(doc.getPage(i));
     var img = await deps.renderizar(i, { escala: degrau.escala, formato: 'jpeg', qualidade: degrau.qualidade, tarjas: [] });
     var emb = await maisEmbutirImagem(novo, img), pg = novo.addPage([t.width, t.height]);
     pg.drawImage(emb, { x: 0, y: 0, width: t.width, height: t.height });
@@ -1177,19 +1201,18 @@ export async function numerarBates(deps, bytes, opc, nome) {
   var dig = o.digitos == null || o.digitos === '' ? 6 : Math.floor(Number(o.digitos));
   if (!isFinite(dig) || dig < 1 || dig > 10) return { ok: false, texto: 'Use de 1 a 10 dígitos.' };
   var pos = o.pos && o.pos.v ? o.pos : { v: 'inf', h: 'dir' };
-  var doc = await maisAbrirLib(deps, bytes), fonte = await doc.embedFont(L.StandardFonts.Helvetica), n = doc.getPageCount(), tam = 9, giradas = 0, primeiro = '', ultimo = '';
+  var doc = await maisAbrirLib(deps, bytes), fonte = await doc.embedFont(L.StandardFonts.Helvetica), n = doc.getPageCount(), tam = 9, primeiro = '', ultimo = '';
   function rotulo(k) { var s = String(ini + k); while (s.length < dig) s = '0' + s; return prefixo + s; }
   for (var i = 0; i < n; i++) {
-    var p = doc.getPage(i), t = p.getSize(), r = ((p.getRotation().angle % 360) + 360) % 360;
-    if (r) giradas++;
+    var p = doc.getPage(i), c = pdfCaixa(p), t = { width: c.vw, height: c.vh };   // posição medida na página como a pessoa vê
     var txt = rotulo(i), w = fonte.widthOfTextAtSize(txt, tam), m = 28;
     var x = pos.h === 'esq' ? m : pos.h === 'dir' ? t.width - m - w : (t.width - w) / 2;
     var y = pos.v === 'sup' ? t.height - m - tam : pos.v === 'meio' ? (t.height - tam) / 2 : m - tam / 2;
-    p.drawText(txt, { x: x, y: y, size: tam, font: fonte, color: L.rgb(0, 0, 0) });
+    var cru = pdfParaCru(c, x, y);
+    p.drawText(txt, { x: cru.x, y: cru.y, size: tam, font: fonte, color: L.rgb(0, 0, 0), rotate: L.degrees(c.rot) });
     if (i === 0) primeiro = txt; if (i === n - 1) ultimo = txt;
   }
-  var aviso = giradas ? ' ' + giradas + ' página(s) têm giro gravado no arquivo: o número pode ter caído em outro canto dela; confira.' : '';
-  return { ok: true, texto: 'Numerei ' + n + ' página(s), de ' + primeiro + ' a ' + ultimo + ' (canto ' + (pos.v === 'sup' ? 'de cima' : pos.v === 'meio' ? 'do meio' : 'de baixo') + ', ' + (pos.h === 'esq' ? 'esquerdo' : pos.h === 'dir' ? 'direito' : 'central') + ').' + aviso,
+  return { ok: true, texto: 'Numerei ' + n + ' página(s), de ' + primeiro + ' a ' + ultimo + ' (canto ' + (pos.v === 'sup' ? 'de cima' : pos.v === 'meio' ? 'do meio' : 'de baixo') + ', ' + (pos.h === 'esq' ? 'esquerdo' : pos.h === 'dir' ? 'direito' : 'central') + ').',
     arquivos: [maisPdfSaida(nome, '-bates', new Uint8Array(await doc.save()))] };
 }
 
@@ -1199,13 +1222,13 @@ export async function papelTimbrado(deps, bytesTimbre, bytesDoc, opc, nome) {
   if (!timbre.getPageCount()) return { ok: false, texto: 'O papel timbrado não tem páginas.' };
   var novo = await L.PDFDocument.create(), embT = await maisEmbutirPagina(novo, timbre.getPage(0));
   if (!embT) return { ok: false, texto: 'A primeira página do papel timbrado está vazia.' };
-  var tt = timbre.getPage(0).getSize(), n = origem.getPageCount(), aplicadas = 0;
+  var tt = maisTamanhoVisivel(timbre.getPage(0)), n = origem.getPageCount(), aplicadas = 0;
   for (var i = 0; i < n; i++) {
-    var pg0 = origem.getPage(i), t = pg0.getSize(), emb = await maisEmbutirPagina(novo, pg0), pg = novo.addPage([t.width, t.height]);
+    var pg0 = origem.getPage(i), t = maisTamanhoVisivel(pg0), emb = await maisEmbutirPagina(novo, pg0), pg = novo.addPage([t.width, t.height]);
     var usa = !o.soPrimeira || i === 0, esc = Math.min(t.width / tt.width, t.height / tt.height);
-    function timbrar() { pg.drawPage(embT, { x: (t.width - tt.width * esc) / 2, y: (t.height - tt.height * esc) / 2, width: tt.width * esc, height: tt.height * esc }); }
+    function timbrar() { maisDesenharPagina(L, pg, embT, timbre.getPage(0), (t.width - tt.width * esc) / 2, (t.height - tt.height * esc) / 2, esc); }
     if (usa && !o.sobre) timbrar();
-    if (emb) pg.drawPage(emb);
+    if (emb) maisDesenharPagina(L, pg, emb, pg0, 0, 0, 1);
     if (usa && o.sobre) timbrar();
     if (usa) aplicadas++;
   }

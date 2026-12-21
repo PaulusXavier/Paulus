@@ -58,7 +58,8 @@ function cpPonto(s) {
 }
 
 // "2, 5, 7-9" | "2 a 4" | "2 e 5" | "última" | "pares" | "ímpares" | "todas". Vazio = erro (quem chama decide se vazio vale como "todas").
-export function lerPaginasDaCentral(texto, total) {
+// relativo = vale para vários PDFs: "última" fica em aberto (0 = última, -1 = penúltima) e cada arquivo resolve com o próprio total.
+export function lerPaginasDaCentral(texto, total, relativo) {
   var n = cpNorm(String(texto == null ? '' : texto).replace(/[,;]/g, ' e '));   // cpNorm apaga pontuação: vírgula e ponto e vírgula viram "e" antes
   if (!n) return { erro: 'Diga quais páginas (por exemplo: 2, 5 e 7 a 9).' };
   if (/^(?:todas?|tudo|todo o arquivo)(?: as paginas)?$/.test(n)) return { spec: null, todas: true };
@@ -71,13 +72,13 @@ export function lerPaginasDaCentral(texto, total) {
     if (m) { de = cpPonto(m[1].trim()); ate = cpPonto(m[2].trim().replace(/^(?:a |ate )/, '')); }
     else { de = cpPonto(p); ate = de; }
     if (de === null || ate === null) return { erro: 'Não entendi "' + partes[i] + '". Escreva assim: 2, 5 e 7 a 9 (ou "última", "pares").' };
-    if (de <= 0 || ate <= 0) {   // última (0) e penúltima (-1) dependem do total
+    if (!relativo && (de <= 0 || ate <= 0)) {   // última (0) e penúltima (-1) dependem do total
       if (!total) return { erro: 'Para "última", anexe o PDF primeiro.' };
       if (de <= 0) de = total + de;
       if (ate <= 0) ate = total + ate;
       if (de < 1 || ate < 1) return { erro: 'Essa página não existe neste arquivo.' };
     }
-    if (total && ((de > total) || (ate > total))) return { erro: 'O arquivo tem ' + total + (total === 1 ? ' página.' : ' páginas.') + ' A página ' + Math.max(de, ate) + ' não existe.' };
+    if (!relativo && total && ((de > total) || (ate > total))) return { erro: 'O arquivo tem ' + total + (total === 1 ? ' página.' : ' páginas.') + ' A página ' + Math.max(de, ate) + ' não existe.' };
     itens.push({ de: de, ate: ate });
   }
   if (!itens.length) return { erro: 'Diga quais páginas (por exemplo: 2, 5 e 7 a 9).' };
@@ -265,10 +266,10 @@ function cpEscolhas(f, nome) {
   return c && c.opcoes ? c.opcoes.map(function (o) { return o[0]; }) : [];
 }
 // páginas -> spec (null = todas as páginas); { erro } se o texto não fez sentido
-function cpPaginas(valores, campo, total) {
+function cpPaginas(valores, campo, ctx) {
   var txt = cpTexto(valores && valores.paginas);
   if (!txt) return campo.vazioTodas ? { spec: null } : { erro: 'Diga quais páginas (por exemplo: 2, 5 e 7 a 9).' };
-  var r = lerPaginasDaCentral(txt, total);
+  var r = lerPaginasDaCentral(txt, ctx.total, ctx.nPdfs > 1);
   if (r.erro) return { erro: r.erro };
   return { spec: r.spec };
 }
@@ -287,11 +288,11 @@ var CP_MONTAR = {
   dividir: function (v, ctx, f) {
     var modo = cpEscolhas(f, 'modo').indexOf(v.modo) !== -1 ? v.modo : 'cada', val = cpTexto(v.valor);
     if (modo === 'faixas') {
-      var partes = val.split(/\s*[,;]\s*/).filter(Boolean), itens = [];
+      var partes = val.split(/\s*[,;]\s*|\s+e\s+/).filter(Boolean), itens = [];
       for (var i = 0; i < partes.length; i++) {
-        var m = /^(\d{1,5})\s*(?:-|a|ate)\s*(\d{1,5})$/.exec(cpNorm(partes[i]));
+        var m = /^(\d{1,5})(?:\s*(?:-|a|ate)\s*(\d{1,5}))?$/.exec(cpNorm(partes[i]));   // "5" sozinho é a faixa 5-5
         if (!m) return { erro: 'Escreva as faixas assim: 1-3, 4-6.' };
-        itens.push({ de: Number(m[1]), ate: Number(m[2]) });
+        itens.push({ de: Number(m[1]), ate: Number(m[2] || m[1]) });
       }
       if (itens.length < 2) return { erro: 'Use pelo menos duas faixas, por exemplo: 1-3, 4-6.' };
       return { via: 'editar', operacoes: [{ op: 'dividir', intervalos: itens }] };
@@ -302,14 +303,14 @@ var CP_MONTAR = {
     if (modo === 'apos') return { via: 'editar', operacoes: [{ op: 'dividir', apos: n }] };
     return { via: 'editar', operacoes: [{ op: 'dividir', cada: n }] };
   },
-  extrair: function (v, ctx, f) { var p = cpPaginas(v, cpCampoPag(f), ctx.total); return p.erro ? p : { via: 'editar', operacoes: [{ op: 'extrair', spec: p.spec }] }; },
+  extrair: function (v, ctx, f) { var p = cpPaginas(v, cpCampoPag(f), ctx); return p.erro ? p : { via: 'editar', operacoes: [{ op: 'extrair', spec: p.spec }] }; },
   remover: function (v, ctx, f) {
-    var p = cpPaginas(v, cpCampoPag(f), ctx.total); if (p.erro) return p;
+    var p = cpPaginas(v, cpCampoPag(f), ctx); if (p.erro) return p;
     if (!p.spec) return { erro: 'Para remover, diga quais páginas.' };
     return { via: 'editar', operacoes: [{ op: 'remover', spec: p.spec }] };
   },
   girar: function (v, ctx, f) {
-    var p = cpPaginas(v, cpCampoPag(f), ctx.total); if (p.erro) return p;
+    var p = cpPaginas(v, cpCampoPag(f), ctx); if (p.erro) return p;
     var g = Number(v.graus); if ([90, 180, 270].indexOf(g) === -1) g = 90;
     return { via: 'editar', operacoes: [{ op: 'girar', graus: g, spec: p.spec }] };
   },
@@ -380,18 +381,18 @@ var CP_MONTAR = {
     return { via: 'mais', pedido: { op: 'paginasTermo', termos: t, modo: v.modo === 'remover' ? 'remover' : 'extrair' } };
   },
   numerar: function (v, ctx, f) {
-    var p = cpPaginas(v, cpCampoPag(f), ctx.total); if (p.erro) return p;
+    var p = cpPaginas(v, cpCampoPag(f), ctx); if (p.erro) return p;
     var fm = cpEscolhas(f, 'formato').indexOf(v.formato) !== -1 ? v.formato : 'Página {n} de {total}';
     return { via: 'editar', operacoes: [{ op: 'numerar', formato: fm, pos: cpPosicao(v.pos), tamanho: 10, spec: p.spec, inicio: 0 }] };
   },
   marca: function (v, ctx, f) {
-    var p = cpPaginas(v, cpCampoPag(f), ctx.total); if (p.erro) return p;
+    var p = cpPaginas(v, cpCampoPag(f), ctx); if (p.erro) return p;
     var t = cpTexto(v.texto); if (!t) return { erro: "Digite o texto da marca d'água." };
     if (t.length > 40) return { erro: 'O texto da marca d\'água pode ter até 40 letras.' };
     return { via: 'editar', operacoes: [{ op: 'marca', texto: t, spec: p.spec, opacidade: 0.18, diagonal: true, cor: [0.5, 0.5, 0.5] }] };
   },
   texto: function (v, ctx, f) {
-    var p = cpPaginas(v, cpCampoPag(f), ctx.total); if (p.erro) return p;
+    var p = cpPaginas(v, cpCampoPag(f), ctx); if (p.erro) return p;
     var t = cpTexto(v.texto); if (!t) return { erro: 'Digite o texto que vai na página.' };
     if (t.length > 200) return { erro: 'O texto pode ter até 200 letras.' };
     return { via: 'editar', operacoes: [{ op: 'texto', texto: t, spec: p.spec, pos: cpPosicao(v.pos), tamanho: 12, cor: [0, 0, 0], negrito: false }] };
@@ -401,7 +402,7 @@ var CP_MONTAR = {
     if (nImg < 1) return { erro: 'Anexe também a imagem (JPG ou PNG) da assinatura, do carimbo ou do logo, junto com o PDF.' };
     var txt = cpTexto(v.paginas), spec = null;
     if (txt) {
-      var r = lerPaginasDaCentral(txt, ctx.total);
+      var r = lerPaginasDaCentral(txt, ctx.total, ctx.nPdfs > 1);
       if (r.erro) return { erro: r.erro };
       spec = r.todas ? { itens: [], filtro: '', todas: true } : r.spec;   // vazio = última página; "todas" = todas as páginas
     }
@@ -576,6 +577,8 @@ export function montarPedidoCentral(id, valores, ctx) {
   if (!m) return { erro: 'Ferramenta sem montagem.' };
   var r = m(valores || {}, ctx, f);
   if (r && r.erro) return { erro: r.erro };
+  // ferramenta de um PDF só: com vários anexados, age no primeiro (e a resposta diz qual)
+  if (f.precisa === 'um' && ctx.nPdfs > 1) { r.apenasPrimeiro = true; r.soUm = true; }
   r.id = id; r.rotulo = f.rotulo;
   return r;
 }
