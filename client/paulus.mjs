@@ -1285,7 +1285,7 @@ function pdfRenderizador(pdfjs, bytes) {
     await pg.render({ canvasContext: ctx, viewport: vp }).promise;
     ctx.fillStyle = '#000';
     (op.tarjas || []).forEach(function (t) {
-      const r = vp.convertToViewportRectangle([t.x, t.y, t.x + t.w, t.y + t.h]);
+      const a = vp.convertToViewportPoint(t.x, t.y), b = vp.convertToViewportPoint(t.x + t.w, t.y + t.h), r = [a[0], a[1], b[0], b[1]];   // pdf.js 6 não tem mais convertToViewportRectangle
       ctx.fillRect(Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.abs(r[2] - r[0]), Math.abs(r[3] - r[1]));
     });
     (op.tarjasFracao || []).forEach(function (t) { ctx.fillRect(Math.floor(t.x * c.width), Math.floor(t.y * c.height), Math.ceil(t.w * c.width) + 1, Math.ceil(t.h * c.height) + 1); });   // tarja manual: fração da imagem (origem em cima à esquerda)
@@ -1584,7 +1584,7 @@ async function pdfCentralInfo(arquivos) {
   try {
     const pdfjs = await pdfCarregarJs();
     let doc;
-    try { doc = await pdfjs.getDocument({ data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e0) { if (e0 && e0.name === 'PasswordException') { info.protegido = true; return info; } throw e0; }
+    try { doc = await pdfjs.getDocument({ data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e0) { if (e0 && e0.name === 'PasswordException') { info.protegido = true; return info; } info.danificado = true; throw e0; }   // o leitor não abriu: sugere Reparar
     const total = doc.numPages, olhar = Math.min(total, 40);
     let com = 0;
     for (let i = 1; i <= olhar; i++) {
@@ -1642,6 +1642,7 @@ async function pdfCentralExecutar(id, valores, arquivos, info, progresso) {
   let lidos = await pdfLerArquivos(arquivos);
   // Ferramenta de um PDF só (preencher): se vierem vários, usa o primeiro, como diz a descrição.
   if (m.apenasPrimeiro) { const um = (m.pedido && m.pedido.op === 'wordParaPdf' ? lidos.filter(pdfEhWord) : lidos.filter(pdfEhPdf))[0]; lidos = um ? [um] : lidos; }
+  const soUm = m.soUm && lidos[0] ? ['Há mais de um PDF anexado; esta ferramenta usa um só. Trabalhei em "' + lidos[0].nome + '".'] : [];
   let r;
   try {
     if (m.via === 'editar') {
@@ -1664,7 +1665,7 @@ async function pdfCentralExecutar(id, valores, arquivos, info, progresso) {
     r = { ok: false, texto: 'Não consegui fazer isso neste aparelho. O arquivo original não foi alterado.', arquivos: [] };
   }
   const gerou = !!(r.arquivos && r.arquivos.length);
-  return { tipo: 'pdf', ok: !!r.ok, texto: r.texto, arquivos: r.arquivos || [], conteudo: r.conteudo || '', achados: r.achados, precisaArquivo: false, campos: r.campos || [], naoSuporta: [], avisos: (r.avisos || []).concat(gerou ? ['Feito neste aparelho: o PDF não foi enviado a nenhum servidor. Confira o arquivo novo antes de usar.'] : []), fontes: [], pergunta: '', docs: [] };
+  return { tipo: 'pdf', ok: !!r.ok, texto: r.texto, arquivos: r.arquivos || [], conteudo: r.conteudo || '', achados: r.achados, precisaArquivo: false, campos: r.campos || [], naoSuporta: [], avisos: soUm.concat(r.avisos || [], gerou ? ['Feito neste aparelho: o PDF não foi enviado a nenhum servidor. Confira o arquivo novo antes de usar.'] : []), fontes: [], pergunta: '', docs: [] };
 }
 
 // ------------------------------------------------------------------ rota
@@ -2434,7 +2435,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.108.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.109.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
