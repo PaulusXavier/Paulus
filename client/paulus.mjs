@@ -39,7 +39,7 @@ import { respostaDeBoaVista, bvResumoDoQueSei } from '../shared/boa-vista-saber.
 import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
 import { ntcPedido, ntcResposta, ntcCartoes } from '../shared/noticias.mjs';
-import { flmPedido, flmResposta, flmCartoes } from '../shared/cinema.mjs';
+import { flmPedido, flmFiltrar, flmChave, flmResposta, flmCartoes } from '../shared/cinema.mjs';
 import { lgtResponder } from '../shared/logica-cotidiano.mjs';
 import { lgmResponder } from '../shared/logica-mais.mjs';
 import { lgeResponder } from '../shared/logica-enigma.mjs';
@@ -332,7 +332,7 @@ function registrarBusca(b) {
   estado.buscas.push({ id: b.id, rotulos: (b.rotulos || []).map(normalizar).filter(Boolean), buscar: b.buscar });
 }
 
-function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.ultimaContaLocal = ''; estado.ultimoNumeroLocal = NaN; estado.ultimoBV = ''; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
+function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.ultimaContaLocal = ''; estado.ultimoNumeroLocal = NaN; estado.ultimoBV = ''; estado.ultimoAux = null; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
 function skin(app) { return SKINS[String(app || cfg.app).toLowerCase()] || null; }
 function iaLigada() {
   return !!cfg.endpoint && (typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -1838,6 +1838,7 @@ async function perguntar(texto, opcoes) {
 // "quem tem direito a ele?" herdar o assunto; pergunta com dado pessoal ou assunto sensível fica de fora.
 function lembrarContexto(r, opcoes) {
   const conta = r && r.tipo === 'calculo' && !r.sensivel;
+  if (!r || (r.noticias === undefined && r.filmes === undefined)) estado.ultimoAux = null;
   estado.ultimoNumeroLocal = conta ? raciocinioLocalNumero(r.texto) : NaN;
   if (!conta) estado.ultimaContaLocal = '';
   if (!r || r.tipo !== 'norma' || r.boaVista || !r.pergunta || (opcoes && Array.isArray(opcoes.historico))) return;
@@ -1868,19 +1869,41 @@ async function perguntarFluxo(texto, opcoes) {
   }
 
   // Notícias do dia: o Worker lê o RSS de portais; não usa a IA.
-  const ntc = !comImagem && !o.documento ? ntcPedido(t) : null;
+  // Acompanhamento curto ("e de esportes?", "só os infantis", "e no Super K?") continua o último pedido de notícias ou filmes.
+  const anterior = !comImagem && !o.documento && t.length <= 60 && /^(?:e|s[oó]|apenas)\s/i.test(t) ? estado.ultimoAux : null;
+  const resto = anterior ? t.replace(/^(?:e|s[oó]|apenas)\s+/i, '') : '';
+  let ntc = !comImagem && !o.documento ? ntcPedido(t) : null;
+  if (!ntc && anterior && anterior.tipo === 'ntc') {
+    const s = ntcPedido('notícias ' + resto);
+    if (s && (s.tema || /roraima|boa vista|brasil/i.test(resto))) ntc = Object.assign({ regiao: /brasil/i.test(resto) ? 'brasil' : (s.regiao === 'roraima' ? 'roraima' : anterior.pedido.regiao) }, s.tema || anterior.pedido.tema ? { tema: s.tema || anterior.pedido.tema } : {});
+  }
   if (ntc) {
     let texto, cartoes = null;
-    try { const dn = await (await pedidoAuxiliar('/noticias', ntc, { signal: o.signal })).json(); texto = ntcResposta(dn); cartoes = ntcCartoes(dn); }
+    try { const dn = await (await pedidoAuxiliar('/noticias', ntc, { signal: o.signal })).json(); texto = ntcResposta(dn); cartoes = ntcCartoes(dn);
+      // Worker antigo (sem publicar a versão nova) ignora o tema: avisa em vez de parecer que filtrou.
+      if (ntc.tema && !dn.tema) texto = 'O servidor ainda não separa notícias por tema; estas são as gerais.\n\n' + texto;
+      if (ntc.tema && !dn.tema) cartoes = null;
+      estado.ultimoAux = { tipo: 'ntc', pedido: ntc };
+    }
     catch (e) { return { tipo: 'erro', texto: 'Não consegui buscar as notícias agora: ' + e.message }; }
     return { tipo: 'busca', texto: texto, noticias: cartoes, formatado: true, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
 
   // Filmes em cartaz em Boa Vista: o Worker lê os sites dos cinemas; não usa a IA.
-  const flm = !comImagem && !o.documento ? flmPedido(t) : null;
+  let flm = !comImagem && !o.documento ? flmPedido(t) : null;
+  if (!flm && anterior && anterior.tipo === 'flm') {
+    const s = flmPedido('filmes ' + resto);
+    if (s && s.filtro) flm = { fonte: 'cinemas', filtro: Object.assign({}, anterior.pedido.filtro, s.filtro) };
+  }
+  // Depois de uma lista de filmes, "que horas passa Duna?" vale sem a palavra "filme", mas só para um título que estava na lista.
+  const lista = estado.ultimoAux;
+  if (!flm && !comImagem && !o.documento && lista && lista.tipo === 'flm') {
+    const m = /^(?:e )?(?:(?:que horas|quando|onde) (?:que )?(?:passa|vai passar)|(?:o )?hor[aá]rios? (?:de|do|da)) (?:o |a )?(.{3,60}?)(?: (hoje|amanh[aã]))?[?.!]*$/i.exec(t);
+    if (m && (lista.titulos || []).some(function (x) { return flmChave(x).indexOf(flmChave(m[1])) !== -1; })) flm = { fonte: 'cinemas', filtro: Object.assign({ titulo: m[1] }, /amanh/i.test(m[2] || '') ? { dia: 'amanha' } : {}) };
+  }
   if (flm) {
     let texto, cartoes = null;
-    try { const dc = await (await pedidoAuxiliar('/cinema', flm, { signal: o.signal })).json(); texto = flmResposta(dc); cartoes = flmCartoes(dc); }
+    try { const dc = flmFiltrar(await (await pedidoAuxiliar('/cinema', { fonte: 'cinemas' }, { signal: o.signal })).json(), flm.filtro); texto = flmResposta(dc); cartoes = flmCartoes(dc); estado.ultimoAux = { tipo: 'flm', pedido: flm, titulos: cartoes ? cartoes.filmes.map(function (f) { return f.titulo; }) : (lista && lista.titulos) || [] }; }
     catch (e) { return { tipo: 'erro', texto: 'Não consegui buscar os filmes agora: ' + e.message }; }
     return { tipo: 'busca', texto: texto, filmes: cartoes, formatado: true, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
@@ -2411,7 +2434,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.105.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.107.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
