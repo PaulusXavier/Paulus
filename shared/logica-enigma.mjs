@@ -22,11 +22,22 @@ const lgePosDe = function (m) { let p = 0; while (!((m >> p) & 1)) p++; return p
 
 // ------------------------------------------------------------------ leitura do enunciado
 
+// "As cores são amarela, azul e verde." vira "* cores: amarela, azul e verde"; lista numerada sem título ganha o título "Dicas:"
+function lgeNormalizar(texto) {
+  let t = String(texto).replace(/\r/g, '').replace(/[ \t]+/g, ' ');
+  t = t.replace(/(^|[\n.:]\s*)(?:as|os)\s+(\p{L}+(?:\s+de\s+\p{L}+)?)\s+s[ãa]o\s*:?\s+((?:[\p{L} ]+?,\s*){1,}[\p{L} ]+?)(?=\s*(?:\.|\n|$))\.?/giu, function (_, antes, nome, lista) { return antes + '\n* ' + lgeCap(nome) + ': ' + lista; });
+  if (!/(?:dicas?|pistas?|regras?|condi[çc][õo]es|informa[çc][õo]es)(?:\s*:|(?=\s+(?:1\s*[.)]|[*•]\s|-\s)))/i.test(t)) {
+    const m = /(?:^|\s)1\s*[.)]\s+(?=\p{Lu}[^]*?\s2\s*[.)]\s[^]*?\s3\s*[.)]\s)/u.exec(t);
+    if (m) t = t.slice(0, m.index) + '\nDicas: ' + t.slice(m.index);
+  }
+  return t;
+}
+
 function lgeCortar(texto) {
-  const t = String(texto).replace(/\r/g, '').replace(/[ \t]+/g, ' ');
-  const iDicas = t.search(/(?:^|[\s*•\-])(?:as\s+)?(?:dicas?|pistas?|regras?|condi[çc][õo]es|informa[çc][õo]es)\s*:/i);
+  const t = lgeNormalizar(texto);
+  const iDicas = t.search(/(?:^|[\s*•\-])(?:as\s+)?(?:dicas?|pistas?|regras?|condi[çc][õo]es|informa[çc][õo]es)(?:\s*:|(?=\s+(?:1\s*[.)]|[*•]\s|-\s)))/i);
   if (iDicas < 0) return null;
-  const mDicas = /(?:as\s+)?(?:dicas?|pistas?|regras?|condi[çc][õo]es|informa[çc][õo]es)\s*:/i.exec(t.slice(iDicas));
+  const mDicas = /(?:as\s+)?(?:dicas?|pistas?|regras?|condi[çc][õo]es|informa[çc][õo]es)(?:\s*:|(?=\s+(?:1\s*[.)]|[*•]\s|-\s)))/i.exec(t.slice(iDicas));
   const aposDicas = iDicas + mDicas.index + mDicas[0].length;
   const resto = t.slice(aposDicas);
   const iPerg = resto.search(/(?:^|[\s*•\-])(?:a\s+)?pergunta\s*:/i);
@@ -34,6 +45,8 @@ function lgeCortar(texto) {
   let pergunta = '';
   if (iPerg >= 0) pergunta = resto.slice(iPerg).replace(/^[\s*•\-]*(?:a\s+)?pergunta\s*:/i, '');
   else { const m = /([^.?!]*\?)\s*$/.exec(dicas.trim()); if (m) pergunta = m[1]; }
+  // pergunta feita no texto de abertura ("descubra quem é o dono do peixe")
+  if (!/\?/.test(pergunta)) { const d = /(?:descubr[ae]|descobrir|determine|encontre|diga)\s+(quem\s[^.?!:;\n]{3,80}?)(?=\s+(?:a\s+partir|com\s+base|usando|sabendo)\b|[.?!:;\n]|$)/i.exec(t.slice(0, iDicas)); if (d) pergunta = d[1] + '?'; }
   const iVar = t.search(/(?:^|[\s*•\-])(?:as\s+)?(?:vari[áa]veis|categorias|atributos)\s*:/i);
   let cats = t.slice(iVar >= 0 ? iVar : 0, iDicas);
   cats = cats.replace(/(?:^|[\s*•\-])(?:as\s+)?(?:vari[áa]veis|categorias|atributos)\s*:/i, ' ');
@@ -137,9 +150,12 @@ function lgeRestricao(frase, ind, n) {
     return out;
   }
   if (/(?<![a-z])entre(?![a-z])/.test(norm) && ms.length === 3) return [{ kind: 'between', a: nome(ms[0]), b: nome(ms[1]), c: nome(ms[2]), neg: neg }];
-  const imediato = /lado\s+(?:esquerdo|direito)|imediatamente|logo\s+(?:a|à)\s+(?:esquerda|direita)|ao\s+lado\s+(?:esquerdo|direito)/.test(norm);
+  const imediato = /lado\s+(?:esquerdo|direito)|imediatamente|logo\s+(?:a|à)\s+(?:esquerda|direita)|ao\s+lado\s+(?:esquerdo|direito)|ao\s+lado\s[^.;]{0,40}?(?<![a-z])(?:a|à)\s+(?:esquerda|direita)/.test(norm);
   let kind = null;
-  if (/esquerda|esquerdo/.test(norm) && !/direita|direito/.test(norm)) kind = imediato ? 'left' : 'before';
+  const colado = /(?:logo|imediatamente|bem|exatamente)\s+(antes|depois|apos)(?![a-z])/.exec(norm), solto = /(?<![a-z])(antes|depois|apos)\s+(?:de|da|do|das|dos)(?![a-z])/.exec(norm);
+  if (colado) kind = colado[1] === 'antes' ? 'left' : 'right';
+  else if (solto) kind = solto[1] === 'antes' ? 'before' : 'after';
+  else if (/esquerda|esquerdo/.test(norm) && !/direita|direito/.test(norm)) kind = imediato ? 'left' : 'before';
   else if (/direita|direito/.test(norm) && !/esquerda|esquerdo/.test(norm)) kind = imediato ? 'right' : 'after';
   else if (/(?<![a-z])(?:ao\s+lado|vizinh[oa]s?|proxim[oa]s?\s+(?:a|ao|da|do|de)|adjacente|junto\s+(?:a|ao|da|do))(?![a-z])/.test(norm)) kind = 'next';
   if (kind) {

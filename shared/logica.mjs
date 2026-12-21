@@ -550,13 +550,15 @@ function lgcPuzzle(orig) {
   const re = /(^|[\s.;:,!?])([A-ZÀ-Ý][A-Za-zÀ-ÿ]*)\s+(?:diz|afirma|declara|disse|afirmou|declarou)\s*[:,]?\s*(?:que\s+)?/g;
   const falas = []; let m;
   while ((m = re.exec(orig))) falas.push({ nome: m[2], ini: m.index + m[1].length, ate: re.lastIndex });
-  if (falas.length < 2) return null;
+  const par = /[Oo] que (?:s[ãa]o|é) ([A-ZÀ-Ý][A-Za-zÀ-ÿ]*) e ([A-ZÀ-Ý][A-Za-zÀ-ÿ]*)\s*\?/.exec(orig);
+  if (falas.length < (par ? 1 : 2)) return null;
   falas.forEach(function (f, i) {
     const fim = i + 1 < falas.length ? falas[i + 1].ini : orig.length;
     let txt = orig.slice(f.ate, fim); const p = txt.search(/[.?!;\n]/); if (p >= 0) txt = txt.slice(0, p);
     f.txt = lgcLimpaFim(txt).replace(/^["“]|["”]$/g, '');
   });
   const nomes = []; falas.forEach(function (f) { if (nomes.indexOf(f.nome) < 0) nomes.push(f.nome); });
+  if (par) [par[1], par[2]].forEach(function (p) { if (nomes.indexOf(p) < 0) nomes.push(p); });
   if (nomes.length < 2 || nomes.length > 5) return null;
   const chaves = nomes.map(lgcSA);
   const idx = function (tok, falante) { tok = lgcSA(tok); if (tok === 'eu') return falante; const i = chaves.indexOf(tok); return i; };
@@ -636,6 +638,7 @@ export function lgcAjudaTexto() {
     '- "Todo A é B. Todo B é C. Logo, todo A é C." (silogismo)\n- "Ana diz: Bia mente. Bia diz: Ana e eu falamos a verdade." (quem mente)\n' +
     '- "jarras de 5 e 3 litros, medir 4", "lobo, cabra e repolho", "Torre de Hanói com 4 discos", "12 moedas, uma falsa, balança", sudoku (81 números) e "andei 5 km ao norte e 3 a leste" (quebra-cabeças por busca)\n- "Ana: fui eu. Bia: foi a Ana. Apenas uma diz a verdade. Quem é a culpada?", lista de afirmações sobre a própria lista e "o filho do filho do meu avô é meu o quê?"\n' +
     '- raciocínio de concurso: "quantos anagramas tem ARARA?", "probabilidade de soma 7 em dois dados", "torneira enche em 6 h e outra em 3 h", "se ontem foi domingo, que dia é amanhã?", "resto de 2^100 por 7", "quantos quadrados num tabuleiro 8x8?"\n' +
+    '- em linguagem corrente: "Se chove, a rua molha. A rua não molhou. Choveu?", "João é psicólogo. Todo psicólogo... Logo...", "todo cão é mamífero, todo mamífero é animal: o que se conclui?", "Se A > B e B > C, então A > C?", caixas com placas (só uma diz a verdade)\n' +
     '- clássicos: "SEND + MORE = MONEY" (criptoaritmética), "quadrado mágico 4x4", "8 rainhas no tabuleiro sem se atacarem", "quantas peças tem um dominó duplo-seis?"\n' +
     'Símbolos aceitos: ¬ ~ ! (não), ∧ & (e), ∨ | (ou), → -> (se...então), ↔ <-> (se e somente se), ⊕ (ou exclusivo).';
 }
@@ -685,7 +688,7 @@ export function lgcResponder(texto) {
   if (mn && !tem(/\bcontrapositiv/)) {
     let resto = lgcTirarEnfeite(orig.slice(mn.index + mn[0].length).replace(/^\s*(?:de|da|do)\s+/i, ''));
     resto = lgcDesaspar(resto);
-    if (resto) {
+    if (resto && !/^(?:d?iss[oa]|d?ist[oa]|daquilo|del[ea]|(?:d?essa|d?esta) (?:frase|afirma[çc][ãa]o|proposi[çc][ãa]o))$/i.test(resto)) {
       const nf = /[¬∧∨→↔⊕]|->/.test(resto) ? null : lgcNegarFrase(resto);
       if (nf) return feito('### Negação de "' + lgcLimpaFim(resto) + '"\n\n**Negação:** ' + nf.neg + '\n\nRegra: ' + nf.regra + '\n\nErros comuns: negar "todos..." com "nenhum..." (isso é o CONTRÁRIO, não a negação: os dois podem ser falsos ao mesmo tempo) e negar "algum..." com "algum... não" (os dois podem ser verdadeiros juntos). Revise a concordância em português.', 'logica-negacao');
       const ctx = lgcNovoCtx(); lgcReservar(ctx, [resto]);
