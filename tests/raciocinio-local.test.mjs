@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { raciocinioLocalResponder as R } from '../shared/raciocinio-local.mjs';
 import { juntar } from '../scripts/build.mjs';
+import { consultaReescrita } from '../shared/pedido.mjs';
 
 const hoje = new Date(2026, 11, 20, 21, 30);
 const txt = (q, o) => { const r = R(q, Object.assign({ hoje }, o || {})); return r ? r.texto : null; };
@@ -61,4 +62,26 @@ test('no chat: desvio padrão não vira "sequência"; "e 20%?" refaz a conta; aj
   assert.match(b.texto, /20% de 480 = 96/);
   const c = await P.perguntar('explica de novo mais simples');
   assert.notEqual(c.tipo, 'psicologia');
+});
+
+test('contexto: conta sobre o último resultado, que expira quando o assunto muda', async () => {
+  assert.match(txt('e a metade', { ultimoNumero: 72 }) + R('e a metade', { ultimoNumero: 72 }).conta.texto, /72 ÷ 2 = 36/);
+  assert.equal(R('e o dobro disso?', {}), null);
+  const P = cliente();
+  await P.perguntar('quanto é 15% de 480');
+  assert.match((await P.perguntar('e o dobro disso?')).texto, /= 144$/);
+  assert.match((await P.perguntar('e mais 10%')).texto, /= 158,4$/);
+  await P.perguntar('que dia é hoje');
+  assert.notEqual((await P.perguntar('e a metade?')).tipo, 'calculo');
+  await P.perguntar('quanto é 15% de 480');
+  P.limpar();
+  assert.notEqual((await P.perguntar('e o dobro disso?')).tipo, 'calculo');
+});
+
+test('contexto de norma: "ele", "e a renda?" e "o primeiro" buscam com o assunto anterior', async () => {
+  const h = (q) => [{ papel: 'usuario', texto: q }];
+  assert.equal(consultaReescrita('e a renda?', h('o que é o BPC')), 'a renda bpc');
+  assert.equal(consultaReescrita('e quem executa o primeiro?', h('qual a diferença entre PAIF e PAEFI')), 'quem executa o paif');
+  assert.equal(consultaReescrita('e o CREAS?', h('o que é o CRAS')), '');
+  assert.equal(consultaReescrita('e a renda?', []), '');
 });
