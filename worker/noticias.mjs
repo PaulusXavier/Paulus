@@ -15,6 +15,9 @@ const FONTES = {
     ['Google Notícias', 'https://news.google.com/rss/search?q=Roraima+when:1d&hl=pt-BR&gl=BR&ceid=BR:pt-419']
   ]
 };
+// Temas: buscas fixas no Google Notícias. O nome do tema só escolhe uma linha desta lista; nada digitado vira URL.
+const TEMAS = { politica: 'política', economia: 'economia', esportes: 'esportes', saude: 'saúde', educacao: 'educação', tecnologia: 'tecnologia', mundo: 'internacional', 'assistencia social': '"assistência social"' };
+const fontesDoTema = (tema, regiao) => [['Google Notícias', 'https://news.google.com/rss/search?q=' + encodeURIComponent((regiao === 'roraima' ? 'Roraima ' : '') + TEMAS[tema]) + '+when:2d&hl=pt-BR&gl=BR&ceid=BR:pt-419']];
 const MAX_ITENS = { brasil: 12, roraima: 8 };
 const IDADE_MAX_H = 48;
 
@@ -192,13 +195,13 @@ async function enriquecerGov(itens, buscar) {
   }));
 }
 
-export async function buscarNoticias(regiao, buscar = fetch, agora = new Date()) {
+export async function buscarNoticias(regiao, buscar = fetch, agora = new Date(), tema = '') {
   const chave = regiao === 'roraima' ? 'roraima' : 'brasil';
-  const lidas = await Promise.allSettled(FONTES[chave].map((f) => lerFonte(f, buscar, agora)));
+  const lidas = await Promise.allSettled((Object.hasOwn(TEMAS, tema) ? fontesDoTema(tema, chave) : FONTES[chave]).map((f) => lerFonte(f, buscar, agora)));
   const listas = lidas.filter((x) => x.status === 'fulfilled').map((x) => x.value);
   const { itens, fontes } = juntarFontes(listas, MAX_ITENS[chave], agora);
   try { await enriquecerGov(itens, buscar); } catch (e) { /* só enfeite */ }
   const atualizado = agora.toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' });
   const dia = agora.toLocaleDateString('pt-BR', { timeZone: FUSO, weekday: 'long', day: 'numeric', month: 'long' });
-  return { regiao: chave, fonte: fontes.join(', '), fontes, itens, atualizado, dia: dia.charAt(0).toUpperCase() + dia.slice(1), falhas: lidas.length - listas.length };
+  return { regiao: chave, tema: Object.hasOwn(TEMAS, tema) ? tema : '', fonte: fontes.join(', '), fontes, itens, atualizado, dia: dia.charAt(0).toUpperCase() + dia.slice(1), falhas: lidas.length - listas.length };
 }

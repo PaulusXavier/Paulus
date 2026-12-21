@@ -501,9 +501,9 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
     if (rota === '/noticias') {
       if (estourouLimite(ipDoPedido)) return json({ erro: 'Muitos pedidos. Aguarde para tentar de novo.' }, 429);
       const lido = await lerTextoLimitado(request, 200);
-      let regiao = '';
-      try { regiao = JSON.parse(lido.texto).regiao; } catch (e) { /* vale Brasil */ }
-      return json(await buscarNoticias(regiao));
+      let regiao = '', tema = '';
+      try { const p = JSON.parse(lido.texto); regiao = p.regiao; tema = String(p.tema || ''); } catch (e) { /* vale Brasil, sem tema */ }
+      return json(await buscarNoticias(regiao, fetch, new Date(), tema));
     }
     // Filmes em cartaz (Cine Super K, Cine Araújo, Cine Yanomax): o Worker lê os sites de endereço fixo; não usa a IA e não recebe nada do usuário.
     if (rota === '/cinema') {

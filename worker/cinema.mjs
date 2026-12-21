@@ -99,7 +99,21 @@ export function lerAraujo(html, base = 'https://cinearaujo.com.br/') {
     // sessões do bloco: do "Gênero" até o próximo "Gênero". "expirado" = já passou; "comprar" = disponível; "Esgotado" = sem lugar
     const trecho = T.slice(g, proximoG(k)).map((x) => x.t).join(' ');
     const sess = [];
-    for (const m of trecho.matchAll(/\b(expirado|comprar|esgotado)\s+(\d{1,2}:\d{2})\b/gi)) sess.push({ estado: m[1].toLowerCase(), hora: m[2].padStart(5, '0') });
+    let versao = '';   // DUB/LEG/NAC aparece antes dos horários da sala
+    for (const m of trecho.matchAll(/\b(DUB|LEG|NAC|Dublado|Legendado|Nacional)\b|\b([Ee]xpirado|[Cc]omprar|[Ee]sgotado)\s+(\d{1,2}:\d{2})\b/g)) {
+      if (m[1]) versao = /^dub/i.test(m[1]) ? 'dub' : /^leg/i.test(m[1]) ? 'leg' : 'nac';
+      else sess.push({ estado: m[2].toLowerCase(), hora: m[3].padStart(5, '0'), versao });
+    }
+    const juntar = (lista) => {
+      const porHora = new Map();
+      for (const s of lista) {
+        const e = porHora.get(s.hora) || { hora: s.hora, esgotado: true, versoes: [] };
+        if (s.estado !== 'esgotado') e.esgotado = false;
+        if (s.versao && e.versoes.indexOf(s.versao) === -1) e.versoes.push(s.versao);
+        porHora.set(s.hora, e);
+      }
+      return [...porHora.values()].sort((a, b) => a.hora.localeCompare(b.hora));
+    };
     if (diaAtual.has(chave)) { dia++; diaAtual.clear(); }
     diaAtual.add(chave);
     let f = vistos.get(chave);
@@ -107,12 +121,11 @@ export function lerAraujo(html, base = 'https://cinearaujo.com.br/') {
       f = { titulo: titulo.slice(0, 120), url, classificacao, generos: (blocos[k].generos || '').slice(0, 80), duracao, estreia, preVenda, sessoes: [], sessoesHoje: null };
       vistos.set(chave, f);
       if (dia === 1) {
-        const vivas = sess.filter((s) => s.estado !== 'expirado');
-        const porHora = new Map(); for (const s of vivas) porHora.set(s.hora, { hora: s.hora, esgotado: s.estado === 'esgotado' });
-        f.sessoes = [...porHora.values()].sort((a, b) => a.hora.localeCompare(b.hora));
+        f.sessoes = juntar(sess.filter((s) => s.estado !== 'expirado'));
         f.sessoesHoje = f.sessoes.length;
       }
     } else if (!f.url && url) f.url = url;
+    if (dia === 2 && !f.amanha) f.amanha = juntar(sess);
   }
   const filmes = [...vistos.values()];
   // sessões de hoje: só vale se a página tinha mais de um dia (senão não dá para saber que o 1º bloco é "hoje")
