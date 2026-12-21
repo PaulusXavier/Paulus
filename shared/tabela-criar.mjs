@@ -88,7 +88,7 @@ function tcrSepararLista(s) {
   return String(s).split(/\s*(?:,|;|\be\b|\/)\s*/i).map(tcrLimpaNome).filter(Boolean);
 }
 function tcrColunasDaFrase(t) {
-  const m = t.match(/\b(?:colunas?|campos?|cabe[cç]alhos?)\s*(?:s[aã]o|:|=)?\s*([^\n]+)/i) || null;
+  const m = t.match(/\b(?:colunas?|campos?|cabe[cç]alhos?)\b\s*(?:s[aã]o|:|=)?\s*([^\n]+)/i) || null;
   if (!m) return null;
   let resto = m[1];
   // corta no começo de outro pedido: "com 12 linhas", "e 10 linhas", "para 20 pessoas", "ordenad"
@@ -233,15 +233,15 @@ const TCR_MODELOS = [
   [/\bcalendario\b/, tcrModeloCalendario],
   [/\bcontrole de (?:atendimentos?|visitas?)\b|\bregistro de atendimentos?\b/, tcrModeloAtendimentos],
   [/\b5w2h\b|\bplano de acao\b/, tcrModelo5w2h],
-  [/\borcamento\b|\bcontrole de (?:gastos|despesas)\b/, tcrModeloOrcamento],
+  [/\borcamento\b|\bcontrole de (?:gastos|despesas)\b|\btabela de (?:gastos|despesas)\b/, tcrModeloOrcamento],
   [/\bcomparativo\b|\bcomparar\b|\bcomparacao entre\b/, tcrModeloComparativo],
   [/\btabuada\b|\btabela de multiplicacao\b/, tcrModeloTabuada],
   [/\b(?:quadrados?|cubos?|raizes? quadradas?)\b/, tcrModeloPotencias]
 ];
 
 // ------------------------------------------------------------------ pedido de criar
-const TCR_FORTE = /\b(?:cri[ae]r?|crie|monte|montar|montem|faca|fazer|gere|gerar|elabore|elaborar|prepare|preparar|construa|construir|desenhe)\b/;
-const TCR_FRACO = /\b(?:quero|preciso(?: de)?|me de|me passe|me mande|gostaria de)\b/;
+const TCR_FORTE = /\b(?:cri[ae]r?|crie|monte|montar|montem|faca|faz|fazer|gere|gerar|elabore|elaborar|prepare|preparar|construa|construir|desenhe)\b/;
+const TCR_FRACO = /\b(?:quero|qro|preciso(?: de)?|me de|me passe|me mande|gostaria de)\b/;
 const TCR_OBJETO = /\b(?:tabela|planilha|grade|quadro|lista de presenca|ficha de presenca|folha de presenca|lista de frequencia|folha de frequencia|frequencia (?:mensal|do mes|de [a-z]+)|cronograma semanal|horario semanal|calendario (?:do mes|mensal|de [a-z]+)|tabuada|comparativo|orcamento|5w2h|plano de acao|controle de atendimentos?|controle de visitas?|quadrados? de|cubos? de)\b/;
 // frase que já começa pelo nome do modelo ("lista de presença para 25 pessoas", "tabuada do 7"): é pedido mesmo sem verbo
 const TCR_COMECO = /^(?:por favor )?(?:uma?\s+|o\s+|a\s+)?(?:tabela|planilha|(?:lista|folha|ficha) de (?:presenca|frequencia)|cronograma semanal|horario semanal|tabuada|controle de (?:atendimentos?|visitas?)|plano de acao|5w2h|comparativo entre|quadrados? de|cubos? de)\b/;
@@ -380,6 +380,15 @@ export function tabelaCriarResponder(texto, opcoes) {
   // 3) colunas ditas na frase
   const cols = tcrColunasDaFrase(bruto);
   const modelo = TCR_ASSUNTO.test(t) ? null : TCR_MODELOS.find((m) => m[0].test(t));
+  // "com 5 colunas" sem dizer os nomes: colunas numeradas, que a pessoa renomeia depois ("renomeie a coluna Coluna 1 para Item")
+  let colsN = null;
+  if (!(cols && cols.length) || /^\d+$/.test(tcrNorm(cols[0]))) { const mc = t.match(new RegExp('\\b' + TCR_N + '\\s+colunas?\\b')); const nc = mc ? Math.min(tcrQuantos(mc[1]), TCR_MAX_COLUNAS) : 0; if (nc >= 1 && !/\bcomparativo\b/.test(t)) { colsN = []; for (let i = 1; i <= nc; i++) colsN.push('Coluna ' + i); } }
+  if (colsN) {
+    const n = tcrLinhasDaFrase(t, 10);
+    const linhas = []; for (let i = 0; i < n; i++) linhas.push(colsN.map(() => ''));
+    const nome = (bruto.match(/\b(?:de|sobre|para)\s+([a-zA-ZÀ-ú ]{3,40}?)\s+com\s+(?:\d+|uma?|duas?|tr[eê]s|quatro|cinco|seis|sete|oito|nove|dez)\s+colunas?\b/i) || [, ''])[1];
+    return tcrResposta({ titulo: tcrCap(tcrLimpaNome(nome)) || 'Tabela', cab: colsN, linhas: linhas }, 'Montei a tabela com ' + colsN.length + (colsN.length === 1 ? ' coluna' : ' colunas') + ' em branco; diga os nomes que eu renomeio.', []);
+  }
   // colunas ditas vencem o modelo; modelo vale quando a pessoa não listou colunas
   if (cols && cols.length >= 1 && !(modelo && /\bcomparativo\b/.test(t))) {
     const n = tcrLinhasDaFrase(t, 10);
