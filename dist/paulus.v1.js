@@ -13497,6 +13497,8 @@ function flmResposta(d) {
   ].filter(Boolean).join('\n\n');
 }
 
+const flmNomeCine = (n) => flmLimpa(n).replace(/\s*\(Ingresso\.com\)/, '').replace(/^Cine Araújo · /, 'Cine Araújo, ');
+
 // Dados para os cartões do console (estilo MSN, igual às notícias): um cartão por filme, com o pôster, a classificação e os cinemas
 // que o exibem (com os horários de hoje, quando o site traz). null se nenhum cinema trouxe filme.
 function flmCartoes(d) {
@@ -13516,14 +13518,14 @@ function flmCartoes(d) {
     if (!e.generos) e.generos = flmLimpa(f.generos);
     if (!e.duracao) e.duracao = flmLimpa(f.duracao);
     if (f.estreia) e.estreia = true;
-    e.cinemas.push({ nome: flmLimpa(c.nome).replace(/\s*\(Ingresso\.com\)/, '').replace(/^Cine Araújo · /, 'Cine Araújo, '), url: https(f.url) || https(c.url), sessoes: (f.sessoes || []).map((s) => s.hora + (s.esgotado ? ' (esgotado)' : '')), semMaisHoje: f.sessoesHoje === 0 });
+    e.cinemas.push({ nome: flmNomeCine(c.nome), url: https(f.url) || https(c.url), sessoes: (f.sessoes || []).map((s) => s.hora + (s.esgotado ? ' (esgotado)' : '')), semMaisHoje: f.sessoesHoje === 0 });
   }
   // estreias primeiro, depois os que passam em mais de um cinema; pré-venda por último
   const lista = [...mapa.values()].filter((e) => e.url || e.cinemas.some((c) => c.url)).sort((a, b) =>
     (a.preVenda - b.preVenda) || (b.estreia - a.estreia) || (b.cinemas.length - a.cinemas.length));
   if (!lista.length) return null;
   return { dia: d.dia || '', atualizado: d.atualizado || '', filtro: d.filtro || '', avisoFiltro: d.avisoFiltro || '', falhas: cinemas.filter((c) => c.status === 'falhou' || c.status === 'sem_sessoes').length,
-    cinemas: cinemas.map((c) => ({ nome: flmLimpa(c.nome), url: https(c.url), endereco: flmLimpa(c.endereco), status: c.status })),
+    cinemas: cinemas.map((c) => ({ nome: flmNomeCine(c.nome), url: https(c.url), endereco: flmLimpa(c.endereco), status: c.status, motivo: flmLimpa(c.motivo) })),
     filmes: lista.map((e) => Object.assign(e, { url: e.url || e.cinemas.map((c) => c.url).find(Boolean) })) };
 }
 
@@ -47226,7 +47228,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.107.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.108.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
