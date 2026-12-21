@@ -5,7 +5,7 @@
 const FONTES = [
   { id: 'superk', nome: 'Cine Super K', url: 'https://cinesuperk.com/', endereco: 'Av. Capitão Ene Garcez, 1883, Mecejana', ler: lerSuperK },
   { id: 'araujo', nome: 'Cine Araújo · Multiplex Pátio Roraima', url: 'https://cinearaujo.com.br/multiplex-patio-roraima/programacao', pagina: 'https://cinearaujo.com.br/multiplex-patio-roraima', endereco: 'Av. João Alencar, s/n, Sala 204 E, Cauamé', ler: lerAraujo },
-  { id: 'yanomax', nome: 'Cine Yanomax (Ingresso.com)', url: 'https://www.ingresso.com/cinema/cine-yanomax?city=boa-vista', endereco: '', ler: lerIngresso }
+  { id: 'yanomax', nome: 'Cine Yanomax (Ingresso.com)', url: 'https://www.ingresso.com/cinema/cine-yanomax?city=boa-vista', endereco: 'Av. Ville Roy, 1544, Caçari', api: lerYanomax }
 ];
 
 const decodificar = (s) => String(s || '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
@@ -133,18 +133,68 @@ export function lerAraujo(html, base = 'https://cinearaujo.com.br/') {
   return { filmes, status: filmes.length ? 'ok' : 'sem_sessoes' };
 }
 
-// ---------- Ingresso.com (Cine Yanomax): a página carrega por JavaScript; quando não há sessões ela diz isso ----------
-export function lerIngresso(html) {
-  const T = textosDaPagina(html, (h) => /\/filme\//i.test(h));
-  if (T.some((x) => /ainda n[aã]o temos sess[oõ]es/i.test(x.t))) return { filmes: [], status: 'sem_sessoes' };
-  const filmes = [], vistos = new Set();
-  for (const x of T) {
-    if (!x.href || !x.t || x.t.length < 3 || /^(comprar|ver|saiba|assist)/i.test(x.t)) continue;
-    const url = absoluta(x.href, 'https://www.ingresso.com/');
-    if (!url || vistos.has(url)) continue;
-    vistos.add(url); filmes.push({ titulo: x.t.slice(0, 120), url, classificacao: '', generos: '', duracao: '' });
+// ---------- Ingresso.com (Cine Yanomax): a página só monta as sessões no navegador, então lê a API de conteúdo do próprio Ingresso ----------
+// Endereços fixos; os códigos da cidade e do cinema vêm da própria API. A API só responde a pedidos vindos do Brasil.
+const ING_API = 'https://api-content.ingresso.com/v0';
+const ING_DIA = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Boa_Vista' });   // AAAA-MM-DD
+
+// dias = [{ date, movies: [{ title, rooms: [{ sessions }] }] }]
+export function lerSessoesIngresso(dias, agora = new Date()) {
+  const hoje = ING_DIA(agora), amanha = ING_DIA(new Date(agora.getTime() + 24 * 3600e3));
+  const filmes = new Map();
+  for (const dia of Array.isArray(dias) ? dias : []) for (const m of dia.movies || []) {
+    if (!m || !m.title) continue;
+    let f = filmes.get(m.title);
+    if (!f) {
+      const nota = String(m.contentRating || ''), num = /\d{2}/.exec(nota);
+      const poster = (m.images || []).find((i) => i.type === 'PosterPortrait') || (m.images || [])[0];
+      const https = (u) => (/^https:\/\//.test(u || '') ? u : '');
+      f = { titulo: String(m.title).slice(0, 120), url: https(m.siteURLByTheater || m.siteURL), imagem: https(poster && poster.url),
+        classificacao: /livre/i.test(nota) ? 'L' : num ? num[0] : '', generos: (m.genres || []).join(', ').slice(0, 80),
+        duracao: Number(m.duration) > 0 ? minutos(m.duration) : '', estreia: false, preVenda: /^true$/i.test(String(m.inPreSale)), sessoes: [], sessoesHoje: null, amanha: [] };
+      filmes.set(m.title, f);
+    }
+    if (dia.date !== hoje && dia.date !== amanha) continue;
+    f.preVenda = false;   // tem sessão hoje ou amanhã: está em cartaz
+    const porHora = new Map();
+    let haviaHoje = false;
+    for (const sala of m.rooms || []) for (const s of sala.sessions || []) {
+      if (!/^\d{1,2}:\d{2}$/.test(s.time || '')) continue;
+      if (dia.date === hoje) {
+        haviaHoje = true;
+        const quando = new Date((s.realDate || s.date || {}).localDate);
+        if (quando < agora) continue;
+      }
+      const hora = s.time.padStart(5, '0'), e = porHora.get(hora) || { hora, esgotado: false, versoes: [] };
+      for (const tipo of s.types || []) {
+        const v = /^(dub|leg|nac)/i.exec(tipo.alias || '');
+        if (v && e.versoes.indexOf(v[1].toLowerCase()) === -1) e.versoes.push(v[1].toLowerCase());
+      }
+      porHora.set(hora, e);
+    }
+    const lista = [...porHora.values()].sort((x, y) => x.hora.localeCompare(y.hora));
+    if (dia.date === hoje) { f.sessoes = lista; f.sessoesHoje = haviaHoje ? lista.length : null; }
+    else f.amanha = lista;
   }
-  return { filmes, status: filmes.length ? 'ok' : 'sem_sessoes' };
+  const lidos = [...filmes.values()];
+  return { filmes: lidos, status: lidos.length ? 'ok' : 'sem_sessoes' };
+}
+
+async function lerYanomax(f, buscar, agora) {
+  const json = async (caminho) => {
+    const r = await buscar(ING_API + caminho, { signal: AbortSignal.timeout(7000), headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Paulus/1.0)', 'Accept': 'application/json' }, cf: { cacheTtl: 300, cacheEverything: true } });
+    if (r.status === 204) return null;   // a API responde 204 quando não há nada
+    if (!r.ok) throw new Error('Ingresso.com respondeu HTTP ' + r.status);
+    return JSON.parse(await r.text());
+  };
+  const estados = await json('/states');
+  const cidade = ((estados || []).find((e) => e.uf === 'RR') || { cities: [] }).cities.find((c) => c.urlKey === 'boa-vista');
+  if (!cidade) throw new Error('Ingresso.com não listou Boa Vista');
+  const cinemas = await json(`/theaters/city/${encodeURIComponent(cidade.id)}/partnership/home`);
+  const cine = ((cinemas && cinemas.items) || []).find((c) => /yanomax/i.test(c.urlKey || c.name || ''));
+  if (!cine) throw new Error('Ingresso.com não listou o Cine Yanomax');
+  const dias = await json(`/sessions/city/${encodeURIComponent(cidade.id)}/theater/${encodeURIComponent(cine.id)}/partnership/home`);
+  return lerSessoesIngresso(dias, agora);
 }
 
 // Pôster de cada filme (estilo MSN), melhor esforço: cada <img> da página vai para o filme cujo link está mais perto dela
@@ -188,7 +238,8 @@ export function postersDe(html, filmes, base) {
   return saida;
 }
 
-async function lerFonte(f, buscar) {
+async function lerFonte(f, buscar, agora) {
+  if (f.api) { const l = await f.api(f, buscar, agora); return { id: f.id, nome: f.nome, url: f.url, endereco: f.endereco, status: l.status, filmes: l.filmes }; }
   const r = await buscar(f.url, {
     signal: AbortSignal.timeout(7000),
     headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Paulus/1.0)', 'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'Accept-Language': 'pt-BR,pt;q=0.9' },
@@ -203,8 +254,8 @@ async function lerFonte(f, buscar) {
 
 export async function buscarCinemas(buscar = fetch, agora = new Date()) {
   const FUSO = 'America/Boa_Vista';
-  const lidas = await Promise.allSettled(FONTES.map((f) => lerFonte(f, buscar)));
-  const cinemas = lidas.map((x, i) => x.status === 'fulfilled' ? x.value : { id: FONTES[i].id, nome: FONTES[i].nome, url: FONTES[i].pagina || FONTES[i].url, endereco: FONTES[i].endereco, status: 'falhou', filmes: [] });
+  const lidas = await Promise.allSettled(FONTES.map((f) => lerFonte(f, buscar, agora)));
+  const cinemas = lidas.map((x, i) => x.status === 'fulfilled' ? x.value : { id: FONTES[i].id, nome: FONTES[i].nome, url: FONTES[i].pagina || FONTES[i].url, endereco: FONTES[i].endereco, status: 'falhou', motivo: String((x.reason && x.reason.message) || '').slice(0, 120), filmes: [] });
   const dia = agora.toLocaleDateString('pt-BR', { timeZone: FUSO, weekday: 'long', day: 'numeric', month: 'long' });
   return { dia: dia.charAt(0).toUpperCase() + dia.slice(1), atualizado: agora.toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' }), cinemas };
 }
