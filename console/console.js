@@ -48,6 +48,7 @@
 
   var log = $('log'), q = $('q'), go = $('go'), fl = $('fl'), pi = $('pi'), sl = $('sl'), tb = $('tb'), dn = $('dn');
   var anexos = [];            // File[]
+  var ultimaTabelaCriada = null;   // última tabela montada no chat ({titulo, cab, linhas}), para "mais 5 linhas", "some a coluna Valor"...
   var docAtivo = null;        // documento lido ({nome, texto}) que segue valendo nas próximas perguntas até a pessoa tirar
   var ultimoGrafico = null;   // última resposta com gráfico (um só ou panorama): "baixar em png", "adicionar ao relatório", "salvar receita X" e "agora em tons frios" valem para ela
   var ultimaBusca = null;    // última resposta de busca no cadastro (pessoa/curso/lista): "baixar em pdf" escrito no chat baixa o resultado dela
@@ -654,6 +655,58 @@
     }
     x.m.appendChild(ac);
   }
+  // Tabela montada no chat (shared/tabela-criar.mjs): baixar em CSV ou Excel, copiar para colar na planilha e usar nos gráficos. Tudo no aparelho.
+  var xlsxPromessaTabela = null;
+  function carregarXlsxTabela() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (xlsxPromessaTabela) return xlsxPromessaTabela;
+    xlsxPromessaTabela = new Promise(function (ok, falha) {
+      var sc = document.createElement('script');
+      sc.src = new URL('xlsx.bundle.js', document.baseURI).href; sc.async = true;
+      sc.onload = function () { window.XLSX ? ok(window.XLSX) : falha(new Error('xlsx')); };
+      sc.onerror = function () { falha(new Error('xlsx')); };
+      document.head.appendChild(sc);
+    }).catch(function (e) { xlsxPromessaTabela = null; throw e; });
+    return xlsxPromessaTabela;
+  }
+  function nomeSemExtensao(n) { return String(n || 'tabela.csv').replace(/\.csv$/i, ''); }
+  function celulaParaPlanilha(v) {   // número vira número no Excel; o resto fica texto (código, data e "08:00" não mudam)
+    var s = String(v == null ? '' : v).trim();
+    return /^-?\d{1,3}(\.\d{3})*(,\d+)?$|^-?\d+(,\d+)?$/.test(s) && !/^0\d/.test(s) ? Number(s.replace(/\./g, '').replace(',', '.')) : v;
+  }
+  function baixarXlsxTabela(tab, nome) {
+    return carregarXlsxTabela().then(function (X) {
+      var aoa = [tab.cab].concat(tab.linhas.map(function (l) { return l.map(celulaParaPlanilha); }));
+      var ws = X.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = tab.cab.map(function (c, i) { var m = String(c).length; tab.linhas.forEach(function (l) { m = Math.max(m, String(l[i] == null ? '' : l[i]).length); }); return { wch: Math.min(Math.max(m + 2, 6), 48) }; });
+      var wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, String(tab.titulo || 'Tabela').replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31) || 'Tabela');
+      var bytes = X.write(wb, { bookType: 'xlsx', type: 'array' });
+      var url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      var a = h('a', { href: url, download: nome }); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    });
+  }
+  function copiarTexto(txt, ok) {
+    function fim(bom) { aviso(bom ? ok : 'Não consegui copiar; use Baixar CSV.'); }
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(function () { fim(true); }, function () { fim(false); }); return; } } catch (e) { /* tenta o jeito antigo */ }
+    try { var ta = h('textarea', { 'aria-hidden': 'true', style: 'position:fixed;left:-9999px' }); ta.value = txt; document.body.appendChild(ta); ta.select(); var bom = document.execCommand('copy'); ta.remove(); fim(bom); } catch (e2) { fim(false); }
+  }
+  function barraTabelaCriada(r) {
+    var tab = r.tabela || r.tabelaCriada, nome = nomeSemExtensao(r.csvNome);
+    var ac = h('div', { class: 'ac' }, [
+      btn('Baixar CSV', function () { baixarTexto(r.csvNome || 'tabela.csv', r.csv, 'text/csv;charset=utf-8'); }, 'Abre no Excel, com acentos'),
+      btn('Baixar Excel', function () { baixarXlsxTabela(tab, nome + '.xlsx').then(function () { aviso('Excel baixado.'); }, function () { aviso('Não consegui montar o Excel agora; use Baixar CSV.'); }); }, 'Arquivo .xlsx'),
+      btn('Copiar', function () { copiarTexto(r.tsv || '', 'Tabela copiada: cole no Excel ou no Sheets.'); }, 'Copiar para colar numa planilha')
+    ]);
+    if (!/^Sem .*/.test(String(tab.titulo || '')) && tab.linhas && tab.linhas.some(function (l) { return l.some(function (c) { return String(c).trim() !== ''; }); })) {
+      ac.appendChild(btn('Usar nos gráficos', function () {
+        var linhas = [tab.cab].concat(tab.linhas).map(function (l) { return l.map(function (c) { var s = String(c == null ? '' : c); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';'); });
+        docAtivo = { nome: (tab.titulo || 'Tabela') + '.csv', texto: linhas.join('\n') }; renderAnexos();
+        aviso('Tabela em uso: peça "gráficos" ou "contagem por ..." sobre ela.');
+      }, 'Leva a tabela para a Central de Gráficos, no aparelho'));
+    }
+    return ac;
+  }
   function baixarTexto(nome, conteudo, tipo) {
     var url = URL.createObjectURL(new Blob([conteudo], { type: tipo || 'text/plain;charset=utf-8' }));
     var a = h('a', { href: url, download: nome }); document.body.appendChild(a); a.click(); a.remove();
@@ -912,7 +965,9 @@
     // busca no cadastro (pessoa, curso, lista): nomes clicáveis, PDF, planilha, .csv e abrir na aba — tudo no aparelho
     ultimaBusca = null;
     if (r.cadastro && window.PaulusFerramentas && window.PaulusFerramentas.buscaBarra) { try { var bbc = window.PaulusFerramentas.buscaBarra(r); if (bbc) { x.m.appendChild(bbc); ultimaBusca = r; } } catch (e) { /* a resposta em texto continua valendo */ } }
-    if (r.tipo === 'tabela' && r.csv) x.m.appendChild(h('div', { class: 'ac' }, [btn('Baixar CSV', function () { baixarTexto(r.csvNome || 'tabela.csv', r.csv, 'text/csv;charset=utf-8'); })]));
+    if (r.tabelaCriada) ultimaTabelaCriada = r.tabelaCriada;
+    if (r.tipo === 'tabela' && r.csv && r.tabelaCriada) x.m.appendChild(barraTabelaCriada(r));
+    else if (r.tipo === 'tabela' && r.csv) x.m.appendChild(h('div', { class: 'ac' }, [btn('Baixar CSV', function () { baixarTexto(r.csvNome || 'tabela.csv', r.csv, 'text/csv;charset=utf-8'); })]));
     if (r.tipo === 'crise') {
       var ul = h('ul'); (r.telefones || []).forEach(function (t) { ul.appendChild(h('li', {}, [h('a', { href: 'tel:' + String(t.numero).replace(/\D/g, ''), text: t.numero }), ' ' + (t.nome || '')])); });
       corpo.appendChild(ul);
@@ -1356,6 +1411,7 @@
       if (d && d.texto) { docAtivo = d; renderAnexos(); if (d.cortado) aviso(d.nome + ': tabela muito grande, li as primeiras ' + Number(d.cortado).toLocaleString('pt-BR') + ' linhas (limite do aparelho). As contas valem só para essas linhas; divida o arquivo para analisar o resto.'); }
       return P.perguntar(texto, {
       ultimoGraficoPedido: ultimoGrafico && ultimoGrafico.pedidoGrafico ? ultimoGrafico.pedidoGrafico : '',
+      ultimaTabelaCriada: ultimaTabelaCriada || undefined,
       arquivos: querPdf ? arqs : docArqs, documento: querPdf ? null : docAtivo, cadastroIndice: (!querPdf && !docAtivo && FT && FT.buscaIndice) ? FT.buscaIndice() : null, imagem: foto && foto.dados ? foto : undefined,
       imagens: d && d.pdfEscaneado ? d.imagens : undefined, pdfEscaneado: !!(d && d.pdfEscaneado), paginasTotal: d && d.paginasTotal,
       onToken: function (_p, tudo) { if (!vivo()) return; fimPensando(x); legenda(''); x.streamed = true; x.corpo.classList.add('dig'); pintar(x.corpo, tudo, true); rolar(); if (!perto()) { dn.hidden = false; dn.textContent = '↓ Resposta chegando'; } }
@@ -1660,7 +1716,7 @@
   });
 
   // ------------------------------------------------------------ cabeçalho
-  function nova() { docAtivo = null; ultimaBusca = null; ultimoGrafico = null; renderAnexos();
+  function nova() { ultimaTabelaCriada = null; docAtivo = null; ultimaBusca = null; ultimoGrafico = null; renderAnexos();
     pararFala();
     P.limpar(); posicao = null; var kp0 = $('kp'); if (kp0) { kp0.textContent = 'NÃO USADA'; kp0.className = ''; } transcricao = []; anexos = []; nResp = 0; legenda(''); renderAnexos(); log.textContent = ''; boasVindas(); estadoUI('idle'); q.focus();
   }
