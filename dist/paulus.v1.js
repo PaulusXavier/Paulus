@@ -3441,6 +3441,28 @@ function ehSeguimento(texto) {
   return false;
 }
 
+// Busca SEM IA: troca "ele", "isso", "o primeiro" pelo assunto da última pergunta completa ("e a renda?" depois de "o que é o BPC" -> "a renda bpc").
+// Juntar as perguntas inteiras fazia a busca repetir o trecho da primeira. Devolve '' quando não há o que reescrever.
+const FORA_DO_ASSUNTO = new Set('diferenca entre significa serve conceito definicao voce sabe quero queria saber'.split(' '));
+function consultaReescrita(pergunta, historico) {
+  const palavras = normalizar(pergunta).split(' ').filter(Boolean);
+  if (!palavras.length || palavras.some(function (p) { return SIGLAS[p]; })) return '';
+  const lista = Array.isArray(historico) ? historico : [];
+  let assunto = [];
+  for (let i = lista.length - 1; i >= 0; i--) {
+    const h = lista[i];
+    if (!h || h.papel !== 'usuario' || !h.texto || ehSaudacao(h.texto) || ehSeguimento(h.texto)) continue;
+    assunto = normalizar(h.texto).split(' ').filter(function (p) { return p && !SEM_ASSUNTO.has(p) && !FORA_DO_ASSUNTO.has(p); });
+    break;
+  }
+  if (!assunto.length || assunto.length > 4) return '';
+  if (palavras.indexOf('primeiro') !== -1 || palavras.indexOf('primeira') !== -1) assunto = assunto.slice(0, 1);
+  else if (palavras.indexOf('segundo') !== -1 || palavras.indexOf('segunda') !== -1) assunto = assunto.slice(1, 2);
+  if (!assunto.length) return '';
+  const resto = palavras.filter(function (p, i) { return !(i === 0 && (p === 'e' || p === 'mas')) && !ANAFORA.has(p) && !/^(?:primeir|segund)[oa]$/.test(p); });
+  return resto.concat(assunto).join(' ');
+}
+
 // Texto usado na BUSCA de normas. Pergunta que depende da anterior herda o assunto dela; pedido de ajuste
 // ("mais curto") não busca por si mesmo (as palavras dele só trariam trecho ao acaso), usa só o assunto anterior.
 function consultaDoPedido(pergunta, historico, modo) {
@@ -27976,7 +27998,7 @@ function tabelaCriarResponder(texto, opcoes) {
 // ---- shared/raciocinio-local.mjs ----
 // Raciocínio no aparelho (v0.104.0): sem IA, sem rede, sem gravar nada. FONTE ÚNICA: navegador (via build) e testes. Prefixo "rcl"/"RCL".
 //
-//   raciocinioLocalResponder(texto, { hoje, ultimaConta, calcular }) -> { texto, analise, avisos, conta? } ou null
+//   raciocinioLocalResponder(texto, { hoje, ultimaConta, ultimoNumero, calcular }) -> { texto, analise, avisos, conta? } ou null
 //
 // Cobre o que o chat deixava cair na IA (ou, sem rede, em trechos de norma sem relação):
 //   1. Estatística de uma lista:  "desvio padrão de 2, 4, 4, 4, 5, 5, 7, 9", variância, amplitude, moda, coeficiente de variação (populacional E amostral, com a conta passo a passo)
@@ -27986,6 +28008,7 @@ function tabelaCriarResponder(texto, opcoes) {
 //   5. Etiquetas trocadas (3 caixas): o raciocínio por eliminação
 //   6. Hora e dia de hoje (relógio do aparelho)
 //   7. Seguimento de conta: depois de "15% de 480", "e 20%?" refaz a mesma conta com a taxa nova (precisa de calcular(texto) do chamador)
+//   8. Seguimento sobre o resultado: "e o dobro disso?", "e a metade?", "e mais 10%", "e vezes 3"
 // Cada resposta mostra a conta e diz o que conferiu; na dúvida o módulo devolve null e o pedido segue o fluxo normal.
 
 const rclNorm = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -28170,6 +28193,39 @@ function rclSeguimento(texto, o) {
   return { reescrita: novo, conta: r };
 }
 
+// ------------------------------------------------------------------ 8. seguimento sobre o último resultado ("e o dobro disso?", "e a metade?", "e mais 10%")
+const RCL_DE = '(?: disso| dele| desse valor| desse resultado)?';
+const RCL_N = '(\\d+(?:,\\d+)?)';
+const rclRe = (s) => new RegExp('^(?:e )?' + s + '$');
+const RCL_OPS = [
+  [rclRe('(?:o )?dobro' + RCL_DE), (x) => [x * 2, rclFmt(x) + ' × 2']],
+  [rclRe('(?:o )?triplo' + RCL_DE), (x) => [x * 3, rclFmt(x) + ' × 3']],
+  [rclRe('(?:a )?metade' + RCL_DE), (x) => [x / 2, rclFmt(x) + ' ÷ 2']],
+  [rclRe('(?:mais|somando) ' + RCL_N + ' ?(?:%|por ?cento)'), (x, a) => [x * (1 + a / 100), rclFmt(x) + ' + ' + rclFmt(a) + '%']],
+  [rclRe('(?:menos|tirando) ' + RCL_N + ' ?(?:%|por ?cento)'), (x, a) => [x * (1 - a / 100), rclFmt(x) + ' − ' + rclFmt(a) + '%']],
+  [rclRe('(?:mais|somando) ' + RCL_N), (x, a) => [x + a, rclFmt(x) + ' + ' + rclFmt(a)]],
+  [rclRe('(?:menos|tirando) ' + RCL_N), (x, a) => [x - a, rclFmt(x) + ' − ' + rclFmt(a)]],
+  [rclRe('(?:vezes|multiplicado por) ' + RCL_N), (x, a) => [x * a, rclFmt(x) + ' × ' + rclFmt(a)]],
+  [rclRe('(?:dividido por|divido por) ' + RCL_N), (x, a) => (a ? [x / a, rclFmt(x) + ' ÷ ' + rclFmt(a)] : null)]
+];
+// Lê o número de um resultado de conta ("15% de 480 = 72"). Só a primeira linha, terminada em "= número" (com ou sem R$); com unidade ou data, devolve NaN.
+function raciocinioLocalNumero(texto) {
+  const linha = String(texto || '').split('\n')[0];
+  const m = /=\s*\**(?:R\$\s?)?(-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?)\**\s*$/.exec(linha);
+  return m ? Number(m[1].replace(/\./g, '').replace(',', '.')) : NaN;
+}
+function rclSobreResultado(texto, o) {
+  if (!Number.isFinite(o.ultimoNumero)) return null;
+  const n = rclNorm(texto).replace(/[?!.]+$/, '').trim();
+  for (const [re, f] of RCL_OPS) {
+    const m = re.exec(n);
+    if (!m) continue;
+    const r = f(o.ultimoNumero, m[1] ? Number(m[1].replace(',', '.')) : 0);
+    return r ? { texto: r[1] + ' = ' + rclFmt(r[0]) } : null;
+  }
+  return null;
+}
+
 // ------------------------------------------------------------------ entrada
 function raciocinioLocalResponder(texto, opcoes) {
   const o = opcoes || {};
@@ -28177,6 +28233,8 @@ function raciocinioLocalResponder(texto, opcoes) {
   if (!bruto || bruto.length > 600) return null;
   const rs = [rclHora, rclApresentacao, rclEtiquetas, rclEstatistica, rclIdades, rclEncontro, rclSilogismo];
   for (const f of rs) { let r = null; try { r = f(bruto, o.hoje); } catch (e) { r = null; } if (r) return r; }
+  const u = rclSobreResultado(bruto, o);
+  if (u) return Object.assign(rclResp('', 'seguimento'), { conta: u });
   let s = null; try { s = rclSeguimento(bruto, o); } catch (e) { s = null; }
   if (s) return Object.assign(rclResp('', 'seguimento'), { seguimento: s });
   return null;
@@ -45005,7 +45063,7 @@ function registrarBusca(b) {
   estado.buscas.push({ id: b.id, rotulos: (b.rotulos || []).map(normalizar).filter(Boolean), buscar: b.buscar });
 }
 
-function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
+function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.ultimaContaLocal = ''; estado.ultimoNumeroLocal = NaN; estado.ultimoBV = ''; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
 function skin(app) { return SKINS[String(app || cfg.app).toLowerCase()] || null; }
 function iaLigada() {
   return !!cfg.endpoint && (typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -46495,6 +46553,7 @@ async function responderComNomeLocal(pr, o, comImagem) {
 async function perguntar(texto, opcoes) {
   estado.qrAnexo = null;
   const r = await perguntarFluxo(texto, opcoes);
+  lembrarContexto(r, opcoes);
   const anexoQr = estado.qrAnexo; estado.qrAnexo = null;
   if (anexoQr && r && typeof r === 'object' && r.tipo !== 'bloqueio' && r.tipo !== 'crise') { r.qrs = anexoQr.qrs; r.avisos = (r.avisos || []).concat(anexoQr.avisos); }
   if (r && typeof r === 'object' && r.pergunta) {
@@ -46503,6 +46562,19 @@ async function perguntar(texto, opcoes) {
     avisarMudancaIA();
   }
   return r;
+}
+
+// Memória de contexto, só na conversa aberta (nada é gravado). O último número vale só até a próxima resposta que não seja conta,
+// para "e o dobro disso?" nunca usar um resultado de um assunto antigo. Resposta de norma dada sem IA entra no histórico, para
+// "quem tem direito a ele?" herdar o assunto; pergunta com dado pessoal ou assunto sensível fica de fora.
+function lembrarContexto(r, opcoes) {
+  const conta = r && r.tipo === 'calculo' && !r.sensivel;
+  estado.ultimoNumeroLocal = conta ? raciocinioLocalNumero(r.texto) : NaN;
+  if (!conta) estado.ultimaContaLocal = '';
+  if (!r || r.tipo !== 'norma' || r.boaVista || !r.pergunta || (opcoes && Array.isArray(opcoes.historico))) return;
+  if (temDadoPessoal(r.pergunta) || memEhSensivel(r.pergunta)) return;
+  estado.historico.push({ papel: 'usuario', texto: r.pergunta }, { papel: 'paulus', texto: String(r.texto).slice(0, 1200) });
+  estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
 }
 
 async function perguntarFluxo(texto, opcoes) {
@@ -46547,8 +46619,9 @@ async function perguntarFluxo(texto, opcoes) {
   // Raciocínio no aparelho (shared/raciocinio-local.mjs): desvio padrão/variância/moda de uma lista, silogismo com letras, idades, encontro de móveis, etiquetas trocadas, hora e dia de hoje
   // e seguimento de conta ("e 20%?"). Antes da lógica para o desvio padrão não virar "sequência". Sem IA, sem rede, fora do histórico.
   if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
-    let rc = null; try { rc = raciocinioLocalResponder(t, { hoje: new Date(), ultimaConta: estado.ultimaContaLocal, calcular: function (s) { return respostaDoPedido(s); } }); } catch (e) { rc = null; }
+    let rc = null; try { rc = raciocinioLocalResponder(t, { hoje: new Date(), ultimaConta: estado.ultimaContaLocal, ultimoNumero: estado.ultimoNumeroLocal, calcular: function (s) { return respostaDoPedido(s); } }); } catch (e) { rc = null; }
     if (rc && rc.seguimento) { estado.ultimaContaLocal = rc.seguimento.reescrita; return respostaDeCalculo(rc.seguimento.reescrita, o, rc.seguimento.conta); }
+    if (rc && rc.conta) { estado.ultimaContaLocal = ''; return respostaDeCalculo(t, o, rc.conta); }
     if (rc) return { tipo: 'logica', texto: rc.texto, analise: rc.analise, sensivel: true, fontes: [], avisos: rc.avisos, pergunta: '', docs: [] };
   }
 
@@ -46912,8 +46985,14 @@ async function perguntarFluxo(texto, opcoes) {
     return rr;
   }
   // Sem IA, só mostra trechos quando algum tem aderência real à pergunta: trecho de norma sem relação ("capital de Roraima", "o que você faz") enganaria mais do que ajuda.
-  if (achados.length && (!pausada || achados.some(function (a) { return a.aderencia !== 'baixa'; }))) {
-    const rn = pausada ? respostaDasNormasSemIA(achados, t) : respostaDasNormas(achados, t);
+  let daBusca = achados, perguntaBusca = t;
+  const reescrita = modo === 'seguimento' && estado.indice ? consultaReescrita(t, hist) : '';
+  if (reescrita) {
+    const outros = buscarFontes(estado.indice, reescrita, { k: trechosParaOPedido('normal', reescrita, K_PADRAO), preferir: estado.mem.preferencias(), modo: 'normal' });
+    if (outros.some(function (a) { return a.aderencia !== 'baixa'; })) { daBusca = outros; perguntaBusca = reescrita; }
+  }
+  if (daBusca.length && (!pausada || daBusca.some(function (a) { return a.aderencia !== 'baixa'; }))) {
+    const rn = pausada ? respostaDasNormasSemIA(daBusca, perguntaBusca) : respostaDasNormas(daBusca, perguntaBusca);
     rn.pergunta = t; rn.docs = docs;
     estado.mem.aprenderPergunta(t, docs);
     return rn;
@@ -47063,7 +47142,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.104.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.105.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
