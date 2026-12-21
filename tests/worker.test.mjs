@@ -352,7 +352,8 @@ test('umbrella: o prompt leva o contexto real do app (sem acesso a dados de fam�
   const sistema = chamadas.flatMap(c => c.params.messages || []).filter(x => x.role === 'system').map(x => x.content).join('\n');
   assert.match(sistema, /Plano de Acompanhamento Familiar \(PAF\)/);
   assert.match(sistema, /NÃO tem acesso/);
-  assert.match(sistema, /Família desistiu.*EXCLUI/);
+  assert.match(sistema, /Família desistiu.*APAGA o conteúdo/);
+  assert.match(sistema, /"Excluir".*não deixa registro/);
   assert.match(sistema, /nunca peça nome, CPF, NIS ou endereço/);
 });
 
