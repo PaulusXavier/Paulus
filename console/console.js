@@ -1492,6 +1492,7 @@
   window.PaulusConsole = {
     anexos: function () { return anexos.slice(); },
     adicionar: adicionar,
+    tirarAnexos: function (quais) { anexos = anexos.filter(function (f) { return !quais(f); }); renderAnexos(); },
     enviar: enviar,
     aviso: aviso,
     ocupado: function () { return !!ocupado; },

@@ -772,12 +772,24 @@
     [';', '\t', ',', '|'].forEach(function (d) { var k = l.split(d).length; if (k > n) { n = k; melhor = d; } });
     return n > 1 ? melhor : '';
   }
+  // separa respeitando aspas: "Rua A, 10" continua sendo uma célula só
+  function gfSeparar(l, d) {
+    var out = [], cel = '', q = false;
+    for (var i = 0; i < l.length; i++) {
+      var ch = l[i];
+      if (q) { if (ch !== '"') cel += ch; else if (l[i + 1] === '"') { cel += '"'; i++; } else q = false; }
+      else if (ch === '"' && !cel.trim()) { q = true; cel = ''; }
+      else if (ch === d) { out.push(cel.trim()); cel = ''; }
+      else cel += ch;
+    }
+    out.push(cel.trim()); return out;
+  }
   function gfColunas(texto) {
     var t = String(texto || '');
     try { var p = P(); if (p && p.grafico && p.grafico.limpar) { var l = p.grafico.limpar(t); if (l && l.texto) t = l.texto; } } catch (e) { /* usa o texto cru */ }
     var linha = t.split(/\r?\n/).filter(function (x) { return x.trim(); })[0] || '';
     var d = gfDelim(linha); if (!d) return [];
-    return linha.split(d).map(function (s) { return s.replace(/^"|"$/g, '').trim(); }).filter(function (s) { return s && s.length <= 60; }).slice(0, 80);
+    return gfSeparar(linha, d).filter(function (s) { return s && s.length <= 60; }).slice(0, 80);
   }
 
   // Entrada comum do botão e do arrastar-e-soltar: só a primeira tabela (.xlsx, .csv...).
@@ -787,8 +799,11 @@
     var tab = lista.filter(ehTabela)[0];
     if (!tab) { aviso('Solte uma tabela (.xlsx, .xls, .ods, .csv, .tsv ou .txt).'); return; }
     var cc = C(); if (!cc) { aviso('Entre no Paulus e tente de novo.'); return; }
-    cc.adicionar([tab]); gfAtualizarTabela();
+    gfTrocarTabela(cc, tab); gfAtualizarTabela();
   }
+
+  // a central usa uma tabela por vez: a nova entra no lugar da anexada antes (senão a antiga continuava valendo)
+  function gfTrocarTabela(c, f) { if (c.tirarAnexos) c.tirarAnexos(ehTabela); c.adicionar([f]); }
 
   function gfMontar() {
     if (gf.m) return;
@@ -1022,8 +1037,8 @@
     var linhas = String(texto || '').split(/\r?\n/).filter(function (x) { return x.trim(); });
     if (linhas.length < 1) return { cols: [], datas: 0, n: 0 };
     var d = gfDelim(linhas[0]); if (!d) return { cols: [], datas: 0, n: 0 };
-    var cab = linhas[0].split(d).map(function (s) { return s.replace(/^"|"$/g, '').trim(); });
-    var corpo = linhas.slice(1, 1501).map(function (l) { return l.split(d).map(function (s) { return s.replace(/^"|"$/g, '').trim(); }); });
+    var cab = gfSeparar(linhas[0], d);
+    var corpo = linhas.slice(1, 1501).map(function (l) { return gfSeparar(l, d); });
     var cols = cab.map(function (nome, i) {
       var vals = corpo.map(function (r) { return r[i] == null ? '' : r[i]; }).filter(function (v) { return v !== ''; });
       var nd = vals.filter(function (v) { return /^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$/.test(v) || /^\d{4}-\d{2}-\d{2}/.test(v); }).length;
@@ -1565,9 +1580,13 @@
     gfBotoes();
     // sugere os nomes das colunas (cabeçalho) nos campos A e B
     u.lista.textContent = ''; u.cols.textContent = ''; gf.colunas = []; gf.perfil = null; gf.doc = null; u.abaBox.hidden = true; gfChipsDesenhar(); gfResumo(); if (gf.nomeHist !== gf.nomeTabela) { gfHistLimpar(); gf.nomeHist = gf.nomeTabela; }
+    if (an.length) u.cols.textContent = 'Lendo a tabela…';
+    var falhou = function () { if (tk !== gf.token) return; u.cols.textContent = ''; u.estado.textContent = 'Não consegui ler esta tabela. Confira se o arquivo abre no Excel, não tem senha e não está vazio.'; u.estado.className = 'ft-estado erro'; };
     var D = window.PaulusDocs, fonte = an.length && D && D.ler ? D.ler(an.slice(0, 1)) : Promise.resolve(d || null);
     Promise.resolve(fonte).then(function (doc) {
-      if (tk !== gf.token || !doc || !doc.texto) return;
+      if (tk !== gf.token) return;
+      if (!doc || !doc.texto) { if (an.length) falhou(); return; }
+      u.estado.textContent = ''; u.estado.className = 'ft-estado';
       // planilha de cadastro (responsáveis + dependentes + oficinas): cria as abas Famílias, Dependentes e Oficinas (cada responsável = uma família)
       var pr0 = P();
       try { if (pr0 && pr0.grafico && pr0.grafico.cadastro) doc = pr0.grafico.cadastro(doc) || doc; } catch (e) { /* segue com a tabela como veio */ }
@@ -1577,7 +1596,7 @@
       u.abaBox.hidden = fl.length < 2;
       gfPerfilAba(); gfBotoes();
       if ((doc.cadastro || doc.rma) && pr0 && pr0.grafico && pr0.grafico.cadastroResumo) u.tabela.textContent += ' · ' + pr0.grafico.cadastroResumo(doc) + ' Escolha a aba no campo “Aba do Excel”.';
-    }).catch(function () { /* sem sugestão de coluna: dá para digitar */ });
+    }).catch(falhou);
   }
 
   function gfTipo(t) {
@@ -1610,7 +1629,7 @@
     if (!C()) { aviso('O console do Paulus não carregou. Abra o site publicado ou rode "npm run build" e use a pasta dist/.'); return; }
     gfMontar();
     var tabs = (arquivos || []).filter(ehTabela), c = C();
-    if (tabs.length && c) c.adicionar(tabs.slice(0, 1));
+    if (tabs.length && c) gfTrocarTabela(c, tabs[0]);
     gf.ui.estado.textContent = ''; gf.ui.estado.className = 'ft-estado';
     gfAtualizarTabela();
     abrirDialogo(gf.m.dlg);
