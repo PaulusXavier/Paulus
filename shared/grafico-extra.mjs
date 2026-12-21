@@ -744,11 +744,17 @@ function gexCalendario(ctx) {
   const idx = ctx.idx || dc.valores.map((_, i) => i), cont = new Map(); let usados = 0;
   idx.forEach((i) => { const v = dc.valores[i]; if (v == null || !gexEhData(v)) return; const d = gexDia(v); if (!isFinite(d)) return; usados++; cont.set(d, (cont.get(d) || 0) + 1); });
   if (!usados) return ctx.filtroTxt ? gexResp('Nenhum registro atende ao pedido. Filtro: ' + ctx.filtroTxt + '.', null) : gexResp('Nenhuma data válida em ' + dc.nome + '.', null);
-  const dias = Array.from(cont.keys()), ini = Math.min.apply(null, dias), fim = Math.max.apply(null, dias), ndias = fim - ini + 1;
-  if (ndias > 380) return gexResp('O calendário cobre até cerca de um ano; este período tem ' + ndias + ' dias. Filtre por ano (exemplo: “calendário de atendimentos em 2026”).', null);
+  let dias = Array.from(cont.keys()), ini = Math.min.apply(null, dias); const fim = Math.max.apply(null, dias), notas = [];
+  if (fim - ini + 1 > 380) {   // período longo: desenha os últimos 12 meses e avisa, em vez de recusar
+    let fora = 0;
+    dias.filter((d) => d < fim - 364).forEach((d) => { fora += cont.get(d); cont.delete(d); });
+    usados -= fora; dias = Array.from(cont.keys()); ini = Math.min.apply(null, dias);
+    notas.push('Mostrando os últimos 12 meses dos dados; ' + fora + ' registro(s) mais antigo(s) ficaram de fora. Para outro período, filtre por ano.');
+  }
+  const ndias = fim - ini + 1;
   const dow0 = ((ini + 4) % 7 + 7) % 7; // 1970-01-01 foi quinta-feira
   const top = Array.from(cont.entries()).sort((a, b) => b[1] - a[1])[0], dt = new Date(top[0] * 86400000);
-  const g = { tipo: 'calendario', titulo: 'Calendário de registros por dia (' + dc.nome + ')', dia0: ini, dias: ndias, inicioDow: dow0, contagem: Array.from(cont.entries()), notas: [], sub: usados + ' registros em ' + cont.size + ' dia(s)' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
+  const g = { tipo: 'calendario', titulo: 'Calendário de registros por dia (' + dc.nome + ')', dia0: ini, dias: ndias, inicioDow: dow0, contagem: Array.from(cont.entries()), notas, sub: usados + ' registros em ' + cont.size + ' dia(s)' + (ctx.filtroTxt ? ' · ' + ctx.filtroTxt : '') };
   g.descr = 'Dia com mais registros: ' + String(dt.getUTCDate()).padStart(2, '0') + '/' + String(dt.getUTCMonth() + 1).padStart(2, '0') + '/' + dt.getUTCFullYear() + ' (' + top[1] + ').';
   const diaTxt = (d) => { const x = new Date(d * 86400000); return String(x.getUTCDate()).padStart(2, '0') + '/' + String(x.getUTCMonth() + 1).padStart(2, '0') + '/' + x.getUTCFullYear(); };
   return gexFinal(ctx, g, usados, { csv: gexCsv([['Data', 'Registros']].concat(Array.from(cont.entries()).sort((a, b) => a[0] - b[0]).map((e) => [diaTxt(e[0]), e[1]]))), csvNome: 'calendario.csv' });
