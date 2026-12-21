@@ -151,6 +151,26 @@ de conversa, e o `app.js` só tem dois ganchos (`paulusAbrir` no clique do masco
 - **Service worker:** guarda `paulus.v1.js`, o arquivo de ligação e `conhecimento.json` para uso offline.
 - Quando o Paulus mudar: `npm run build` aqui e copie `dist/paulus.v1.js` e `dist/conhecimento-geral.json` (como `conhecimento.json`) para o Verbus.
 
+## 1g. Revisar os textos dos apps (quando um app mudar)
+
+O que o Paulus diz de cada app vem só de `worker/apps.mjs` (um bloco por app, mais a visão do conjunto em `ECOSSISTEMA`) e do mascote em `client/skins.mjs`. Nada disso se atualiza sozinho: se o app ganha ou perde um botão, o Paulus passa a explicar errado. Roteiro, por app:
+
+1. **Abra o app publicado** (endereço da tabela) e percorra as abas e botões. Compare com a lista "O QUE O APP TEM" do bloco dele em `worker/apps.mjs`: o que sumiu sai, o que é novo entra, e rótulo de botão tem de ser **igual ao da tela**.
+2. **Confira limites** que o texto cita (por exemplo, a Grafia: até 5 anexos por nota, 500 KB cada; o Toth: tipos de registro e status; o Verbus: formatos de exportação) e a regra de privacidade ("você NÃO tem acesso a...").
+3. **Confira a linha do app em `ECOSSISTEMA`** (endereço, para que serve, "Indique para...") e a saudação do mascote em `client/skins.mjs`.
+4. **Rode `npm test`** (o teste `tests/apps-textos.test.mjs` pega app sem mascote, sem linha no conjunto, sem a regra de privacidade ou sem seção neste documento) e **publique o Worker** (`npm run deploy:worker`).
+
+| App | Endereço publicado | Onde mais conferir |
+|---|---|---|
+| Argo SUAS | paulusxavier.github.io/Projeto-Argo-SUAS | `habilidades/ferramentas-argo-*` (aba Ferramentas) |
+| Umbrella | paulusxavier.github.io/Projeto-Umbrela-PAIF | `habilidades/paf-*` |
+| Anona | paulusxavier.github.io/Anona | `habilidades/anona-*` (32 roteiros) e `anona-guia-apoio` |
+| Toth | paulusxavier.github.io/Toth | tela chama-se "Caderno de Campo" |
+| Grafia | paulusxavier.github.io/Grafia | |
+| Verbus | paulusxavier.github.io/Verbus | `paulus-verbus.js` no repositório do app (confirme se já foi copiado) |
+
+**Estado da última revisão:** os textos de Toth, Umbrella, Anona, Grafia e Verbus foram escritos a partir do README e do código de cada app e **ainda não foram comparados de novo com as versões atuais deles**. Para isso é preciso abrir cada app (ou enviar o zip dele ao Paulus).
+
 ## 2. Outros apps
 
 ```html
