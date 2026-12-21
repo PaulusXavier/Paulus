@@ -135,16 +135,16 @@
     u.lista = h('div', { class: 'ft-arq' });
     u.info = h('p', { class: 'ft-info' });
     u.chat = h('button', { type: 'button', class: 'ft-btn peq', text: 'Usar os anexos da conversa', on: { click: function () {
+      u.estado.textContent = ''; u.estado.className = 'ft-estado';
       var cc = C(); var an = cc ? cc.anexos().filter(function (f) { return ehPdf(f) || ehImagem(f) || ehWord(f); }) : [];
-      if (!an.length) { u.estado.textContent = 'Não há PDF anexado na conversa.'; u.estado.className = 'ft-estado erro'; return; }
-      pdf.arquivos = pdf.arquivos.concat(an.filter(function (f) { return pdf.arquivos.indexOf(f) < 0; })).slice(0, 20);
-      pdfAtualizarArquivos();
+      if (!an.length) { u.estado.textContent = 'Não há PDF, foto nem Word anexado na conversa.'; u.estado.className = 'ft-estado erro'; return; }
+      pdfAdicionar(an.filter(function (f) { return pdf.arquivos.indexOf(f) < 0; }));
     } } });
     u.estado = h('p', { class: 'ft-estado', role: 'status', 'aria-live': 'polite' });
     c.appendChild(h('section', { class: 'ft-sec', 'aria-label': 'Arquivos' }, [
       h('h3', { text: 'Arquivos' }), u.lista,
       h('div', { class: 'ft-linha' }, [h('button', { type: 'button', class: 'ft-btn pri', text: 'Escolher PDF, fotos ou Word', on: { click: function () { entrada.click(); } } }), u.chat, h('button', { type: 'button', class: 'ft-btn peq', text: 'Limpar', on: { click: function () { pdf.arquivos = []; pdfFechaForm(); pdfAtualizarArquivos(); } } }), entrada]),
-      u.info
+      u.info, u.estado
     ]));
 
     u.sugSec = h('section', { class: 'ft-sec', 'aria-label': 'Sugestões para este arquivo', hidden: true }, [h('h3', { text: 'Sugestões para este arquivo' })]);
@@ -166,7 +166,9 @@
     if (lista && lista.length && !novos.length) { aviso('Só PDF, fotos e Word (.docx) entram na Central de PDF.'); return; }
     if (lista && novos.length < lista.length) aviso('Ignorei ' + (lista.length - novos.length) + ' arquivo(s) que não são PDF, foto nem Word.');
     if (!novos.length) return;
-    pdf.arquivos = pdf.arquivos.concat(novos).slice(0, 20);
+    var soma = pdf.arquivos.concat(novos);
+    if (soma.length > 20) aviso('A Central de PDF leva até 20 arquivos por vez: deixei ' + (soma.length - 20) + ' de fora.');
+    pdf.arquivos = soma.slice(0, 20);
     pdfAtualizarArquivos();
   }
 
@@ -181,8 +183,8 @@
         h('button', { type: 'button', text: '✕', 'aria-label': 'Tirar ' + f.name, on: { click: function () { pdf.arquivos.splice(i, 1); pdfAtualizarArquivos(); } } })]));
     });
     u.info.textContent = ''; u.sug.textContent = ''; u.sugSec.hidden = true; pdf.info = null;
-    var api = pdfApi(); if (!api || !pdf.arquivos.length) return;
-    var tk = ++pdf.token; u.info.textContent = 'Lendo o arquivo…';
+    var api = pdfApi(), tk = ++pdf.token; if (!api || !pdf.arquivos.length) return;
+    u.info.textContent = 'Lendo o arquivo…';
     api.info(pdf.arquivos).then(function (info) {
       if (tk !== pdf.token) return;
       pdf.info = info; var partes = [];
@@ -191,6 +193,8 @@
       if (info.paginas) partes.push(info.paginas + (info.paginas === 1 ? ' página (1º PDF)' : ' páginas (1º PDF)'));
       if (info.nPdfs && info.paginas && info.comTexto === 0) partes.push('sem texto selecionável (parece escaneado)');
       if (info.campos) partes.push(info.campos + ' campo(s) de formulário');
+      if (info.protegido) partes.push('pede senha para abrir');
+      if (info.danificado) partes.push('não abriu no leitor (parece danificado)');
       u.info.textContent = partes.join(' · ');
       var sg = api.sugestoes(info) || [];
       sg.forEach(function (s) {
