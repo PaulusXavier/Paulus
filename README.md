@@ -52,7 +52,7 @@ app (navegador)                            Worker (Cloudflare)             Worke
 
 Ordem de cada pergunta (`client/paulus.mjs`): **1.** pedido de socorro, **2.** dado pessoal (bloqueia), **3.** "abrir ...", **4.** "buscar ...", **5.** respostas locais (conta, rota, PDF, gráfico, idioma...), **6.** base de normas offline, **7.** IA no Worker em streaming, **8.** se a IA falhar, trecho da norma ou "não encontrei". Veja [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
-Apps ligados: **Argo SUAS, Umbrella, Anona, Toth e Grafia** (passo a passo em [docs/INTEGRACAO.md](docs/INTEGRACAO.md)). O **Verbus** já tem bloco próprio em `worker/apps.mjs`, mas ainda não tem seção no INTEGRACAO. O módulo é sem tela: o chat de cada app é o painel do mascote.
+Apps ligados: **Argo SUAS, Umbrella, Anona, Toth, Grafia e Verbus** (passo a passo em [docs/INTEGRACAO.md](docs/INTEGRACAO.md); a seção do Verbus é a 1f, e a 1g é o roteiro para revisar os textos de `worker/apps.mjs` quando um app mudar). O módulo é sem tela: o chat de cada app é o painel do mascote.
 
 ## Começar
 
@@ -136,14 +136,14 @@ O Workers AI gratuito tem franquia diária (10.000 neurons, renova às 00:00 UTC
 | **Conhecimento e habilidades** | [CONHECIMENTO](docs/CONHECIMENTO.md) · [ALIMENTAR-PELO-CLAUDE](docs/ALIMENTAR-PELO-CLAUDE.md) · [HABILIDADES](docs/HABILIDADES.md) · [DSM](docs/DSM.md) · [bolsa-familia-2026](docs/bolsa-familia-2026.md) · [cadunico-mds](docs/cadunico-mds.md) |
 | **Documentos, tabelas e relatórios** | [DOCUMENTOS](docs/DOCUMENTOS.md) · [RELATORIOS-LOCAIS](docs/RELATORIOS-LOCAIS.md) · [CADASTRO-CAS](docs/CADASTRO-CAS.md) |
 | **Mapas e modelos** | [MODELOS](docs/MODELOS.md) · [ROTAS-FIREBASE](docs/ROTAS-FIREBASE.md) |
-| **Meu dia a dia (console)** | [CLIMA](docs/CLIMA.md) · [DESPESAS](docs/DESPESAS.md) · [APARTAMENTO](docs/APARTAMENTO.md) · [NOTAS](docs/NOTAS.md) · [MUSICA](docs/MUSICA.md) · [VIDEOS](docs/VIDEOS.md) · [PESQUISA-LEMBRETES](docs/PESQUISA-LEMBRETES.md) |
+| **Meu dia a dia (console)** | [CLIMA](docs/CLIMA.md) · [DESPESAS](docs/DESPESAS.md) · [APARTAMENTO](docs/APARTAMENTO.md) · [NOTAS](docs/NOTAS.md) · [MUSICA](docs/MUSICA.md) · [VIDEOS](docs/VIDEOS.md) · [PESQUISA-LEMBRETES](docs/PESQUISA-LEMBRETES.md) · [ESTADO](docs/ESTADO.md) |
 
 ## Estado atual e pendências
 
 O estado da base de normas, as pendências conhecidas e o histórico de recursos por versão ficam em **[docs/NOVIDADES.md](docs/NOVIDADES.md)**. O resumo:
 
 - **Base de normas:** veja `knowledge/catalogo.json`. A maioria dos documentos ainda aguarda conferência com o original (`npm run conferir -- <documento>`); a resposta mostra, em cada fonte, se ela foi conferida.
-- **Textos por app:** os de `worker/apps.mjs` (Toth, Umbrella, Anona, Grafia) foram escritos a partir do código e do README dos apps. **Revise quando os apps mudarem.**
+- **Textos por app:** os de `worker/apps.mjs` (Toth, Umbrella, Anona, Grafia, Verbus) foram escritos a partir do código e do README dos apps. **Revise quando os apps mudarem** (roteiro em [INTEGRACAO 1g](docs/INTEGRACAO.md); `tests/apps-textos.test.mjs` trava a coerência entre apps, mascotes e documentação).
 - **Limites por recurso:** estão no fim de cada bloco de [docs/FUNCIONALIDADES.md](docs/FUNCIONALIDADES.md).
 - **Segurança:** a revisão de dez/2026 está em [docs/SEGURANCA.md](docs/SEGURANCA.md).
 - **Ferramentas do Argo:** o Paulus conhece a aba Ferramentas do Argo SUAS (16 ferramentas de uso diário); o detalhe está em [docs/NOVIDADES.md](docs/NOVIDADES.md).
