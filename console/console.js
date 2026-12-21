@@ -894,6 +894,13 @@
       if (emCartaz[0]) grade.appendChild(cartao(emCartaz[0], 'capa'));
       emCartaz.slice(1, 9).forEach(function (f) { grade.appendChild(cartao(f, 'peq')); });
       area.appendChild(grade);
+      // Aba de um cinema sem filmes: diz por quê e leva ao site, em vez de ficar vazia.
+      var info = (d.cinemas || []).filter(function (c) { return c.nome === cine; })[0];
+      if (info && !base.length) {
+        var porque = info.status === 'falhou' ? 'Não consegui ler este cinema agora' + (info.motivo ? ' (' + info.motivo + ')' : '') + '.'
+          : info.status === 'sem_filtro' ? 'Nenhum filme deste cinema atende ao filtro.' : 'Sem sessões publicadas neste site agora.';
+        area.appendChild(h('div', { class: 'ntc-rod' }, [porque + ' ', info.url ? h('a', { href: info.url, target: '_blank', rel: 'noopener noreferrer', text: 'Abrir o site do cinema' }) : null]));
+      }
       var resto = emCartaz.slice(9).concat(pre);
       if (resto.length) {
         var lista = h('div', { class: 'ntc-lista' }, [h('div', { class: 'ntc-h2', text: pre.length && !emCartaz.slice(9).length ? 'Em pré-venda' : 'Mais filmes' })]);
@@ -903,7 +910,8 @@
         area.appendChild(lista);
       }
     }
-    var nomesCine = []; (d.filmes || []).forEach(function (f) { (f.cinemas || []).forEach(function (c) { if (nomesCine.indexOf(c.nome) === -1) nomesCine.push(c.nome); }); });
+    // Uma aba geral e uma por cinema, mesmo o que não trouxe filme agora.
+    var nomesCine = (d.cinemas || []).map(function (c) { return c.nome; });
     if (nomesCine.length > 1) raiz.appendChild(fichasFiltro(['Todos'].concat(nomesCine), function (v) { pintarArea(v === 'Todos' ? '' : v); }));
     pintarArea('');
     raiz.appendChild(area);
