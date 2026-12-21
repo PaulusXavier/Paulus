@@ -94,3 +94,10 @@ test('o arquivo do navegador carrega e responde igual', () => {
   const P = ctx.Paulus || ctx.module.exports, r = P.grafico.extra('funil de contagem por bairro', csv);
   assert.ok(r && r.svg && r.svg.startsWith('<svg')); assert.equal(typeof P.grafico.extraSvg, 'function');
 });
+
+test('calendário de período longo mostra os últimos 12 meses e avisa', () => {
+  const r = graficoExtraResponder('calendário de atendimentos', 'Data;Sexo\n01/01/2024;F\n05/03/2026;M\n06/03/2026;F');
+  bemFormado(r);
+  assert.equal(r.grafico.contagem.reduce((a, x) => a + x[1], 0), 2);
+  assert.match(r.grafico.notas.join(' '), /1 registro\(s\) mais antigo/);
+});
