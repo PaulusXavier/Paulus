@@ -2764,7 +2764,7 @@
     tPii = setTimeout(function () {
       if (!pv) return;
       var tem = false, v = q.value;
-      try { tem = v.length > 4 && !!(P.temDadoPessoal && P.temDadoPessoal(v)) && !(P.detectarCrise && P.detectarCrise(v)); } catch (e) { tem = false; }
+      try { tem = v.length > 4 && !!(P.temDadoPessoal && P.temDadoPessoal(v)) && !(P.detectarCrise && P.detectarCrise(v)) && !(/(?:pistas|dicas)\s*:?\s*1\s*[.)]/i.test(v) && /\bcasas?\b/i.test(v)); } catch (e) { tem = false; }
       if (tem && !pv.firstChild) { pv.appendChild(ico('aviso')); pv.appendChild(h('span', { text: 'Parece haver nome, documento, telefone ou endereço de pessoa atendida. Para a IA, tire antes: pedidos com esses dados são barrados.' })); ajustarBarra(); }
       else if (!tem && pv.firstChild) { pv.textContent = ''; ajustarBarra(); }
     }, 220);
