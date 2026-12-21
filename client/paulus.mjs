@@ -55,6 +55,7 @@ import { lgbResponder } from '../shared/logica-busca.mjs';
 import { psiLerTabela, psiRespostaDoPedido, psiSemBase } from '../shared/psicometria.mjs';
 import { graficoResponder, graficoSVG } from '../shared/grafico.mjs';
 import { agruparResponder } from '../shared/tabela-agrupar.mjs';
+import { tabelaCriarResponder, tabelaCriarEhPedido } from '../shared/tabela-criar.mjs';
 import { graficoMaisResponder, graficoMaisSVG } from '../shared/grafico-mais.mjs';
 import { graficoExtraResponder, graficoExtraSVG } from '../shared/grafico-extra.mjs';
 import { graficoNovosResponder, graficoNovosSVG, graficoTituloPersonalizado, graficoSemTitulo } from '../shared/grafico-novos.mjs';
@@ -1890,6 +1891,12 @@ async function perguntarFluxo(texto, opcoes) {
     if (ag) { ag.executar(); estado.mem.aprenderAcao(ag.id); return { tipo: 'acao', acao: ag.id, texto: 'Pronto: ' + ag.titulo + '.', executada: true }; }
   }
 
+  // Criar tabela no aparelho ("crie uma tabela com as colunas ...", "lista de presença", "frequência de março", "mais 5 linhas", "some a coluna Valor"): sem IA, sem rede, antes do filtro (o que a pessoa digita não sai daqui) e fora do histórico.
+  if (!o.semCriarTabela && !comImagem) {
+    let tc = null; try { tc = tabelaCriarResponder(texto, { ultima: o.ultimaTabelaCriada, hoje: new Date(), temDocumento: !!(o.documento && typeof o.documento.texto === 'string') }); } catch (e) { tc = null; }
+    if (tc) return tc;
+  }
+
   // Gráficos: cálculo e desenho locais, antes do filtro e da IA; a tabela nunca sai do aparelho.
   if (!comImagem) {
     // planilha com título acima do cabeçalho, linha de TOTAL abaixo ou datas do Excel (45672): arruma antes de tudo, no aparelho
@@ -2350,7 +2357,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   // Busca por pessoa e por curso nas planilhas do CAS e da Repercussão (aba Buscar dos Gráficos), sem IA e sem rede: indexar(fontes) -> índice; comando(ind, texto); ficha(ind, chave); curso(ind, chave)
   cadastroBusca: { chat: buscaChatResponderIndice, baixarPedido: buscaChatBaixarPedido, indexar: ccIndexar, pessoas: ccBuscarPessoas, cursos: ccBuscarCursos, campo: ccBuscarCampo, comando: ccComando, ficha: ccFicha, fichaAoa: ccFichaAoa, fichaTexto: ccFichaTexto, curso: ccCurso, cursoAbas: ccCursoAbas, cursoTexto: ccCursoTexto, resumoTexto: ccResumoTexto, fichaPdf: ccFichaPdf, cursoPdf: ccCursoPdf, listaPdf: ccListaPdf, listaAbas: ccListaAbas },
   // Tabela agrupada no aparelho: agrupar(texto, csv) -> { tipo:'tabela', texto, csv, csvNome, tabela } ou null
-  tabela: { agrupar: agruparResponder },
+  tabela: { agrupar: agruparResponder, criar: tabelaCriarResponder, ehPedidoCriar: tabelaCriarEhPedido },
   // Modelos 3D didáticos (v0.20.0; mapa de Roraima v0.21.0): ler(texto) -> pedido ou null; responder(texto) -> resultado ou null; catalogo; url(modelo); baixar(modelo)
   modelos: { ler: lerPedidoDeModelo, responder: respostaDeModelo, catalogo: MODELOS_3D, url: function (m) { return urlDoModelo(m, cfg.modelosUrl); }, baixar: modeloBaixar },
   // Desenho no aparelho: responder(texto) -> { tipo:'desenho', svg, spec, texto } ou null; svg(spec) e doBloco(textoJson) -> { svg, w, h, titulo, descricao } ou null; ler(texto) -> spec ou null
@@ -2373,7 +2380,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.102.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.103.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
