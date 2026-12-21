@@ -27,6 +27,7 @@ import { pslResponder } from '../shared/psicologia-local.mjs';
 import { respostaLocalDeIdioma, paraBusca, idiomaDoPedido, avisoPessoalNoIdioma } from '../shared/idioma.mjs';
 import { normalizar, tokenizar, criarIndice, criarIndiceEmFatias, buscarFontes, fonteDe, vigenciaTexto, K_PADRAO } from '../shared/busca.mjs';
 import { semSentido, respostaSemSentido, consultaLocal } from '../shared/interpretacao-local.mjs';
+import { ptCriarLexico, ptPedidoDePalavra, ptResponderPalavra } from '../shared/portugues.mjs';
 import { classificarPedido, ehRefinamento, pedidoSobreResposta, consultaDoPedido, consultaReescrita, trechosParaOPedido, pedidoDeMatematica, pareceAjuste } from '../shared/pedido.mjs';
 import { marcarFontesUsadas, citacoesSemFonte } from '../shared/verificacao.mjs';
 import { respostaDoPedido } from '../shared/calculo-mais.mjs';
@@ -132,6 +133,9 @@ const PADRAO = {
   memoria: true,           // aprende com o uso, só no aparelho (veja client/memoria.mjs); false = desligada
   aoNegar: null,           // chamada quando o Worker responde 401 (sessão vencida ou sem login): o app volta à tela de login
   token: null,             // sessão do login (texto ou função que devolve o texto); vai no cabeçalho Authorization
+  portugues: true,         // compreensão de palavras do português no aparelho (shared/portugues.mjs): conjugação, plural, erro de escrita; false = desligada
+  dicionarioUrl: '',       // pasta com pt.aff e pt.dic (padrão: spell/, ao lado do paulus.v1.js); só baixa quando é preciso
+  lexico: null,            // para quem não tem fetch (testes, Node): função que devolve { aff, dic }
   boaVistaLocal: true,     // perguntas sobre Boa Vista (unidades, bairros, lugares, a cidade) respondidas no aparelho, ANTES da IA (shared/boa-vista-saber.mjs); false = tudo vai para a IA como antes
   pseudonimizar: true,     // nome e CPF digitados são lidos no aparelho e trocados por marcadores antes de ir à IA (shared/pseudonimo.mjs); false = volta a bloquear
   perfil: ''               // id opaco da conta no app (nunca e-mail/nome): memórias separadas por pessoa no mesmo navegador
@@ -166,6 +170,7 @@ const estado = {
   psi: { chave: '', tabela: null },   // base de dados lida do anexo (CSV/TSV/TXT), só em memória; nada é guardado nem enviado
   ouvintes: [],
   ultimoAviso: '|0|0',   // estado parado: sem pausa, sem pendências
+  lexico: null,     // Promise do léxico do português (carregado na primeira necessidade)
   pronto: Promise.resolve()
 };
 
@@ -177,6 +182,25 @@ function cederAoNavegador() {
     if (typeof MessageChannel === 'function') { const c = new MessageChannel(); c.port1.onmessage = function () { c.port1.close(); resolve(); }; c.port2.postMessage(0); }
     else setTimeout(resolve, 0);
   });
+}
+
+const DIC_URL_PADRAO = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) ? document.currentScript.src.replace(/[^\/]*([?#].*)?$/, 'spell/') : '';
+
+// Léxico do português: o dicionário pesa ~6 MB, então só é lido quando alguém precisa; o sw.js do console já o guarda para uso sem internet.
+// Devolve null se desligado ou se não der para carregar (o chat segue como antes) e tenta de novo na próxima vez.
+function carregarLexico() {
+  if (cfg.portugues === false) return Promise.resolve(null);
+  if (estado.lexico) return estado.lexico;
+  const pasta = cfg.dicionarioUrl ? String(cfg.dicionarioUrl).replace(/\/?$/, '/') : DIC_URL_PADRAO;
+  const ler = typeof cfg.lexico === 'function' ? Promise.resolve().then(cfg.lexico)
+    : pasta && typeof fetch === 'function' ? Promise.all(['pt.aff', 'pt.dic'].map(function (n) {
+      return fetch(pasta + n, { credentials: 'omit' }).then(function (r) { if (!r.ok) throw new Error(n); return r.text(); });
+    })).then(function (x) { return { aff: x[0], dic: x[1] }; }) : null;
+  if (!ler) return Promise.resolve(null);
+  const p = ler.then(function (d) { return ptCriarLexico(d.aff, d.dic, ORT_EXTRA.split(' ')); })
+    .catch(function () { if (estado.lexico === p) estado.lexico = null; return null; });
+  estado.lexico = p;
+  return p;
 }
 
 function definirBase(lista) {
@@ -279,6 +303,7 @@ function init(opcoes) {
   estado.aparelho = o.aparelho || null;
   estado.historico = [];
   estado.envios = [];
+  estado.lexico = null;
   estado.mem = criarMemoria({ app: cfg.app, perfil: o.perfil, armazenamento: o.armazenamento, agora: o.agora, ativa: o.memoria !== false });
   if (Array.isArray(o.conhecimento)) {
     definirBase(o.conhecimento);
@@ -1873,6 +1898,13 @@ async function perguntarFluxo(texto, opcoes) {
     }
   }
 
+  // Pergunta sobre UMA palavra ("de que verbo vem fizeram?", "como se escreve exceção?"): o dicionário responde no aparelho, sem IA e sem cota.
+  if (!comImagem && !o.documento) {
+    const pp = ptPedidoDePalavra(t);
+    const lex = pp ? await carregarLexico() : null;
+    if (lex) return Object.assign({ tipo: 'portugues', local: true, fontes: [], pergunta: '', docs: [] }, ptResponderPalavra(pp, lex));
+  }
+
   // Planilhas lidas na aba Gráficos → Buscar pessoa ou curso (o console passa o índice em o.cadastroIndice): pedido explícito de pessoa, curso, CPF/NIS ou coluna + valor
   // é respondido AQUI, no aparelho, antes dos outros atalhos. Nome solto fica para mais adiante (depois dos atalhos), para não atrapalhar conversa. Sem IA, sem rede, fora do histórico.
   if (!comImagem && !o.documento && o.cadastroIndice) {
@@ -2180,10 +2212,10 @@ async function perguntarFluxo(texto, opcoes) {
   // O tipo do pedido (shared/pedido.mjs) decide a busca offline: cumprimento não busca norma; ajuste ("mais curto") e seguimento herdam o assunto anterior.
   const hist = Array.isArray(o.historico) ? o.historico : estado.historico;
   const modo = classificarPedido(t, hist);
-  const achados = estado.indice && modo !== 'saudacao' ? buscarComInterpretacao(t, hist, modo) : [];
+  let achados = estado.indice && modo !== 'saudacao' ? buscarComInterpretacao(t, hist, modo) : [];
   // Cumprimento, ajuste e seguimento não dizem nada sobre o assunto: não entram nas "perguntas frequentes" nem nos temas aprendidos.
   const aprende = modo === 'normal' || modo === 'consulta';
-  const docs = achados.map(function (a) { return a.trecho.doc; }).filter(function (d, i, l) { return d && l.indexOf(d) === i; });
+  let docs = docsDosAchados(achados);
 
   // Boa Vista no aparelho (shared/boa-vista-saber.mjs): unidades com telefone e horário, bairros, territórios, avenidas, pontes, praças e a cidade em si, com o que o
   // Paulus traz e o que o app anfitrião passou. Responde ANTES da IA (sem rede, sem cota); na dúvida devolve null e a pergunta segue para a IA. { semBoaVista: true } desliga.
@@ -2279,17 +2311,36 @@ async function perguntarFluxo(texto, opcoes) {
       return rm;
     }
   }
+  // Sem IA, com palavra errada ou busca fraca: lê as palavras pelo dicionário ("perdi" -> perder, "criansas" -> crianças) e procura de novo.
+  // Só troca o resultado se o novo tiver aderência; a pergunta guardada continua sendo a que a pessoa escreveu.
+  let lida = t, avisoLeitura = [];
+  if ((modo === 'normal' || modo === 'consulta' || modo === 'seguimento') && estado.indice && idiomaDoPedido(t, []).resposta === 'pt') {
+    const lex = await carregarLexico();
+    const e = lex ? lex.entender(t) : null;
+    // palavra escrita errada não ajuda a busca, mesmo quando ela "acha" algo; sem erro, só tenta de novo se o resultado foi fraco
+    if (e && (e.correcoes.length || (e.termos.length && !temAderencia(achados)))) {
+      const corrigida = e.correcoes.length ? e.frase : t;
+      let coloquial = '';
+      try { coloquial = consultaLocal(corrigida, hist, null); } catch (err) { coloquial = ''; }
+      const consulta = [consultaDoPedido(corrigida, hist, modo), paraBusca(corrigida), e.termos.join(' '), coloquial].join(' ').replace(/\s+/g, ' ').trim();
+      const novos = buscarFontes(estado.indice, consulta, { k: trechosParaOPedido(modo, corrigida, K_PADRAO), preferir: estado.mem.preferencias(), modo: modo });
+      if (temAderencia(novos)) {
+        achados = novos; docs = docsDosAchados(novos);
+        if (e.correcoes.length) { lida = corrigida; avisoLeitura = ['Entendi ' + e.correcoes.map(function (c) { return '“' + c.de + '” como “' + c.para + '”'; }).join(', ') + '.']; }
+      }
+    }
+  }
   // Respostas locais que o Worker também dá sem IA (shared/resposta-local.mjs): contagem por bairro, dado de Boa Vista, pergunta frequente de política
   // (Bolsa Família, CadÚnico) e definição de sigla. Sem IA, valem mais que o trecho solto da norma.
-  const rl = respostaLocalDoAparelho(t, achados, modo);
+  const rl = respostaLocalDoAparelho(lida, achados, modo);
   if (rl) {
-    const rr = { tipo: 'norma', local: true, texto: rl.texto, fontes: rl.fontes, avisos: rl.avisos, pergunta: t, docs: docs };
+    const rr = { tipo: 'norma', local: true, texto: rl.texto, fontes: rl.fontes, avisos: avisoLeitura.concat(rl.avisos), pergunta: t, docs: docs };
     if (pausada) { Object.assign(rr, extraCota); rr.avisos = rr.avisos.concat([quandoVoltaIA()]); }
     estado.mem.aprenderPergunta(t, docs);
     return rr;
   }
   // Sem IA, só mostra trechos quando algum tem aderência real à pergunta: trecho de norma sem relação ("capital de Roraima", "o que você faz") enganaria mais do que ajuda.
-  let daBusca = achados, perguntaBusca = t;
+  let daBusca = achados, perguntaBusca = lida;
   const reescrita = modo === 'seguimento' && estado.indice ? consultaReescrita(t, hist) : '';
   if (reescrita) {
     const outros = buscarFontes(estado.indice, reescrita, { k: trechosParaOPedido('normal', reescrita, K_PADRAO), preferir: estado.mem.preferencias(), modo: 'normal' });
@@ -2298,6 +2349,7 @@ async function perguntarFluxo(texto, opcoes) {
   if (daBusca.length && (!pausada || daBusca.some(function (a) { return a.aderencia !== 'baixa'; }))) {
     const rn = pausada ? respostaDasNormasSemIA(daBusca, perguntaBusca) : respostaDasNormas(daBusca, perguntaBusca);
     rn.pergunta = t; rn.docs = docs;
+    if (avisoLeitura.length) rn.avisos = avisoLeitura.concat(rn.avisos || []);
     estado.mem.aprenderPergunta(t, docs);
     return rn;
   }
@@ -2316,6 +2368,9 @@ async function perguntarFluxo(texto, opcoes) {
     motivo: motivo
   };
 }
+
+function temAderencia(achados) { return achados.some(function (a) { return a.aderencia !== 'baixa'; }); }
+function docsDosAchados(achados) { return achados.map(function (a) { return a.trecho.doc; }).filter(function (d, i, l) { return d && l.indexOf(d) === i; }); }
 
 // Boa Vista no aparelho. Devolve o resultado do chat (tipo 'norma', boaVista: true) ou null (a pergunta segue o fluxo normal, até a IA).
 // O que o app anfitrião passou (pontos, lugares, bairros, ruas e as fichas públicas escolhidas para esta pergunta) entra junto com o que o Paulus já traz.
