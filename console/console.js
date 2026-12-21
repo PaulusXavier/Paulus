@@ -2535,6 +2535,7 @@
       P.registrarAcao({ id: 'tema-claro', nome: true, titulo: 'Tema claro', rotulos: ['tema claro', 'modo claro', 'ativar tema claro', 'ativar modo claro', 'colocar tema claro', 'deixar claro', 'fundo claro'], executar: function () { return definirTema('claro'); } });
       P.registrarAcao({ id: 'tema-auto', nome: true, titulo: 'Tema automático', rotulos: ['tema automatico', 'tema do aparelho', 'modo automatico', 'tema auto', 'seguir o tema do aparelho'], executar: function () { return definirTema('auto'); } });
     }
+    P.registrarAcao && P.registrarAcao({ id: 'painel-estado', titulo: 'Estado do Paulus', rotulos: ['estado do paulus', 'estado do app', 'diagnóstico', 'diagnostico', 'por que está lento', 'por que esta lento'], nome: true, executar: function () { if (window.PaulusEstado) window.PaulusEstado.abrir(); } });
     P.registrarAcao && P.registrarAcao({ id: 'painel-aparencia', titulo: 'Aparência', rotulos: ['aparencia', 'aparência', 'tema', 'tamanho do texto'], nome: true, executar: function () { painelAparencia(true); } });
   })();
 
@@ -2548,8 +2549,8 @@
       { t: 'Conversa', ids: ['nv', 'ex', 'jv', 'vz', 'vc'] },
       { t: 'Ferramentas', ids: ['rb', 'pd', 'gf', 'mr', 'nt'] },
       { t: 'Meu dia a dia', ids: ['ap2', 'dp', 'mu', 'vd', 'sx', 'cq'] },
-      { t: 'Tela', ids: ['fo', 'ap'] }
-    ], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', pd: 'Central de PDF', gf: 'Gráficos', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', ap2: 'Meu apartamento', dp: 'Minhas despesas', mu: 'Música', vd: 'Vídeos', nt: 'Anotações e compras', ap: 'Aparência', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
+      { t: 'Tela', ids: ['fo', 'ap', 'es'] }
+    ], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', pd: 'Central de PDF', gf: 'Gráficos', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', ap2: 'Meu apartamento', dp: 'Minhas despesas', mu: 'Música', vd: 'Vídeos', nt: 'Anotações e compras', ap: 'Aparência', es: 'Estado do Paulus', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
     var mm = matchMedia('(max-width:640px)');
     // Um contêiner por grupo na barra (.hg) e um por grupo no menu do celular (.mg, com título). Grupo sem botão visível some por CSS.
     var noDock = {}, noMenu = {};
