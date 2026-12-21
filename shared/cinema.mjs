@@ -5,16 +5,65 @@ const flmSemAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u
 const FLM_LIVRES = new Set(('paulus me mostre mostra mostrar diga fale traga trazer procure busque buscar quero queria gostaria ver saber ' +
   'quais qual quem sao e eh as os o a de do da dos das no na nos nas em por favor pode poderia voce que ' +
   'filme filmes cinema cinemas cartaz programacao sessao sessoes horario horarios hoje agora hoje passando passa esta estao ' +
-  'tem ter rolando exibicao exibindo semana fim de boa vista rr cidade aqui ai pra para ir').split(' '));
+  'tem ter rolando exibicao exibindo semana fim de boa vista rr cidade aqui ai pra para ir ' +
+  'algum alguma um uma bom bons assistir ta tao infantil infantis crianca criancas livre so apenas com ' +
+  'animacao desenho terror acao comedia drama aventura suspense romance ficcao fantasia documentario ' +
+  'cine araujo super k superk yanomax patio roraima estreia estreias amanha dublado dublados legendado legendados').split(' '));
+const FLM_CINEMAS = [['superk', /\bsuper ?k\b/, 'no Cine Super K'], ['araujo', /\b(araujo|patio)\b/, 'no Cine Araújo'], ['yanomax', /\byanomax\b/, 'no Cine Yanomax']];
+// os sites escrevem o mesmo gênero de formas diferentes (o Araújo usa "Horror" e "Thriller")
+const FLM_SINONIMOS = { terror: ['terror', 'horror'], suspense: ['suspense', 'thriller'] };
+const flmTemGenero = (generos, g) => (FLM_SINONIMOS[flmSemAcento(g)] || [flmSemAcento(g)]).some((x) => flmSemAcento(generos).includes(x));
+const FLM_GENEROS = { animacao: 'animação', desenho: 'animação', terror: 'terror', acao: 'ação', comedia: 'comédia', drama: 'drama', aventura: 'aventura', suspense: 'suspense', romance: 'romance', ficcao: 'ficção', fantasia: 'fantasia', documentario: 'documentário' };
 
 export function flmPedido(texto) {
-  const t = flmSemAcento(texto).replace(/[?.!,;:]/g, ' ').replace(/\s+/g, ' ').trim();
+  let apos = '';
+  const semHora = flmSemAcento(texto).replace(/\b(?:depois|apos|a partir) d[aeo]s? (\d{1,2})(?:(?::|h)(\d{2}))? ?(?:h|horas)?(?![\w:])/, (m, h, min) => { if (Number(h) > 23) return m; apos = h.padStart(2, '0') + ':' + (min || '00'); return ' '; });
+  const t = semHora.replace(/[?.!,;:]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t || t.length > 90) return null;
   const palavras = t.split(' ');
-  if (palavras.length > 14 || palavras.some((p) => !FLM_LIVRES.has(p))) return null;
+  if (palavras.length > 14 || palavras.some((p) => !FLM_LIVRES.has(p))) return flmPorNome(t);
   // precisa citar filme, cinema ou cartaz; "sessão" ou "programação" sozinhas podem ser outra coisa (sessão de grupo, programação do CRAS)
   if (!/\b(filmes?|cinemas?|cartaz)\b/.test(t)) return null;
-  return { fonte: 'cinemas' };
+  const filtro = {};
+  const cine = FLM_CINEMAS.find((x) => x[1].test(t)); if (cine) filtro.cinema = cine[0];
+  const g = t.split(' ').find((p) => Object.hasOwn(FLM_GENEROS, p)); if (g) filtro.genero = FLM_GENEROS[g];
+  if (/\b(infanti[lr]|infantis|criancas?|livre)\b/.test(t)) filtro.livre = true;
+  if (/\bestreias?\b/.test(t)) filtro.estreia = true;
+  if (apos) filtro.apos = apos;
+  if (/\bamanha\b/.test(t)) filtro.dia = 'amanha';
+  const v = /\b(dublad|legendad)os?\b/.exec(t); if (v) filtro.versao = v[1] === 'dublad' ? 'dub' : 'leg';
+  return Object.keys(filtro).length ? { fonte: 'cinemas', filtro: filtro } : { fonte: 'cinemas' };
+}
+
+// "que horas passa o filme Duna?", "tem Duna no cinema amanhã?": exige "filme" ou "cinema" na frase, para "que horas passa o ônibus" seguir para a IA.
+function flmPorNome(t) {
+  if (!/\b(filme|cinema)\b/.test(t)) return null;
+  const m = /^(?:paulus )?(?:(?:que horas|que hora|quando|onde) (?:que )?(?:passa|vai passar|esta passando|ta passando)|(?:qual )?(?:o )?horarios? (?:de|do|da)|tem sessao (?:de|do|da)|tem) (.+)$/.exec(t);
+  if (!m) return null;
+  const amanha = /\bamanha\b/.test(m[1]);
+  const nome = m[1].replace(/\b(?:no|em) cinema\b|\bno cine \w+\b|\b(?:hoje|amanha|em cartaz)\b/g, ' ').replace(/^ *(?:o |a )?(?:filme )?/, '').replace(/\s+/g, ' ').trim();
+  if (nome.length < 3 || /^(?:algum|alguma|um|uma|filmes?|sessao|sessoes)\b/.test(nome) || (!/\bfilme\b/.test(t) && !/\bcinema\b/.test(t))) return null;
+  return { fonte: 'cinemas', filtro: Object.assign({ titulo: nome }, amanha ? { dia: 'amanha' } : {}) };
+}
+
+// Aplica o filtro pedido ao que o Worker leu. Filme sem a informação (gênero, classificação ou horário) fica de fora, e a resposta avisa.
+export function flmFiltrar(d, filtro) {
+  if (!filtro || !d || !d.cinemas) return d;
+  const amanha = filtro.dia === 'amanha';
+  const daSessao = (s) => (!filtro.apos || s.hora >= filtro.apos) && (!filtro.versao || (s.versoes || []).includes(filtro.versao));
+  const comSessao = amanha || filtro.apos || filtro.versao;
+  const serve = (f) => (!filtro.titulo || flmChave(f.titulo).includes(flmChave(filtro.titulo))) && (!filtro.genero || flmTemGenero(f.generos, filtro.genero)) && (!filtro.livre || flmClasse(f.classificacao) === 'livre') &&
+    (!filtro.estreia || f.estreia) && (!comSessao || (f.sessoes || []).some((s) => daSessao(s) && !s.esgotado));
+  const cine = FLM_CINEMAS.find((x) => x[0] === filtro.cinema);
+  const cinemas = d.cinemas.filter((c) => !filtro.cinema || c.id === filtro.cinema).map((c) => {
+    if (c.status !== 'ok') return c;
+    const doDia = amanha ? c.filmes.map((f) => Object.assign({}, f, { sessoes: f.amanha || [], sessoesHoje: null })) : c.filmes;
+    const filmes = doDia.filter(serve).map((f) => (comSessao ? Object.assign({}, f, { sessoes: f.sessoes.filter(daSessao) }) : f));
+    return Object.assign({}, c, { filmes: filmes, status: filmes.length ? 'ok' : 'sem_filtro' });
+  });
+  const rotulo = [filtro.titulo ? 'filme “' + filtro.titulo + '”' : '', amanha ? 'amanhã' : '', filtro.versao === 'dub' ? 'dublado' : filtro.versao === 'leg' ? 'legendado' : '', filtro.genero, filtro.livre ? 'classificação livre' : '', filtro.estreia ? 'estreias' : '', filtro.apos ? 'a partir das ' + filtro.apos : '', cine ? cine[2] : ''].filter(Boolean).join(' · ');
+  const incompleto = filtro.genero || filtro.livre || filtro.estreia || comSessao;
+  return Object.assign({}, d, { cinemas: cinemas, diaSessoes: amanha ? 'Amanhã' : 'Hoje', filtro: rotulo, avisoFiltro: incompleto ? 'Nem todo site informa gênero, classificação, estreia, horário ou versão; filme sem essa informação ficou de fora.' : '' });
 }
 
 // Chave para reconhecer o mesmo filme com grafias diferentes entre os cinemas ("DUNA: PARTE 3" x "Duna - Parte Três").
@@ -37,6 +86,9 @@ const flmClasse = (c) => (!c ? '' : String(c).toUpperCase() === 'L' ? 'livre' : 
 export function flmResposta(d) {
   const cinemas = (d && d.cinemas) || [];
   const comFilmes = cinemas.filter((c) => c.status === 'ok' && (c.filmes || []).length);
+  if (!comFilmes.length && cinemas.some((c) => c.status === 'sem_filtro')) {
+    return ['Não achei filme para este filtro: ' + d.filtro + '.', d.avisoFiltro, cinemas.map((c) => `- [${flmLimpa(c.nome)}](${c.url})`).join('\n')].filter(Boolean).join('\n\n');
+  }
   if (!comFilmes.length) {
     const links = cinemas.map((c) => `- [${flmLimpa(c.nome)}](${c.url})`).join('\n');
     return 'Não consegui ler os filmes em cartaz agora (os sites dos cinemas não responderam ou não têm sessões publicadas). Veja direto:\n\n' + links;
@@ -45,13 +97,14 @@ export function flmResposta(d) {
   const blocos = cinemas.map((c) => {
     const cab = `#### [${flmLimpa(c.nome)}](${c.url})`;
     if (c.status === 'falhou') return cab + '\n\nO site não respondeu agora. Toque no nome para abrir.';
+    if (c.status === 'sem_filtro') return cab + '\n\nNenhum filme deste site atende ao filtro.';
     if (c.status === 'sem_sessoes' || !(c.filmes || []).length) return cab + '\n\nSem sessões publicadas neste site agora. Toque no nome para conferir.';
     const emCartaz = c.filmes.filter((f) => !f.preVenda), preVenda = c.filmes.filter((f) => f.preVenda);
     const linha = (f) => {
       const meta = [flmClasse(f.classificacao), f.generos, f.duracao].filter(Boolean).map(flmLimpa).join(' · ');
       const nome = f.url ? `[${flmCapital(f.titulo)}](${f.url})` : flmCapital(f.titulo);
       const sess = (f.sessoes || []).length
-        ? '\n  - Hoje: ' + f.sessoes.map((s) => s.hora + (s.esgotado ? ' (esgotado)' : '')).join(', ')
+        ? '\n  - ' + (d.diaSessoes || 'Hoje') + ': ' + f.sessoes.map((s) => s.hora + (s.esgotado ? ' (esgotado)' : '')).join(', ')
         : (f.sessoesHoje === 0 ? '\n  - Sem mais sessões hoje' : '');
       return `- **${nome}**${f.estreia ? ' (estreia)' : ''}${meta ? ' — ' + meta : ''}${sess}`;
     };
@@ -68,8 +121,8 @@ export function flmResposta(d) {
   const total = cont.size;
   const emVarios = [...cont.values()].filter((e) => e.cines.length > 1);
   const resumo = `${total} ${total === 1 ? 'filme' : 'filmes'} em cartaz em Boa Vista` + (emVarios.length ? `; em mais de um cinema: ${emVarios.map((e) => flmCapital(e.titulo)).join(', ')}` : '') + '.';
-  const falhas = cinemas.length - comFilmes.length;
-  return ['### Filmes em cartaz em Boa Vista', quando, resumo, blocos.join('\n\n'),
+  const falhas = cinemas.filter((c) => c.status === 'falhou' || c.status === 'sem_sessoes').length;
+  return ['### Filmes em cartaz em Boa Vista', quando, d.filtro ? 'Filtro: ' + d.filtro + '.' : '', d.avisoFiltro || '', resumo, blocos.join('\n\n'),
     'Programação sujeita a alteração sem aviso. Toque no filme para ver horários e comprar.' + (falhas ? (falhas === 1 ? ' Um dos sites não trouxe sessões agora.' : ` ${falhas} sites não trouxeram sessões agora.`) : '')
   ].filter(Boolean).join('\n\n');
 }
@@ -99,7 +152,7 @@ export function flmCartoes(d) {
   const lista = [...mapa.values()].filter((e) => e.url || e.cinemas.some((c) => c.url)).sort((a, b) =>
     (a.preVenda - b.preVenda) || (b.estreia - a.estreia) || (b.cinemas.length - a.cinemas.length));
   if (!lista.length) return null;
-  return { dia: d.dia || '', atualizado: d.atualizado || '', falhas: cinemas.length - comFilmes.length,
+  return { dia: d.dia || '', atualizado: d.atualizado || '', filtro: d.filtro || '', avisoFiltro: d.avisoFiltro || '', falhas: cinemas.filter((c) => c.status === 'falhou' || c.status === 'sem_sessoes').length,
     cinemas: cinemas.map((c) => ({ nome: flmLimpa(c.nome), url: https(c.url), endereco: flmLimpa(c.endereco), status: c.status })),
     filmes: lista.map((e) => Object.assign(e, { url: e.url || e.cinemas.map((c) => c.url).find(Boolean) })) };
 }

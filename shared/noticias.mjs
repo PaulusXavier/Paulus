@@ -4,7 +4,11 @@ const ntcSemAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u
 const NTC_LIVRES = new Set(('paulus me mostre mostra mostrar diga fale traga trazer procure busque buscar quero queria gostaria ver saber ler ' +
   'quais qual quem sao e eh as os o a de do da dos das no na nos nas em por favor pode poderia voce algumas novas ' +
   'principais ultimas recentes noticias noticia manchetes manchete novidades dia hoje agora brasil roraima boa vista rr ' +
-  'o que esta estao acontecendo aconteceu rolou ai').split(' '));
+  'o que esta estao acontecendo aconteceu rolou ai me passa passe manda mande bom boa dia tarde noite oi ola tem de novo resumo sobre area ' +
+  'mundo internacional internacionais politica economia esporte esportes saude educacao tecnologia assistencia social').split(' '));
+const NTC_TEMAS = [['assistencia social', /\bassistencia social\b/], ['politica', /\bpolitica\b/], ['economia', /\beconomia\b/], ['esportes', /\besportes?\b/],
+  ['saude', /\bsaude\b/], ['educacao', /\beducacao\b/], ['tecnologia', /\btecnologia\b/], ['mundo', /\b(mundo|internaciona(?:l|is))\b/]];
+export const NTC_ROTULOS = { 'assistencia social': 'assistência social', politica: 'política', economia: 'economia', esportes: 'esportes', saude: 'saúde', educacao: 'educação', tecnologia: 'tecnologia', mundo: 'mundo' };
 
 export function ntcPedido(texto) {
   const t = ntcSemAcento(texto).replace(/[?.!,;:]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -12,9 +16,13 @@ export function ntcPedido(texto) {
   const palavras = t.split(' ');
   if (palavras.length > 12 || palavras.some((p) => !NTC_LIVRES.has(p))) return null;
   const pedeNoticia = /\b(noticias?|manchetes?|novidades)\b/.test(t);
+  const pedeNovo = /\bo que (?:tem|ha) de novo\b/.test(t) && /\b(hoje|agora)\b/.test(t);
   const pedeAconteceu = /\bo que (esta acontecendo|aconteceu|rolou)\b/.test(t) && /\b(hoje|agora)\b/.test(t);
-  if (!pedeNoticia && !pedeAconteceu) return null;
-  return { regiao: /\b(roraima|boa vista|rr)\b/.test(t) ? 'roraima' : 'brasil' };
+  if (!pedeNoticia && !pedeAconteceu && !pedeNovo) return null;
+  const r = { regiao: /\b(roraima|boa vista|rr)\b/.test(t) ? 'roraima' : 'brasil' };
+  const tema = NTC_TEMAS.find((x) => x[1].test(t));
+  if (tema) r.tema = tema[0];
+  return r;
 }
 
 // Leitura em duas partes: "Em destaque" (cartões com resumo, fonte e hora) e "Mais notícias" (lista curta).
@@ -22,7 +30,7 @@ export function ntcPedido(texto) {
 export function ntcCartoes(d) {
   const itens = ((d && d.itens) || []).filter((n) => n && n.titulo && /^https:\/\//.test(n.url || ''));
   if (!itens.length) return null;
-  return { regiao: d.regiao === 'roraima' ? 'roraima' : 'brasil', dia: d.dia || '', atualizado: d.atualizado || '', fontes: d.fontes || [], falhas: d.falhas || 0,
+  return { regiao: d.regiao === 'roraima' ? 'roraima' : 'brasil', tema: NTC_ROTULOS[d.tema] || '', dia: d.dia || '', atualizado: d.atualizado || '', fontes: d.fontes || [], falhas: d.falhas || 0,
     itens: itens.map((n) => ({ titulo: String(n.titulo), url: n.url, resumo: n.resumo || '', fonte: n.fonte || '', hora: n.hora || '', imagem: /^https:\/\//.test(n.imagem || '') ? n.imagem : '' })) };
 }
 
@@ -41,7 +49,7 @@ export function ntcResposta(d) {
   const demais = itens.slice(nDestaque).map((n, i) => `- [${limpa(n.titulo)}](${n.url})${meta(n) ? ' — ' + meta(n) : ''}`);
   const fontes = (d.fontes && d.fontes.length ? d.fontes : [d.fonte]).filter(Boolean).join(', ');
   const quando = [d.dia, d.atualizado ? `atualizado às ${d.atualizado} (horário de Boa Vista)` : ''].filter(Boolean).join(' · ');
-  return ['### Principais notícias' + (d.regiao === 'roraima' ? ' de Roraima' : ' do Brasil'),
+  return ['### Principais notícias' + (d.tema === 'mundo' ? ' do mundo' : (NTC_ROTULOS[d.tema] ? ' de ' + NTC_ROTULOS[d.tema] : '') + (d.regiao === 'roraima' ? (d.tema ? ' em Roraima' : ' de Roraima') : (d.tema ? ' no Brasil' : ' do Brasil'))),
     quando,
     '#### Em destaque',
     cartoes.join('\n\n'),
