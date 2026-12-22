@@ -2206,6 +2206,7 @@
     P.registrarAcao({ id: 'painel-notas', titulo: 'Anotações e compras', rotulos: ['anotacoes', 'anotações', 'notas', 'bloco de notas', 'lista de compras', 'compras'], nome: true, executar: clicar('nt') });
     P.registrarAcao({ id: 'painel-hoje', titulo: 'Painel Hoje', rotulos: ['painel hoje', 'meu dia', 'resumo do dia', 'hoje no trabalho', 'o dia de hoje'], nome: true, executar: function () { if (window.PaulusHoje) window.PaulusHoje.abrir(true); } });
     P.registrarAcao({ id: 'painel-despesas', titulo: 'Minhas despesas', rotulos: ['minhas despesas', 'despesas', 'despesas mensais', 'despesas do mes', 'contas do mes', 'contas mensais', 'contas fixas'], nome: true, executar: clicar('dp') });
+    P.registrarAcao({ id: 'painel-leitor', titulo: 'Livros', rotulos: ['livros', 'meus livros', 'leitor', 'leitor de livros', 'leitor de epub', 'leitor de pdf', 'epub', 'estante', 'minha estante'], nome: true, executar: function () { if (window.PaulusLeitor) window.PaulusLeitor.abrir(); } });
     P.registrarAcao({ id: 'painel-videos', titulo: 'Vídeos', rotulos: ['video', 'videos', 'meus videos', 'player de video', 'reprodutor de video', 'reprodutor de videos', 'assistir video', 'assistir videos', 'filme', 'filmes'], nome: true, executar: clicar('vd') });
     P.registrarAcao({ id: 'painel-musica', titulo: 'Música', rotulos: ['musica', 'musicas', 'minhas musicas', 'player de musica', 'reprodutor de musica', 'reprodutor', 'player', 'itunes', 'biblioteca de musicas'], nome: true, executar: clicar('mu') });
     // Controles do player de música, por texto ou voz. Só rótulos específicos: "pausar" sozinho continua indo para o resto do Paulus.
@@ -2659,10 +2660,10 @@
     var GRUPOS = [
       { t: 'Conta', ids: ['sair', 'ins'] },
       { t: 'Conversa', ids: ['nv', 'ex', 'jv', 'vz', 'vc'] },
-      { t: 'Ferramentas', ids: ['rb', 'pd', 'gf', 'mr', 'nt'] },
+      { t: 'Ferramentas', ids: ['rb', 'pd', 'gf', 'mr', 'nt', 'lvb'] },
       { t: 'Meu dia a dia', ids: ['ap2', 'dp', 'mu', 'vd', 'sx', 'cq'] },
       { t: 'Tela', ids: ['fo', 'ap', 'es'] }
-    ], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', pd: 'Central de PDF', gf: 'Gráficos', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', ap2: 'Meu apartamento', dp: 'Minhas despesas', mu: 'Música', vd: 'Vídeos', nt: 'Anotações e compras', ap: 'Aparência', es: 'Estado do Paulus', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
+    ], FICA = { nv: 1, jv: 1 }, ROT = { ins: 'Instalar o app', sair: 'Sair da conta', ex: 'Salvar a conversa', rb: 'Relatórios locais (sem IA)', pd: 'Central de PDF', gf: 'Gráficos', mr: 'Mapa e rotas', fo: 'Modo foco', cq: 'Cota da IA', sx: 'Meus sistemas', lvb: 'Livros (EPUB e PDF)', ap2: 'Meu apartamento', dp: 'Minhas despesas', mu: 'Música', vd: 'Vídeos', nt: 'Anotações e compras', ap: 'Aparência', es: 'Estado do Paulus', vc: 'Escolher a voz', vz: 'Ler respostas em voz alta' };
     var mm = matchMedia('(max-width:640px)');
     // Um contêiner por grupo na barra (.hg) e um por grupo no menu do celular (.mg, com título). Grupo sem botão visível some por CSS.
     var noDock = {}, noMenu = {};
