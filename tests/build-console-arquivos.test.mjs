@@ -31,7 +31,7 @@ test('build: todo script/estilo do index.html do console é copiado para dist/',
 });
 
 test('build: todo arquivo do cache offline (BASE do sw.js) é copiado para dist/', () => {
-  const faltam = base.filter((f) => f !== './' && !/\.(png|webmanifest)$/.test(f) && f !== 'index.html' && !deOutroLugar.has(f) && !copiados.includes(f));
+  const faltam = base.filter((f) => f !== './' && !/\.(png|webp|webmanifest)$/.test(f) && f !== 'index.html' && !deOutroLugar.has(f) && !copiados.includes(f));
   assert.deepEqual(faltam, []);
 });
 
@@ -46,4 +46,10 @@ test('console: nenhum arquivo .js/.mjs de console/ referenciado no index.html fi
   const fora = doIndex.filter((f) => !base.includes(f));
   assert.deepEqual(fora, []);
   assert.ok(readdirSync(join(RAIZ, 'console')).length > 0);
+});
+
+test('console: todo script do index.html tem preload (senão o navegador volta a baixar um por vez)', () => {
+  const scripts = [...index.matchAll(/<script(?: type="module")? src="([^":]+)"><\/script>/g)].map((m) => m[1]);
+  const preload = [...index.matchAll(/<link rel="(?:module)?preload"[^>]*href="([^"]+)">/g)].map((m) => m[1]);
+  assert.deepEqual(scripts.filter((f) => !preload.includes(f)), []);
 });
