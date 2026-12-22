@@ -38,6 +38,7 @@ import { respostaDeMapaRR } from '../shared/mapa-rr-saber.mjs';
 import { respostaDeContagem, respostaDeUnidade, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
 import { respostaDeBoaVista, bvResumoDoQueSei } from '../shared/boa-vista-saber.mjs';
 import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
+import { mexResponder } from '../shared/matematica-exata.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
 import { lgnResponder } from '../shared/logica-natural.mjs';
 import { ntcPedido, ntcResposta, ntcCartoes } from '../shared/noticias.mjs';
@@ -1955,6 +1956,9 @@ async function perguntarFluxo(texto, opcoes) {
   // Raciocínio no aparelho (shared/raciocinio-local.mjs): desvio padrão/variância/moda de uma lista, silogismo com letras, idades, encontro de móveis, etiquetas trocadas, hora e dia de hoje
   // e seguimento de conta ("e 20%?"). Antes da lógica para o desvio padrão não virar "sequência". Sem IA, sem rede, fora do histórico.
   if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    // Matemática exata primeiro: sistema linear, lista de números, dízima, polinômio e conta grande.
+    const mx = o.semCalculo ? null : mexResponder(t);
+    if (mx) return { tipo: 'logica', texto: mx.texto, analise: mx.analise, sensivel: true, fontes: [], avisos: mx.avisos, pergunta: '', docs: [] };
     let rc = null; try { rc = raciocinioLocalResponder(t, { hoje: new Date(), ultimaConta: estado.ultimaContaLocal, ultimoNumero: estado.ultimoNumeroLocal, calcular: function (s) { return respostaDoPedido(s); } }); } catch (e) { rc = null; }
     if (rc && rc.seguimento) { estado.ultimaContaLocal = rc.seguimento.reescrita; return respostaDeCalculo(rc.seguimento.reescrita, o, rc.seguimento.conta); }
     if (rc && rc.conta) { estado.ultimaContaLocal = ''; return respostaDeCalculo(t, o, rc.conta); }
