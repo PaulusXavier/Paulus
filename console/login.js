@@ -122,7 +122,7 @@
     var img = new Image(), imgOk = false;
     img.onload = function () { imgOk = true; if (reduzido) quadro(performance.now()); };
     img.onerror = function () { if (img.src.indexOf('icon-1024') >= 0) img.src = 'icon-512.png'; };
-    img.src = 'icon-1024.png';
+    img.src = 'icon-1024.webp';
     // retrato em alta (1024 px) com redução em etapas: nítido em qualquer tamanho de tela, sem serrilhado (cai para 512 px se faltar)
     var mip = null, mipW = 0, dprQ = 1;
     function fonte(alvo) {

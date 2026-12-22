@@ -7,7 +7,58 @@
 <meta name="paulus-endpoint" content="https://paulus-ia.paulo-ae18.workers.dev">
 <!-- Login pelo Firebase (opcional): chave web do projeto (Firebase → Configurações do projeto → Geral → Chave de API da Web). Vazio = sem Firebase. -->
 <meta name="paulus-firebase-key" content="AIzaSyAIj8Un7IVal25a-aaJGspcL_C1O6-SZno">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.open-meteo.com https://firestore.googleapis.com https://*.workers.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://routing.openstreetmap.de https://router.project-osrm.org https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee; img-src 'self' data: blob: https:; media-src 'self' blob:; object-src 'none'; frame-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.open-meteo.com https://firestore.googleapis.com https://*.workers.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://routing.openstreetmap.de https://router.project-osrm.org https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee https://api.crossref.org; img-src 'self' data: blob: https:; media-src 'self' blob:; object-src 'none'; frame-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<!-- Baixa tudo em paralelo. Sem isto, com a CSP em <meta>, o navegador buscava um script por vez e a abertura demorava. Script novo: acrescente aqui também. -->
+<link rel="preload" as="script" href="estado.js">
+<link rel="preload" as="script" href="paulus.v1.js">
+<link rel="preload" as="script" href="ortografia.js">
+<link rel="preload" as="script" href="confirmar.js">
+<link rel="preload" as="script" href="lembretes.js">
+<link rel="preload" as="script" href="notas.js">
+<link rel="preload" as="script" href="apartamento3d-mob.js">
+<link rel="preload" as="script" href="apartamento3d.js">
+<link rel="preload" as="script" href="apartamento.js">
+<link rel="preload" as="script" href="despesas.js">
+<link rel="preload" as="script" href="clima.js">
+<link rel="preload" as="script" href="musica.js">
+<link rel="preload" as="script" href="videos.js">
+<link rel="preload" as="script" href="agenda-datas.js">
+<link rel="preload" as="script" href="dias-uteis.js">
+<link rel="preload" as="script" href="agenda-busca.js">
+<link rel="preload" as="script" href="agenda-mds.js">
+<link rel="preload" as="script" href="agenda.js">
+<link rel="preload" as="script" href="busca-global.js">
+<link rel="preload" as="script" href="hoje.js">
+<link rel="preload" as="script" href="docs.js">
+<link rel="preload" as="script" href="camera.js">
+<link rel="preload" as="script" href="leitor-nucleo.js">
+<link rel="preload" as="script" href="leitor.js">
+<link rel="preload" as="script" href="artigos.js">
+<link rel="preload" as="script" href="cota-local.js">
+<link rel="preload" as="script" href="ferramentas.js">
+<link rel="preload" as="script" href="mapa-util.js">
+<link rel="preload" as="script" href="mapa-foco.js">
+<link rel="preload" as="script" href="mapa-offline.js">
+<link rel="preload" as="script" href="mapa-folhas.js">
+<link rel="preload" as="script" href="mapa-nuvem.js">
+<link rel="preload" as="script" href="mapa-rotas.js">
+<link rel="preload" as="script" href="mapa-ui.js">
+<link rel="preload" as="script" href="relatorios-nav.js">
+<link rel="preload" as="script" href="login.js">
+<link rel="preload" as="script" href="console.js">
+<link rel="preload" as="script" href="advanced.js">
+<link rel="modulepreload" href="relatorios-ui.mjs">
+<link rel="modulepreload" href="abrigos-ui.mjs">
+<link rel="modulepreload" href="conferencia-ui.mjs">
+<link rel="modulepreload" href="rota-visita-ui.mjs">
+<link rel="modulepreload" href="planilhas-mds-ui.mjs">
+<link rel="modulepreload" href="relatorios-bf.mjs">
+<link rel="modulepreload" href="relatorio-individual-pdf.mjs">
+<link rel="modulepreload" href="relatorios-abrigos.mjs">
+<link rel="modulepreload" href="conferencia-nucleo.mjs">
+<link rel="modulepreload" href="rota-folhas.mjs">
+<link rel="modulepreload" href="visitas.mjs">
+<link rel="modulepreload" href="planilhas-mds.mjs">
 <link rel="stylesheet" href="mapa-rotas.css">
 <link rel="stylesheet" href="ferramentas.css">
 <link rel="stylesheet" href="leitor.css">
@@ -2355,6 +2406,7 @@ body.foco::before,body.foco #fx{display:none}
 <script src="camera.js"></script>
 <script src="leitor-nucleo.js"></script>
 <script src="leitor.js"></script>
+<script src="artigos.js"></script>
 <script src="cota-local.js"></script>
 <script src="ferramentas.js"></script>
 <script type="module" src="relatorios-ui.mjs"></script>

@@ -1398,6 +1398,29 @@
     return true;
   }
   function pesquisaEnviar(texto) { var m=/^\/pesquisar\s+([\s\S]+)$/i.exec(texto.trim()); if(!m) return false; enviarPesquisa(m[1].trim()); return true; }
+  // Artigos científicos (console/artigos.js). Dado pessoal ou crise não são enviados a terceiros: o pedido segue para o Paulus, que trata.
+  function artigosEnviar(texto) {
+    var A = window.PaulusArtigos, p = A && A.interpretar(texto);
+    if (!p || P.temDadoPessoal(texto) || P.detectarCrise(texto)) return false;
+    vozPendente = false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'busca'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = p.scielo ? 'ARTIGOS · SCIELO' : 'ARTIGOS';
+    x.corpo.textContent = 'Buscando artigos…'; estadoUI('busy');
+    function fim(titulo, itens) {
+      x.corpo.textContent = '';
+      x.corpo.appendChild(h('p', { text: titulo }));
+      if (itens.length) x.corpo.appendChild(h('ol', {}, itens.map(function (a) {
+        return h('li', {}, [h('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer', text: a.titulo }), h('div', { text: [a.autores, a.revista, a.ano].filter(Boolean).join(' · ') })]);
+      })));
+      x.corpo.appendChild(h('p', { text: 'Abrir esta busca em:' }));
+      x.corpo.appendChild(h('div', { class: 'ac' }, A.links(p.assunto).map(function (l) { return h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.nome }); })));
+      transcricao.push({ papel: 'Paulus', texto: [titulo].concat(itens.map(function (a) { return '- ' + a.titulo + ' (' + [a.autores, a.revista, a.ano].filter(Boolean).join(', ') + ') ' + a.url; })).join('\n') });
+      estadoUI('idle'); rolar(true);
+    }
+    A.buscar(p.assunto, p.scielo).then(function (itens) {
+      fim(itens.length ? 'Artigos sobre "' + p.assunto + '"' + (p.scielo ? ' com DOI da SciELO Brasil' : '') + ' (fonte: Crossref). Confira cada um antes de citar.' : 'Não achei artigos para "' + p.assunto + '" no Crossref. Tente outras palavras ou abra a busca abaixo.', itens);
+    }, function () { fim('Não consegui buscar agora (sem internet ou serviço fora do ar). Você pode abrir a busca direto nos sites.', []); });
+    return true;
+  }
   var hist = [], hiHist = -1, fila = null;   // histórico e fila ficam só na memória da aba (nada vai para o disco)
   function enfileirar() {
     var t = q.value.trim(); if (!t) return;
@@ -1436,6 +1459,7 @@
     if (!arqs.length && despesasEnviar(texto)) return;
     if (!arqs.length && localEnviar(texto)) return;
     if (!arqs.length && pesquisaEnviar(texto)) return;
+    if (!arqs.length && artigosEnviar(texto)) return;
     if (!arqs.length && faltouEnviar(texto)) return;
     if (!arqs.length && cota.ehPergunta(texto)) { vozPendente = false; cota.responder(); return; }
     var x = msgPaulus(); pensando(x); x.t0 = performance.now(); if (nucleo) nucleo.impulso(); bip(520, 880, 0.12, 0.045);
@@ -2919,7 +2943,7 @@
     var cur = COR.idle.slice();
     img.onload = function () { imgOk = true; if (reduzido) quadro(performance.now()); };
     img.onerror = function () { if (img.src.indexOf('icon-1024') >= 0) img.src = 'icon-512.png'; };
-    img.src = 'icon-1024.png';
+    img.src = 'icon-1024.webp';
     // retrato em alta (1024 px) com redução em etapas: nítido em qualquer tamanho de tela, sem serrilhado (cai para 512 px se faltar)
     var mip = null, mipW = 0, dprQ = 1;
     function fonte(alvo) {
