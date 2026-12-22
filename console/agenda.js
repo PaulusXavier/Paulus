@@ -355,16 +355,18 @@
     }
     return { text: text, cat: cat, time: cleanTime(time), date: bad ? null : date, dateWord: dateWord, rec: recOut, bad: bad };
   }
-  // Datas de uma repetição: até 31/12 do ano da primeira data (no máximo 60 semanais ou 12 mensais).
+  // Datas de uma repetição: até 31/12 do ano da primeira data ou 3 meses, o que for maior (no máximo 60 semanais ou 12 mensais).
   function recurDates(rec, start) {
-    var out = [], y = start.getFullYear(), end = new Date(y, 11, 31, 12), s = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 12);
+    var out = [], y = start.getFullYear(), s = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 12);
+    // No fim do ano a repetição segue pelo menos 3 meses, para não sobrar uma data só.
+    var end = new Date(Math.max(new Date(y, 11, 31, 12).getTime(), new Date(y, start.getMonth() + 3, start.getDate(), 12).getTime()));
     if (rec.type === 'weekly') {
       for (var d = s; d <= end && out.length < 60; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + rec.step, 12)) out.push(d);
     } else {
       var dn = rec.day || s.getDate();
-      for (var mo = s.getMonth(); mo < 12 && out.length < 12; mo++) {
+      for (var mo = s.getMonth(); new Date(y, mo, 1, 12) <= end && out.length < 12; mo++) {
         var d2 = new Date(y, mo, Math.min(dn, new Date(y, mo + 1, 0).getDate()), 12);
-        if (d2 >= s) out.push(d2);
+        if (d2 >= s && d2 <= end) out.push(d2);
       }
     }
     return out;

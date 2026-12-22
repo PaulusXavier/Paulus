@@ -873,14 +873,14 @@
       return box;
     }
     // Horários em etiquetas; a próxima sessão (hora de Boa Vista) fica destacada.
-    function horarios(lista) {
+    function horarios(lista, versoes) {
       var agora = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Boa_Vista', hour: '2-digit', minute: '2-digit' });
       var achou = false;
-      return h('span', { class: 'flm-horas' }, lista.map(function (s) {
+      return h('span', { class: 'flm-horas' }, lista.map(function (s, i) {
         var m = /\d{1,2}[:h]\d{2}/.exec(s);
-        var prox = !achou && !!m && ('0' + m[0].replace('h', ':')).slice(-5) >= agora;
+        var prox = !/amanh/i.test(d.diaSessoes || '') && !achou && !/esgotado/.test(s) && !!m && ('0' + m[0].replace('h', ':')).slice(-5) >= agora;
         if (prox) achou = true;
-        return h('span', { class: 'flm-hora' + (prox ? ' prox' : ''), title: prox ? 'Próxima sessão' : '', text: s });
+        return h('span', { class: 'flm-hora' + (prox ? ' prox' : ''), title: prox ? 'Próxima sessão' : '', text: s + (versoes[i] ? ' ' + versoes[i] : '') });
       }));
     }
     function cartao(f, cls) {
@@ -898,7 +898,7 @@
       trailer.addEventListener('click', abrir); trailer.addEventListener('keydown', abrir);
       t.appendChild(trailer);
       (f.cinemas || []).forEach(function (c) {
-        var linha = c.sessoes && c.sessoes.length ? horarios(c.sessoes) : (c.semMaisHoje ? h('span', { text: 'sem mais sessões hoje' }) : null);
+        var linha = c.sessoes && c.sessoes.length ? horarios(c.sessoes, c.versoes || []) : (c.semMaisHoje ? h('span', { text: 'sem mais sessões hoje' }) : null);
         t.appendChild(h('div', { class: 'flm-cine' }, [h('b', { text: c.nome }), linha]));
       });
       a.appendChild(t);
@@ -923,7 +923,9 @@
       if (tipo === 'Estreias') base = base.filter(function (f) { return f.estreia; });
       var rx = tipo === 'Dublado' ? /dub/i : tipo === 'Legendado' ? /leg/i : null;
       if (rx) base = base.map(function (f) {
-        var cs = (f.cinemas || []).map(function (c) { return Object.assign({}, c, { sessoes: (c.sessoes || []).filter(function (s) { return rx.test(s); }), semMaisHoje: false }); })
+        var cs = (f.cinemas || []).map(function (c) { var v = c.versoes || [];
+          var ok = function (_, i) { return rx.test(v[i] || ''); };
+          return Object.assign({}, c, { sessoes: (c.sessoes || []).filter(ok), versoes: v.filter(ok), semMaisHoje: false }); })
           .filter(function (c) { return c.sessoes.length; });
         return cs.length ? Object.assign({}, f, { cinemas: cs }) : null;
       }).filter(Boolean);
@@ -953,7 +955,10 @@
     // Uma aba geral e uma por cinema, mesmo o que não trouxe filme agora.
     var nomesCine = (d.cinemas || []).map(function (c) { return c.nome; });
     if (nomesCine.length > 1) raiz.appendChild(fichasFiltro(['Todos'].concat(nomesCine), function (v) { cineAtual = v === 'Todos' ? '' : v; pintarArea(cineAtual); }));
-    raiz.appendChild(fichasFiltro(['Tudo', 'Dublado', 'Legendado', 'Infantil', 'Estreias'], function (v) { tipo = v; pintarArea(cineAtual); }));
+    raiz.appendChild(fichasFiltro(['Tudo', 'Dublado', 'Legendado', 'Infantil', 'Estreias'].filter(function (n) {
+      var rv = n === 'Dublado' ? /dub/i : n === 'Legendado' ? /leg/i : null;
+      return !rv || (d.filmes || []).some(function (f) { return (f.cinemas || []).some(function (c) { return (c.versoes || []).some(function (x) { return rv.test(x); }); }); });
+    }), function (v) { tipo = v; pintarArea(cineAtual); }));
     pintarArea('');
     raiz.appendChild(area);
     var cines = (d.cinemas || []).filter(function (c) { return c.url; }).map(function (c) { return h('a', { href: c.url, target: '_blank', rel: 'noopener noreferrer', text: c.nome }); });
