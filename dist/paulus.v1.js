@@ -13521,13 +13521,13 @@ function flmCartoes(d) {
     if (!e.generos) e.generos = flmLimpa(f.generos);
     if (!e.duracao) e.duracao = flmLimpa(f.duracao);
     if (f.estreia) e.estreia = true;
-    e.cinemas.push({ nome: flmNomeCine(c.nome), url: https(f.url) || https(c.url), sessoes: (f.sessoes || []).map((s) => s.hora + (s.esgotado ? ' (esgotado)' : '')), semMaisHoje: f.sessoesHoje === 0 });
+    e.cinemas.push({ nome: flmNomeCine(c.nome), url: https(f.url) || https(c.url), sessoes: (f.sessoes || []).map((s) => s.hora + (s.esgotado ? ' (esgotado)' : '')), semMaisHoje: f.sessoesHoje === 0, versoes: (f.sessoes || []).map((s) => (s.versoes || []).join('/')) });
   }
   // estreias primeiro, depois os que passam em mais de um cinema; pré-venda por último
   const lista = [...mapa.values()].filter((e) => e.url || e.cinemas.some((c) => c.url)).sort((a, b) =>
     (a.preVenda - b.preVenda) || (b.estreia - a.estreia) || (b.cinemas.length - a.cinemas.length));
   if (!lista.length) return null;
-  return { dia: d.dia || '', atualizado: d.atualizado || '', filtro: d.filtro || '', avisoFiltro: d.avisoFiltro || '', falhas: cinemas.filter((c) => c.status === 'falhou' || c.status === 'sem_sessoes').length,
+  return { diaSessoes: d.diaSessoes || '', dia: d.dia || '', atualizado: d.atualizado || '', filtro: d.filtro || '', avisoFiltro: d.avisoFiltro || '', falhas: cinemas.filter((c) => c.status === 'falhou' || c.status === 'sem_sessoes').length,
     cinemas: cinemas.map((c) => ({ nome: flmNomeCine(c.nome), url: https(c.url), endereco: flmLimpa(c.endereco), status: c.status, motivo: flmLimpa(c.motivo) })),
     filmes: lista.map((e) => Object.assign(e, { url: e.url || e.cinemas.map((c) => c.url).find(Boolean) })) };
 }
