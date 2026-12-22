@@ -268,3 +268,7 @@ body:not(.zz):not(.zy) #log>.m{flex:none}
   body:not(.zz):not(.zy) #row:focus-within #at,body:not(.zz):not(.zy) #row:has(#q:not(:placeholder-shown)) #at,
   body:not(.zz):not(.zy) #row:focus-within #mic,body:not(.zz):not(.zy) #row:has(#q:not(:placeholder-shown)) #mic{grid-column:auto;grid-row:auto}
 }
+.flm-horas{display:flex;flex-wrap:wrap;gap:4px}
+.flm-hora{border:1px solid currentColor;border-radius:4px;padding:1px 6px;font-variant-numeric:tabular-nums}
+.flm-hora.prox{font-weight:700;border-width:2px}
+.flm-trailer{align-self:flex-start;cursor:pointer;margin-top:4px;display:inline-block}
