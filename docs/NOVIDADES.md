@@ -2,6 +2,16 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## Livros: leitor de EPUB, PDF e TXT (no aparelho)
+
+- Botão **Livros** no console (ou digite "livros", "leitor de epub", "estante"). Estante com capas, "continuar lendo", coleções, busca e ordenação.
+- Leitura em páginas (duas lado a lado em tela larga) ou rolagem; temas Original, Quieto, Papel, Negrito, Calmo e Noite; fonte, tamanho, entrelinha, margens e alinhamento.
+- Sumário, busca no livro, marcadores, grifos em cores, sublinhado, notas e exportação das notas em `.md`. No PDF há também miniaturas e ampliação.
+- Leitura em voz alta (voz do aparelho, de preferência sem internet) com frase destacada; tempo estimado no capítulo; meta diária e dias seguidos; cópia de segurança e restauração em `.zip`; notas de rodapé em janelinha; links do PDF e zoom com dois dedos; "Perguntar ao Paulus" leva o trecho para a conversa (só envia quando você enviar).
+- Arquivos e anotações ficam no IndexedDB do aparelho; nada vai ao Worker nem à IA, e não há sincronização entre aparelhos.
+- O EPUB é remontado só com marcas permitidas (sem script, sem endereço externo). Limites: EPUB com DRM não abre; fontes e a diagramação própria do livro não são aplicadas; PDF escaneado precisa de OCR para busca e grifo.
+- Arquivos: `console/leitor.js`, `console/leitor-nucleo.js`, `console/leitor.css`. Testes: `tests/leitor.test.mjs`.
+
 ## Compreensão de palavras em português (no aparelho)
 
 - O Paulus passa a ler as palavras pelo dicionário pt-BR do corretor (`shared/portugues.mjs`): volta da conjugação e do plural à palavra de origem ("fizeram" → fazer, "cidadãos" → cidadão) e entende erros de escrita comuns ("compareseu", "fasso", "acolhimeto").
