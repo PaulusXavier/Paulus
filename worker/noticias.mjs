@@ -12,13 +12,16 @@ const FONTES = {
   ],
   roraima: [
     ['g1 Roraima', 'https://g1.globo.com/rss/g1/rr/roraima/'],
+    ['Folha BV', 'https://www.folhabv.com.br/feed/', 'https://news.google.com/rss/search?q=site:folhabv.com.br+when:2d&hl=pt-BR&gl=BR&ceid=BR:pt-419'],
     ['Google Notícias', 'https://news.google.com/rss/search?q=Roraima+when:1d&hl=pt-BR&gl=BR&ceid=BR:pt-419']
   ]
 };
 // Temas: buscas fixas no Google Notícias. O nome do tema só escolhe uma linha desta lista; nada digitado vira URL.
-const TEMAS = { politica: 'política', economia: 'economia', esportes: 'esportes', saude: 'saúde', educacao: 'educação', tecnologia: 'tecnologia', mundo: 'internacional', 'assistencia social': '"assistência social"' };
-const fontesDoTema = (tema, regiao) => [['Google Notícias', 'https://news.google.com/rss/search?q=' + encodeURIComponent((regiao === 'roraima' ? 'Roraima ' : '') + TEMAS[tema]) + '+when:2d&hl=pt-BR&gl=BR&ceid=BR:pt-419']];
-const MAX_ITENS = { brasil: 12, roraima: 8 };
+const TEMAS = { politica: 'política', economia: 'economia', esportes: 'esportes', saude: 'saúde', educacao: 'educação', tecnologia: 'tecnologia', mundo: 'internacional', seguranca: '"segurança pública" OR polícia', 'assistencia social': '"assistência social"' };
+// Temas do g1 também leem o feed direto (vem com foto e resumo). Em Roraima ficam só as buscas, porque esses feeds são nacionais.
+const SECAO_G1 = { politica: 'politica', economia: 'economia', tecnologia: 'tecnologia', mundo: 'mundo', saude: 'saude', educacao: 'educacao' };
+const fontesDoTema = (tema, regiao) => (regiao !== 'roraima' && Object.hasOwn(SECAO_G1, tema) ? [['g1', 'https://g1.globo.com/rss/g1/' + SECAO_G1[tema] + '/']] : []).concat([['Google Notícias', 'https://news.google.com/rss/search?q=' + encodeURIComponent((regiao === 'roraima' ? 'Roraima ' : '') + TEMAS[tema]) + '+when:2d&hl=pt-BR&gl=BR&ceid=BR:pt-419']]);
+const MAX_ITENS = { brasil: 18, roraima: 14 };
 const IDADE_MAX_H = 48;
 
 const limpar = (s) => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
@@ -114,6 +117,9 @@ export function juntarFontes(listas, maximo = 10, agora = new Date()) {
       saida.push(Object.assign({}, n, { fonte: n.fonte || f.nome }));
     }
   }
+  const peso = (n) => { const k = chaveTitulo(n.titulo); return filas.filter((f) => f.itens.some((m) => parecidos(chaveTitulo(m.titulo), k))).length; };
+  const pesos = new Map(saida.map((n) => [n, peso(n)]));
+  saida.sort((a, b) => pesos.get(b) - pesos.get(a));
   return { itens: saida, fontes: filas.map((f) => f.nome).filter((n) => usadas.has(n)) };
 }
 
