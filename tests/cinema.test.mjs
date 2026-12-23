@@ -127,7 +127,7 @@ test('buscarCinemas: um site fora do ar não derruba os outros; endereços são 
     const corpo = SUPERK;
     return { ok: true, status: 200, text: async () => corpo };
   }, AGORA);
-  assert.deepEqual(pedidos.sort(), ['https://cinesuperk.com/', 'https://cinearaujo.com.br/multiplex-patio-roraima/programacao', 'https://api-content.ingresso.com/v0/states', 'https://api-content.ingresso.com/v0/theaters/city/9/partnership/home', 'https://api-content.ingresso.com/v0/sessions/city/9/theater/77/partnership/home'].sort());
+  assert.deepEqual(pedidos.sort(), ['https://cinesuperk.com/', 'https://cinearaujo.com.br/multiplex-patio-roraima/programacao', 'https://cinearaujo.com.br/multiplex-patio-roraima/programacao', 'https://api-content.ingresso.com/v0/states', 'https://api-content.ingresso.com/v0/theaters/city/9/partnership/home', 'https://api-content.ingresso.com/v0/sessions/city/9/theater/77/partnership/home'].sort());
   assert.deepEqual(d.cinemas.map((c) => c.status), ['ok', 'falhou', 'sem_sessoes']);
   assert.equal(d.atualizado, '15:30');
   assert.match(d.dia, /sábado, 19 de dezembro/i);
