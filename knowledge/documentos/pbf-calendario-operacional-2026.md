@@ -15,7 +15,7 @@ A Nota B do calendário cita o limite de regularização para a restrição de 1
 
 ## Janela de pagamento por mês em 2026
 
-Regra: de janeiro a novembro o pagamento ocorre nos últimos 10 dias úteis do mês; dezembro termina em 23/12. Janelas: janeiro 19/01 a 30/01; fevereiro 12/02 a 27/02; março 18/03 a 31/03; abril 16/04 a 30/04; maio 18/05 a 29/05; junho 17/06 a 30/06; julho 20/07 a 31/07; agosto 18/08 a 31/08; setembro 17/09 a 30/09; outubro 19/10 a 30/10; novembro 16/11 a 30/11; dezembro 10/12 a 23/12. Dentro de cada janela, o dia de cada família depende do final do NIS do responsável familiar.
+Regra: de janeiro a novembro o pagamento ocorre nos últimos 10 dias úteis do mês; dezembro termina em 23/12. Janelas: janeiro 19/01 a 30/01; fevereiro 12/02 a 27/02; março 18/03 a 31/03; abril 16/04 a 30/04; maio 18/05 a 29/05; junho 17/06 a 30/06; julho 20/07 a 31/07; agosto 18/08 a 31/08; setembro 17/09 a 30/09; outubro 19/10 a 30/10; novembro 16/11 a 30/11; dezembro 10/12 a 23/12. Dentro de cada janela, o dia de cada família depende do final do NIS do responsável familiar. ATENÇÃO: as janelas de outubro, novembro e dezembro acima são as do calendário original. A Portaria MDS nº 1.221/2026 as substituiu por três dias (NIS final 1, final 2 e demais): 19, 20 e 21/10; 16, 17 e 18/11; 10, 11 e 14/12.
 
 ## Validade de 180 dias das parcelas
 

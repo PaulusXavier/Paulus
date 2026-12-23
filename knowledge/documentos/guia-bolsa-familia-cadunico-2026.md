@@ -32,7 +32,7 @@ Se a renda per capita da família subir acima de R$ 218, mas não passar do limi
 
 ## Pagamento: datas e prazo para saque
 
-Pagamentos nos últimos 10 dias úteis de cada mês, escalonados pelo final do NIS, exceto dezembro. Calendário de 2026: outubro de 19 a 30; novembro de 16 a 30; dezembro de 10 a 23 (encerra antes do Natal). Em municípios em emergência ou calamidade reconhecida, o pagamento é unificado no primeiro dia do calendário. As parcelas ficam disponíveis para saque por até 180 dias, segundo material do MDS.
+Pagamentos nos últimos 10 dias úteis de cada mês, escalonados pelo final do NIS, exceto dezembro. De outubro a dezembro de 2026 valeu o calendário extraordinário da Portaria MDS nº 1.221/2026, em três dias pelo final do NIS (1, 2 e demais): outubro 19, 20 e 21; novembro 16, 17 e 18; dezembro 10, 11 e 14. Em municípios em emergência ou calamidade reconhecida, o pagamento é unificado no primeiro dia do calendário. As parcelas ficam disponíveis para saque por até 180 dias, segundo material do MDS.
 
 ## Como sacar e movimentar o benefício
 

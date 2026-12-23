@@ -10,7 +10,7 @@ revisao: pendente
 Fonte: MDS / Caixa Econômica Federal, conforme texto fornecido pelo Paulo (calendário e pagamento do PBF no Argo).
 Não é norma: confira valores e prazos no normativo vigente. Cada "## referência" vira um trecho citável.
 
-Atualizado em 14/10/2026 com: Informe Bolsa Família nº 94 (MDS), noticiário de 07 a 09/2026 sobre a Ação de Qualificação Cadastral (fonte secundária), Portaria MDS nº 1.058/2025 (alterada pela Portaria MDS nº 1.095/2025), Calendário 2026 de Acompanhamento das Condicionalidades (MDS) e notícias de 12-13/10/2026 sobre o reajuste (Decreto nº 13.120/2026). As datas de pagamento de novembro e dezembro por final de NIS NÃO foram conferidas.
+Atualizado em 14/10/2026 com: Informe Bolsa Família nº 94 (MDS), noticiário de 07 a 09/2026 sobre a Ação de Qualificação Cadastral (fonte secundária), Portaria MDS nº 1.058/2025 (alterada pela Portaria MDS nº 1.095/2025), Calendário 2026 de Acompanhamento das Condicionalidades (MDS) e notícias de 12-13/10/2026 sobre o reajuste (Decreto nº 13.120/2026). Em 22/12/2026: incluído o calendário extraordinário da Portaria MDS nº 1.221/2026 (datas de novembro e dezembro por fontes jornalísticas).
 -->
 
 ## Valores do benefício em 2026
@@ -25,7 +25,7 @@ Com os valores a partir de outubro de 2026: família com 3 pessoas soma R$ 492 d
 
 ## Regras importantes do pagamento
 
-Pagamentos nos últimos 10 dias úteis de cada mês, exceto dezembro, que encerra antes, no dia 23. As parcelas ficam disponíveis para saque por até 180 dias. O benefício depende do cumprimento das condicionalidades de saúde (vacinação, pré-natal) e da frequência escolar. Atualize o Cadastro Único a cada 24 meses ou sempre que a família mudar (renda, endereço, filhos, escola). Movimente pelo cartão do programa, no app Caixa Tem ou em correspondentes Caixa Aqui.
+Pela regra geral, os pagamentos são nos últimos 10 dias úteis de cada mês. Em outubro, novembro e dezembro de 2026 valeu o calendário extraordinário de três dias da Portaria MDS nº 1.221/2026 (dezembro: 10, 11 e 14, conforme o final do NIS). As parcelas ficam disponíveis para saque por até 180 dias. O benefício depende do cumprimento das condicionalidades de saúde (vacinação, pré-natal) e da frequência escolar. Atualize o Cadastro Único a cada 24 meses ou sempre que a família mudar (renda, endereço, filhos, escola). Movimente pelo cartão do programa, no app Caixa Tem ou em correspondentes Caixa Aqui.
 
 ## Como participar do Bolsa Família
 
