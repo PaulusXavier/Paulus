@@ -9,7 +9,7 @@ apps: anona
 - Botões: mês anterior e seguinte (partem sempre do dia 1, então fevereiro nunca é pulado), "Ir para hoje" e "Imprimir mês" (A4 paisagem, com prazos e anotações do mês, cabeçalho e aviso de dados pessoais).
 - Teclado: cada dia aceita Tab, Enter e Espaço e tem descrição para leitor de tela (data, se é hoje, pagamento, nota).
 - O app guarda o calendário oficial de cada ano cadastrado. Hoje o ano cadastrado é 2026 (calendário MDS/Caixa). Ano sem cadastro não tem dia de pagamento nem prazo: não invente datas de 2027; diga para conferir o calendário oficial e o normativo vigente.
-- Dia de pagamento: últimos 10 dias úteis do mês, com dezembro antecipado (encerra dia 23). A data vem do cadastro do app; só cite a que estiver na base da pergunta.
+- Dia de pagamento: últimos 10 dias úteis do mês, com dezembro antecipado (encerra dia 23). A data vem do cadastro do app; só cite a que estiver na base da pergunta. Exceção: de outubro a dezembro de 2026 valeu o calendário extraordinário de três dias (Portaria MDS nº 1.221/2026).
 - Troca de dia ou de mês com texto digitado e não salvo: o rascunho é guardado sozinho (texto vazio nunca apaga nota existente).
 - A tela de entrada mostra a "régua de pagamento" do mês, lida do mesmo calendário.
 - Pedidos como "próximos prazos", "quando recebo", "ir para março" e "imprimir o mês" o app resolve sozinho.
