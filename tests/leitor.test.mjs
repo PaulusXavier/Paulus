@@ -71,3 +71,18 @@ test('margens do PDF: acha a caixa do conteúdo e não corta página vazia', asy
   const [x, y, w, h] = N.caixaDoConteudo(px, 100, 100);
   assert.ok(x > 0.07 && x <= 0.1 && y > 0.17 && y <= 0.2 && w >= 0.8 && w < 0.86 && h >= 0.6 && h < 0.66);
 });
+
+test('leitor: a busca atravessa linhas, hífen de fim de linha e espaços repetidos', () => {
+  assert.equal(N.buscar('um exem-\nplo simples', 'exemplo').length, 1);
+  assert.equal(N.buscar('assistência\n  social básica', 'assistencia social').length, 1);
+  assert.equal(N.buscar('pro\u00adteção', 'protecao').length, 1);
+  assert.equal(N.textoCorrido('o exem-\nplo\nfinal'), 'o exemplo final');
+});
+
+test('leitor: giro dos grifos é reversível e a cópia guarda giro e ponto da página', () => {
+  const r = [0.1, 0.2, 0.3, 0.05];
+  for (const g of [0, 90, 180, 270]) N.girarRet(N.girarRet(r, g), -g).forEach((v, i) => assert.ok(Math.abs(v - r[i]) < 1e-9));
+  const l = N.livroSeguro({ id: 'abcdef123456', tipo: 'pdf', giro: 90, pos: { pag: 3, f: 0.4 } });
+  assert.equal(l.giro, 90);
+  assert.deepEqual(l.pos, { pag: 3, f: 0.4 });
+});
