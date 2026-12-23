@@ -61,3 +61,13 @@ test('leitor: cópia de segurança é conferida e junta sem perder grifos', () =
   assert.deepEqual(r.pos, { pag: 4 });
   assert.equal(r.grifos.length, 2);
 });
+
+test('margens do PDF: acha a caixa do conteúdo e não corta página vazia', async () => {
+  await import('../console/leitor-nucleo.js');
+  const N = globalThis.PaulusLeitorNucleo || globalThis.window.PaulusLeitorNucleo;
+  const px = new Uint8ClampedArray(100 * 100 * 4).fill(255);
+  assert.deepEqual(N.caixaDoConteudo(px, 100, 100), [0, 0, 1, 1]);
+  for (let y = 20; y < 80; y++) for (let x = 10; x < 90; x++) px.fill(0, (y * 100 + x) * 4, (y * 100 + x) * 4 + 3);
+  const [x, y, w, h] = N.caixaDoConteudo(px, 100, 100);
+  assert.ok(x > 0.07 && x <= 0.1 && y > 0.17 && y <= 0.2 && w >= 0.8 && w < 0.86 && h >= 0.6 && h < 0.66);
+});
