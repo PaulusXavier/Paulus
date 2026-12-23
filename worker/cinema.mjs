@@ -254,7 +254,7 @@ async function lerFonte(f, buscar, agora) {
 
 export async function buscarCinemas(buscar = fetch, agora = new Date()) {
   const FUSO = 'America/Boa_Vista';
-  const lidas = await Promise.allSettled(FONTES.map((f) => lerFonte(f, buscar, agora)));
+  const lidas = await Promise.allSettled(FONTES.map((f) => lerFonte(f, buscar, agora).catch(() => lerFonte(f, buscar, agora))) /* 2ª tentativa antes de desistir */);
   const cinemas = lidas.map((x, i) => x.status === 'fulfilled' ? x.value : { id: FONTES[i].id, nome: FONTES[i].nome, url: FONTES[i].pagina || FONTES[i].url, endereco: FONTES[i].endereco, status: 'falhou', motivo: String((x.reason && x.reason.message) || '').slice(0, 120), filmes: [] });
   const dia = agora.toLocaleDateString('pt-BR', { timeZone: FUSO, weekday: 'long', day: 'numeric', month: 'long' });
   return { dia: dia.charAt(0).toUpperCase() + dia.slice(1), atualizado: agora.toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' }), cinemas };

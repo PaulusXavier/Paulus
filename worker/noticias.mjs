@@ -20,7 +20,8 @@ const FONTES = {
   roraima: [
     ['g1 Roraima', 'https://g1.globo.com/rss/g1/rr/roraima/'],
     ['Folha BV', 'https://www.folhabv.com.br/feed/', 'https://news.google.com/rss/search?q=site:folhabv.com.br+when:2d&hl=pt-BR&gl=BR&ceid=BR:pt-419'],
-    ['Google Notícias', 'https://news.google.com/rss/search?q=Roraima+when:1d&hl=pt-BR&gl=BR&ceid=BR:pt-419']
+    ['Google Notícias', 'https://news.google.com/rss/search?q=Roraima+when:1d&hl=pt-BR&gl=BR&ceid=BR:pt-419'],
+    ['Boa Vista', 'https://news.google.com/rss/search?q=%22Boa+Vista%22+Roraima+when:2d&hl=pt-BR&gl=BR&ceid=BR:pt-419']
   ]
 };
 // Temas: buscas fixas no Google Notícias. O nome do tema só escolhe uma linha desta lista; nada digitado vira URL.
@@ -126,6 +127,7 @@ export function juntarFontes(listas, maximo = 10, agora = new Date()) {
   }
   const peso = (n) => { const k = chaveTitulo(n.titulo); return filas.filter((f) => f.itens.some((m) => parecidos(chaveTitulo(m.titulo), k))).length; };
   const pesos = new Map(saida.map((n) => [n, peso(n)]));
+  for (const n of saida) n.cobertura = pesos.get(n);
   saida.sort((a, b) => pesos.get(b) - pesos.get(a));
   return { itens: saida, fontes: filas.map((f) => f.nome).filter((n) => usadas.has(n)) };
 }
