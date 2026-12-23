@@ -12,7 +12,7 @@
 
 import { temDadoPessoal, limparMarcacao } from './pii.mjs';
 import { normalizar } from './busca.mjs';
-import { ehSaudacao, pedidoSobreResposta } from './pedido.mjs';
+import { ehSaudacao, pedidoSobreResposta, ehMarcaDeHistorico } from './pedido.mjs';
 
 const RESPOSTA_FALSA_CONV = [{ papel: 'paulus', texto: '-' }];
 
@@ -44,7 +44,7 @@ export function compactarHistorico(historico, opcoes = {}) {
     if (h.papel !== 'usuario') continue;
     const t = limpoConv(h.texto, MAX_ANTIGA);
     // Dado pessoal nunca entra; cumprimento e frase minúscula não dizem nada sobre o assunto.
-    if (t.length < 6 || temDadoPessoal(t) || ehSaudacao(t) || pedidoSobreResposta(t, RESPOSTA_FALSA_CONV)) continue;
+    if (t.length < 6 || ehMarcaDeHistorico(t) || temDadoPessoal(t) || ehSaudacao(t) || pedidoSobreResposta(t, RESPOSTA_FALSA_CONV)) continue;
     antigas.push(t);
   }
   const ultimas = antigas.slice(-MAX_PERGUNTAS_ANTIGAS);

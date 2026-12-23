@@ -14,6 +14,33 @@
 
 import { tokenizar, normalizar, SIGLAS } from './busca.mjs';
 
+// ------------------------------------------------------------------ escrita de chat
+
+// Abreviações de quem digita rápido no celular. Só para ENTENDER o pedido: o texto da pessoa não é alterado na tela.
+const ABREVIACOES = { vc: 'voce', vcs: 'voces', pq: 'por que', q: 'que', qdo: 'quando', qnd: 'quando', qto: 'quanto', qtos: 'quantos', qtas: 'quantas',
+  tb: 'tambem', tbm: 'tambem', msm: 'mesmo', dnv: 'de novo', hj: 'hoje', qual_e: 'qual e', kd: 'onde esta', cade: 'onde esta', pra: 'para', pro: 'para o', oq: 'o que', td: 'tudo', mto: 'muito', mt: 'muito', agr: 'agora', blz: 'beleza' };
+
+export function expandirAbreviacoes(texto) {
+  return String(texto == null ? '' : texto).replace(/(^|[\s,;(])(vcs|vc|pq|qdo|qnd|qtos|qtas|qto|tbm|tb|msm|dnv|hj|kd|cad[eê]|oq|mto|agr|q)(?=$|[\s,;.?!)])/gi, function (tudo, antes, p) {
+    const chave = p.toLowerCase().replace('ê', 'e');
+    return antes + (ABREVIACOES[chave] || p);
+  });
+}
+
+// Tira o que é só jeito de pedir ("por favor", "me fale...", "...? Explique."), que não diz o assunto.
+export function semRodeios(texto) {
+  const t = String(texto == null ? '' : texto).trim()
+    .replace(/^(?:por favor|por gentileza)[,\s]+/i, '')
+    .replace(/^me\s+(?=(?:fale|fala|explique|explica|conte|conta|diga|diz)(?![\p{L}\p{N}]))/iu, '')
+    .replace(/([?.!])\s*(?:me\s+)?(?:explique|explica|por favor)\s*[.!]?$/i, '$1');
+  return t || String(texto == null ? '' : texto).trim();
+}
+
+// Marca de resposta dada no aparelho que não vai ao histórico ("[...]"): separa os assuntos sem guardar o conteúdo.
+export function ehMarcaDeHistorico(texto) {
+  return /^\[[^\]]*\]$/.test(String(texto || '').trim());
+}
+
 // ------------------------------------------------------------------ saudação
 
 const PALAVRAS_SAUDACAO = new Set(('oi ola oie opa salve eai e ai bom boa dia tarde noite tudo bem beleza blz certo ok okay entendi entendido ' +
@@ -41,7 +68,7 @@ const FRASE_AJUSTE = /^(?:(?:bem |um pouco |muito )?(?:mais|menos) (?:curto|curt
 
 // A mensagem, sozinha, tem cara de pedido de ajuste?
 export function pareceAjuste(texto) {
-  const n = normalizar(texto);
+  const n = normalizar(expandirAbreviacoes(texto));
   if (!n || n.split(' ').length > 12) return false;
   return FRASE_AJUSTE.test(n) || VERBO_AJUSTE.test(n);
 }
@@ -71,7 +98,7 @@ const RE_PORQUE = /^(?:(?:e )?por ?que(?: isso| disso| sim| nao| assim)?|por que
 // Devolve 'continuar' | 'contestacao' | 'porque' | '' . Ordem: "por quê?" e "continue" são exatos; contestação aceita relato curto.
 export function pedidoSobreResposta(texto, historico) {
   if (!temRespostaAnterior(historico)) return '';
-  const n = normalizar(texto);
+  const n = normalizar(expandirAbreviacoes(texto));
   if (!n) return '';
   const palavras = n.split(' ').length;
   if (palavras <= 8) {
@@ -110,7 +137,7 @@ const COMECA_FRAGMENTO = /^(?:para|pra|com|sem|no|na|nos|nas|em|de|do|da|dos|das
 // Pergunta curta que cita um termo próprio do SUAS (CRAS, BPC, PAIF...) se sustenta sozinha: "como funciona o BPC?"
 // não é seguimento, mesmo curta. Já "e o horário?" e "e para adolescente?" dependem da conversa.
 export function ehSeguimento(texto) {
-  const n = normalizar(texto);
+  const n = normalizar(expandirAbreviacoes(texto));
   if (!n) return false;
   const palavras = n.split(' ');
   if (palavras.some(function (p) { return SIGLAS[p]; })) {
@@ -130,6 +157,22 @@ export function ehSeguimento(texto) {
   return false;
 }
 
+// A mensagem traz assunto próprio, sem apontar para trás? Então respostas antigas não devem pesar nela.
+export function temAssuntoProprio(texto) {
+  if (ehSeguimento(texto) || pareceAjuste(texto)) return false;
+  const palavras = normalizar(expandirAbreviacoes(texto)).split(' ').filter(Boolean);
+  if (palavras.some(function (p) { return ANAFORA.has(p); })) return false;
+  return palavras.filter(function (p) { return p.length > 2 && !SEM_ASSUNTO.has(p) && !FORA_DO_ASSUNTO.has(p); }).length >= 2;
+}
+
+// Só o atributo, sem dizer de quê ("quais os prazos?", "qual o telefone?").
+export function soAtributo(texto) {
+  const palavras = normalizar(expandirAbreviacoes(texto)).split(' ').filter(Boolean);
+  if (!palavras.length || palavras.length > 6) return false;
+  return palavras.every(function (p) { return SEM_ASSUNTO.has(p); }) && palavras.some(function (p) { return ATRIBUTOS.has(p); });
+}
+const ATRIBUTOS = new Set('horario horarios telefone telefones fone contato endereco enderecos prazo prazos valor valores custo preco documento documentos requisito requisitos criterio criterios'.split(' '));
+
 // Busca SEM IA: troca "ele", "isso", "o primeiro" pelo assunto da última pergunta completa ("e a renda?" depois de "o que é o BPC" -> "a renda bpc").
 // Juntar as perguntas inteiras fazia a busca repetir o trecho da primeira. Devolve '' quando não há o que reescrever.
 const FORA_DO_ASSUNTO = new Set('diferenca entre significa serve conceito definicao voce sabe quero queria saber'.split(' '));
@@ -140,6 +183,7 @@ export function consultaReescrita(pergunta, historico) {
   let assunto = [];
   for (let i = lista.length - 1; i >= 0; i--) {
     const h = lista[i];
+    if (h && h.papel === 'usuario' && ehMarcaDeHistorico(h.texto)) break;
     if (!h || h.papel !== 'usuario' || !h.texto || ehSaudacao(h.texto) || ehSeguimento(h.texto)) continue;
     assunto = normalizar(h.texto).split(' ').filter(function (p) { return p && !SEM_ASSUNTO.has(p) && !FORA_DO_ASSUNTO.has(p); });
     break;
@@ -163,6 +207,7 @@ export function consultaDoPedido(pergunta, historico, modo) {
   for (let i = lista.length - 1; i >= 0 && partes.length < 3; i--) {
     const h = lista[i];
     if (!h || h.papel !== 'usuario' || !h.texto) continue;
+    if (ehMarcaDeHistorico(h.texto)) break;
     const texto = String(h.texto).slice(0, 300);
     if (ehSaudacao(texto) || pareceAjuste(texto) || pedidoSobreResposta(texto, RESPOSTA_FALSA)) continue;
     partes.unshift(texto);
