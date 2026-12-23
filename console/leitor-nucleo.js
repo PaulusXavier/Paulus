@@ -56,6 +56,20 @@
     };
   }
 
+  // ---------- margens do PDF: caixa do que difere do fundo (cor do canto), em frações [x, y, largura, altura] ----------
+  function caixaDoConteudo(px, w, a) {
+    var x0 = w, y0 = a, x1 = -1, y1 = -1;
+    for (var y = 0; y < a; y++) for (var x = 0; x < w; x++) {
+      var i = (y * w + x) * 4;
+      if (Math.abs(px[i] - px[0]) + Math.abs(px[i + 1] - px[1]) + Math.abs(px[i + 2] - px[2]) <= 30) continue;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 < 0) return [0, 0, 1, 1];
+    var f = 0.015, e = Math.max(0, x0 / w - f), t = Math.max(0, y0 / a - f), l = Math.min(1, (x1 + 1) / w + f) - e, al = Math.min(1, (y1 + 1) / a + f) - t;
+    // quase vazia (só um número de página): não amplia um detalhe para a tela toda
+    return l < 0.3 || al < 0.3 ? [0, 0, 1, 1] : [e, t, l, al];
+  }
+
   function sumarioDoNav(doc, caminho) {
     var navs = todos(doc, 'nav');
     var nav = navs.filter(function (n) { return /\btoc\b/.test(n.getAttribute('epub:type') || n.getAttributeNS('http://www.idpf.org/2007/ops', 'type') || ''); })[0] || navs[0];
@@ -305,7 +319,7 @@
     return r;
   }
 
-  var API = { frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
+  var API = { frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
   raiz.PaulusLeitorNucleo = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
