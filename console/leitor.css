@@ -185,3 +185,12 @@
 #lv .lv-foto.cheia img{max-width:none;max-height:none;width:220%;cursor:zoom-out}
 #lv .lv-foto .lv-ib{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:8px;color:#fff}
 #lv .lv-miolo{position:absolute}
+
+/* resultados da busca, página girada e destaques dentro do texto do PDF */
+#lv .lv-achados{position:absolute;z-index:4;top:calc(52px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:4px;width:max-content;max-width:calc(100% - 16px);padding:0 4px;border-radius:999px;background:var(--vidro);box-shadow:0 6px 20px #0004;font-size:13px}
+#lv .textLayer mark{color:transparent;border-radius:2px;padding:0;margin:0}
+#lv .textLayer mark.lv-achado{background:#ff9f0a66}
+#lv .textLayer mark.lv-fala{background:#4a90ff55}
+#lv .textLayer[data-main-rotation="90"]{transform:rotate(90deg) translateY(-100%)}
+#lv .textLayer[data-main-rotation="180"]{transform:rotate(180deg) translate(-100%,-100%)}
+#lv .textLayer[data-main-rotation="270"]{transform:rotate(270deg) translateX(-100%)}
