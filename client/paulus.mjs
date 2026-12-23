@@ -28,7 +28,7 @@ import { respostaLocalDeIdioma, paraBusca, idiomaDoPedido, avisoPessoalNoIdioma 
 import { normalizar, tokenizar, criarIndice, criarIndiceEmFatias, buscarFontes, fonteDe, vigenciaTexto, K_PADRAO } from '../shared/busca.mjs';
 import { semSentido, respostaSemSentido, consultaLocal } from '../shared/interpretacao-local.mjs';
 import { ptCriarLexico, ptPedidoDePalavra, ptResponderPalavra } from '../shared/portugues.mjs';
-import { classificarPedido, ehRefinamento, pedidoSobreResposta, consultaDoPedido, consultaReescrita, trechosParaOPedido, pedidoDeMatematica, pareceAjuste } from '../shared/pedido.mjs';
+import { classificarPedido, ehRefinamento, pedidoSobreResposta, consultaDoPedido, consultaReescrita, trechosParaOPedido, pedidoDeMatematica, pareceAjuste, ehSeguimento, expandirAbreviacoes, soAtributo, semRodeios, ehSaudacao, ehMarcaDeHistorico } from '../shared/pedido.mjs';
 import { marcarFontesUsadas, citacoesSemFonte } from '../shared/verificacao.mjs';
 import { respostaDoPedido } from '../shared/calculo-mais.mjs';
 import { responderPorExtracao } from '../shared/resposta-extrativa.mjs';
@@ -1849,8 +1849,9 @@ async function responderComNomeLocal(pr, o, comImagem) {
 // Envolve o fluxo principal: registra como pendente o que só a base respondeu enquanto a IA estava fora, e tira da fila o que a IA respondeu.
 async function perguntar(texto, opcoes) {
   estado.qrAnexo = null;
+  const anterior = estado.historico[estado.historico.length - 1];
   const r = await perguntarFluxo(texto, opcoes);
-  lembrarContexto(r, opcoes);
+  lembrarContexto(r, opcoes, texto, estado.historico[estado.historico.length - 1] !== anterior);
   const anexoQr = estado.qrAnexo; estado.qrAnexo = null;
   if (anexoQr && r && typeof r === 'object' && r.tipo !== 'bloqueio' && r.tipo !== 'crise') { r.qrs = anexoQr.qrs; r.avisos = (r.avisos || []).concat(anexoQr.avisos); }
   if (r && typeof r === 'object' && r.pergunta) {
@@ -1864,12 +1865,27 @@ async function perguntar(texto, opcoes) {
 // Memória de contexto, só na conversa aberta (nada é gravado). O último número vale só até a próxima resposta que não seja conta,
 // para "e o dobro disso?" nunca usar um resultado de um assunto antigo. Resposta de norma dada sem IA entra no histórico, para
 // "quem tem direito a ele?" herdar o assunto; pergunta com dado pessoal ou assunto sensível fica de fora.
-function lembrarContexto(r, opcoes) {
+// Tipos que respondem um assunto no aparelho sem guardar o conteúdo: entra só uma marca, para "e quem pode?" não voltar ao assunto de antes.
+const TIPOS_OUTRO_ASSUNTO = { portugues: 1, busca: 1, calculo: 1, matematica: 1, logica: 1, psicometria: 1, grafico: 1, desenho: 1, tabela: 1, consulta: 1, rota: 1, geo: 1, modelo: 1, qr: 1, miniapp: 1, revisao: 1, espanhol: 1, ingles: 1, psicologia: 1, guia: 1 };
+const MARCA_OUTRO_ASSUNTO = '[outro assunto, respondido no aparelho]';
+function lembrarOutroAssunto(r, texto) {
+  if (!r || !TIPOS_OUTRO_ASSUNTO[r.tipo]) return;
+  const t = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim().slice(0, cfg.maxPergunta);
+  // Só a explicação de psicologia (conceito público) entra com o texto, para "mais curto" e "e na escola?" funcionarem.
+  const guarda = r.tipo === 'psicologia' && t && !temDadoPessoal(t) && !memEhSensivel(t);
+  estado.historico.push({ papel: 'usuario', texto: guarda ? t : MARCA_OUTRO_ASSUNTO }, { papel: 'paulus', texto: guarda ? String(r.texto).slice(0, 1200) : MARCA_OUTRO_ASSUNTO });
+  estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
+}
+
+function lembrarContexto(r, opcoes, texto, jaGuardado) {
   const conta = r && r.tipo === 'calculo' && !r.sensivel;
   if (!r || (r.noticias === undefined && r.filmes === undefined)) estado.ultimoAux = null;
   estado.ultimoNumeroLocal = conta ? raciocinioLocalNumero(r.texto) : NaN;
   if (!conta) estado.ultimaContaLocal = '';
-  if (!r || r.tipo !== 'norma' || r.boaVista || !r.pergunta || (opcoes && Array.isArray(opcoes.historico))) return;
+  if (opcoes && Array.isArray(opcoes.historico)) return;
+  if (r && !r.boaVista) estado.ultimoBV = '';
+  if (!jaGuardado) lembrarOutroAssunto(r, texto);
+  if (!r || r.tipo !== 'norma' || r.boaVista || !r.pergunta || jaGuardado) return;
   if (temDadoPessoal(r.pergunta) || memEhSensivel(r.pergunta)) return;
   estado.historico.push({ papel: 'usuario', texto: r.pergunta }, { papel: 'paulus', texto: String(r.texto).slice(0, 1200) });
   estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
@@ -2106,7 +2122,7 @@ async function perguntarFluxo(texto, opcoes) {
   // Conhecimento de psicologia (conceitos, autores, abordagens, psicopatologia, avaliação, psicologia social), comparação e busca por tema: no aparelho, sem IA e sem rede.
   // Só pergunta de conceito; caso concreto, tema de risco, tarefa e norma seguem o fluxo normal. Não entra no histórico.
   if (!o.semPsicologia && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
-    let ps = null; try { ps = pareceAjuste(t) ? null : pslResponder(t); } catch (e) { ps = null; }
+    let ps = null; try { ps = pareceAjuste(t) ? null : pslResponder(semRodeios(expandirAbreviacoes(t))); } catch (e) { ps = null; }
     if (ps) return ps;
   }
 
@@ -2344,13 +2360,18 @@ async function perguntarFluxo(texto, opcoes) {
     return rr;
   }
   // Sem IA, só mostra trechos quando algum tem aderência real à pergunta: trecho de norma sem relação ("capital de Roraima", "o que você faz") enganaria mais do que ajuda.
+  // "quais os prazos?" sem nada antes: pergunta de quê, em vez de mostrar um prazo qualquer.
+  if (soAtributo(t) && !hist.some(function (h) { return h && h.papel === 'usuario' && !ehMarcaDeHistorico(h.texto) && !ehSaudacao(h.texto); })) {
+    return Object.assign({ tipo: 'sem_resposta', motivo: motivo, texto: 'De qual assunto ou serviço? Diga o nome junto (por exemplo, "prazo do recurso do Bolsa Família" ou "endereço do CREAS").' }, extraCota);
+  }
   let daBusca = achados, perguntaBusca = lida;
   const reescrita = modo === 'seguimento' && estado.indice ? consultaReescrita(t, hist) : '';
   if (reescrita) {
     const outros = buscarFontes(estado.indice, reescrita, { k: trechosParaOPedido('normal', reescrita, K_PADRAO), preferir: estado.mem.preferencias(), modo: 'normal' });
     if (outros.some(function (a) { return a.aderencia !== 'baixa'; })) { daBusca = outros; perguntaBusca = reescrita; }
   }
-  if (daBusca.length && (!pausada || daBusca.some(function (a) { return a.aderencia !== 'baixa'; }))) {
+  daBusca = daBusca.filter(function (a) { return serveSemIA(a, perguntaBusca); });
+  if (daBusca.length) {
     const rn = pausada ? respostaDasNormasSemIA(daBusca, perguntaBusca) : respostaDasNormas(daBusca, perguntaBusca);
     rn.pergunta = t; rn.docs = docs;
     if (avisoLeitura.length) rn.avisos = avisoLeitura.concat(rn.avisos || []);
@@ -2373,6 +2394,15 @@ async function perguntarFluxo(texto, opcoes) {
   };
 }
 
+// Trecho mostrado sem IA precisa responder de verdade: palavra solta em comum não basta, e endereço só aparece para quem perguntou de lugar.
+const DOCS_DE_LUGAR = /^(?:mapa-|argo-enderecos)/;
+const RE_PEDE_LUGAR = /\b(?:onde|endereco|enderecos|telefone|contato|horario|bairro|rua|avenida|av|fica|ficam|perto|mapa|escola|escolas|unidade|unidades|cras|creas|ubs|caps|hospital|posto|abrigo|conselho|delegacia|quantos|quantas)\b/;
+function serveSemIA(a, pergunta) {
+  if (a.aderencia === 'baixa') return false;
+  if (DOCS_DE_LUGAR.test(String(a.trecho.doc || '')) && !RE_PEDE_LUGAR.test(normalizar(pergunta))) return false;
+  return a.exata || a.pista || a.aderencia === 'alta' || !(a.coberturaIdf < 0.7);
+}
+
 function temAderencia(achados) { return achados.some(function (a) { return a.aderencia !== 'baixa'; }); }
 function docsDosAchados(achados) { return achados.map(function (a) { return a.trecho.doc; }).filter(function (d, i, l) { return d && l.indexOf(d) === i; }); }
 
@@ -2382,15 +2412,17 @@ function tratarBoaVista(t, o) {
   if (idiomaDoPedido(t, []).resposta !== 'pt') return null;
   let b = null;
   const ctxBV = () => ({ base: estado.base, extras: { pontos: o.pontos || estado.pontos, lugares: o.lugares || estado.lugares, bairros: o.bairros || estado.bairros, ruas: o.ruas || estado.ruas, fichas: fichasPublicas(t, o.aba, o.fichas) } });
+  const falado = expandirAbreviacoes(t);
   try {
-    b = respostaDeBoaVista(t, ctxBV());
+    b = respostaDeBoaVista(falado, ctxBV());
   } catch (e) { b = null; }
+  const pedaco = ehSeguimento(t);
   // "e o horário?" logo depois de uma resposta de Boa Vista: junta com a pergunta anterior (só pergunta curta, e só se a anterior foi daqui)
-  if (!b && estado.ultimoBV && t.split(' ').length <= 6 && /^(?:e|qual|quais|onde)\b/i.test(t)) {
-    try { b = respostaDeBoaVista(estado.ultimoBV.replace(/\b(?:qual|quais|o|a|os|as|e|endere[cç]o|telefone|hor[aá]rio|contato|onde fica|servi[cç]os?|de|do|da)\b/gi, ' ').replace(/\s+/g, ' ').trim() + ' ' + t, ctxBV()); } catch (e) { b = null; }
+  if (!b && pedaco && estado.ultimoBV && t.split(' ').length <= 6 && /^(?:e|qual|quais|onde)\b/i.test(falado)) {
+    try { b = respostaDeBoaVista(estado.ultimoBV.replace(/\b(?:qual|quais|o|a|os|as|e|endere[cç]o|telefone|hor[aá]rio|contato|onde fica|servi[cç]os?|de|do|da)\b/gi, ' ').replace(/\s+/g, ' ').trim() + ' ' + falado, ctxBV()); } catch (e) { b = null; }
   }
   if (!b) return null;
-  estado.ultimoBV = t.split(' ').length <= 6 && estado.ultimoBV ? estado.ultimoBV : t;
+  if (!pedaco || !estado.ultimoBV) estado.ultimoBV = falado;
   if (!Array.isArray(o.historico)) {
     estado.historico.push({ papel: 'usuario', texto: t }, { papel: 'paulus', texto: b.texto });
     estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
@@ -2425,7 +2457,8 @@ function respostaLocalDoAparelho(t, achados, modo) {
 // Consulta da base de normas: a de sempre; se ela ficar fraca, tenta de novo com a fala do dia a dia traduzida em termos da norma
 // (shared/interpretacao-local.mjs). Só acrescenta palavras, nunca troca o que a pessoa escreveu; sem IA e sem rede.
 function buscarComInterpretacao(t, hist, modo) {
-  const base = (consultaDoPedido(t, hist, modo) + ' ' + paraBusca(t)).trim();
+  const dito = semRodeios(expandirAbreviacoes(t));
+  const base = (consultaDoPedido(dito, hist, modo) + ' ' + paraBusca(dito)).trim();
   const opcoes = { k: trechosParaOPedido(modo, t, K_PADRAO), preferir: estado.mem.preferencias(), modo: modo };
   const achados = buscarFontes(estado.indice, base, opcoes);
   if (achados.length && achados.some(function (a) { return a.aderencia !== 'baixa'; })) return achados;
@@ -2505,7 +2538,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.111.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.112.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,

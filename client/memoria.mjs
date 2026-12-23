@@ -179,6 +179,14 @@ function memArmazenamentoPadrao() {
   return { getItem: function (k) { return Object.prototype.hasOwnProperty.call(volatil, k) ? volatil[k] : null; }, setItem: function (k, v) { volatil[k] = String(v); }, removeItem: function (k) { delete volatil[k]; } };
 }
 
+// As palavras de assunto das duas perguntas precisam bater nos dois sentidos: achar as palavras só no texto da resposta antiga não basta.
+function memMesmaPergunta(nova, guardada) {
+  const a = tokenizar(nova), b = tokenizar(guardada);
+  if (!a.length || !b.length) return normalizar(nova) === normalizar(guardada);
+  const parte = function (x, y) { return x.filter(function (w) { return y.indexOf(w) >= 0; }).length / x.length; };
+  return parte(a, b) >= 0.75 && parte(b, a) >= 0.6;
+}
+
 // criarMemoria({ app, perfil?, armazenamento?, agora?, ativa? }) -> objeto com a API. Uma por init().
 export function criarMemoria(cfgMem) {
   const o = cfgMem || {};
@@ -416,7 +424,8 @@ export function criarMemoria(cfgMem) {
     const trechos = validas.map(function (a, i) { return { id: 'ap' + i, doc: 'aprovada-' + i, titulo: a.q, norma: '', ano: 0, referencia: '', texto: a.q + ' ' + a.q + ' ' + a.q + ' ' + a.r }; });
     const achou = buscar(criarIndice(trechos), pergunta, { k: 1, minScore: 1.2, minCobertura: cobertura || 0.6 });
     if (!achou.length) return null;
-    return validas[Number(achou[0].trecho.id.slice(2))];
+    const escolhida = validas[Number(achou[0].trecho.id.slice(2))];
+    return memMesmaPergunta(pergunta, escolhida.q) ? escolhida : null;
   }
 
   // ---------------------------------------------------------------- lacunas: o que faltou na base
