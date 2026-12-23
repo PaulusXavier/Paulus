@@ -794,6 +794,60 @@
       return b;
     }));
   }
+  // Guardados só neste aparelho (lidas, salvas, quero ver). Sem armazenamento, tudo segue funcionando.
+  function guardado(k) { try { var v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+  function guardar(k, v) { try { localStorage.setItem(k, JSON.stringify(v.slice(-200))); } catch (e) { /* sem espaço */ } }
+  function alternar(k, id) { var v = guardado(k), i = v.indexOf(id); if (i === -1) v.push(id); else v.splice(i, 1); guardar(k, v); return i === -1; }
+  function semAcento(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  function campoBusca(rotulo, aoDigitar) {
+    var c = h('input', { type: 'search', class: 'ntc-busca', placeholder: rotulo, 'aria-label': rotulo });
+    c.addEventListener('input', function () { aoDigitar(semAcento(c.value).trim()); });
+    return c;
+  }
+  // Ação dentro de um cartão que já é link: não deixa o toque abrir a matéria.
+  function acaoCartao(texto, fazer) {
+    var s = h('span', { class: 'flm-hora ntc-acao', role: 'button', tabindex: '0', text: texto });
+    var agir = function (e) { if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); e.stopPropagation(); fazer(s); };
+    s.addEventListener('click', agir); s.addEventListener('keydown', agir);
+    return s;
+  }
+  function compartilhar(texto) {
+    var zap = function () { window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank', 'noopener,noreferrer'); };
+    if (navigator.share) navigator.share({ text: texto }).catch(function (e) { if (!e || e.name !== 'AbortError') zap(); }); else zap();
+  }
+  function haQuanto(n) {
+    var m = n.ts ? Math.round((Date.now() - n.ts) / 60000) : -1;
+    return m < 0 || m >= 1440 ? n.hora : m < 60 ? 'há ' + Math.max(1, m) + ' min' : 'há ' + Math.floor(m / 60) + ' h';
+  }
+  function mostrarMais(area, grade, itens, criar) {
+    if (!itens.length) return;
+    var resto = itens.slice(), b = h('button', { type: 'button', class: 'ntc-atualizar' });
+    var rotulo = function () { b.textContent = 'Mostrar mais (' + resto.length + ')'; };
+    b.addEventListener('click', function () { resto.splice(0, 8).forEach(function (x) { grade.appendChild(criar(x)); }); if (resto.length) rotulo(); else b.remove(); });
+    rotulo(); area.appendChild(b);
+  }
+  function assuntos() {
+    var v = null; try { v = localStorage.getItem('paulus-ntc-assuntos'); } catch (e) { /* usa o padrão */ }
+    return v === null ? 'Bolsa Família, CRAS, assistência social, CadÚnico' : v;
+  }
+  // Arquivo de calendário (.ics) da próxima sessão de hoje. Boa Vista é UTC-4 o ano todo.
+  function agendarSessao(f, cine, hora) {
+    var dia = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Boa_Vista' });
+    var utc = function (d) { return d.toISOString().replace(/[-:]|\.\d{3}/g, ''); };
+    var ini = new Date(dia + 'T' + hora + ':00-04:00');
+    var limpo = function (t) { return String(t).replace(/[\\;,]/g, '\\$&'); };
+    var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Paulus//Cinema//PT', 'BEGIN:VEVENT', 'UID:' + ini.getTime() + '-' + encodeURIComponent(f.titulo) + '@paulus', 'DTSTAMP:' + utc(new Date()), 'DTSTART:' + utc(ini), 'DTEND:' + utc(new Date(ini.getTime() + 2 * 3600e3)), 'SUMMARY:' + limpo('Cinema: ' + f.titulo), 'LOCATION:' + limpo(cine), 'BEGIN:VALARM', 'TRIGGER:-PT1H', 'ACTION:DISPLAY', 'DESCRIPTION:Sessão em 1 hora', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    baixarTexto('sessao.ics', ics, 'text/calendar;charset=utf-8');
+  }
+  // A primeira sessão de hoje que ainda não começou e tem lugar.
+  function proximaSessao(f) {
+    var agora = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Boa_Vista', hour: '2-digit', minute: '2-digit' }), melhor = null;
+    (f.cinemas || []).forEach(function (c) { (c.sessoes || []).forEach(function (x) {
+      var m = /^(\d{2}:\d{2})/.exec(x);
+      if (m && !/esgotado/.test(x) && m[1] >= agora && (!melhor || m[1] < melhor.hora)) melhor = { hora: m[1], cine: c.nome };
+    }); });
+    return melhor;
+  }
   // Notícias do dia em cartões, no estilo do MSN: capa grande, grade com foto, veículo e hora, e lista curta. Sem foto, o cartão mostra a inicial do veículo.
   function cartoesNoticias(d) {
     var raiz = h('div', { class: 'ntc' });
@@ -810,12 +864,22 @@
       }
       return box;
     }
-    function meta(n) { return h('div', { class: 'ntc-meta' }, [h('b', { text: n.fonte || '' }), n.hora ? h('span', { text: n.hora }) : null]); }
+    function meta(n) { return h('div', { class: 'ntc-meta' }, [h('b', { text: n.fonte || '' }), n.hora ? h('span', { text: haQuanto(n), title: n.hora }) : null, n.cobertura > 1 ? h('span', { class: 'ntc-cob', text: n.cobertura + ' fontes' }) : null]); }
     function cartao(n, cls) {
       var a = h('a', { class: 'ntc-card ' + (cls || ''), href: n.url, target: '_blank', rel: 'noopener noreferrer' });
       a.appendChild(foto(n, cls));
       var t = h('div', { class: 'ntc-txt' }, [meta(n), h('div', { class: 'ntc-tit', text: n.titulo })]);
       if (n.resumo && cls === 'capa') t.appendChild(h('div', { class: 'ntc-res', text: n.resumo }));
+      if (guardado('paulus-ntc-lidas').indexOf(n.url) !== -1) a.classList.add('lida');
+      a.addEventListener('click', function () { var l = guardado('paulus-ntc-lidas'); if (l.indexOf(n.url) === -1) guardar('paulus-ntc-lidas', l.concat(n.url)); a.classList.add('lida'); });
+      var salva = function () { return guardado('paulus-ntc-salvas').some(function (s) { return s.url === n.url; }); };
+      t.appendChild(h('div', { class: 'ntc-acoes' }, [
+        acaoCartao(salva() ? '★ Salva' : '☆ Salvar', function (s) {
+          var tinha = salva(), v = guardado('paulus-ntc-salvas').filter(function (x) { return x.url !== n.url; });
+          guardar('paulus-ntc-salvas', tinha ? v : v.concat(n)); s.textContent = tinha ? '☆ Salvar' : '★ Salva';
+        }),
+        acaoCartao('Compartilhar', function () { compartilhar(n.titulo + '\n' + n.url); })
+      ]));
       a.appendChild(t);
       return a;
     }
@@ -827,23 +891,45 @@
     raiz.appendChild(atalhos([['Gerais', ''], ['Psicologia', ' de psicologia'], ['Política', ' de política'], ['Economia', ' de economia'], ['Saúde', ' de saúde'], ['Educação', ' de educação'], ['Segurança', ' de segurança'], ['Assistência social', ' de assistência social']].map(function (t) { return [t[0], 'notícias' + t[1] + fim]; })));
     var todas = d.itens || [];
     var area = h('div', { class: 'ntc-area' });
+    var fonteAtual = '', termo = '', visiveis = [];
     function pintarArea(fonte) {
+      fonteAtual = fonte;
       area.textContent = '';
-      var it = fonte ? todas.filter(function (n) { return n.fonte === fonte; }) : todas;
+      var it = fonte === 'Não lidas' || fonte === 'Meus assuntos' ? todas : fonte === 'Salvas' ? guardado('paulus-ntc-salvas').reverse() : fonte ? todas.filter(function (n) { return n.fonte === fonte; }) : todas;
+      if (termo) it = it.filter(function (n) { return semAcento(n.titulo + ' ' + n.resumo + ' ' + n.fonte).indexOf(termo) !== -1; });
+      if (fonte === 'Não lidas') { var lidas = guardado('paulus-ntc-lidas'); it = todas.filter(function (n) { return lidas.indexOf(n.url) === -1 && (!termo || semAcento(n.titulo + ' ' + n.resumo).indexOf(termo) !== -1); }); }
+      if (fonte === 'Meus assuntos') {
+        var meus = assuntos().split(',').map(function (x) { return semAcento(x).trim(); }).filter(Boolean);
+        it = todas.filter(function (n) { var t = semAcento(n.titulo + ' ' + n.resumo); return meus.some(function (p) { return t.indexOf(p) !== -1; }) && (!termo || t.indexOf(termo) !== -1); });
+        var campo = h('input', { type: 'text', class: 'ntc-busca', 'aria-label': 'Meus assuntos, separados por vírgula' });
+        campo.value = assuntos();
+        campo.addEventListener('change', function () { try { localStorage.setItem('paulus-ntc-assuntos', campo.value.slice(0, 300)); } catch (e) { /* sem espaço */ } pintarArea(fonteAtual); });
+        area.appendChild(campo);
+      }
+      visiveis = it;
+      if (!it.length) area.appendChild(h('div', { class: 'ntc-rod', text: fonte === 'Salvas' && !termo ? 'Nenhuma notícia salva neste aparelho.' : 'Nada encontrado.' }));
       var grade = h('div', { class: 'ntc-grade' });
       if (it[0]) grade.appendChild(cartao(it[0], 'capa'));
       it.slice(1, 7).forEach(function (n) { grade.appendChild(cartao(n, 'peq')); });
       area.appendChild(grade);
-      if (it.length > 7) {
-        var lista = h('div', { class: 'ntc-lista' }, [h('div', { class: 'ntc-h2', text: 'Mais notícias' })]);
-        it.slice(7).forEach(function (n) {
-          lista.appendChild(h('a', { class: 'ntc-li', href: n.url, target: '_blank', rel: 'noopener noreferrer' }, [h('span', { text: n.titulo }), h('small', { text: [n.fonte, n.hora].filter(Boolean).join(' · ') })]));
-        });
-        area.appendChild(lista);
-      }
+      mostrarMais(area, grade, it.slice(7), function (n) { return cartao(n, 'peq'); });
     }
     var nomes = []; todas.forEach(function (n) { if (n.fonte && nomes.indexOf(n.fonte) === -1) nomes.push(n.fonte); });
-    if (nomes.length > 1) raiz.appendChild(fichasFiltro(['Todas'].concat(nomes), function (v) { pintarArea(v === 'Todas' ? '' : v); }));
+    raiz.appendChild(campoBusca('Buscar nas notícias', function (v) { termo = v; pintarArea(fonteAtual); }));
+    raiz.appendChild(fichasFiltro(['Todas', 'Meus assuntos', 'Não lidas'].concat(nomes, 'Salvas'), function (v) { pintarArea(v === 'Todas' ? '' : v); }));
+    if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+      var ouvir = h('button', { type: 'button', class: 'ntc-atualizar', text: '▶ Ouvir manchetes' }), falando = false;
+      var parar = function () { falando = false; ouvir.textContent = '▶ Ouvir manchetes'; };
+      ouvir.addEventListener('click', function () {
+        window.speechSynthesis.cancel();
+        if (falando) { parar(); return; }
+        var lote = visiveis.slice(0, 8);
+        if (!lote.length) return;
+        falando = true; ouvir.textContent = '■ Parar';
+        lote.forEach(function (n, i) { var u = new window.SpeechSynthesisUtterance(n.titulo); u.lang = 'pt-BR'; if (i === lote.length - 1) u.onend = parar; window.speechSynthesis.speak(u); });
+      });
+      raiz.appendChild(ouvir);
+    }
     pintarArea('');
     raiz.appendChild(area);
     var atualizarN = h('button', { type: 'button', class: 'ntc-atualizar', text: '↻ Atualizar' });
@@ -872,6 +958,10 @@
       if (f.classificacao) box.appendChild(h('span', { class: 'flm-cl', text: f.classificacao === 'livre' ? 'L' : String(f.classificacao).replace(/\s*anos/, '') }));
       return box;
     }
+    function falta(hora, agora) {
+      var min = function (x) { var p = x.split(':'); return p[0] * 60 + Number(p[1]); }, d2 = min(hora) - min(agora);
+      return d2 <= 90 ? ' · em ' + d2 + ' min' : '';
+    }
     // Horários em etiquetas; a próxima sessão (hora de Boa Vista) fica destacada.
     function horarios(lista, versoes) {
       var agora = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Boa_Vista', hour: '2-digit', minute: '2-digit' });
@@ -880,7 +970,7 @@
         var m = /\d{1,2}[:h]\d{2}/.exec(s);
         var prox = !/amanh/i.test(d.diaSessoes || '') && !achou && !/esgotado/.test(s) && !!m && ('0' + m[0].replace('h', ':')).slice(-5) >= agora;
         if (prox) achou = true;
-        return h('span', { class: 'flm-hora' + (prox ? ' prox' : ''), title: prox ? 'Próxima sessão' : '', text: s + (versoes[i] ? ' ' + versoes[i] : '') });
+        return h('span', { class: 'flm-hora' + (prox ? ' prox' : ''), title: prox ? 'Próxima sessão' : '', text: s + (versoes[i] ? ' ' + versoes[i] : '') + (prox ? falta(m[0].replace('h', ':'), agora) : '') });
       }));
     }
     function cartao(f, cls) {
@@ -896,7 +986,15 @@
         window.open('https://www.youtube.com/results?search_query=' + encodeURIComponent(f.titulo + ' trailer oficial'), '_blank', 'noopener,noreferrer');
       };
       trailer.addEventListener('click', abrir); trailer.addEventListener('keydown', abrir);
-      t.appendChild(trailer);
+      var quero = function () { return guardado('paulus-flm-quero').indexOf(f.titulo) !== -1; };
+      t.appendChild(h('div', { class: 'ntc-acoes' }, [trailer,
+        acaoCartao(quero() ? '★ Quero ver' : '☆ Quero ver', function (s) { s.textContent = alternar('paulus-flm-quero', f.titulo) ? '★ Quero ver' : '☆ Quero ver'; }),
+        acaoCartao('Compartilhar', function () {
+          compartilhar([f.titulo + ' (' + (/amanh/i.test(d.diaSessoes || '') ? 'amanhã' : d.dia) + ')'].concat((f.cinemas || []).map(function (c) { return c.nome + ': ' + ((c.sessoes || []).join(', ') || 'ver horários no site'); }), f.url).join('\n'));
+        })
+      ]));
+      var px = !/amanh/i.test(d.diaSessoes || '') && proximaSessao(f);
+      if (px) t.lastChild.appendChild(acaoCartao('+ Agenda ' + px.hora, function () { agendarSessao(f, px.cine, px.hora); }));
       (f.cinemas || []).forEach(function (c) {
         var linha = c.sessoes && c.sessoes.length ? horarios(c.sessoes, c.versoes || []) : (c.semMaisHoje ? h('span', { text: 'sem mais sessões hoje' }) : null);
         t.appendChild(h('div', { class: 'flm-cine' }, [h('b', { text: c.nome }), linha]));
@@ -911,7 +1009,7 @@
     ]));
     var area = h('div', { class: 'ntc-area' });
     raiz.appendChild(atalhos([['Hoje', 'filmes em cartaz hoje'], ['Amanhã', 'filmes em cartaz amanhã']]));
-    var tipo = 'Tudo', cineAtual = '';
+    var tipo = 'Tudo', cineAtual = '', termo = '';
     function pintarArea(cine) {
       area.textContent = '';
       var base = (d.filmes || []).map(function (f) {
@@ -919,6 +1017,8 @@
         var cs = (f.cinemas || []).filter(function (c) { return c.nome === cine; });
         return cs.length ? Object.assign({}, f, { cinemas: cs }) : null;
       }).filter(Boolean);
+      if (termo) base = base.filter(function (f) { return semAcento(f.titulo + ' ' + f.generos).indexOf(termo) !== -1; });
+      if (tipo === 'Quero ver') { var q = guardado('paulus-flm-quero'); base = base.filter(function (f) { return q.indexOf(f.titulo) !== -1; }); }
       if (tipo === 'Infantil') base = base.filter(function (f) { return /anima|infantil/i.test(f.generos || '') || /^(l|livre)$/i.test(f.classificacao || ''); });
       if (tipo === 'Estreias') base = base.filter(function (f) { return f.estreia; });
       var rx = tipo === 'Dublado' ? /dub/i : tipo === 'Legendado' ? /leg/i : null;
@@ -942,8 +1042,9 @@
           return cs.length ? Object.assign({}, f, { cinemas: cs, preVenda: false }) : null;
         }).filter(Boolean).sort(function (a, b) { return primeira(a).localeCompare(primeira(b)); });
       }
-      if (tipo !== 'Tudo' && !base.length) area.appendChild(h('div', { class: 'ntc-rod', text: 'Nenhum filme com esse filtro.' }));
-      var emCartaz = base.filter(function (f) { return !f.preVenda; });
+      if ((tipo !== 'Tudo' || termo) && !base.length) area.appendChild(h('div', { class: 'ntc-rod', text: 'Nenhum filme com esse filtro.' }));
+      var fav = guardado('paulus-flm-quero'), emCartaz = base.filter(function (f) { return !f.preVenda; });
+      if (tipo !== 'A seguir') emCartaz.sort(function (a, b) { return (fav.indexOf(b.titulo) !== -1) - (fav.indexOf(a.titulo) !== -1); });
       var pre = base.filter(function (f) { return f.preVenda; });
       var grade = h('div', { class: 'ntc-grade' });
       if (emCartaz[0]) grade.appendChild(cartao(emCartaz[0], 'capa'));
@@ -956,23 +1057,17 @@
           : info.status === 'sem_filtro' ? 'Nenhum filme deste cinema atende ao filtro.' : 'Sem sessões publicadas neste site agora.';
         area.appendChild(h('div', { class: 'ntc-rod' }, [porque + ' ', info.url ? h('a', { href: info.url, target: '_blank', rel: 'noopener noreferrer', text: 'Abrir o site do cinema' }) : null]));
       }
-      var resto = emCartaz.slice(9).concat(pre);
-      if (resto.length) {
-        var lista = h('div', { class: 'ntc-lista' }, [h('div', { class: 'ntc-h2', text: pre.length && !emCartaz.slice(9).length ? 'Em pré-venda' : 'Mais filmes' })]);
-        resto.forEach(function (f) {
-          lista.appendChild(h('a', { class: 'ntc-li', href: f.url, target: '_blank', rel: 'noopener noreferrer' }, [h('span', { text: f.titulo }), h('small', { text: [f.preVenda ? 'pré-venda' : '', f.classificacao, f.generos, (f.cinemas || []).map(function (c) { return c.nome; }).join(', ')].filter(Boolean).join(' · ') })]));
-        });
-        area.appendChild(lista);
-      }
+      mostrarMais(area, grade, emCartaz.slice(9).concat(pre), function (f) { return cartao(f, 'peq'); });
     }
     // Uma aba geral e uma por cinema, mesmo o que não trouxe filme agora.
     var nomesCine = (d.cinemas || []).map(function (c) { return c.nome; });
     if (nomesCine.length > 1) raiz.appendChild(fichasFiltro(['Todos'].concat(nomesCine), function (v) { cineAtual = v === 'Todos' ? '' : v; pintarArea(cineAtual); }));
-    raiz.appendChild(fichasFiltro(['Tudo', 'A seguir', 'Dublado', 'Legendado', 'Infantil', 'Estreias'].filter(function (n) {
+    raiz.appendChild(fichasFiltro(['Tudo', 'A seguir', 'Dublado', 'Legendado', 'Infantil', 'Estreias', 'Quero ver'].filter(function (n) {
       if (n === 'A seguir') return !/amanh/i.test(d.diaSessoes || '');
       var rv = n === 'Dublado' ? /dub/i : n === 'Legendado' ? /leg/i : null;
       return !rv || (d.filmes || []).some(function (f) { return (f.cinemas || []).some(function (c) { return (c.versoes || []).some(function (x) { return rv.test(x); }); }); });
     }), function (v) { tipo = v; pintarArea(cineAtual); }));
+    raiz.appendChild(campoBusca('Buscar filme ou gênero', function (v) { termo = v; pintarArea(cineAtual); }));
     pintarArea('');
     raiz.appendChild(area);
     var cines = (d.cinemas || []).filter(function (c) { return c.url; }).map(function (c) { return h('a', { href: c.url, target: '_blank', rel: 'noopener noreferrer', text: c.nome }); });

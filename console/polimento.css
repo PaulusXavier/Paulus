@@ -272,3 +272,9 @@ body:not(.zz):not(.zy) #log>.m{flex:none}
 .flm-hora{border:1px solid currentColor;border-radius:4px;padding:1px 6px;font-variant-numeric:tabular-nums}
 .flm-hora.prox{font-weight:700;border-width:2px}
 .flm-trailer{align-self:flex-start;cursor:pointer;margin-top:4px;display:inline-block}
+
+.ntc-busca{width:100%;box-sizing:border-box;margin:0 0 8px;padding:9px 13px;border-radius:999px;border:1px solid var(--bd,#37e6ff44);background:transparent;color:inherit;font:inherit;font-size:.85rem}
+.ntc-acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.ntc-acao{cursor:pointer}
+.ntc-card.lida .ntc-tit{opacity:.62}
+.ntc-cob{border:1px solid var(--bd,#37e6ff44);border-radius:999px;padding:1px 7px}
