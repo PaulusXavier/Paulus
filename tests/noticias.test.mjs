@@ -42,11 +42,11 @@ test('uma fonte fora do ar não derruba as outras', async () => {
     return { ok: false, status: 503, text: async () => '' };
   }, AGORA);
   assert.deepEqual(d.fontes, ['g1']);
-  assert.equal(d.falhas, 5);
+  assert.equal(d.falhas, 7);
   const txt = ntcResposta(d);
   assert.match(txt, /> \*\*1\. \[Manchete A\]\(https:\/\/exemplo\.org\/a\)\*\*\n> g1 · hoje 13:00/);
   assert.match(txt, /Quinta-feira, 17 de dezembro/);
-  assert.match(txt, /5 fontes não responderam/);
+  assert.match(txt, /7 fontes não responderam/);
 });
 
 test('sem nenhuma fonte, avisa sem inventar', async () => {
