@@ -1,5 +1,10 @@
 // Manchetes por RSS (sem IA, sem chave). Só endereços fixos: nada do usuário vira URL.
 // Lê todas as fontes ao mesmo tempo, junta, tira repetidas e intercala (a 1ª fonte da lista vem primeiro).
+// Publicam menos que os portais, por isso têm prazo maior (4º campo, em horas). Se o feed falhar, usa o Google Notícias.
+const PSICOLOGIA = [
+  ['CFP', 'https://site.cfp.org.br/feed/', 'https://news.google.com/rss/search?q=site:site.cfp.org.br+when:7d&hl=pt-BR&gl=BR&ceid=BR:pt-419', 168],
+  ['APA (em inglês)', 'https://www.apa.org/news/apa/rss.xml', 'https://news.google.com/rss/search?q=site:apa.org/news+when:14d&hl=en-US&gl=US&ceid=US:en', 336]
+];
 const FONTES = {
   brasil: [
     ['g1', 'https://g1.globo.com/rss/g1/'],
@@ -8,7 +13,9 @@ const FONTES = {
     // Portais dos ministérios (gov.br). Cada um tenta o RSS da coleção de notícias e, se não vier feed, lê a lista de notícias da página.
     ['MDS', 'https://www.gov.br/mds/pt-br/noticias-e-conteudos/Noticias/RSS', 'https://www.gov.br/mds/pt-br/noticias-e-conteudos/Noticias'],
     ['Ministério da Saúde', 'https://www.gov.br/saude/pt-br/assuntos/noticias/RSS', 'https://www.gov.br/saude/pt-br/assuntos/noticias'],
-    ['MEC', 'https://www.gov.br/mec/pt-br/assuntos/noticias/RSS', 'https://www.gov.br/mec/pt-br/assuntos/noticias']
+    ['MEC', 'https://www.gov.br/mec/pt-br/assuntos/noticias/RSS', 'https://www.gov.br/mec/pt-br/assuntos/noticias'],
+    // Psicologia (CFP e APA), definidas acima.
+    ...PSICOLOGIA
   ],
   roraima: [
     ['g1 Roraima', 'https://g1.globo.com/rss/g1/rr/roraima/'],
@@ -17,10 +24,10 @@ const FONTES = {
   ]
 };
 // Temas: buscas fixas no Google Notícias. O nome do tema só escolhe uma linha desta lista; nada digitado vira URL.
-const TEMAS = { politica: 'política', economia: 'economia', esportes: 'esportes', saude: 'saúde', educacao: 'educação', tecnologia: 'tecnologia', mundo: 'internacional', seguranca: '"segurança pública" OR polícia', 'assistencia social': '"assistência social"' };
+const TEMAS = { politica: 'política', economia: 'economia', esportes: 'esportes', saude: 'saúde', educacao: 'educação', tecnologia: 'tecnologia', mundo: 'internacional', seguranca: '"segurança pública" OR polícia', 'assistencia social': '"assistência social"', psicologia: '(psicologia OR "saúde mental")' };
 // Temas do g1 também leem o feed direto (vem com foto e resumo). Em Roraima ficam só as buscas, porque esses feeds são nacionais.
 const SECAO_G1 = { politica: 'politica', economia: 'economia', tecnologia: 'tecnologia', mundo: 'mundo', saude: 'saude', educacao: 'educacao' };
-const fontesDoTema = (tema, regiao) => (regiao !== 'roraima' && Object.hasOwn(SECAO_G1, tema) ? [['g1', 'https://g1.globo.com/rss/g1/' + SECAO_G1[tema] + '/']] : []).concat([['Google Notícias', 'https://news.google.com/rss/search?q=' + encodeURIComponent((regiao === 'roraima' ? 'Roraima ' : '') + TEMAS[tema]) + '+when:2d&hl=pt-BR&gl=BR&ceid=BR:pt-419']]);
+const fontesDoTema = (tema, regiao) => (tema === 'psicologia' && regiao !== 'roraima' ? PSICOLOGIA : []).concat(regiao !== 'roraima' && Object.hasOwn(SECAO_G1, tema) ? [['g1', 'https://g1.globo.com/rss/g1/' + SECAO_G1[tema] + '/']] : []).concat([['Google Notícias', 'https://news.google.com/rss/search?q=' + encodeURIComponent((regiao === 'roraima' ? 'Roraima ' : '') + TEMAS[tema]) + '+when:2d&hl=pt-BR&gl=BR&ceid=BR:pt-419']]);
 const MAX_ITENS = { brasil: 18, roraima: 14 };
 const IDADE_MAX_H = 48;
 
@@ -99,10 +106,10 @@ function parecidos(a, b) {
   return comuns / Math.min(A.size, B.size) >= 0.7 && comuns >= 3;
 }
 
-// Junta as listas de cada fonte: tira velhas (mais de 48 h), repetidas e intercala uma de cada fonte por vez.
+// Junta as listas de cada fonte: tira velhas (mais de 48 h, salvo fonte com prazo próprio), repetidas e intercala uma de cada fonte por vez.
 export function juntarFontes(listas, maximo = 10, agora = new Date()) {
-  const limite = agora.getTime() - IDADE_MAX_H * 3600e3;
   const filas = listas.map((l) => {
+    const limite = agora.getTime() - (l.idadeH || IDADE_MAX_H) * 3600e3;
     const recentes = l.itens.filter((n) => !n.ts || n.ts >= limite);
     return { nome: l.nome, itens: recentes.length ? recentes : [] };
   });
@@ -151,7 +158,7 @@ export function lerListaGov(html, base, maximo = 8, agora = new Date()) {
   return itens;
 }
 
-async function lerFonte([nome, url, pagina], buscar, agora) {
+async function lerFonte([nome, url, pagina, idadeH], buscar, agora) {
   const tentativas = [url].concat(pagina ? [pagina] : []);
   let ultimo = null;
   for (const alvo of tentativas) {
@@ -164,7 +171,7 @@ async function lerFonte([nome, url, pagina], buscar, agora) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const texto = String(await r.text()).slice(0, 1500000);
       const itens = /<(item|entry)[\s>]/.test(texto) ? lerFeed(texto, 12, agora) : (pagina ? lerListaGov(texto, alvo, 8, agora) : []);
-      if (itens.length) return { nome, itens };
+      if (itens.length) return { nome, itens, idadeH };
       throw new Error('sem notícias');
     } catch (e) { ultimo = e; }
   }
