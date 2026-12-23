@@ -6,7 +6,7 @@ import { MAX_TEXTO_TRECHO, vigenciaTexto } from '../shared/busca.mjs';
 import { formaDaResposta } from './raciocinar.mjs';
 import { compactarHistorico, estadoComoTexto, MENSAGENS_RECENTES } from '../shared/conversa.mjs';
 import { trazDadoLocal } from '../shared/escopo.mjs';
-import { pedidoDeDesenho, pedidoDeMatematica } from '../shared/pedido.mjs';
+import { pedidoDeDesenho, pedidoDeMatematica, temAssuntoProprio } from '../shared/pedido.mjs';
 import { arsenalDaQuestao } from './matematica.mjs';
 
 // Últimas mensagens que vão inteiras para o modelo. O que veio antes entra como resumo das perguntas (<conversa_anterior>).
@@ -457,12 +457,15 @@ export function normasComoTexto(achados) {
 // Histórico vira mensagens de verdade (usuário/assistente). Mensagens do usuário com dado pessoal
 // são descartadas; o texto é cortado e limpo de marcações. O modelo exige alternância de papéis.
 export const MAX_ULTIMA_RESPOSTA_AJUSTE = 3000;
+export const MAX_RESPOSTA_OUTRO_ASSUNTO = 240;
+const RECENTES_ASSUNTO_NOVO = 4;
 
 // opcoes.maxUltimaResposta: teto da ÚLTIMA resposta do assistente (padrão: o mesmo das outras). Em pedido de ajuste
 // ("mais curto") a IA precisa do texto anterior inteiro, senão reescreve só o começo.
 export function historicoComoMensagens(historico, opcoes = {}) {
   if (!Array.isArray(historico)) return [];
-  const recorte = compactarHistorico(historico, { recentes: MAX_HISTORICO }).recentes;
+  // opcoes.assuntoNovo: a pergunta se sustenta sozinha; vão só as duas últimas trocas, com as respostas bem curtas, para a IA não repetir o que já disse.
+  const recorte = compactarHistorico(historico, { recentes: opcoes.assuntoNovo ? RECENTES_ASSUNTO_NOVO : MAX_HISTORICO }).recentes;
   let ultimaResposta = -1;
   recorte.forEach(function (h, i) { const q = h && h.papel; if (q === 'argo' || q === 'paulus' || q === 'assistente') ultimaResposta = i; });
   const maxUltima = Math.min(Math.max(Number(opcoes.maxUltimaResposta) || MAX_MSG_HISTORICO, MAX_MSG_HISTORICO), MAX_ULTIMA_RESPOSTA_AJUSTE);
@@ -472,7 +475,8 @@ export function historicoComoMensagens(historico, opcoes = {}) {
     const papel = quem === 'usuario' ? 'user' : (quem === 'argo' || quem === 'paulus' || quem === 'assistente') ? 'assistant' : null;
     // Só a ÚLTIMA resposta vai grande (é a que a pessoa pode estar ajustando). As anteriores vão curtas: resposta velha comprida no histórico faz o modelo
     // se ancorar nela e repeti-la quando a pergunta nova é outra.
-    const limite = i === ultimaResposta ? maxUltima : (papel === 'assistant' ? MAX_RESPOSTA_ANTIGA : MAX_MSG_HISTORICO);
+    let limite = i === ultimaResposta ? maxUltima : (papel === 'assistant' ? MAX_RESPOSTA_ANTIGA : MAX_MSG_HISTORICO);
+    if (opcoes.assuntoNovo && papel === 'assistant') limite = MAX_RESPOSTA_OUTRO_ASSUNTO;
     const texto = limparMarcacao(String((h && h.texto) || '')).slice(0, limite);
     if (!papel || !texto) return;
     if (papel === 'user' && temDadoPessoal(texto)) return;
@@ -592,7 +596,8 @@ export function montarMensagens({ documento = '', imagem = '', app, pagina, hist
     '<pergunta>\n' + pergunta + '\n</pergunta>';
   return [
     { role: 'system', content: montarSistema(app, pagina, suicidio, habilidades, { comUnidades: temFichas || !!pan || !!base, modo: modo, partes: partes, comGeo: !dieta || dieta.geo, comPdf: !dieta || dieta.pdf, comOutrosApps: !dieta || dieta.apps, comCenso: !dieta || trazDadoLocal(achados), enxuto: !!(dieta && dieta.enxuto) }) + (comCalculo ? '\n\n' + BLOCO_CALCULO : '') + (!suicidio && pedidoDeDesenho(pergunta) ? '\n\n' + BLOCO_DESENHO : '') + (textoResolucao ? '\n\n' + BLOCO_RESOLUCAO : (!suicidio && (pedidoDeMatematica(pergunta) || pedidoDeMatematica(imagem)) ? '\n\n' + blocoDeMatematica(pergunta, imagem) : '')) + (textoRaciocinio ? '\n\n' + BLOCO_RACIOCINIO + (tipoAnalise ? '\nFORMA DESTA RESPOSTA (' + tipoAnalise + '): ' + formaDaResposta(tipoAnalise) : '') : '') + (textoVoce ? '\n\n' + BLOCO_VOCE : '') + (listaAcoes && !sobreAUltima ? '\n\n' + BLOCO_ACOES : '') + (preferenciasComoTexto(preferencias) ? '\n\n' + preferenciasComoTexto(preferencias) : '') + (semPerguntar && !suicidio ? '\n\n' + BLOCO_SEM_PERGUNTAR : '') + (idiomaExtra ? '\n' + idiomaExtra : '') },
-    ...historicoComoMensagens(historico, (sobreAUltima || (modo === 'contestacao' && !suicidio)) ? { maxUltimaResposta: MAX_ULTIMA_RESPOSTA_AJUSTE } : {}),
+    ...historicoComoMensagens(historico, (sobreAUltima || (modo === 'contestacao' && !suicidio)) ? { maxUltimaResposta: MAX_ULTIMA_RESPOSTA_AJUSTE }
+      : (modo === 'normal' && !suicidio && temAssuntoProprio(pergunta) ? { assuntoNovo: true } : {})),
     { role: 'user', content: usuario }
   ];
 }
