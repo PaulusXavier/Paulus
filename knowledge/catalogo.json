@@ -185,7 +185,7 @@
     "tipo": "norma",
     "revisao": "pendente",
     "trechos": 29,
-    "caracteres": 15712
+    "caracteres": 15857
   },
   {
     "doc": "cadunico-mds",
@@ -737,7 +737,7 @@
     "tipo": "norma",
     "revisao": "pendente",
     "trechos": 14,
-    "caracteres": 7557
+    "caracteres": 7658
   },
   {
     "doc": "ingles-guia-apoio",
@@ -989,7 +989,7 @@
     "tipo": "apoio",
     "revisao": "pendente",
     "trechos": 6,
-    "caracteres": 2601
+    "caracteres": 2828
   },
   {
     "doc": "pbf-portaria-897-2023-gestao-beneficios",
@@ -1050,6 +1050,28 @@
     "revisao": "pendente",
     "trechos": 3,
     "caracteres": 1593
+  },
+  {
+    "doc": "portaria-mds-1148-2026",
+    "titulo": "Portaria MDS nº 1.148/2026 (Protocolo Brasil Sem Fome)",
+    "norma": "Portaria MDS nº 1.148, de 23 de janeiro de 2026",
+    "ano": 2026,
+    "tipo": "apoio",
+    "url": "https://www.gov.br/mds/pt-br/acesso-a-informacao/legislacao/portaria/portaria-mds-no-1-148-de-23-de-janeiro-de-2026",
+    "revisao": "pendente",
+    "trechos": 2,
+    "caracteres": 923
+  },
+  {
+    "doc": "portaria-mds-1221-2026",
+    "titulo": "Portaria MDS nº 1.221/2026 (calendário extraordinário do Bolsa Família)",
+    "norma": "Portaria MDS nº 1.221, de 16 de outubro de 2026",
+    "ano": 2026,
+    "tipo": "apoio",
+    "url": "https://www.gov.br/mds/pt-br/acoes-e-programas/bolsa-familia/informes/2026/informe_bolsa_familia_n_133.pdf",
+    "revisao": "pendente",
+    "trechos": 2,
+    "caracteres": 973
   },
   {
     "doc": "portugues-guia-apoio",
