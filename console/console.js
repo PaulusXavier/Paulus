@@ -824,7 +824,7 @@
       h('div', { class: 'ntc-sub', text: [d.dia, d.atualizado ? 'atualizado às ' + d.atualizado : ''].filter(Boolean).join(' · ') })
     ]));
     var fim = d.regiao === 'roraima' ? ' em Roraima' : '';
-    raiz.appendChild(atalhos([['Gerais', ''], ['Política', ' de política'], ['Economia', ' de economia'], ['Saúde', ' de saúde'], ['Educação', ' de educação'], ['Segurança', ' de segurança'], ['Assistência social', ' de assistência social']].map(function (t) { return [t[0], 'notícias' + t[1] + fim]; })));
+    raiz.appendChild(atalhos([['Gerais', ''], ['Psicologia', ' de psicologia'], ['Política', ' de política'], ['Economia', ' de economia'], ['Saúde', ' de saúde'], ['Educação', ' de educação'], ['Segurança', ' de segurança'], ['Assistência social', ' de assistência social']].map(function (t) { return [t[0], 'notícias' + t[1] + fim]; })));
     var todas = d.itens || [];
     var area = h('div', { class: 'ntc-area' });
     function pintarArea(fonte) {
@@ -929,6 +929,19 @@
           .filter(function (c) { return c.sessoes.length; });
         return cs.length ? Object.assign({}, f, { cinemas: cs }) : null;
       }).filter(Boolean);
+      // "A seguir": só sessões que ainda não começaram (hora de Boa Vista) e com lugar, da mais próxima para a mais tarde.
+      if (tipo === 'A seguir') {
+        var jaSao = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Boa_Vista', hour: '2-digit', minute: '2-digit' });
+        var hm = function (s) { var m = /(\d{1,2})[:h](\d{2})/.exec(s); return m && !/esgotado/.test(s) ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; };
+        var primeira = function (f) { return f.cinemas.reduce(function (min, c) { return c.sessoes.reduce(function (a, s) { return hm(s) < a ? hm(s) : a; }, min); }, '99'); };
+        base = base.map(function (f) {
+          var cs = (f.cinemas || []).map(function (c) {
+            var v = c.versoes || [], ok = function (s) { return hm(s) >= jaSao; };
+            return Object.assign({}, c, { sessoes: (c.sessoes || []).filter(ok), versoes: v.filter(function (_, i) { return ok((c.sessoes || [])[i] || ''); }) });
+          }).filter(function (c) { return c.sessoes.length; });
+          return cs.length ? Object.assign({}, f, { cinemas: cs, preVenda: false }) : null;
+        }).filter(Boolean).sort(function (a, b) { return primeira(a).localeCompare(primeira(b)); });
+      }
       if (tipo !== 'Tudo' && !base.length) area.appendChild(h('div', { class: 'ntc-rod', text: 'Nenhum filme com esse filtro.' }));
       var emCartaz = base.filter(function (f) { return !f.preVenda; });
       var pre = base.filter(function (f) { return f.preVenda; });
@@ -955,7 +968,8 @@
     // Uma aba geral e uma por cinema, mesmo o que não trouxe filme agora.
     var nomesCine = (d.cinemas || []).map(function (c) { return c.nome; });
     if (nomesCine.length > 1) raiz.appendChild(fichasFiltro(['Todos'].concat(nomesCine), function (v) { cineAtual = v === 'Todos' ? '' : v; pintarArea(cineAtual); }));
-    raiz.appendChild(fichasFiltro(['Tudo', 'Dublado', 'Legendado', 'Infantil', 'Estreias'].filter(function (n) {
+    raiz.appendChild(fichasFiltro(['Tudo', 'A seguir', 'Dublado', 'Legendado', 'Infantil', 'Estreias'].filter(function (n) {
+      if (n === 'A seguir') return !/amanh/i.test(d.diaSessoes || '');
       var rv = n === 'Dublado' ? /dub/i : n === 'Legendado' ? /leg/i : null;
       return !rv || (d.filmes || []).some(function (f) { return (f.cinemas || []).some(function (c) { return (c.versoes || []).some(function (x) { return rv.test(x); }); }); });
     }), function (v) { tipo = v; pintarArea(cineAtual); }));
@@ -2139,6 +2153,8 @@
       { id: 'site-udesc', n: 0, t: 'UDESC', r: ['udesc', 'universidade do estado de santa catarina', 'universidade estadual de santa catarina'], u: 'https://udesc.br/' },
       { id: 'site-uergs', n: 0, t: 'UERGS', r: ['uergs', 'universidade estadual do rio grande do sul'], u: 'https://uergs.edu.br/' },
       { id: 'site-cfp', n: 0, t: 'Conselho Federal de Psicologia', r: ['cfp', 'conselho federal de psicologia'], u: 'https://site.cfp.org.br/' },
+      { id: 'site-satepsi', n: 0, t: 'SATEPSI', r: ['satepsi'], u: 'https://satepsi.cfp.org.br/' },
+      { id: 'site-crepop', n: 0, t: 'CREPOP', r: ['crepop'], u: 'https://crepop.cfp.org.br/' },
       { id: 'site-scielo', n: 0, t: 'SciELO', r: ['scielo', 'sci elo'], u: 'https://www.scielo.br/', q: 'https://search.scielo.org/?q=' },
       { id: 'site-pubmed', n: 0, t: 'PubMed', r: ['pubmed', 'pub med'], u: 'https://pubmed.ncbi.nlm.nih.gov/', q: 'https://pubmed.ncbi.nlm.nih.gov/?term=' },
       { id: 'site-capes', n: 0, t: 'Periódicos CAPES', r: ['periodicos capes', 'portal de periodicos', 'capes periodicos'], u: 'https://www.periodicos.capes.gov.br/' },
