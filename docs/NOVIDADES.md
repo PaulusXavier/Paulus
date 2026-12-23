@@ -2,6 +2,15 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## Conversa sem respostas antigas fora de hora (v0.112.0)
+
+- Pergunta nova não herda a unidade da anterior ("qual o telefone do HGR?" depois de falar de um CRAS).
+- Resposta guardada no aparelho só volta para a mesma pergunta.
+- Explicações e contas feitas no aparelho passam a separar os assuntos: a continuação ("e a renda?") segue o último.
+- Sem IA, trecho com palavra solta em comum não é mais mostrado; "quais os prazos?" sem assunto pergunta de quê.
+- Entende abreviações de chat (vc, pq, qdo, dnv) e "me fale sobre ...".
+- Com IA, pergunta de assunto novo leva só um resumo curto das respostas anteriores. Precisa publicar o Worker (`npx wrangler deploy`).
+
 ## Livros: leitor de EPUB, PDF e TXT (no aparelho)
 
 - Botão **Livros** no console (ou digite "livros", "leitor de epub", "estante"). Estante com capas, "continuar lendo", coleções, busca e ordenação.
