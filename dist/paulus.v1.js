@@ -3325,6 +3325,33 @@ function buscarFontes(indice, consulta, opcoes = {}) {
 
 
 
+// ------------------------------------------------------------------ escrita de chat
+
+// Abreviações de quem digita rápido no celular. Só para ENTENDER o pedido: o texto da pessoa não é alterado na tela.
+const ABREVIACOES = { vc: 'voce', vcs: 'voces', pq: 'por que', q: 'que', qdo: 'quando', qnd: 'quando', qto: 'quanto', qtos: 'quantos', qtas: 'quantas',
+  tb: 'tambem', tbm: 'tambem', msm: 'mesmo', dnv: 'de novo', hj: 'hoje', qual_e: 'qual e', kd: 'onde esta', cade: 'onde esta', pra: 'para', pro: 'para o', oq: 'o que', td: 'tudo', mto: 'muito', mt: 'muito', agr: 'agora', blz: 'beleza' };
+
+function expandirAbreviacoes(texto) {
+  return String(texto == null ? '' : texto).replace(/(^|[\s,;(])(vcs|vc|pq|qdo|qnd|qtos|qtas|qto|tbm|tb|msm|dnv|hj|kd|cad[eê]|oq|mto|agr|q)(?=$|[\s,;.?!)])/gi, function (tudo, antes, p) {
+    const chave = p.toLowerCase().replace('ê', 'e');
+    return antes + (ABREVIACOES[chave] || p);
+  });
+}
+
+// Tira o que é só jeito de pedir ("por favor", "me fale...", "...? Explique."), que não diz o assunto.
+function semRodeios(texto) {
+  const t = String(texto == null ? '' : texto).trim()
+    .replace(/^(?:por favor|por gentileza)[,\s]+/i, '')
+    .replace(/^me\s+(?=(?:fale|fala|explique|explica|conte|conta|diga|diz)(?![\p{L}\p{N}]))/iu, '')
+    .replace(/([?.!])\s*(?:me\s+)?(?:explique|explica|por favor)\s*[.!]?$/i, '$1');
+  return t || String(texto == null ? '' : texto).trim();
+}
+
+// Marca de resposta dada no aparelho que não vai ao histórico ("[...]"): separa os assuntos sem guardar o conteúdo.
+function ehMarcaDeHistorico(texto) {
+  return /^\[[^\]]*\]$/.test(String(texto || '').trim());
+}
+
 // ------------------------------------------------------------------ saudação
 
 const PALAVRAS_SAUDACAO = new Set(('oi ola oie opa salve eai e ai bom boa dia tarde noite tudo bem beleza blz certo ok okay entendi entendido ' +
@@ -3352,7 +3379,7 @@ const FRASE_AJUSTE = /^(?:(?:bem |um pouco |muito )?(?:mais|menos) (?:curto|curt
 
 // A mensagem, sozinha, tem cara de pedido de ajuste?
 function pareceAjuste(texto) {
-  const n = normalizar(texto);
+  const n = normalizar(expandirAbreviacoes(texto));
   if (!n || n.split(' ').length > 12) return false;
   return FRASE_AJUSTE.test(n) || VERBO_AJUSTE.test(n);
 }
@@ -3382,7 +3409,7 @@ const RE_PORQUE = /^(?:(?:e )?por ?que(?: isso| disso| sim| nao| assim)?|por que
 // Devolve 'continuar' | 'contestacao' | 'porque' | '' . Ordem: "por quê?" e "continue" são exatos; contestação aceita relato curto.
 function pedidoSobreResposta(texto, historico) {
   if (!temRespostaAnterior(historico)) return '';
-  const n = normalizar(texto);
+  const n = normalizar(expandirAbreviacoes(texto));
   if (!n) return '';
   const palavras = n.split(' ').length;
   if (palavras <= 8) {
@@ -3421,7 +3448,7 @@ const COMECA_FRAGMENTO = /^(?:para|pra|com|sem|no|na|nos|nas|em|de|do|da|dos|das
 // Pergunta curta que cita um termo próprio do SUAS (CRAS, BPC, PAIF...) se sustenta sozinha: "como funciona o BPC?"
 // não é seguimento, mesmo curta. Já "e o horário?" e "e para adolescente?" dependem da conversa.
 function ehSeguimento(texto) {
-  const n = normalizar(texto);
+  const n = normalizar(expandirAbreviacoes(texto));
   if (!n) return false;
   const palavras = n.split(' ');
   if (palavras.some(function (p) { return SIGLAS[p]; })) {
@@ -3441,6 +3468,22 @@ function ehSeguimento(texto) {
   return false;
 }
 
+// A mensagem traz assunto próprio, sem apontar para trás? Então respostas antigas não devem pesar nela.
+function temAssuntoProprio(texto) {
+  if (ehSeguimento(texto) || pareceAjuste(texto)) return false;
+  const palavras = normalizar(expandirAbreviacoes(texto)).split(' ').filter(Boolean);
+  if (palavras.some(function (p) { return ANAFORA.has(p); })) return false;
+  return palavras.filter(function (p) { return p.length > 2 && !SEM_ASSUNTO.has(p) && !FORA_DO_ASSUNTO.has(p); }).length >= 2;
+}
+
+// Só o atributo, sem dizer de quê ("quais os prazos?", "qual o telefone?").
+function soAtributo(texto) {
+  const palavras = normalizar(expandirAbreviacoes(texto)).split(' ').filter(Boolean);
+  if (!palavras.length || palavras.length > 6) return false;
+  return palavras.every(function (p) { return SEM_ASSUNTO.has(p); }) && palavras.some(function (p) { return ATRIBUTOS.has(p); });
+}
+const ATRIBUTOS = new Set('horario horarios telefone telefones fone contato endereco enderecos prazo prazos valor valores custo preco documento documentos requisito requisitos criterio criterios'.split(' '));
+
 // Busca SEM IA: troca "ele", "isso", "o primeiro" pelo assunto da última pergunta completa ("e a renda?" depois de "o que é o BPC" -> "a renda bpc").
 // Juntar as perguntas inteiras fazia a busca repetir o trecho da primeira. Devolve '' quando não há o que reescrever.
 const FORA_DO_ASSUNTO = new Set('diferenca entre significa serve conceito definicao voce sabe quero queria saber'.split(' '));
@@ -3451,6 +3494,7 @@ function consultaReescrita(pergunta, historico) {
   let assunto = [];
   for (let i = lista.length - 1; i >= 0; i--) {
     const h = lista[i];
+    if (h && h.papel === 'usuario' && ehMarcaDeHistorico(h.texto)) break;
     if (!h || h.papel !== 'usuario' || !h.texto || ehSaudacao(h.texto) || ehSeguimento(h.texto)) continue;
     assunto = normalizar(h.texto).split(' ').filter(function (p) { return p && !SEM_ASSUNTO.has(p) && !FORA_DO_ASSUNTO.has(p); });
     break;
@@ -3474,6 +3518,7 @@ function consultaDoPedido(pergunta, historico, modo) {
   for (let i = lista.length - 1; i >= 0 && partes.length < 3; i--) {
     const h = lista[i];
     if (!h || h.papel !== 'usuario' || !h.texto) continue;
+    if (ehMarcaDeHistorico(h.texto)) break;
     const texto = String(h.texto).slice(0, 300);
     if (ehSaudacao(texto) || pareceAjuste(texto) || pedidoSobreResposta(texto, RESPOSTA_FALSA)) continue;
     partes.unshift(texto);
@@ -4684,7 +4729,7 @@ function compactarHistorico(historico, opcoes = {}) {
     if (h.papel !== 'usuario') continue;
     const t = limpoConv(h.texto, MAX_ANTIGA);
     // Dado pessoal nunca entra; cumprimento e frase minúscula não dizem nada sobre o assunto.
-    if (t.length < 6 || temDadoPessoal(t) || ehSaudacao(t) || pedidoSobreResposta(t, RESPOSTA_FALSA_CONV)) continue;
+    if (t.length < 6 || ehMarcaDeHistorico(t) || temDadoPessoal(t) || ehSaudacao(t) || pedidoSobreResposta(t, RESPOSTA_FALSA_CONV)) continue;
     antigas.push(t);
   }
   const ultimas = antigas.slice(-MAX_PERGUNTAS_ANTIGAS);
@@ -12429,6 +12474,200 @@ function respostaDeMatematicaLocal(texto) {
     itens: [], resolvida: false, parcial: false, topicos: topicos,
     avisos: ['Roteiro de fórmulas, sem a IA. Não é a resolução da questão: confira cada passo com o enunciado.']
   };
+}
+
+// ---- shared/matematica-exata.mjs ----
+// Matemática exata (frações com BigInt): contas grandes, polinômios, sistemas lineares, estatística de listas e dízimas. Gatilhos estritos; na dúvida devolve null.
+const mexAbs = (a) => (a < 0n ? -a : a);
+const mexMdc = (a, b) => { while (b) [a, b] = [b, a % b]; return mexAbs(a); };
+const mexQ = (n, d = 1n) => { if (!d) throw new Error('divisão por zero'); const g = mexMdc(n, d) * (d < 0n ? -1n : 1n); return [n / g, d / g]; };
+const mexSoma = (a, b) => mexQ(a[0] * b[1] + b[0] * a[1], a[1] * b[1]);
+const mexVezes = (a, b) => mexQ(a[0] * b[0], a[1] * b[1]);
+const mexDiv = (a, b) => mexQ(a[0] * b[1], a[1] * b[0]);
+const mexNeg = (a) => [-a[0], a[1]];
+const mexNum = (s) => { const [i, f = ''] = s.replace(',', '.').split('.'); return mexQ(BigInt(i + f), 10n ** BigInt(f.length)); };
+const mexTxt = (q) => (q[1] === 1n ? String(q[0]) : q[0] + '/' + q[1]);
+const mexAprox = (q) => (q[1] === 1n ? '' : ' (≈ ' + (Number(q[0]) / Number(q[1])).toLocaleString('pt-BR', { maximumFractionDigits: 6 }) + ')');
+
+// Polinômio em x: vetor de coeficientes, do grau 0 para cima.
+const mexApara = (p) => { while (p.length > 1 && !p[p.length - 1][0]) p.pop(); return p; };
+const mexPSoma = (a, b) => mexApara(Array.from({ length: Math.max(a.length, b.length) }, (_, i) => mexSoma(a[i] || [0n, 1n], b[i] || [0n, 1n])));
+function mexPVezes(a, b) {
+  if (a.length + b.length > 60 || String(a[0][0]).length + String(b[0][0]).length > 6000) throw new Error('grande demais');
+  const r = Array.from({ length: a.length + b.length - 1 }, () => [0n, 1n]);
+  a.forEach((x, i) => b.forEach((y, j) => { r[i + j] = mexSoma(r[i + j], mexVezes(x, y)); }));
+  return mexApara(r);
+}
+function mexPDivide(a, b) {
+  const resto = a.slice(), q = [[0n, 1n]];
+  for (let i = a.length - b.length; i >= 0; i--) {
+    const c = mexDiv(resto[i + b.length - 1], b[b.length - 1]);
+    q[i] = c;
+    b.forEach((y, j) => { resto[i + j] = mexSoma(resto[i + j], mexNeg(mexVezes(c, y))); });
+  }
+  return { q: mexApara(q), exata: resto.every((c) => !c[0]) };
+}
+function mexLer(str) {
+  const s = str.replace(/\s+/g, '').replace(/[×·]/g, '*').replace(/÷/g, '/').replace(/²/g, '^2').replace(/³/g, '^3').replace(/−/g, '-');
+  const t = s.match(/\d+(?:[.,]\d+)?|[x()+\-*/^!]/g) || [];
+  if (!s || t.join('') !== s) throw new Error('não é expressão');
+  let i = 0;
+  const soma = () => { let a = termo(); while (t[i] === '+' || t[i] === '-') { const op = t[i++], b = termo(); a = mexPSoma(a, op === '+' ? b : b.map(mexNeg)); } return a; };
+  const termo = () => {
+    let a = sinal();
+    for (;;) {
+      if (t[i] === '*') { i++; a = mexPVezes(a, sinal()); }
+      else if (t[i] === '/') { i++; const b = sinal(); if (b.length === 1) a = a.map((c) => mexDiv(c, b[0])); else { const d = mexPDivide(a, b); if (!d.exata) throw new Error('divisão não exata'); a = d.q; } }
+      else if (t[i] === 'x' || t[i] === '(') a = mexPVezes(a, sinal());
+      else return a;
+    }
+  };
+  const sinal = () => (t[i] === '-' ? (i++, sinal().map(mexNeg)) : potencia());
+  const potencia = () => {
+    let a = atomo();
+    while (t[i] === '!') { i++; const n = a[0]; if (a.length > 1 || n[1] !== 1n || n[0] < 0n || n[0] > 1000n) throw new Error('fatorial'); let f = 1n; for (let k = 2n; k <= n[0]; k++) f *= k; a = [[f, 1n]]; }
+    if (t[i] !== '^') return a;
+    i++;
+    const e = sinal();
+    if (e.length > 1 || e[0][1] !== 1n || mexAbs(e[0][0]) > 10000n) throw new Error('expoente');
+    const n = Number(e[0][0]), k = BigInt(Math.abs(n));
+    if (a.length === 1) { if (String(mexAbs(a[0][0])).length * Math.abs(n) > 20000) throw new Error('grande demais'); const r = mexQ(a[0][0] ** k, a[0][1] ** k); return [n < 0 ? mexDiv([1n, 1n], r) : r]; }
+    if (n < 0 || n > 30) throw new Error('expoente');
+    let r = [[1n, 1n]]; for (let j = 0; j < n; j++) r = mexPVezes(r, a); return r;
+  };
+  const atomo = () => {
+    const c = t[i++];
+    if (c === '(') { const a = soma(); if (t[i++] !== ')') throw new Error('parêntese'); return a; }
+    if (c === 'x') return [[0n, 1n], [1n, 1n]];
+    if (/^\d/.test(c || '')) return [mexNum(c)];
+    throw new Error('não é expressão');
+  };
+  const r = soma();
+  if (i !== t.length) throw new Error('sobrou texto');
+  return r;
+}
+function mexPTxt(p) {
+  let s = '';
+  for (let i = p.length - 1; i >= 0; i--) {
+    const c = p[i]; if (!c[0]) continue;
+    const m = [mexAbs(c[0]), c[1]], v = i ? 'x' + (i > 1 ? '^' + i : '') : '';
+    s += (s ? (c[0] < 0n ? ' - ' : ' + ') : (c[0] < 0n ? '-' : '')) + (v && m[0] === 1n && m[1] === 1n ? '' : mexTxt(m)) + v;
+  }
+  return s || '0';
+}
+function mexFatorar(p) {
+  const den = p.reduce((m, c) => m * c[1] / mexMdc(m, c[1]), 1n);
+  let k = p.reduce((g, c) => mexMdc(g, c[0] * den / c[1]), 0n) || 1n;
+  if (p[p.length - 1][0] < 0n) k = -k;
+  let r = p.map((c) => mexQ(c[0] * den / c[1] / k));
+  const fatores = [];
+  const divisores = (n) => { const d = []; for (let i = 1n; i * i <= n; i++) if (n % i === 0n) d.push(i, n / i); return d; };
+  busca: while (r.length > 2) {
+    if (!r[0][0]) { fatores.push('x'); r = r.slice(1); continue; }
+    if (mexAbs(r[0][0]) > 1000000n || mexAbs(r[r.length - 1][0]) > 1000000n) break;
+    for (const a of divisores(mexAbs(r[r.length - 1][0]))) for (const b of divisores(mexAbs(r[0][0]))) for (const s of [1n, -1n]) {
+      if (mexMdc(a, b) !== 1n) continue;
+      const f = [mexQ(-s * b), mexQ(a)], d = mexPDivide(r, f);
+      if (d.exata) { fatores.push('(' + mexPTxt(f) + ')'); r = d.q; continue busca; }
+    }
+    break;
+  }
+  if (r.length > 1) fatores.push(r.length === 2 && !r[0][0] ? 'x' : '(' + mexPTxt(r) + ')');
+  const cont = mexQ(k, den), grupos = {};
+  fatores.forEach((f) => { grupos[f] = (grupos[f] || 0) + 1; });
+  const corpo = Object.entries(grupos).map(([f, n]) => f + (n > 1 ? '^' + n : '')).join('');
+  return (mexTxt(cont) === '1' ? '' : mexTxt(cont) === '-1' ? '-' : mexTxt(cont)) + corpo;
+}
+function mexSistema(corpo) {
+  const eqs = corpo.split(/\s*(?:;|,(?!\d)|\be\b|\n)\s*/).filter(Boolean);
+  const vars = [];
+  const linhas = eqs.map((eq) => {
+    const lados = eq.replace(/\s+/g, '').split('=');
+    if (lados.length !== 2) throw new Error('equação');
+    const l = { k: [0n, 1n] };
+    lados.forEach((lado, li) => {
+      const termos = lado.match(/[+-]?[^+-]+/g) || [];
+      if (termos.join('') !== lado) throw new Error('termo');
+      termos.forEach((tm) => {
+        const m = /^([+-])?(\d+(?:[.,]\d+)?)?(?:\/(\d+))?\*?([a-wyzx])?$/.exec(tm);
+        if (!m || (!m[2] && !m[4])) throw new Error('não linear');
+        let v = m[2] ? mexNum(m[2]) : [1n, 1n];
+        if (m[3]) v = mexDiv(v, mexQ(BigInt(m[3])));
+        if (m[1] === '-') v = mexNeg(v);
+        if ((li === 1) !== !m[4]) v = mexNeg(v);   // variáveis à esquerda, constantes à direita
+        const c = m[4] || 'k';
+        if (m[4] && !vars.includes(c)) vars.push(c);
+        l[c] = mexSoma(l[c] || [0n, 1n], v);
+      });
+    });
+    return l;
+  });
+  if (vars.length < 2 || vars.includes('k') || linhas.length < 2 || vars.length > 8) throw new Error('fora do alcance');
+  const A = linhas.map((l) => vars.map((v) => l[v] || [0n, 1n]).concat([l.k]));
+  let p = 0;
+  for (let c = 0; c < vars.length && p < A.length; c++) {
+    const i = A.findIndex((l, j) => j >= p && l[c][0]);
+    if (i < 0) continue;
+    [A[p], A[i]] = [A[i], A[p]];
+    const piv = A[p][c];
+    A[p] = A[p].map((v) => mexDiv(v, piv));
+    A.forEach((l, j) => { if (j !== p && l[c][0]) { const f = l[c]; A[j] = l.map((v, k) => mexSoma(v, mexNeg(mexVezes(f, A[p][k])))); } });
+    p++;
+  }
+  if (A.slice(p).some((l) => l[vars.length][0])) return 'Sistema **impossível**: as equações se contradizem.';
+  if (p < vars.length) return 'Sistema **possível e indeterminado**: há infinitas soluções (só ' + p + ' equação(ões) independente(s) para ' + vars.length + ' incógnitas).';
+  return 'Por eliminação de Gauss, com frações exatas:\n' + vars.map((v, i) => '**' + v + ' = ' + mexTxt(A[i][vars.length]) + '**' + mexAprox(A[i][vars.length])).join('\n');
+}
+function mexEstatistica(pedido, lista) {
+  // "2,4,4,5" (duas ou mais vírgulas coladas) é lista; "2,5" sozinho é decimal.
+  const xs = lista.replace(/\d+(?:,\d+){2,}/g, (m) => m.replace(/,/g, ' ')).split(/\s*;\s*|,\s+|\s+e\s+|\s+/).filter(Boolean);
+  if (xs.length < 3 || xs.length > 2000 || !xs.every((x) => /^-?\d+(?:[.,]\d+)?$/.test(x))) return null;
+  const q = xs.map(mexNum), n = BigInt(q.length);
+  const media = mexDiv(q.reduce(mexSoma), mexQ(n));
+  const o = q.slice().sort((a, b) => (a[0] * b[1] < b[0] * a[1] ? -1 : 1)), h = o.length >> 1;
+  const mediana = o.length % 2 ? o[h] : mexDiv(mexSoma(o[h - 1], o[h]), [2n, 1n]);
+  const freq = new Map(); o.forEach((v) => freq.set(mexTxt(v), (freq.get(mexTxt(v)) || 0) + 1));
+  const max = Math.max(...freq.values());
+  const moda = max === 1 ? 'não há (nenhum valor se repete)' : [...freq].filter((e) => e[1] === max).map((e) => e[0]).join('; ');
+  const sq = q.reduce((s, v) => { const d = mexSoma(v, mexNeg(media)); return mexSoma(s, mexVezes(d, d)); }, [0n, 1n]);
+  const dp = (d) => Math.sqrt(Number(sq[0]) / Number(sq[1]) / d).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+  const r = ['n = ' + n];
+  if (/m[eé]dia/.test(pedido)) r.push('**Média:** ' + mexTxt(media) + mexAprox(media));
+  if (/mediana/.test(pedido)) r.push('**Mediana:** ' + mexTxt(mediana) + mexAprox(mediana));
+  if (/moda/.test(pedido)) r.push('**Moda:** ' + moda);
+  if (/desvio|vari[aâ]ncia/.test(pedido)) r.push('**Desvio padrão populacional:** ' + dp(q.length), '**Desvio padrão amostral:** ' + dp(q.length - 1), '**Variância populacional:** ' + mexTxt(mexDiv(sq, mexQ(n))), '**Variância amostral:** ' + mexTxt(mexDiv(sq, mexQ(n - 1n))));
+  return r.join('\n');
+}
+function mexResolver(t) {
+  let m;
+  if ((m = /^(?:resolva|resolver|calcule)?\s*(?:o )?sistema(?: linear)?\s*:?\s+(.+=.+)$/i.exec(t))) return mexSistema(m[1].toLowerCase());
+  if ((m = /^(?:(?:qual|calcule)(?: é| são)?\s+)?(?:[ao]s? )?((?:(?:m[eé]dia(?! ponderada)|mediana|moda|desvio[ -]padr[aã]o|vari[aâ]ncia)(?:\s*,\s*|\s+e\s+|\s+))+)(?:de|da lista|dos (?:n[uú]meros|valores|dados))\s*:?\s*(-?\d.*)$/i.exec(t))) return mexEstatistica(m[1].toLowerCase(), m[2]);
+  if ((m = /^(?:converta |transforme |qual a fra[cç][aã]o geratriz de |fra[cç][aã]o geratriz de )?(\d+)[,.](\d*?)(?:\((\d{1,12})\)|((\d{1,4}?)\5{2,})(?:\.{3}|…))(?: (?:em|para) fra[cç][aã]o)?$/i.exec(t))) {
+    const [, i, ante, par, , rep] = m, per = par || rep, base = 10n ** BigInt(ante.length);
+    const q = mexSoma(mexQ(BigInt(i + ante), base), mexQ(BigInt(per), (10n ** BigInt(per.length) - 1n) * base));
+    return 'Fração geratriz (período ' + per + '): **' + mexTxt(q) + '**';
+  }
+  if ((m = /^(expanda|expandir|desenvolva|fatore|fatorar|simplifique|simplificar)\s+(?:a express[aã]o |o polin[oô]mio )?(.*x.*)$/i.exec(t))) {
+    const p = mexLer(m[2]);
+    return /^fator/i.test(m[1]) ? '**' + m[2] + ' = ' + mexFatorar(p) + '**' : '**' + m[2] + ' = ' + mexPTxt(p) + '**' + (m[2].includes('/') ? '\n(vale onde o denominador original não é zero)' : '');
+  }
+  if ((m = /^(?:quanto (?:é|e|dá|da)|calcule|some|soma de)?\s*([\d(][\d\s.,()+\-*/^!×÷·]*)$/i.exec(t))) {
+    const e = m[1];
+    if (/\d\.\d{3}/.test(e) || !/[+\-*/^!×÷·]/.test(e)) return null;
+    const p = mexLer(e);
+    const grande = mexAbs(p[0][0]) > 9007199254740991n;
+    if (!grande && !/!|\^\s*-/.test(e) && (e.match(/\d\/\d/g) || []).length < 3) return null;   // o resto já é bem atendido pela calculadora
+    return '**' + e.trim() + ' = ' + mexTxt(p[0]) + '**' + (grande ? '\n(valor exato, ' + mexTxt(p[0]).length + ' caracteres)' : mexAprox(p[0]));
+  }
+  return null;
+}
+function mexResponder(texto) {
+  const t = String(texto || '').trim().replace(/\s*[?!]+\s*$|(?<!\.\.)\.$/g, (s) => (/^!/.test(s) && /\d!$/.test(String(texto).trim()) ? s : ''));
+  if (!t || t.length > 2000) return null;
+  try {
+    const r = mexResolver(t);
+    return r ? { texto: r, analise: { tipo: 'matematica-exata' }, avisos: ['Calculado neste aparelho com frações exatas, sem IA.'] } : null;
+  } catch (e) { return null; }
 }
 
 // ---- shared/logica.mjs ----
@@ -44727,6 +44966,14 @@ function memArmazenamentoPadrao() {
   return { getItem: function (k) { return Object.prototype.hasOwnProperty.call(volatil, k) ? volatil[k] : null; }, setItem: function (k, v) { volatil[k] = String(v); }, removeItem: function (k) { delete volatil[k]; } };
 }
 
+// As palavras de assunto das duas perguntas precisam bater nos dois sentidos: achar as palavras só no texto da resposta antiga não basta.
+function memMesmaPergunta(nova, guardada) {
+  const a = tokenizar(nova), b = tokenizar(guardada);
+  if (!a.length || !b.length) return normalizar(nova) === normalizar(guardada);
+  const parte = function (x, y) { return x.filter(function (w) { return y.indexOf(w) >= 0; }).length / x.length; };
+  return parte(a, b) >= 0.75 && parte(b, a) >= 0.6;
+}
+
 // criarMemoria({ app, perfil?, armazenamento?, agora?, ativa? }) -> objeto com a API. Uma por init().
 function criarMemoria(cfgMem) {
   const o = cfgMem || {};
@@ -44964,7 +45211,8 @@ function criarMemoria(cfgMem) {
     const trechos = validas.map(function (a, i) { return { id: 'ap' + i, doc: 'aprovada-' + i, titulo: a.q, norma: '', ano: 0, referencia: '', texto: a.q + ' ' + a.q + ' ' + a.q + ' ' + a.r }; });
     const achou = buscar(criarIndice(trechos), pergunta, { k: 1, minScore: 1.2, minCobertura: cobertura || 0.6 });
     if (!achou.length) return null;
-    return validas[Number(achou[0].trecho.id.slice(2))];
+    const escolhida = validas[Number(achou[0].trecho.id.slice(2))];
+    return memMesmaPergunta(pergunta, escolhida.q) ? escolhida : null;
   }
 
   // ---------------------------------------------------------------- lacunas: o que faltou na base
@@ -45440,6 +45688,7 @@ function respostaDeMiniApp(texto) {
 //
 // Este arquivo é concatenado com shared/*.mjs por scripts/build.mjs (dist/paulus.v1.js).
 // Por isso: imports em UMA linha, e nomes de função sem repetir entre os módulos.
+
 
 
 
@@ -47270,8 +47519,9 @@ async function responderComNomeLocal(pr, o, comImagem) {
 // Envolve o fluxo principal: registra como pendente o que só a base respondeu enquanto a IA estava fora, e tira da fila o que a IA respondeu.
 async function perguntar(texto, opcoes) {
   estado.qrAnexo = null;
+  const anterior = estado.historico[estado.historico.length - 1];
   const r = await perguntarFluxo(texto, opcoes);
-  lembrarContexto(r, opcoes);
+  lembrarContexto(r, opcoes, texto, estado.historico[estado.historico.length - 1] !== anterior);
   const anexoQr = estado.qrAnexo; estado.qrAnexo = null;
   if (anexoQr && r && typeof r === 'object' && r.tipo !== 'bloqueio' && r.tipo !== 'crise') { r.qrs = anexoQr.qrs; r.avisos = (r.avisos || []).concat(anexoQr.avisos); }
   if (r && typeof r === 'object' && r.pergunta) {
@@ -47285,12 +47535,27 @@ async function perguntar(texto, opcoes) {
 // Memória de contexto, só na conversa aberta (nada é gravado). O último número vale só até a próxima resposta que não seja conta,
 // para "e o dobro disso?" nunca usar um resultado de um assunto antigo. Resposta de norma dada sem IA entra no histórico, para
 // "quem tem direito a ele?" herdar o assunto; pergunta com dado pessoal ou assunto sensível fica de fora.
-function lembrarContexto(r, opcoes) {
+// Tipos que respondem um assunto no aparelho sem guardar o conteúdo: entra só uma marca, para "e quem pode?" não voltar ao assunto de antes.
+const TIPOS_OUTRO_ASSUNTO = { portugues: 1, busca: 1, calculo: 1, matematica: 1, logica: 1, psicometria: 1, grafico: 1, desenho: 1, tabela: 1, consulta: 1, rota: 1, geo: 1, modelo: 1, qr: 1, miniapp: 1, revisao: 1, espanhol: 1, ingles: 1, psicologia: 1, guia: 1 };
+const MARCA_OUTRO_ASSUNTO = '[outro assunto, respondido no aparelho]';
+function lembrarOutroAssunto(r, texto) {
+  if (!r || !TIPOS_OUTRO_ASSUNTO[r.tipo]) return;
+  const t = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim().slice(0, cfg.maxPergunta);
+  // Só a explicação de psicologia (conceito público) entra com o texto, para "mais curto" e "e na escola?" funcionarem.
+  const guarda = r.tipo === 'psicologia' && t && !temDadoPessoal(t) && !memEhSensivel(t);
+  estado.historico.push({ papel: 'usuario', texto: guarda ? t : MARCA_OUTRO_ASSUNTO }, { papel: 'paulus', texto: guarda ? String(r.texto).slice(0, 1200) : MARCA_OUTRO_ASSUNTO });
+  estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
+}
+
+function lembrarContexto(r, opcoes, texto, jaGuardado) {
   const conta = r && r.tipo === 'calculo' && !r.sensivel;
   if (!r || (r.noticias === undefined && r.filmes === undefined)) estado.ultimoAux = null;
   estado.ultimoNumeroLocal = conta ? raciocinioLocalNumero(r.texto) : NaN;
   if (!conta) estado.ultimaContaLocal = '';
-  if (!r || r.tipo !== 'norma' || r.boaVista || !r.pergunta || (opcoes && Array.isArray(opcoes.historico))) return;
+  if (opcoes && Array.isArray(opcoes.historico)) return;
+  if (r && !r.boaVista) estado.ultimoBV = '';
+  if (!jaGuardado) lembrarOutroAssunto(r, texto);
+  if (!r || r.tipo !== 'norma' || r.boaVista || !r.pergunta || jaGuardado) return;
   if (temDadoPessoal(r.pergunta) || memEhSensivel(r.pergunta)) return;
   estado.historico.push({ papel: 'usuario', texto: r.pergunta }, { papel: 'paulus', texto: String(r.texto).slice(0, 1200) });
   estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
@@ -47377,6 +47642,9 @@ async function perguntarFluxo(texto, opcoes) {
   // Raciocínio no aparelho (shared/raciocinio-local.mjs): desvio padrão/variância/moda de uma lista, silogismo com letras, idades, encontro de móveis, etiquetas trocadas, hora e dia de hoje
   // e seguimento de conta ("e 20%?"). Antes da lógica para o desvio padrão não virar "sequência". Sem IA, sem rede, fora do histórico.
   if (!o.semLogica && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    // Matemática exata primeiro: sistema linear, lista de números, dízima, polinômio e conta grande.
+    const mx = o.semCalculo ? null : mexResponder(t);
+    if (mx) return { tipo: 'logica', texto: mx.texto, analise: mx.analise, sensivel: true, fontes: [], avisos: mx.avisos, pergunta: '', docs: [] };
     let rc = null; try { rc = raciocinioLocalResponder(t, { hoje: new Date(), ultimaConta: estado.ultimaContaLocal, ultimoNumero: estado.ultimoNumeroLocal, calcular: function (s) { return respostaDoPedido(s); } }); } catch (e) { rc = null; }
     if (rc && rc.seguimento) { estado.ultimaContaLocal = rc.seguimento.reescrita; return respostaDeCalculo(rc.seguimento.reescrita, o, rc.seguimento.conta); }
     if (rc && rc.conta) { estado.ultimaContaLocal = ''; return respostaDeCalculo(t, o, rc.conta); }
@@ -47524,7 +47792,7 @@ async function perguntarFluxo(texto, opcoes) {
   // Conhecimento de psicologia (conceitos, autores, abordagens, psicopatologia, avaliação, psicologia social), comparação e busca por tema: no aparelho, sem IA e sem rede.
   // Só pergunta de conceito; caso concreto, tema de risco, tarefa e norma seguem o fluxo normal. Não entra no histórico.
   if (!o.semPsicologia && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
-    let ps = null; try { ps = pareceAjuste(t) ? null : pslResponder(t); } catch (e) { ps = null; }
+    let ps = null; try { ps = pareceAjuste(t) ? null : pslResponder(semRodeios(expandirAbreviacoes(t))); } catch (e) { ps = null; }
     if (ps) return ps;
   }
 
@@ -47762,13 +48030,18 @@ async function perguntarFluxo(texto, opcoes) {
     return rr;
   }
   // Sem IA, só mostra trechos quando algum tem aderência real à pergunta: trecho de norma sem relação ("capital de Roraima", "o que você faz") enganaria mais do que ajuda.
+  // "quais os prazos?" sem nada antes: pergunta de quê, em vez de mostrar um prazo qualquer.
+  if (soAtributo(t) && !hist.some(function (h) { return h && h.papel === 'usuario' && !ehMarcaDeHistorico(h.texto) && !ehSaudacao(h.texto); })) {
+    return Object.assign({ tipo: 'sem_resposta', motivo: motivo, texto: 'De qual assunto ou serviço? Diga o nome junto (por exemplo, "prazo do recurso do Bolsa Família" ou "endereço do CREAS").' }, extraCota);
+  }
   let daBusca = achados, perguntaBusca = lida;
   const reescrita = modo === 'seguimento' && estado.indice ? consultaReescrita(t, hist) : '';
   if (reescrita) {
     const outros = buscarFontes(estado.indice, reescrita, { k: trechosParaOPedido('normal', reescrita, K_PADRAO), preferir: estado.mem.preferencias(), modo: 'normal' });
     if (outros.some(function (a) { return a.aderencia !== 'baixa'; })) { daBusca = outros; perguntaBusca = reescrita; }
   }
-  if (daBusca.length && (!pausada || daBusca.some(function (a) { return a.aderencia !== 'baixa'; }))) {
+  daBusca = daBusca.filter(function (a) { return serveSemIA(a, perguntaBusca); });
+  if (daBusca.length) {
     const rn = pausada ? respostaDasNormasSemIA(daBusca, perguntaBusca) : respostaDasNormas(daBusca, perguntaBusca);
     rn.pergunta = t; rn.docs = docs;
     if (avisoLeitura.length) rn.avisos = avisoLeitura.concat(rn.avisos || []);
@@ -47791,6 +48064,15 @@ async function perguntarFluxo(texto, opcoes) {
   };
 }
 
+// Trecho mostrado sem IA precisa responder de verdade: palavra solta em comum não basta, e endereço só aparece para quem perguntou de lugar.
+const DOCS_DE_LUGAR = /^(?:mapa-|argo-enderecos)/;
+const RE_PEDE_LUGAR = /\b(?:onde|endereco|enderecos|telefone|contato|horario|bairro|rua|avenida|av|fica|ficam|perto|mapa|escola|escolas|unidade|unidades|cras|creas|ubs|caps|hospital|posto|abrigo|conselho|delegacia|quantos|quantas)\b/;
+function serveSemIA(a, pergunta) {
+  if (a.aderencia === 'baixa') return false;
+  if (DOCS_DE_LUGAR.test(String(a.trecho.doc || '')) && !RE_PEDE_LUGAR.test(normalizar(pergunta))) return false;
+  return a.exata || a.pista || a.aderencia === 'alta' || !(a.coberturaIdf < 0.7);
+}
+
 function temAderencia(achados) { return achados.some(function (a) { return a.aderencia !== 'baixa'; }); }
 function docsDosAchados(achados) { return achados.map(function (a) { return a.trecho.doc; }).filter(function (d, i, l) { return d && l.indexOf(d) === i; }); }
 
@@ -47800,15 +48082,17 @@ function tratarBoaVista(t, o) {
   if (idiomaDoPedido(t, []).resposta !== 'pt') return null;
   let b = null;
   const ctxBV = () => ({ base: estado.base, extras: { pontos: o.pontos || estado.pontos, lugares: o.lugares || estado.lugares, bairros: o.bairros || estado.bairros, ruas: o.ruas || estado.ruas, fichas: fichasPublicas(t, o.aba, o.fichas) } });
+  const falado = expandirAbreviacoes(t);
   try {
-    b = respostaDeBoaVista(t, ctxBV());
+    b = respostaDeBoaVista(falado, ctxBV());
   } catch (e) { b = null; }
+  const pedaco = ehSeguimento(t);
   // "e o horário?" logo depois de uma resposta de Boa Vista: junta com a pergunta anterior (só pergunta curta, e só se a anterior foi daqui)
-  if (!b && estado.ultimoBV && t.split(' ').length <= 6 && /^(?:e|qual|quais|onde)\b/i.test(t)) {
-    try { b = respostaDeBoaVista(estado.ultimoBV.replace(/\b(?:qual|quais|o|a|os|as|e|endere[cç]o|telefone|hor[aá]rio|contato|onde fica|servi[cç]os?|de|do|da)\b/gi, ' ').replace(/\s+/g, ' ').trim() + ' ' + t, ctxBV()); } catch (e) { b = null; }
+  if (!b && pedaco && estado.ultimoBV && t.split(' ').length <= 6 && /^(?:e|qual|quais|onde)\b/i.test(falado)) {
+    try { b = respostaDeBoaVista(estado.ultimoBV.replace(/\b(?:qual|quais|o|a|os|as|e|endere[cç]o|telefone|hor[aá]rio|contato|onde fica|servi[cç]os?|de|do|da)\b/gi, ' ').replace(/\s+/g, ' ').trim() + ' ' + falado, ctxBV()); } catch (e) { b = null; }
   }
   if (!b) return null;
-  estado.ultimoBV = t.split(' ').length <= 6 && estado.ultimoBV ? estado.ultimoBV : t;
+  if (!pedaco || !estado.ultimoBV) estado.ultimoBV = falado;
   if (!Array.isArray(o.historico)) {
     estado.historico.push({ papel: 'usuario', texto: t }, { papel: 'paulus', texto: b.texto });
     estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
@@ -47843,7 +48127,8 @@ function respostaLocalDoAparelho(t, achados, modo) {
 // Consulta da base de normas: a de sempre; se ela ficar fraca, tenta de novo com a fala do dia a dia traduzida em termos da norma
 // (shared/interpretacao-local.mjs). Só acrescenta palavras, nunca troca o que a pessoa escreveu; sem IA e sem rede.
 function buscarComInterpretacao(t, hist, modo) {
-  const base = (consultaDoPedido(t, hist, modo) + ' ' + paraBusca(t)).trim();
+  const dito = semRodeios(expandirAbreviacoes(t));
+  const base = (consultaDoPedido(dito, hist, modo) + ' ' + paraBusca(dito)).trim();
   const opcoes = { k: trechosParaOPedido(modo, t, K_PADRAO), preferir: estado.mem.preferencias(), modo: modo };
   const achados = buscarFontes(estado.indice, base, opcoes);
   if (achados.length && achados.some(function (a) { return a.aderencia !== 'baixa'; })) return achados;
@@ -47923,7 +48208,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.111.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.112.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
