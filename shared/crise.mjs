@@ -23,6 +23,12 @@ function semAcento(s) {
 // Servem a duas listas: o cartão de crise e o "nunca é pergunta técnica". Só entram expressões que quase não têm outro sentido
 // no trabalho do SUAS ("não aguento mais a demanda" NÃO entra; "não aguento mais viver" entra).
 const SINAIS_SUICIDIO = [
+  // Formas indiretas: sono sem volta, ser um peso, falta de saída, despedida.
+  '(?:quero|queria|gostaria de) dormir e (?:nunca mais acordar|nao acordar (?:nunca )?mais)',
+  '(?:todo mundo|todos|minha familia|meus filhos|eles) (?:ficaria|ficariam|vai ficar|vao ficar) melhor(?:es)? sem mim',
+  'nao (?:vejo|tenho|encontro|enxergo|acho) (?:mais )?(?:nenhuma )?saida (?:pra|para) (?:mim|minha vida)',
+  'ja me despedi de (?:todos|todo mundo)',
+  'nao quero (?:mais )?estar (?:mais )?(?:aqui|viv[oa]) amanha',
   'nao (?:aguento|suporto|consigo) mais (?:viver|essa vida|esta vida|continuar vivo|continuar viva)',
   '(?:minha|sua|a) vida nao tem (?:mais )?sentido',
   'nao (?:vejo|tenho|tem|ve|ha) (?:mais )?(?:sentido em viver|sentido na vida|razoes? (?:pra|para) viver|motivos? (?:pra|para) viver)|nao vejo motivos para continuar vivendo',

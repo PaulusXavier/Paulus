@@ -5,10 +5,10 @@ const NTC_LIVRES = new Set(('paulus me mostre mostra mostrar diga fale traga tra
   'quais qual quem sao e eh as os o a de do da dos das no na nos nas em por favor pode poderia voce algumas novas ' +
   'principais ultimas recentes noticias noticia manchetes manchete novidades dia hoje agora brasil roraima boa vista rr ' +
   'o que esta estao acontecendo aconteceu rolou ai me passa passe manda mande bom boa dia tarde noite oi ola tem de novo resumo sobre area ' +
-  'mundo internacional internacionais politica economia esporte esportes saude educacao tecnologia assistencia social seguranca publica').split(' '));
+  'mundo internacional internacionais politica economia esporte esportes saude educacao tecnologia assistencia social seguranca publica psicologia').split(' '));
 const NTC_TEMAS = [['assistencia social', /\bassistencia social\b/], ['politica', /\bpolitica\b/], ['economia', /\beconomia\b/], ['esportes', /\besportes?\b/],
-  ['saude', /\bsaude\b/], ['educacao', /\beducacao\b/], ['tecnologia', /\btecnologia\b/], ['seguranca', /\bseguranca\b/], ['mundo', /\b(mundo|internaciona(?:l|is))\b/]];
-export const NTC_ROTULOS = { seguranca: 'segurança', 'assistencia social': 'assistência social', politica: 'política', economia: 'economia', esportes: 'esportes', saude: 'saúde', educacao: 'educação', tecnologia: 'tecnologia', mundo: 'mundo' };
+  ['psicologia', /\bpsicologia\b/], ['saude', /\bsaude\b/], ['educacao', /\beducacao\b/], ['tecnologia', /\btecnologia\b/], ['seguranca', /\bseguranca\b/], ['mundo', /\b(mundo|internaciona(?:l|is))\b/]];
+export const NTC_ROTULOS = { seguranca: 'segurança', 'assistencia social': 'assistência social', politica: 'política', economia: 'economia', esportes: 'esportes', saude: 'saúde', educacao: 'educação', tecnologia: 'tecnologia', mundo: 'mundo', psicologia: 'psicologia' };
 
 export function ntcPedido(texto) {
   const t = ntcSemAcento(texto).replace(/[?.!,;:]/g, ' ').replace(/\s+/g, ' ').trim();
