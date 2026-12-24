@@ -1968,6 +1968,17 @@ body.foco::before,body.foco #fx{display:none}
 <link rel="stylesheet" href="jarvis.css">
 <link rel="stylesheet" href="polimento.css">
 </head><body class="lock" data-estado="idle">
+<style>
+/* ---------- esfera de energia no fundo (no lugar do ícone) ---------- */
+#esfera{position:fixed;left:50%;z-index:0;pointer-events:none;width:min(620px,150vw);aspect-ratio:1;top:calc(var(--sat) + 72px + min(112px,28vw));transform:translate(-50%,-50%);transition:opacity .7s,top .7s}
+body:not(.vazio):not(.modo-voz) #esfera{top:46%;opacity:.28}
+body.tem-esfera #rx{display:none}
+body.tem-esfera.vazio #core,body.tem-esfera.modo-voz #core{opacity:0;filter:none}
+body.claro:not(.lock) #esfera{opacity:.45}
+@media(min-width:1180px){body.vazio #esfera,body.modo-voz #esfera{top:calc(var(--sat) + 106px)}}
+body.lock #esfera,body.foco #esfera{display:none}
+@media print{#esfera{display:none!important}}
+</style>
 <canvas id="bgc" aria-hidden="true"></canvas>
 <div id="fx" aria-hidden="true"></div>
 <svg id="hx" aria-hidden="true" focusable="false"><defs><pattern id="hxp" width="56" height="97" patternUnits="userSpaceOnUse" patternTransform="scale(.9)"><path d="M28 2 L54 17 L54 47 L28 62 L2 47 L2 17 Z M28 62 L28 95 M54 47 L82 62 M2 47 L-26 62" fill="none" stroke="currentColor" stroke-width="1"/></pattern></defs><rect width="100%" height="100%" fill="url(#hxp)"/></svg>
@@ -2394,6 +2405,7 @@ body.foco::before,body.foco #fx{display:none}
 <script src="apartamento.js"></script>
 <script src="despesas.js"></script>
 <script src="clima.js"></script>
+<script src="esfera.js" defer></script>
 <script src="musica.js"></script>
 <script src="videos.js"></script>
 <script src="agenda-datas.js"></script>
