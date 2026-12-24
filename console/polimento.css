@@ -278,3 +278,66 @@ body:not(.zz):not(.zy) #log>.m{flex:none}
 .ntc-acao{cursor:pointer}
 .ntc-card.lida .ntc-tit{opacity:.62}
 .ntc-cob{border:1px solid var(--bd,#37e6ff44);border-radius:999px;padding:1px 7px}
+
+/* ---------- 8. HUD holográfico (v12): reator, painéis recortados, anéis nos botões ---------- */
+/* reator central */
+body:not(.claro) .rn-s,body:not(.claro) .rn-t{transform-origin:500px 500px}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.claro) .rn-s{animation:hudGira 24s linear infinite}
+  body:not(.claro) .rn-t{animation:hudGira 40s linear infinite reverse}
+  body:not(.claro) .rn-c{animation:hudPulso 2.6s ease-in-out infinite}
+  body:not(.claro)[data-estado=busy] .rn-s{animation-duration:4s}
+  body:not(.claro)[data-estado=speak] .rn-c{animation-duration:.7s}
+}
+@keyframes hudGira{to{transform:rotate(360deg)}}
+@keyframes hudPulso{50%{opacity:.25}}
+
+/* painéis laterais: chapa de vidro com cantos chanfrados e trilho luminoso */
+body:not(.claro) .rail .pn{
+  position:relative;border:0;border-radius:0;
+  clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);
+  background:
+    linear-gradient(135deg,transparent 10.6px,var(--est) 10.6px 12px,transparent 12px) top left/22px 22px no-repeat,
+    linear-gradient(315deg,transparent 10.6px,var(--est) 10.6px 12px,transparent 12px) bottom right/22px 22px no-repeat,
+    linear-gradient(var(--est),var(--est)) top right/62% 1px no-repeat,
+    linear-gradient(var(--est),var(--est)) bottom left/62% 1px no-repeat,
+    repeating-linear-gradient(0deg,#37e6ff09 0 1px,transparent 1px 4px),
+    linear-gradient(160deg,#0a3346cc,#03141dd9);
+  box-shadow:inset 0 0 26px #37e6ff1f;
+}
+body:not(.claro) .rail .pt{display:flex;align-items:center;gap:8px;text-shadow:0 0 8px var(--est)}
+body:not(.claro) .rail .pt::after{content:"";display:block;flex:1;height:5px;opacity:.6;
+  background:repeating-linear-gradient(115deg,var(--est) 0 2px,transparent 2px 6px)}
+body:not(.claro) .kv dd{font-family:var(--mono);text-shadow:0 0 6px #37e6ff88}
+
+/* barra de ferramentas: cada botão é um pequeno reator */
+body:not(.claro) #dock>button.hb{
+  border-radius:50%;border:1px solid #37e6ff77;
+  background:radial-gradient(circle,#37e6ff2e,#03141d 68%);
+  box-shadow:0 0 0 2px #02070c,0 0 0 3px #37e6ff33,inset 0 0 10px #37e6ff33;
+  transition:box-shadow .2s,transform .2s;
+}
+body:not(.claro) #dock>button.hb svg{filter:drop-shadow(0 0 3px #37e6ff)}
+body:not(.claro) #dock>button.hb:is(:hover,[aria-pressed=true],[aria-expanded=true]){
+  box-shadow:0 0 0 2px #02070c,0 0 0 3px var(--est),0 0 16px var(--est),inset 0 0 14px #37e6ff66;
+  transform:translateY(-2px);
+}
+
+/* barra de comando */
+body:not(.claro):not(.zz):not(.zy) #row{
+  border-radius:4px;border:1px solid #37e6ff55;
+  background:
+    linear-gradient(var(--est),var(--est)) top left/34px 3px no-repeat,
+    linear-gradient(var(--est),var(--est)) bottom right/34px 3px no-repeat,
+    linear-gradient(180deg,#072a3af2,#03141df2);
+  box-shadow:0 0 22px #37e6ff33,inset 0 0 18px #37e6ff1c;
+}
+body:not(.claro) #go{border-radius:50%;box-shadow:0 0 0 3px #03141d,0 0 0 4px var(--est),0 0 18px var(--est)}
+
+/* cabeçalho, mensagens e janelas */
+body:not(.claro) .brand{font-family:var(--hud);letter-spacing:.34em;text-shadow:0 0 12px var(--est)}
+body:not(.claro) dialog{border:1px solid #37e6ff88;box-shadow:0 0 34px #37e6ff3d,inset 0 0 30px #37e6ff14}
+body:not(.claro) dialog::backdrop{
+  background:linear-gradient(#37e6ff12 1px,transparent 1px) 0 0/40px 40px,
+    linear-gradient(90deg,#37e6ff12 1px,transparent 1px) 0 0/40px 40px,#01050ad9}
+body:not(.claro) dialog :is(h2,h3){text-shadow:0 0 10px #37e6ff88;letter-spacing:.05em}
