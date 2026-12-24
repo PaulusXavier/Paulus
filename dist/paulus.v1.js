@@ -1688,6 +1688,12 @@ function semAcento(s) {
 // Servem a duas listas: o cartão de crise e o "nunca é pergunta técnica". Só entram expressões que quase não têm outro sentido
 // no trabalho do SUAS ("não aguento mais a demanda" NÃO entra; "não aguento mais viver" entra).
 const SINAIS_SUICIDIO = [
+  // Formas indiretas: sono sem volta, ser um peso, falta de saída, despedida.
+  '(?:quero|queria|gostaria de) dormir e (?:nunca mais acordar|nao acordar (?:nunca )?mais)',
+  '(?:todo mundo|todos|minha familia|meus filhos|eles) (?:ficaria|ficariam|vai ficar|vao ficar) melhor(?:es)? sem mim',
+  'nao (?:vejo|tenho|encontro|enxergo|acho) (?:mais )?(?:nenhuma )?saida (?:pra|para) (?:mim|minha vida)',
+  'ja me despedi de (?:todos|todo mundo)',
+  'nao quero (?:mais )?estar (?:mais )?(?:aqui|viv[oa]) amanha',
   'nao (?:aguento|suporto|consigo) mais (?:viver|essa vida|esta vida|continuar vivo|continuar viva)',
   '(?:minha|sua|a) vida nao tem (?:mais )?sentido',
   'nao (?:vejo|tenho|tem|ve|ha) (?:mais )?(?:sentido em viver|sentido na vida|razoes? (?:pra|para) viver|motivos? (?:pra|para) viver)|nao vejo motivos para continuar vivendo',
@@ -13555,10 +13561,10 @@ const NTC_LIVRES = new Set(('paulus me mostre mostra mostrar diga fale traga tra
   'quais qual quem sao e eh as os o a de do da dos das no na nos nas em por favor pode poderia voce algumas novas ' +
   'principais ultimas recentes noticias noticia manchetes manchete novidades dia hoje agora brasil roraima boa vista rr ' +
   'o que esta estao acontecendo aconteceu rolou ai me passa passe manda mande bom boa dia tarde noite oi ola tem de novo resumo sobre area ' +
-  'mundo internacional internacionais politica economia esporte esportes saude educacao tecnologia assistencia social seguranca publica').split(' '));
+  'mundo internacional internacionais politica economia esporte esportes saude educacao tecnologia assistencia social seguranca publica psicologia').split(' '));
 const NTC_TEMAS = [['assistencia social', /\bassistencia social\b/], ['politica', /\bpolitica\b/], ['economia', /\beconomia\b/], ['esportes', /\besportes?\b/],
-  ['saude', /\bsaude\b/], ['educacao', /\beducacao\b/], ['tecnologia', /\btecnologia\b/], ['seguranca', /\bseguranca\b/], ['mundo', /\b(mundo|internaciona(?:l|is))\b/]];
-const NTC_ROTULOS = { seguranca: 'segurança', 'assistencia social': 'assistência social', politica: 'política', economia: 'economia', esportes: 'esportes', saude: 'saúde', educacao: 'educação', tecnologia: 'tecnologia', mundo: 'mundo' };
+  ['psicologia', /\bpsicologia\b/], ['saude', /\bsaude\b/], ['educacao', /\beducacao\b/], ['tecnologia', /\btecnologia\b/], ['seguranca', /\bseguranca\b/], ['mundo', /\b(mundo|internaciona(?:l|is))\b/]];
+const NTC_ROTULOS = { seguranca: 'segurança', 'assistencia social': 'assistência social', politica: 'política', economia: 'economia', esportes: 'esportes', saude: 'saúde', educacao: 'educação', tecnologia: 'tecnologia', mundo: 'mundo', psicologia: 'psicologia' };
 
 function ntcPedido(texto) {
   const t = ntcSemAcento(texto).replace(/[?.!,;:]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -48208,7 +48214,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.112.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.113.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
