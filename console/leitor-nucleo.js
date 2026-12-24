@@ -340,7 +340,99 @@
     return r;
   }
 
-  var API = { frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
+  // ---------- ZIP lido por partes: só o índice e a entrada pedida saem do disco ----------
+  var TETO_ENTRADA = 300 * 1024 * 1024;   // entrada maior que isso é arquivo estragado ou "bomba" de compressão
+  function naoSuportado(m) { var e = new Error(m); e.code = 'zip-nao-suportado'; return e; }
+  function bytesDe(blob) { return blob.arrayBuffer().then(function (b) { return new DataView(b); }); }
+  function abrirZipBlob(blob) {
+    var cauda = Math.max(0, blob.size - 65557);
+    return bytesDe(blob.slice(cauda)).then(function (v) {
+      var p = v.byteLength - 22;
+      while (p >= 0 && v.getUint32(p, true) !== 0x06054b50) p--;
+      if (p < 0) throw new Error('Arquivo ZIP danificado.');
+      var total = v.getUint16(p + 10, true), tam = v.getUint32(p + 12, true), ini = v.getUint32(p + 16, true);
+      if (total === 0xffff || tam === 0xffffffff || ini === 0xffffffff) throw naoSuportado('ZIP64');
+      var real = cauda + p - tam, desvio = real - ini;
+      if (real < 0 || desvio < 0) throw new Error('Arquivo ZIP danificado.');
+      return bytesDe(blob.slice(real, real + tam)).then(function (c) {
+        var itens = Object.create(null), o = 0, dec = new TextDecoder('utf-8');
+        for (var i = 0; i < total && o + 46 <= c.byteLength; i++) {
+          if (c.getUint32(o, true) !== 0x02014b50) throw new Error('Arquivo ZIP danificado.');
+          var nl = c.getUint16(o + 28, true), el = c.getUint16(o + 30, true), cl = c.getUint16(o + 32, true);
+          var nome = dec.decode(new Uint8Array(c.buffer, c.byteOffset + o + 46, nl));
+          itens[nome] = { cifrado: c.getUint16(o + 8, true) & 1, metodo: c.getUint16(o + 10, true), comp: c.getUint32(o + 20, true), tam: c.getUint32(o + 24, true), pos: c.getUint32(o + 42, true) + desvio };
+          o += 46 + nl + el + cl;
+        }
+        function entrada(nome, tipo) {
+          var it = itens[nome];
+          if (!it) return Promise.resolve(null);
+          if (it.cifrado || (it.metodo !== 0 && it.metodo !== 8)) return Promise.reject(naoSuportado('compressão ' + it.metodo));
+          if (it.tam > TETO_ENTRADA) return Promise.reject(new Error('Arquivo grande demais dentro do ZIP.'));
+          return bytesDe(blob.slice(it.pos, it.pos + 30)).then(function (h) {
+            if (h.byteLength < 30 || h.getUint32(0, true) !== 0x04034b50) throw new Error('Arquivo ZIP danificado.');
+            var d = it.pos + 30 + h.getUint16(26, true) + h.getUint16(28, true);
+            var pedaco = blob.slice(d, d + it.comp, tipo || '');
+            if (it.metodo === 0) return pedaco;   // guardado sem compressão (imagens): fica no disco, nem passa pela memória
+            if (typeof DecompressionStream !== 'function') throw naoSuportado('sem descompressor');
+            var lidos = 0, limite = new TransformStream({ transform: function (p2, saida) { lidos += p2.byteLength; if (lidos > it.tam) throw new Error('Arquivo ZIP danificado.'); saida.enqueue(p2); } });
+            return new Response(pedaco.stream().pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(limite)).blob()
+              .then(function (b) { return b.slice(0, b.size, tipo || ''); });
+          });
+        }
+        return {
+          nomes: Object.keys(itens),
+          tamanho: function (n) { return itens[n] ? itens[n].tam : 0; },
+          blob: entrada,
+          texto: function (n) { return entrada(n).then(function (b) { return b ? b.arrayBuffer().then(function (x) { return new TextDecoder('utf-8').decode(x); }) : ''; }); }
+        };
+      });
+    });
+  }
+
+  // ---------- ZIP montado sem carregar os livros: o resultado só aponta para os arquivos do disco ----------
+  var TABELA = null;
+  function crc32(u, c) {
+    if (!TABELA) {
+      TABELA = new Uint32Array(256);
+      for (var n = 0; n < 256; n++) { var k = n; for (var i = 0; i < 8; i++) k = k & 1 ? 0xedb88320 ^ (k >>> 1) : k >>> 1; TABELA[n] = k >>> 0; }
+    }
+    c = ~(c || 0) >>> 0;
+    for (var j = 0; j < u.length; j++) c = TABELA[(c ^ u[j]) & 255] ^ (c >>> 8);
+    return ~c >>> 0;
+  }
+  function crcDoBlob(blob) {
+    var passo = 1024 * 1024, c = 0;
+    function proximo(o) {
+      if (o >= blob.size) return Promise.resolve(c);
+      return blob.slice(o, o + passo).arrayBuffer().then(function (b) { c = crc32(new Uint8Array(b), c); return proximo(o + passo); });
+    }
+    return proximo(0);
+  }
+  function montarZip(arquivos) {
+    var partes = [], indice = [], pos = 0, enc = new TextEncoder();
+    function cabecalho(n, campos) { var v = new DataView(new ArrayBuffer(n)); campos.forEach(function (x) { if (x[2] === 2) v.setUint16(x[0], x[1], true); else v.setUint32(x[0], x[1], true); }); return new Uint8Array(v.buffer); }
+    return arquivos.reduce(function (p, a) {
+      return p.then(function () { return crcDoBlob(a.blob); }).then(function (crc) {
+        var nome = enc.encode(a.nome), t = a.blob.size;
+        if (pos + t > 0xfffffff0 || indice.length >= 0xfffe * 2) throw new Error('A estante passa de 4 GB: baixe os livros um a um.');
+        var local = cabecalho(30, [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x800, 2], [14, crc, 4], [18, t, 4], [22, t, 4], [26, nome.length, 2]]);
+        indice.push(cabecalho(46, [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x800, 2], [16, crc, 4], [20, t, 4], [24, t, 4], [28, nome.length, 2], [42, pos, 4]]), nome);
+        partes.push(local, nome, a.blob);
+        pos += 30 + nome.length + t;
+      });
+    }, Promise.resolve()).then(function () {
+      var tam = indice.reduce(function (s, x) { return s + x.length; }, 0), n = indice.length / 2;
+      var fim = cabecalho(22, [[0, 0x06054b50, 4], [8, n, 2], [10, n, 2], [12, tam, 4], [16, pos, 4]]);
+      return new Blob(partes.concat(indice, [fim]), { type: 'application/zip' });
+    });
+  }
+  function tamanhoLegivel(n) {
+    if (!(n > 0)) return '0 MB';
+    if (n >= 1e9) return (n / 1073741824).toFixed(1).replace('.', ',') + ' GB';
+    return n < 104857 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',') + ' MB';
+  }
+
+  var API = { abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
   raiz.PaulusLeitorNucleo = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -52,6 +52,8 @@
 #lv .lv-vazio{max-width:420px;margin:12vh auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--fraco)}
 #lv .lv-vazio strong{font:700 22px Charter,Georgia,serif;color:var(--tinta)}
 #lv .lv-nada{color:var(--fraco);text-align:center;margin:24px 8px}
+#lv .lv-espaco{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;padding:6px 16px;border-top:1px solid var(--linha);color:var(--fraco);font-size:12px;text-align:center;flex:none}
+#lv .lv-espaco .lv-bt{padding:5px 10px;font-size:12px}
 
 /* leitura */
 #lv.lendo{background:var(--papel)}
@@ -132,7 +134,7 @@
 
 /* PDF */
 #lv .lv-pdf{touch-action:pan-x pan-y;display:flex;overflow:auto}
-#lv .lv-pdf.lv-rolagem{display:block}
+#lv .lv-pdf.lv-rolagem{display:block;overflow-anchor:none}
 #lv .lv-folhas{display:flex;margin:auto;padding:12px;gap:0}
 #lv .lv-coluna{display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px;width:max-content;min-width:100%;box-sizing:border-box;position:relative}
 #lv .lv-folha{position:relative;flex:none;background:#fff;box-shadow:0 2px 14px #0003;overflow:hidden}

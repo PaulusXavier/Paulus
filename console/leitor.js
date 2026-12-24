@@ -1,5 +1,6 @@
 // Leitor do Paulus: estante e leitura de EPUB, PDF e TXT, no estilo do Apple Books.
 // Tudo fica no aparelho (IndexedDB). Sem innerHTML: o conteúdo do livro é remontado por leitor-nucleo.js.
+// O arquivo nunca é carregado inteiro: PDF e EPUB são lidos por partes, direto do disco (ver docs/NOVIDADES.md).
 (function () {
   'use strict';
   var N = window.PaulusLeitorNucleo;
@@ -94,11 +95,12 @@
     U.procura = h('input', { type: 'search', class: 'lv-campo', placeholder: 'Procurar na estante', 'aria-label': 'Procurar na estante', oninput: function () { consulta = U.procura.value; desenharEstante(); } });
     U.ordem = h('select', { class: 'lv-campo', 'aria-label': 'Ordenar', onchange: function () { pref.ordem = U.ordem.value; guardarPref(); desenharEstante(); } }, [h('option', { value: 'recentes', text: 'Recentes' }), h('option', { value: 'titulo', text: 'Título' }), h('option', { value: 'autor', text: 'Autor' })]);
     U.ordem.value = pref.ordem;
+    U.espaco = h('div', { class: 'lv-espaco', role: 'status' });
     U.meta = h('button', { type: 'button', class: 'lv-meta', onclick: painelMeta });
     U.copia = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: function () { if (U.copia.files[0]) restaurar(U.copia.files[0]); U.copia.value = ''; } });
     U.bib = h('div', { class: 'lv-bib' }, [
       h('div', { class: 'lv-cab' }, [botIcone('fechar', 'Fechar o leitor', function () { mostrar(false); }), h('h2', { text: 'Biblioteca' }), bot('Adicionar', function () { U.entrada.click(); }, 'lv-forte')]),
-      h('div', { class: 'lv-barra-bib' }, [U.procura, U.ordem]), U.filtros, U.meta, U.estante, U.copia
+      h('div', { class: 'lv-barra-bib' }, [U.procura, U.ordem]), U.filtros, U.meta, U.estante, U.espaco, U.copia
     ]);
 
     // leitura
@@ -147,7 +149,34 @@
   }
 
   // ---------- estante ----------
-  function carregarEstante() { return listar().then(function (l) { livros = l; desenharEstante(); }); }
+  function carregarEstante() {
+    return listar().then(function (l) {
+      // livros guardados antes desta versão ainda não tinham o tamanho anotado
+      return l.reduce(function (p, b) {
+        return p.then(function () {
+          if (b.bytes) return null;
+          return ler('arquivos', b.id).then(function (a) { if (a) { b.bytes = a.blob.size; return gravar('livros', b); } return null; }).catch(function () { /* fica sem */ });
+        });
+      }, Promise.resolve()).then(function () { livros = l; desenharEstante(); desenharEspaco(); });
+    });
+  }
+  function desenharEspaco() {
+    var s = navigator.storage, usado = livros.reduce(function (t, b) { return t + (b.bytes || 0); }, 0);
+    limpar(U.espaco); U.espaco.hidden = !livros.length;
+    if (!livros.length) return;
+    var linha = h('span', { text: livros.length + (livros.length === 1 ? ' livro · ' : ' livros · ') + N.tamanhoLegivel(usado) + (semBanco ? ' só nesta aba' : ' neste aparelho') });
+    U.espaco.appendChild(linha);
+    if (!s || semBanco) return;
+    var vez = desenharEspaco.vez = (desenharEspaco.vez || 0) + 1;
+    Promise.all([s.estimate ? s.estimate() : null, s.persisted ? s.persisted() : null]).then(function (r) {
+      if (vez !== desenharEspaco.vez) return;
+      if (r[0] && r[0].quota) linha.textContent += ' · cabem mais ' + N.tamanhoLegivel(r[0].quota - (r[0].usage || 0));
+      if (r[1] === true) linha.textContent += ' · protegidos contra limpeza automática';
+      else if (r[1] === false && s.persist) U.espaco.appendChild(bot('Proteger', function () {
+        s.persist().then(function (ok) { if (ok) desenharEspaco(); else aviso('O navegador não garantiu a proteção. Instale o Paulus na tela inicial e tente de novo; guarde também uma cópia.', 8000); });
+      }));
+    }, function () { /* sem a informação */ });
+  }
   function capaDe(b) {
     if (b.capa) return h('img', { src: b.capa, alt: '', class: 'lv-capa', loading: 'lazy' });
     var n = 0; for (var i = 0; i < b.id.length; i++) n = (n + b.id.charCodeAt(i)) % 6;
@@ -197,7 +226,10 @@
     filhos.forEach(function (f) { if (f) U.painelCorpo.appendChild(f); });
     U.painel.className = 'lv-painel ' + (cls || ''); U.painel.hidden = false;
   }
-  function fecharPainel() { U.painel.hidden = true; }
+  function fecharPainel() {
+    U.painel.hidden = true;
+    Array.prototype.forEach.call(U.painelCorpo.querySelectorAll('.lv-mini canvas'), function (c) { c.width = c.height = 0; c.remove(); });
+  }
 
   function painelLivro(b) {
     var nome = h('input', { class: 'lv-campo', value: b.titulo, 'aria-label': 'Título' }), autor = h('input', { class: 'lv-campo', value: b.autor || '', 'aria-label': 'Autor' });
@@ -208,6 +240,7 @@
       Promise.all([apagar('livros', b.id), apagar('arquivos', b.id)]).then(function () { fecharPainel(); carregarEstante(); });
     }, 'lv-perigo');
     abrirPainel(b.titulo, [
+      h('p', { class: 'lv-grot', text: b.tipo.toUpperCase() + (b.bytes ? ' · ' + N.tamanhoLegivel(b.bytes) : '') + ' · guardado neste aparelho' }),
       h('label', { class: 'lv-lab' }, ['Título', nome]), h('label', { class: 'lv-lab' }, ['Autor', autor]), bot('Salvar', salvar, 'lv-forte'),
       h('div', { class: 'lv-linha' }, [['quero', 'Quero ler'], ['lendo', 'Lendo'], ['concluido', 'Concluído']].map(function (e) {
         return h('button', { type: 'button', class: 'lv-chip', 'aria-pressed': String(b.estado === e[0]), text: e[1], onclick: function () { b.estado = b.estado === e[0] ? '' : e[0]; gravar('livros', b).then(desenharEstante); painelLivro(b); } });
@@ -235,10 +268,45 @@
     if (!pdfjsP) pdfjsP = import(new URL('pdf.min.mjs', document.baseURI).href).then(function (m) { m.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', document.baseURI).href; return m; }).catch(function (e) { pdfjsP = null; throw e; });
     return pdfjsP;
   }
-  function identificar(buf) {
-    if (window.crypto && crypto.subtle) return crypto.subtle.digest('SHA-256', buf).then(function (d) { return Array.prototype.map.call(new Uint8Array(d).slice(0, 12), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
-    return Promise.resolve('a' + Date.now().toString(36) + buf.byteLength);
+  var GRANDE = 32 * 1048576, AMOSTRA = 4 * 1048576;
+  function resumo(blob) {
+    if (!(window.crypto && crypto.subtle)) return Promise.resolve('a' + Date.now().toString(36) + blob.size);
+    return blob.arrayBuffer().then(function (buf) { return crypto.subtle.digest('SHA-256', buf); })
+      .then(function (d) { return Array.prototype.map.call(new Uint8Array(d).slice(0, 12), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
   }
+  // livro grande: tamanho + começo, meio e fim bastam para reconhecer, sem pôr tudo na memória
+  function amostra(f) {
+    var meio = Math.floor((f.size - AMOSTRA) / 2);
+    return resumo(new Blob([String(f.size), f.slice(0, AMOSTRA), f.slice(meio, meio + AMOSTRA), f.slice(f.size - AMOSTRA)]));
+  }
+  // até 32 MB a identificação é a mesma de antes. Acima disso, um livro que já estava na estante (identificado pelo arquivo inteiro) é reconhecido por nome e tamanho.
+  function identificar(f) {
+    if (f.size <= GRANDE) return resumo(f);
+    return Promise.all([amostra(f), listar()]).then(function (r) {
+      var id = r[0];
+      return r[1].filter(function (b) { return b.arquivo === f.name; }).reduce(function (p, b) {
+        return p.then(function (achado) {
+          if (achado) return achado;
+          return ler('arquivos', b.id).then(function (a) {
+            if (!a || a.blob.size !== f.size) return null;
+            return amostra(a.blob).then(function (x) { return x === id ? b.id : null; });
+          });
+        });
+      }, Promise.resolve(null)).then(function (achado) { return achado || id; });
+    });
+  }
+  // o pdf.js pede só os trechos de que precisa, lidos do disco na hora
+  function tarefaPdf(pj, blob) {
+    var t, ponte = new pj.PDFDataRangeTransport(blob.size, null);
+    ponte.requestDataRange = function (ini, fim) {
+      blob.slice(ini, fim).arrayBuffer().then(function (b) { ponte.onDataRange(ini, new Uint8Array(b)); }, function () { if (t) t.destroy(); aviso('Não consegui ler o arquivo guardado no aparelho.', 8000); });
+    };
+    t = pj.getDocument({ range: ponte, rangeChunkSize: 131072, disableAutoFetch: true, disableStream: true, isEvalSupported: false });
+    return t;
+  }
+  // celular ou aparelho com pouca memória: páginas desenhadas com menos pontos e menos páginas guardadas
+  function modesto() { return (navigator.deviceMemory || 8) <= 4 || !!(window.matchMedia && matchMedia('(pointer:coarse)').matches); }
+  function ocioso(fn) { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 1500 }); else setTimeout(fn, 60); }
   function miniatura(origem, w, alt) {
     var c = document.createElement('canvas'), e = Math.min(1, 300 / w);
     c.width = Math.max(1, Math.round(w * e)); c.height = Math.max(1, Math.round(alt * e));
@@ -255,16 +323,15 @@
       var tipo = N.tipoDe(f.name, f.type);
       if (!tipo) { erros.push(f.name + ': formato não aceito (use EPUB, PDF ou TXT).'); return Promise.resolve(); }
       aviso('Adicionando ' + f.name + '…', 60000);
-      return f.arrayBuffer().then(function (buf) {
-        return identificar(buf).then(function (id) {
-          return ler('livros', id).then(function (ja) {
-            if (ja) { ultimo = id; feitos++; return; }
-            var b = { id: id, tipo: tipo, arquivo: f.name, titulo: N.tituloDoArquivo(f.name), autor: '', capa: '', adicionado: Date.now(), aberto: 0, prog: 0, estado: '', pos: null, marcas: [], grifos: [] };
-            var blob = new Blob([buf], { type: f.type });
-            return (tipo === 'epub' ? dadosEpub(b, buf) : tipo === 'pdf' ? dadosPdf(b, buf.slice(0)) : Promise.resolve()).then(function () {
-              return gravar('arquivos', { id: id, blob: blob });
-            }).then(function () { return gravar('livros', b); }).then(function () { ultimo = id; feitos++; });
-          });
+      return identificar(f).then(function (id) {
+        return Promise.all([ler('livros', id), ler('arquivos', id)]).then(function (r) {
+          if (r[0] && r[1]) { ultimo = id; feitos++; return null; }
+          var b = r[0] || { id: id, tipo: tipo, arquivo: f.name, titulo: N.tituloDoArquivo(f.name), autor: '', capa: '', adicionado: Date.now(), aberto: 0, prog: 0, estado: '', pos: null, marcas: [], grifos: [] };
+          b.bytes = f.size;
+          var blob = f.slice(0, f.size, f.type);   // o navegador copia para o disco sem passar pela memória da página
+          var dados = tipo === 'epub' ? dadosEpub(b, blob) : tipo === 'pdf' ? dadosPdf(b, blob) : Promise.resolve();
+          return dados.then(function () { return gravar('arquivos', { id: id, blob: blob }); })
+            .then(function () { return gravar('livros', b); }).then(function () { ultimo = id; feitos++; });
         });
       }).catch(function (e) { erros.push(f.name + ': ' + (e && e.name === 'QuotaExceededError' ? 'sem espaço no aparelho.' : (e && e.message) || 'não consegui ler.')); });
     }
@@ -276,9 +343,9 @@
     });
   }
 
-  function dadosPdf(b, buf) {
+  function dadosPdf(b, blob) {
     return pdfjs().then(function (pj) {
-      var t = pj.getDocument({ data: new Uint8Array(buf), isEvalSupported: false });
+      var t = tarefaPdf(pj, blob);
       return t.promise.then(function (doc) {
         return doc.getMetadata().catch(function () { return null; }).then(function (m) {
           var i = (m && m.info) || {};
@@ -305,32 +372,44 @@
     if (d.getElementsByTagName('parsererror').length) d = new DOMParser().parseFromString(t, 'text/html');
     return d;
   }
-  function abrirZip(buf) {
-    return carregarScript('jszip.min.js', 'JSZip').then(function (Z) { return Z.loadAsync(buf); }).then(function (zip) {
-      function txt(c) { var f = zip.file(c); return f ? f.async('string') : Promise.resolve(''); }
-      return txt('META-INF/encryption.xml').then(function (enc) {
+  var MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp' };
+  function mimeDe(c) { return MIME[(c.split('.').pop() || '').toLowerCase()] || 'application/octet-stream'; }
+  function zipPorPartes(blob) {
+    return N.abrirZipBlob(blob).then(function (z) {
+      return { txt: z.texto, tamanho: z.tamanho, blob: function (c) { return z.blob(c, mimeDe(c)); } };
+    });
+  }
+  // reserva para navegador antigo ou ZIP fora do comum: carrega o arquivo inteiro
+  function zipInteiro(blob) {
+    return carregarScript('jszip.min.js', 'JSZip').then(function (Z) { return Z.loadAsync(blob); }).then(function (zip) {
+      return {
+        txt: function (c) { var f = zip.file(c); return f ? f.async('string') : Promise.resolve(''); },
+        tamanho: function (c) { var f = zip.file(c); return (f && f._data && f._data.uncompressedSize) || 0; },
+        blob: function (c) { var f = zip.file(c); return f ? f.async('uint8array').then(function (u) { return new Blob([u], { type: mimeDe(c) }); }) : Promise.resolve(null); }
+      };
+    });
+  }
+  function abrirZip(blob) {
+    function ler(e) {
+      return e.txt('META-INF/encryption.xml').then(function (enc) {
         if (enc && N.temDrm(xml(enc))) throw new Error('Este EPUB tem proteção (DRM) e só abre na loja onde foi comprado.');
-        return txt('META-INF/container.xml');
+        return e.txt('META-INF/container.xml');
       }).then(function (c) {
         if (!c) throw new Error('Não parece um EPUB válido.');
         var opf = N.lerContainer(xml(c));
-        return txt(opf).then(function (o) { return { zip: zip, txt: txt, pacote: N.lerPacote(xml(o), opf) }; });
+        return e.txt(opf).then(function (o) { e.pacote = N.lerPacote(xml(o), opf); return e; });
       });
-    });
+    }
+    if (typeof DecompressionStream !== 'function') return zipInteiro(blob).then(ler);
+    return zipPorPartes(blob).then(ler).catch(function (e) { if (e && e.code === 'zip-nao-suportado') return zipInteiro(blob).then(ler); throw e; });
   }
-  var MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp' };
-  function blobDe(zip, caminho) {
-    var f = zip.file(caminho); if (!f) return Promise.resolve(null);
-    var ext = (caminho.split('.').pop() || '').toLowerCase();
-    return f.async('uint8array').then(function (u) { return new Blob([u], { type: MIME[ext] || 'application/octet-stream' }); });
-  }
-  function dadosEpub(b, buf) {
-    return abrirZip(buf).then(function (e) {
+  function dadosEpub(b, blob) {
+    return abrirZip(blob).then(function (e) {
       var p = e.pacote;
       if (p.titulo) b.titulo = p.titulo;
       b.autor = p.autor;
       if (!p.capa) return;
-      return blobDe(e.zip, p.capa).then(function (bl) {
+      return e.blob(p.capa).then(function (bl) {
         if (!bl) return;
         var u = URL.createObjectURL(bl), img = new Image();
         return new Promise(function (ok) {
@@ -342,28 +421,79 @@
     });
   }
 
-  // Monta todos os capítulos uma vez (fora da tela): dá o texto para a busca e o tamanho para a porcentagem.
-  function prepararEpub(e) {
-    var p = e.pacote, urls = {}, imgs = p.itens.filter(function (i) { return /^image\//.test(i.tipo); });
-    var css = p.itens.filter(function (i) { return i.tipo === 'text/css'; });
-    return Promise.all(imgs.map(function (i) { return blobDe(e.zip, i.caminho).then(function (bl) { if (bl) urls[i.caminho] = URL.createObjectURL(bl); }); }))
-      .then(function () { return Promise.all(css.map(function (c) { return e.txt(c.caminho); })); })
-      .then(function (folhas) {
-        var classes = N.estilosDoCss(folhas.join('\n'));
-        var saida = document.implementation.createHTMLDocument('');
-        return p.espinha.reduce(function (pr, item) {
-          return pr.then(function (caps) {
-            return e.txt(item.caminho).then(function (t) {
-              var d = xml(t, 'application/xhtml+xml');
-              var corpo = d.getElementsByTagName('body')[0] || d.documentElement;
-              var alvo = saida.createElement('div');
-              N.montar(corpo, alvo, { doc: saida, base: item.caminho, classes: classes, imagem: function (c) { return urls[c] || ''; } });
-              caps.push({ caminho: item.caminho, no: alvo });
-              return caps;
-            });
-          });
-        }, Promise.resolve([])).then(function (caps) { return { caps: caps, urls: urls }; });
+  // Capítulos sob demanda: na memória ficam só o que está na tela e os vizinhos; as imagens entram com o capítulo e saem com ele.
+  var CAPS_NA_MEMORIA = 3;
+  function converter(meu, cap, t, imagem) {
+    var d = xml(t, 'application/xhtml+xml');
+    var corpo = d.getElementsByTagName('body')[0] || d.documentElement;
+    var alvo = meu.saida.createElement('div');
+    N.montar(corpo, alvo, { doc: meu.saida, base: cap.caminho, classes: meu.classes, imagem: imagem });
+    return alvo;
+  }
+  function carregarCap(meu, i) {
+    var cap = meu.caps[i];
+    if (cap.no) return Promise.resolve(cap.no);
+    if (cap.vindo) return cap.vindo;
+    cap.vindo = meu.zip.txt(cap.caminho).then(function (t) {
+      var pedidas = {}, urls = {};
+      converter(meu, cap, t, function (c) { pedidas[c] = 1; return ''; });
+      return Promise.all(Object.keys(pedidas).map(function (c) {
+        return meu.zip.blob(c).then(function (bl) { if (bl) urls[c] = URL.createObjectURL(bl); }, function () { /* imagem estragada */ });
+      })).then(function () {
+        cap.urls = urls; cap.no = converter(meu, cap, t, function (c) { return urls[c] || ''; });
       });
+    }).catch(function () {
+      cap.urls = {}; cap.no = h('div', {}, [h('p', { text: 'Não consegui abrir este capítulo: o arquivo parece danificado.' })]);
+    }).then(function () {
+      cap.vindo = null;
+      var no = cap.no;
+      if (L !== meu) { soltarCap(cap); return no; }
+      meu.usados = meu.usados.filter(function (x) { return x !== i; }); meu.usados.push(i);
+      for (var k = 0; k < meu.usados.length && meu.usados.length > CAPS_NA_MEMORIA;) {
+        var v = meu.usados[k];
+        if (v === meu.cap || v === meu.querCap || v === i) { k++; continue; }
+        soltarCap(meu.caps[v]); meu.usados.splice(k, 1);
+      }
+      return no;
+    });
+    return cap.vindo;
+  }
+  function soltarCap(c) {
+    Object.keys(c.urls || {}).forEach(function (k) { URL.revokeObjectURL(c.urls[k]); });
+    c.urls = null; c.no = null;
+  }
+  // só o conteúdo (sem abrir imagens), para busca, notas e contagem
+  function corpoDoCap(meu, i) {
+    var cap = meu.caps[i];
+    if (cap.no) return Promise.resolve(cap.no);
+    return meu.zip.txt(cap.caminho).then(function (t) { return converter(meu, cap, t, function () { return '#'; }); });
+  }
+  function pesoDe(no) { return Math.max(1, no.textContent.length + no.querySelectorAll('img').length * 500); }
+  function tituloDaParte(no, i) { var t = no.querySelector('h1,h2,h3'); return (t && t.textContent.trim()) || 'Parte ' + (i + 1); }
+  // mede os capítulos aos poucos, depois que a página já apareceu (uma vez por livro)
+  function medirCapitulos(meu) {
+    var pesos = [], i = 0;
+    (function proximo() {
+      if (L !== meu) return;
+      if (i >= meu.caps.length) {
+        meu.tamanhos = meu.b.tam = pesos;
+        if (meu.semSumario) meu.b.partes = meu.sumario.map(function (s) { return s.titulo; });
+        atualizarRodape(); salvar(); return;
+      }
+      corpoDoCap(meu, i).then(function (no) {
+        pesos[i] = pesoDe(no);
+        if (meu.semSumario) meu.sumario[i].titulo = tituloDaParte(no, i).slice(0, 200);
+      }, function () { pesos[i] = 1; }).then(function () { i++; ocioso(proximo); });
+    })();
+  }
+  function prepararEpub(e) {
+    var p = e.pacote, css = p.itens.filter(function (i) { return i.tipo === 'text/css'; });
+    return Promise.all(css.map(function (c) { return e.txt(c.caminho); })).then(function (folhas) {
+      L.zip = e; L.classes = N.estilosDoCss(folhas.join('\n')); L.saida = document.implementation.createHTMLDocument(''); L.usados = [];
+      L.caps = p.espinha.map(function (item) { return { caminho: item.caminho, no: null }; });
+      var medido = L.b.tam && L.b.tam.length === L.caps.length;
+      L.tamanhos = medido ? L.b.tam : L.caps.map(function (c) { return Math.max(1, Math.round(e.tamanho(c.caminho) * 0.8)); });
+    });
   }
   function sumarioEpub(e) {
     var p = e.pacote;
@@ -379,20 +509,25 @@
     return Promise.all([ler('livros', id), ler('arquivos', id)]).then(function (r) {
       var b = r[0], a = r[1];
       if (!b || !a) throw new Error('O arquivo deste livro não está mais no aparelho.');
-      return a.blob.arrayBuffer().then(function (buf) {
+      return Promise.resolve().then(function () {
         L = { b: b, cap: 0, pagina: 0, paginas: 1, pag: 1, saltos: [], ficha: 0 };
         U.bib.hidden = true; U.lei.hidden = false; raiz.classList.add('lendo'); raiz.classList.remove('imerso');
         U.titulo.textContent = b.titulo; U.palco.setAttribute('lang', 'pt-BR'); U.retorno.hidden = true; aplicarTema(); limpar(U.palco);
         empilhar(voltarDoLivro);
-        if (b.tipo === 'pdf') return abrirPdf(buf);
-        if (b.tipo === 'txt') { abrirTxt(buf); return montarEpubNaTela(); }
-        return abrirZip(buf).then(function (e) {
+        if (!b.bytes) b.bytes = a.blob.size;
+        if (b.tipo === 'pdf') return abrirPdf(a.blob);
+        if (b.tipo === 'txt') return a.blob.arrayBuffer().then(function (buf) { abrirTxt(buf); return montarEpubNaTela(); });
+        return abrirZip(a.blob).then(function (e) {
           L.idioma = e.pacote.idioma;
           if (L.idioma) U.palco.setAttribute('lang', L.idioma);
           return Promise.all([prepararEpub(e), sumarioEpub(e)]).then(function (x) {
-            L.caps = x[0].caps; L.urls = x[0].urls; L.sumario = x[1];
-            if (!L.sumario.length) L.sumario = L.caps.map(function (c, i) { var t = c.no.querySelector('h1,h2,h3'); return { titulo: (t && t.textContent.trim()) || 'Parte ' + (i + 1), caminho: c.caminho, frag: '', nivel: 0 }; });
-            return montarEpubNaTela();
+            var meu = L;
+            L.sumario = x[1];
+            if (!L.sumario.length) {
+              L.semSumario = true;
+              L.sumario = L.caps.map(function (c, i) { return { titulo: (L.b.partes && L.b.partes[i]) || 'Parte ' + (i + 1), caminho: c.caminho, frag: '', nivel: 0 }; });
+            }
+            return montarEpubNaTela().then(function () { if (L === meu && meu.b.tam !== meu.tamanhos) ocioso(function () { medirCapitulos(meu); }); });
           });
         });
       });
@@ -414,7 +549,7 @@
       alvo.appendChild(h('p', { text: p })); alvo.appendChild(document.createTextNode('\n')); n += p.length;
     });
     if (!caps.length) caps.push({ caminho: 't0', no: h('div', {}, [h('p', { text: '(arquivo vazio)' })]) });
-    L.caps = caps; L.urls = {}; L.sumario = caps.map(function (c, i) { return { titulo: 'Parte ' + (i + 1), caminho: c.caminho, frag: '', nivel: 0 }; });
+    L.caps = caps; L.tamanhos = caps.map(function (c) { return pesoDe(c.no); }); L.sumario = caps.map(function (c, i) { return { titulo: 'Parte ' + (i + 1), caminho: c.caminho, frag: '', nivel: 0 }; });
   }
   function voltarDoLivro() {
     if (!U.painel.hidden) { fecharPainel(); empilhar(voltarDoLivro); return; }
@@ -423,8 +558,9 @@
   function fecharLivro() {
     if (!L) return;
     fecharImagem(); pararVoz(); fecharAchados(); desempilhar(voltarDoLivro); salvarJa(); guardarDias();
-    Object.keys(L.urls || {}).forEach(function (k) { URL.revokeObjectURL(L.urls[k]); });
+    (L.caps || []).forEach(soltarCap);
     if (L.obs) L.obs.disconnect();
+    Array.prototype.forEach.call(U.palco.querySelectorAll('.lv-folha'), soltarPagina);
     if (L.tarefa) L.tarefa.destroy();
     L = null; telaDeLeitura(); fecharPainel(); U.sel.hidden = true; limpar(U.palco);
     U.lei.hidden = true; U.bib.hidden = false; raiz.classList.remove('lendo');
@@ -446,6 +582,7 @@
     if (!L) return;
     U.sel.hidden = true;
     if (L.b.tipo === 'pdf') return desenharPdf();
+    if (!L.fluxo || !L.fluxo.firstChild) return;   // o primeiro capítulo ainda está chegando
     var off = L.b.pos && L.b.pos.cap === L.cap ? L.b.pos.off : deslocamentoVisivel();
     montarCapitulo(L.cap, { off: off }).then(function () { if (V) destacarFala(); });
   }
@@ -462,7 +599,6 @@
       clearTimeout(L.rolaT); L.rolaT = setTimeout(anotarPosicao, 200);
     });
     L.fluxo.addEventListener('click', cliqueNoTexto);
-    L.tamanhos = L.caps.map(function (c) { return Math.max(1, c.no.textContent.length + c.no.querySelectorAll('img').length * 500); });
     var pos = L.b.pos || { cap: 0, off: 0 };
     return montarCapitulo(Math.min(pos.cap || 0, L.caps.length - 1), { off: pos.off || 0 });
   }
@@ -505,6 +641,14 @@
   }
   function montarCapitulo(i, onde) {
     var cap = L.caps[i]; if (!cap) return Promise.resolve();
+    var meu = L, ficha = ++L.ficha;
+    L.querCap = i;
+    if (cap.no) return exibirCapitulo(i, onde, ficha);
+    return carregarCap(meu, i).then(function () { if (L === meu && ficha === meu.ficha) return exibirCapitulo(i, onde, ficha); });
+  }
+  function exibirCapitulo(i, onde, ficha) {
+    var cap = L.caps[i];
+    if (!cap.no) return montarCapitulo(i, onde);
     L.cap = i; U.sel.hidden = true;
     var f = limpar(L.fluxo);
     f.appendChild(cap.no.cloneNode(true));
@@ -515,7 +659,7 @@
     medir();
     var imgs = Array.prototype.slice.call(f.querySelectorAll('img'));
     var prontas = Promise.race([Promise.all(imgs.map(function (im) { return im.complete ? null : new Promise(function (ok) { im.onload = im.onerror = ok; }); })), esperar(1500)]);
-    var ficha = ++L.ficha, meu = L;
+    var meu = L;
     function posicionar() {
       if (L !== meu || ficha !== L.ficha) return;
       var rolagem = pref.modo === 'rolagem';
@@ -530,6 +674,8 @@
       anotarPosicao(onde.off);
     }
     posicionar();
+    // o próximo capítulo já fica pronto, para a virada não esperar
+    if (meu.zip && i + 1 < meu.caps.length) ocioso(function () { if (L === meu && meu.cap === i) carregarCap(meu, i + 1); });
     return prontas.then(posicionar);
   }
   function irRect(r) {
@@ -892,6 +1038,12 @@
     L.achados = null; L.realce = '';
     Array.prototype.forEach.call(U.palco.querySelectorAll('mark.lv-achado'), function (m) { var p = m.parentNode; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); });
   }
+  function textoDoCapitulo(i) {
+    L.textosCap = L.textosCap || {};
+    if (L.textosCap[i] !== undefined) return Promise.resolve(L.textosCap[i]);
+    var meu = L;
+    return corpoDoCap(meu, i).then(function (no) { return (meu.textosCap[i] = no.textContent); });
+  }
   function painelBusca(inicial) {
     if (!L) return;
     var campo = h('input', { type: 'search', class: 'lv-campo', placeholder: 'Palavra ou frase', 'aria-label': 'Procurar no livro' });
@@ -910,22 +1062,20 @@
         });
       }
       function fim() { if (!total) res.appendChild(h('p', { class: 'lv-nada', text: L.b.tipo === 'pdf' ? 'Nada encontrado. PDF escaneado não tem texto: passe o OCR na Central de PDF.' : 'Nada encontrado.' })); }
-      if (L.b.tipo !== 'pdf') {
-        L.caps.forEach(function (c, i) { mostrarAchados(N.buscar(c.no.textContent, t, 200), tituloDoCapitulo(i) || 'Parte ' + (i + 1), function (a) { montarCapitulo(i, { achado: a }); }); });
-        return fim();
-      }
+      var pdf = L.b.tipo === 'pdf', ultima = pdf ? L.doc.numPages : L.caps.length;
       var p = 1;
       var andando = h('p', { class: 'lv-nada', text: 'Procurando…' }); res.appendChild(andando);
       (function proxima() {
         if (minha !== vez || L !== meu) return;
-        if (p > L.doc.numPages || total >= 200) { andando.remove(); return fim(); }
+        if (p > ultima || total >= 200) { andando.remove(); return fim(); }
         var n = p++;
-        textoDaPagina(n).then(function (txt) {
+        (pdf ? textoDaPagina(n) : textoDoCapitulo(n - 1)).then(function (txt) {
           if (minha !== vez || L !== meu) return;
-          mostrarAchados(N.buscar(txt, t, 20), 'Página ' + n, function () { L.realce = t; L.realcePag = n; L.mostrarAchado = true; L.refazer = true; irPdf(n); });
-          andando.textContent = 'Procurando… página ' + n + ' de ' + L.doc.numPages;
-          proxima();
-        }, function () { proxima(); });
+          if (pdf) mostrarAchados(N.buscar(txt, t, 20), 'Página ' + n, function () { L.realce = t; L.realcePag = n; L.mostrarAchado = true; L.refazer = true; irPdf(n); });
+          else mostrarAchados(N.buscar(txt, t, 200), tituloDoCapitulo(n - 1) || 'Parte ' + n, function (a) { montarCapitulo(n - 1, { achado: a }); });
+          andando.textContent = 'Procurando… ' + (pdf ? 'página ' : 'parte ') + n + ' de ' + ultima;
+          if (n % 8) proxima(); else setTimeout(proxima, 0);
+        }, function () { setTimeout(proxima, 0); });
       })();
     }
     var tempo = 0;
@@ -976,10 +1126,10 @@
   function ampliar(f) { L.zoom = L.b.zoom = Math.min(4, Math.max(0.5, L.zoom * f)); salvar(); }
 
   // ---------- PDF ----------
-  function abrirPdf(buf) {
+  function abrirPdf(blob) {
     return pdfjs().then(function (pj) {
       L.pj = pj;
-      var t = L.tarefa = pj.getDocument({ data: new Uint8Array(buf), isEvalSupported: false });
+      var t = L.tarefa = tarefaPdf(pj, blob);
       t.onPassword = function (dar, motivo) {
         var s = window.prompt(motivo === 2 ? 'Senha incorreta. Tente de novo:' : 'Este PDF é protegido. Digite a senha:');
         if (s === null) t.destroy(); else dar(s);
@@ -1030,8 +1180,11 @@
   function textoDaPagina(n) {
     if (L.textos[n] !== undefined) return Promise.resolve(L.textos[n]);
     var meu = L;
-    return meu.doc.getPage(n).then(function (p) { return p.getTextContent(); }).then(function (c) {
-      return (meu.textos[n] = c.items.map(function (i) { return (i.str || '') + (i.hasEOL ? '\n' : ''); }).join(''));
+    return meu.doc.getPage(n).then(function (p) {
+      return p.getTextContent().then(function (c) {
+        if (L === meu && paginasVisiveis().indexOf(n) < 0) p.cleanup();   // página fora da tela não fica na memória
+        return (meu.textos[n] = c.items.map(function (i) { return (i.str || '') + (i.hasEOL ? '\n' : ''); }).join(''));
+      });
     });
   }
   function duasPaginas() { var p = U.palco; return pref.pdfModo === 'paginas' && p.clientWidth >= 900 && p.clientWidth > p.clientHeight && tamDe(1).h >= tamDe(1).w && L.doc.numPages > 1; }
@@ -1052,12 +1205,15 @@
     var meu = L, n = +el.getAttribute('data-p');
     return meu.doc.getPage(n).then(function (pg) {
       if (L !== meu || !el.isConnected) return null;
-      var vp = vpDe(pg, escala);
+      var vp = vpDe(pg, escala), base = vpDe(pg, 1), antes = el.offsetHeight;
+      el.pg = pg; meu.tam[n] = { w: base.width, h: base.height };
       el.style.width = Math.floor(vp.width * corte[2]) + 'px'; el.style.height = Math.floor(vp.height * corte[3]) + 'px';
+      // na rolagem, uma página acima da tela que muda de altura não pode empurrar o que se está lendo
+      if (pref.pdfModo === 'rolagem' && meu.vista && el.offsetTop < meu.vista.scrollTop) meu.vista.scrollTop += el.offsetHeight - antes;
       el.style.setProperty('--total-scale-factor', String(escala)); el.style.setProperty('--scale-factor', String(escala));
       el.style.setProperty('--scale-round-x', '1px'); el.style.setProperty('--scale-round-y', '1px');
-      var dens = Math.min(window.devicePixelRatio || 1, 2.5);
-      dens = Math.min(dens, Math.sqrt(8e6 / (vp.width * vp.height)));   // teto de memória no celular
+      var fraco = modesto(), dens = Math.min(window.devicePixelRatio || 1, fraco ? 2 : 2.5);
+      dens = Math.min(dens, Math.sqrt((fraco ? 4e6 : 8e6) / (vp.width * vp.height)));   // teto de memória
       var c = h('canvas', { width: Math.floor(vp.width * dens), height: Math.floor(vp.height * dens) });
       var miolo = h('div', { class: 'lv-miolo', style: 'width:' + Math.floor(vp.width) + 'px;height:' + Math.floor(vp.height) + 'px;left:' + -corte[0] * vp.width + 'px;top:' + -corte[1] * vp.height + 'px' }, [c]);
       limpar(el).appendChild(miolo);
@@ -1114,11 +1270,12 @@
   function soltarPagina(el) {
     if (el.tarefa) { el.tarefa.cancel(); el.tarefa = null; }
     var c = el.querySelector('canvas'); if (c) c.width = c.height = 0;
+    if (el.pg) { try { el.pg.cleanup(); } catch (e) { /* ainda desenhando */ } el.pg = null; }
     el.removeAttribute('data-pronta'); limpar(el);
   }
   // deixa a próxima página já interpretada: a virada fica mais rápida
   function adiantar(n) {
-    if (n <= L.doc.numPages) L.doc.getPage(n).then(function (p) { return p.getOperatorList(); }).catch(function () { /* só adiantamento */ });
+    if (n <= L.doc.numPages && !modesto()) L.doc.getPage(n).then(function (p) { return p.getOperatorList(); }).catch(function () { /* só adiantamento */ });
   }
   function pintarGrifosPdf(el) {
     var m = el.querySelector('.lv-marcas'); if (!m || !L) return;
@@ -1141,10 +1298,9 @@
   function desenharPdf() {
     if (!L || !L.doc) return Promise.resolve();
     var dono = L, vez = dono.desenho = (dono.desenho || 0) + 1, precisa = [1];
-    var rol = pref.pdfModo === 'rolagem', total = dono.doc.numPages;
-    // na rolagem mede tudo antes, para nada pular; em livro enorme, vale o tamanho da primeira
-    if (rol && total <= 1500) for (var k = 2; k <= total; k++) precisa.push(k);
-    else precisa.push(dono.pag - 1, dono.pag, dono.pag + 1);
+    var total = dono.doc.numPages;
+    // mede só o entorno: as outras páginas ganham o tamanho certo quando chegam perto da tela (sem ler o arquivo todo)
+    for (var k = -2; k <= 3; k++) if (k || dono.pag !== 1) precisa.push(dono.pag + k);
     return medirPaginas(precisa.filter(function (n) { return n >= 1 && n <= total; })).then(function () { if (L === dono && dono.desenho === vez) montarPdf(); });
   }
   function montarPdf() {
@@ -1175,15 +1331,20 @@
     }
     var largura = Math.min(W, 900) * L.zoom, col = h('div', { class: 'lv-coluna' });
     function escalaDe(n) { return largura / tamDe(n).w; }
-    for (var n = 1; n <= L.doc.numPages; n++) col.appendChild(folha(n, escalaDe(n)));
+    var padrao = tamDe(L.pag);
+    for (var n = 1; n <= L.doc.numPages; n++) {
+      var t0 = L.tam[n] || padrao, e0 = largura / t0.w;
+      col.appendChild(h('div', { class: 'lv-folha', 'data-p': n, style: 'width:' + Math.floor(t0.w * e0) + 'px;height:' + Math.floor(t0.h * e0) + 'px' }));
+    }
     vista.appendChild(col);
     // só as páginas perto da tela ficam desenhadas
     L.obs = new IntersectionObserver(function (es) {
       es.forEach(function (x) {
-        if (x.isIntersecting) desenharPagina(x.target, escalaDe(+x.target.getAttribute('data-p')));
+        var np = +x.target.getAttribute('data-p');
+        if (x.isIntersecting) medirPaginas([np]).then(function () { if (L && L.vista === vista && x.target.isConnected) desenharPagina(x.target, escalaDe(np)); });
         else if (x.target.getAttribute('data-pronta')) soltarPagina(x.target);
       });
-    }, { root: vista, rootMargin: '900px 0px' });
+    }, { root: vista, rootMargin: (modesto() ? '400px' : '900px') + ' 0px' });
     Array.prototype.forEach.call(col.children, function (el) { L.obs.observe(el); });
     var alvo = col.children[L.pag - 1];
     if (alvo) vista.scrollTop = alvo.offsetTop - 12 + L.frac * alvo.offsetHeight;
@@ -1228,15 +1389,20 @@
     corpo.appendChild(grade);
     var obs = new IntersectionObserver(function (es) {
       es.forEach(function (x) {
-        if (!x.isIntersecting || L !== meu) return;
-        obs.unobserve(x.target);
-        meu.doc.getPage(+x.target.getAttribute('data-p')).then(function (pg) {
+        var alvo = x.target;
+        if (L !== meu) return;
+        alvo.perto = x.isIntersecting;
+        var velho = alvo.querySelector('canvas');
+        if (!x.isIntersecting) { if (velho) { alvo.style.minHeight = alvo.offsetHeight + 'px'; velho.width = velho.height = 0; velho.remove(); } return; }
+        if (velho) return;
+        meu.doc.getPage(+alvo.getAttribute('data-p')).then(function (pg) {
+          if (L !== meu || !alvo.perto || !alvo.isConnected || alvo.querySelector('canvas')) return null;
           var vp = vpDe(pg, 110 / vpDe(pg, 1).width), c = h('canvas', { width: Math.floor(vp.width), height: Math.floor(vp.height) });
-          x.target.insertBefore(c, x.target.firstChild);
+          alvo.insertBefore(c, alvo.firstChild);
           return pg.render({ canvasContext: c.getContext('2d'), canvas: c, viewport: vp }).promise;
         }).catch(function () { /* página ruim */ });
       });
-    }, { rootMargin: '200px' });
+    }, { rootMargin: '300px' });
     for (var n = 1; n <= meu.doc.numPages; n++) {
       (function (n) {
         var b = h('button', { type: 'button', class: 'lv-mini', 'data-p': n, 'aria-current': n === meu.pag ? 'page' : null, onclick: function () { guardarSalto(); fecharPainel(); irPdf(n); } }, [h('span', { text: String(n) })]);
@@ -1248,13 +1414,16 @@
   // ---------- notas de rodapé: chamada curta abre em janelinha, sem sair da página ----------
   function mostrarNota(chamada, caminho, frag) {
     if (!frag || !/^\s*[\[(]?(\d{1,3}|\*{1,3}|†|‡|[ivx]{1,5}|[a-z])[\])]?\s*$/i.test(chamada)) return false;
-    var cap = L.caps.filter(function (c) { return c.caminho === caminho; })[0];
-    var el = cap && cap.no.querySelector('[data-lv-id="' + CSS.escape(frag) + '"]');
-    if (!el) return false;
-    var bloco = el.textContent.trim().length > 4 ? el : el.closest('p,li,aside,div') || el;
-    var t = bloco.textContent.replace(/\s+/g, ' ').trim();
-    if (t.length < 3 || t.length > 1500) return false;
-    abrirPainel('Nota ' + chamada.trim(), [h('p', { class: 'lv-rodape-nota', text: t }), bot('Ir até a nota', function () { irAlvo(caminho, frag); })]);
+    var meu = L, i = L.caps.map(function (c) { return c.caminho; }).indexOf(caminho);
+    if (i < 0) return false;
+    corpoDoCap(meu, i).then(function (no) {
+      if (L !== meu) return;
+      var el = no.querySelector('[data-lv-id="' + CSS.escape(frag) + '"]');
+      var bloco = el && (el.textContent.trim().length > 4 ? el : el.closest('p,li,aside,div') || el);
+      var t = bloco ? bloco.textContent.replace(/\s+/g, ' ').trim() : '';
+      if (t.length < 3 || t.length > 1500) return irAlvo(caminho, frag);
+      abrirPainel('Nota ' + chamada.trim(), [h('p', { class: 'lv-rodape-nota', text: t }), bot('Ir até a nota', function () { irAlvo(caminho, frag); })]);
+    }, function () { if (L === meu) irAlvo(caminho, frag); });
     return true;
   }
 
@@ -1459,34 +1628,36 @@
 
   // ---------- cópia de segurança ----------
   function salvarCopia() {
-    aviso('Montando a cópia…', 120000);
-    carregarScript('jszip.min.js', 'JSZip').then(function (Z) {
-      var zip = new Z();
-      return listar().then(function (todos) {
-        zip.file('leitor.json', JSON.stringify({ versao: 1, livros: todos }));
-        return todos.reduce(function (p, b) {
-          return p.then(function () { return ler('arquivos', b.id); }).then(function (a) { if (a) zip.file('arquivos/' + b.id, a.blob.arrayBuffer()); });
-        }, Promise.resolve()).then(function () { return zip.generateAsync({ type: 'blob', compression: 'STORE' }); });
-      });
+    aviso('Montando a cópia…', 600000);
+    listar().then(function (todos) {
+      var itens = [{ nome: 'leitor.json', blob: new Blob([JSON.stringify({ versao: 1, livros: todos })]) }];
+      return todos.reduce(function (p, b) {
+        return p.then(function () { return ler('arquivos', b.id); }).then(function (a) { if (a) itens.push({ nome: 'arquivos/' + b.id, blob: a.blob }); });
+      }, Promise.resolve()).then(function () { return N.montarZip(itens); });
     }).then(function (blob) { baixar(blob, 'Livros do Paulus ' + N.chaveDia(new Date()) + '.zip'); U.aviso.hidden = true; fecharPainel(); })
       .catch(function (e) { aviso('Não consegui montar a cópia' + (e && e.message ? ': ' + e.message : '.'), 8000); });
   }
   function restaurar(arquivo) {
-    aviso('Restaurando…', 120000);
+    aviso('Restaurando…', 600000);
     var total = 0;
-    return carregarScript('jszip.min.js', 'JSZip').then(function (Z) { return Z.loadAsync(arquivo); }).then(function (zip) {
-      var indice = zip.file('leitor.json');
-      if (!indice) throw new Error('este arquivo não é uma cópia do leitor.');
-      return indice.async('string').then(function (t) {
+    return zipPorPartes(arquivo).then(function (zip) {
+      return zip.txt('leitor.json').then(function (t) {
+        if (!t) throw new Error('este arquivo não é uma cópia do leitor.');
         var dados = JSON.parse(t);
         return (Array.isArray(dados.livros) ? dados.livros : []).reduce(function (p, bruto) {
           return p.then(function () {
             var b = N.livroSeguro(bruto); if (!b) return null;
-            var f = zip.file('arquivos/' + b.id);
             return Promise.all([ler('livros', b.id), ler('arquivos', b.id)]).then(function (r) {
-              if (!r[1] && !f) return null;
-              var antes = r[1] ? Promise.resolve() : f.async('arraybuffer').then(function (buf) { return gravar('arquivos', { id: b.id, blob: new Blob([buf]) }); });
-              return antes.then(function () { return gravar('livros', N.juntar(r[0], b)); }).then(function () { total++; });
+              var antes = r[1] ? Promise.resolve(r[1].blob) : zip.blob('arquivos/' + b.id).then(function (bl) {
+                if (!bl) return null;
+                var limpo = bl.slice(0, bl.size);
+                return gravar('arquivos', { id: b.id, blob: limpo }).then(function () { return limpo; });
+              });
+              return antes.then(function (bl) {
+                if (!bl) return null;
+                var junto = N.juntar(r[0], b); junto.bytes = bl.size;
+                return gravar('livros', junto).then(function () { total++; });
+              });
             });
           });
         }, Promise.resolve());
