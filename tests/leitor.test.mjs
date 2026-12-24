@@ -86,3 +86,35 @@ test('leitor: giro dos grifos é reversível e a cópia guarda giro e ponto da p
   assert.equal(l.giro, 90);
   assert.deepEqual(l.pos, { pag: 3, f: 0.4 });
 });
+
+async function jszip() {
+  await import('../vendor/jszip.min.js');
+  return globalThis.JSZip;
+}
+
+test('leitor: ZIP lido por partes devolve o mesmo que foi guardado, com e sem compressão', async () => {
+  const Z = await jszip();
+  const z = new Z();
+  const longo = 'proteção social básica '.repeat(2000);
+  z.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+  z.file('OEBPS/capítulo 1.xhtml', longo, { compression: 'DEFLATE' });
+  const lido = await N.abrirZipBlob(new Blob([await z.generateAsync({ type: 'uint8array' })]));
+  assert.equal(await lido.texto('OEBPS/capítulo 1.xhtml'), longo);
+  assert.equal(await lido.texto('mimetype'), 'application/epub+zip');
+  assert.equal(lido.tamanho('OEBPS/capítulo 1.xhtml'), Buffer.byteLength(longo));
+  assert.equal(await lido.texto('não existe'), '');
+  assert.equal((await lido.blob('mimetype', 'text/plain')).type, 'text/plain');
+  await assert.rejects(N.abrirZipBlob(new Blob(['isto não é um zip, só texto comum'])), /ZIP danificado/);
+});
+
+test('leitor: a cópia montada por referência é um ZIP válido (CRC conferido)', async () => {
+  const Z = await jszip();
+  const dados = new Uint8Array(3 * 1024 * 1024 + 7).map((_, i) => (i * 31) % 251);
+  const copia = await N.montarZip([{ nome: 'leitor.json', blob: new Blob(['{"versao":1}']) }, { nome: 'arquivos/abc123', blob: new Blob([dados]) }]);
+  const volta = await Z.loadAsync(new Uint8Array(await copia.arrayBuffer()), { checkCRC32: true });
+  assert.equal(await volta.file('leitor.json').async('string'), '{"versao":1}');
+  assert.deepEqual(await volta.file('arquivos/abc123').async('uint8array'), dados);
+  const lido = await N.abrirZipBlob(copia);
+  assert.equal((await lido.blob('arquivos/abc123')).size, dados.length);
+  assert.equal(N.tamanhoLegivel(85 * 1048576), '85 MB');
+});
