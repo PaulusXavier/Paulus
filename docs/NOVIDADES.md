@@ -2,6 +2,15 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## Leitor de PDF e EPUB mais leve (v0.113.0)
+
+- O arquivo fica no armazenamento do aparelho (IndexedDB) e **não é mais carregado inteiro** na memória: o PDF é pedido ao pdf.js por trechos e o EPUB é aberto capítulo a capítulo (na memória ficam no máximo 3, com as imagens deles).
+- Importar, copiar e restaurar a estante também trabalham por partes. A cópia de segurança é montada sem carregar os livros.
+- Em celular, as páginas do PDF são desenhadas com menos pontos e menos páginas ficam guardadas.
+- A estante mostra quanto os livros ocupam, quanto ainda cabe e permite pedir proteção contra limpeza automática.
+- Livros, grifos, notas, posições e cópias feitas antes continuam valendo.
+- Navegador sem `DecompressionStream` (antigo) abre EPUB pelo caminho anterior, carregando o arquivo inteiro.
+
 ## Busca de artigos científicos em várias bases
 
 - Consulta Crossref, Europe PMC e DOAJ ao mesmo tempo (OpenAlex com chave gratuita própria, guardada só no aparelho), junta, tira repetidos e ordena pela aderência ao assunto. Uma base fora do ar não derruba as outras.
