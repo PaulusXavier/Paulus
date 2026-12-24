@@ -1973,9 +1973,8 @@ body.foco::before,body.foco #fx{display:none}
 #esfera{position:fixed;left:50%;z-index:0;pointer-events:none;width:min(620px,150vw);aspect-ratio:1;top:calc(var(--sat) + 72px + min(112px,28vw));transform:translate(-50%,-50%);transition:opacity .7s,top .7s}
 body:not(.vazio):not(.modo-voz) #esfera{top:46%;opacity:.28}
 body.tem-esfera #rx{display:none}
-body.tem-esfera.vazio #core,body.tem-esfera.modo-voz #core{opacity:0;filter:none}
 body.claro:not(.lock) #esfera{opacity:.45}
-@media(min-width:1180px){body.vazio #esfera,body.modo-voz #esfera{top:calc(var(--sat) + 106px)}}
+@media(min-width:1180px){body.vazio #esfera,body.modo-voz #esfera{width:560px;top:calc(var(--sat) + 160px)}body.tem-esfera.vazio #core,body.tem-esfera.modo-voz #core{top:calc(var(--sat) + 60px)}body.tem-esfera.vazio .hi{margin-top:146px}body.tem-esfera.vazio header,body.tem-esfera.modo-voz header{background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}}
 body.lock #esfera,body.foco #esfera{display:none}
 @media print{#esfera{display:none!important}}
 </style>
