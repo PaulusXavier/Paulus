@@ -2,6 +2,20 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## Busca de artigos científicos em várias bases
+
+- Consulta Crossref, Europe PMC e DOAJ ao mesmo tempo (OpenAlex com chave gratuita própria, guardada só no aparelho), junta, tira repetidos e ordena pela aderência ao assunto. Uma base fora do ar não derruba as outras.
+- Termos de psicologia e assistência social também são buscados em inglês.
+- Entende filtros na frase: "desde 2020", "dos últimos 5 anos", "de 2018 a 2022", "em português", "de acesso aberto", "só revisões", "mais citados", "mais recentes", "no SciELO". Os mesmos filtros aparecem como botões.
+- Também entende "o que dizem os estudos sobre…", "quais artigos falam sobre…", "estudos sobre…". "Gratuitos", "mais novos" e "em português" no meio do assunto não viram filtro. Se nada tem todas as palavras juntas, a busca é ampliada.
+- **Salvar** guarda o artigo no aparelho; "meus artigos" (ou `/artigos salvos`) abre a lista, com resumo, referências e `.ris`.
+- Referências em ABNT (padrão) ou APA.
+- Expressão exata no título pesa mais na ordem, há mais termos traduzidos para o inglês e mudar um filtro já visto não repete o pedido.
+- Cada artigo traz resumo, link para PDF ou texto completo aberto (quando há), citações, referência pronta e aviso de retratação. Exporta `.ris` para o Zotero ou Mendeley.
+- Botão **Resumir achados**: feito no aparelho, sem gastar cota. Mostra temas que se repetem, tipos de estudo, a frase de conclusão de cada resumo e as lacunas citadas pelos autores (trechos copiados, sem interpretação).
+- Botão **Síntese com IA** (opcional, gasta cota; a mesma lista não é pedida duas vezes enquanto a busca está aberta): o Paulus lê os títulos e resumos de até 8 artigos da lista e diz o que têm em comum, divergências e lacunas, com o código do artigo em cada afirmação. Avisa se a IA citar código que não existe.
+- Na busca, sai do aparelho só o assunto; pedido com dado pessoal ou sinal de crise continua sem ir às bases.
+
 ## Conversa sem respostas antigas fora de hora (v0.112.0)
 
 - Pergunta nova não herda a unidade da anterior ("qual o telefone do HGR?" depois de falar de um CRAS).
