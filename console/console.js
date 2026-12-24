@@ -503,6 +503,7 @@
     { c: '/ajuda', d: 'O que o Paulus sabe fazer', t: 'o que você sabe fazer?' },
     { c: '/pdf', d: 'Editar PDF (anexe o arquivo)', t: 'juntar os PDFs anexados' },
     { c: '/pesquisar', d: 'Pesquisar na web com fontes', t: '/pesquisar ' },
+    { c: '/artigos', d: 'Buscar artigos científicos', t: '/artigos ' },
     { c: '/mapa', d: 'Mapa de Boa Vista', t: 'mostrar o mapa de Boa Vista' },
     { c: '/daqui', d: 'Rota a partir da minha posição', t: 'traçar rota saindo daqui: ' },
     { c: '/rota', d: 'Traçar rota entre unidades', t: 'traçar rota saindo do CRAS: ' },
@@ -1512,22 +1513,21 @@
     var A = window.PaulusArtigos, p = A && A.interpretar(texto);
     if (!p || P.temDadoPessoal(texto) || P.detectarCrise(texto)) return false;
     vozPendente = false;
-    var x = msgPaulus(); x.m.setAttribute('data-k', 'busca'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = p.scielo ? 'ARTIGOS · SCIELO' : 'ARTIGOS';
-    x.corpo.textContent = 'Buscando artigos…'; estadoUI('busy');
-    function fim(titulo, itens) {
-      x.corpo.textContent = '';
-      x.corpo.appendChild(h('p', { text: titulo }));
-      if (itens.length) x.corpo.appendChild(h('ol', {}, itens.map(function (a) {
-        return h('li', {}, [h('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer', text: a.titulo }), h('div', { text: [a.autores, a.revista, a.ano].filter(Boolean).join(' · ') })]);
-      })));
-      x.corpo.appendChild(h('p', { text: 'Abrir esta busca em:' }));
-      x.corpo.appendChild(h('div', { class: 'ac' }, A.links(p.assunto).map(function (l) { return h('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.nome }); })));
-      transcricao.push({ papel: 'Paulus', texto: [titulo].concat(itens.map(function (a) { return '- ' + a.titulo + ' (' + [a.autores, a.revista, a.ano].filter(Boolean).join(', ') + ') ' + a.url; })).join('\n') });
-      estadoUI('idle'); rolar(true);
-    }
-    A.buscar(p.assunto, p.scielo).then(function (itens) {
-      fim(itens.length ? 'Artigos sobre "' + p.assunto + '"' + (p.scielo ? ' com DOI da SciELO Brasil' : '') + ' (fonte: Crossref). Confira cada um antes de citar.' : 'Não achei artigos para "' + p.assunto + '" no Crossref. Tente outras palavras ou abra a busca abaixo.', itens);
-    }, function () { fim('Não consegui buscar agora (sem internet ou serviço fora do ar). Você pode abrir a busca direto nos sites.', []); });
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'busca'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = p.salvos ? 'ARTIGOS · SALVOS' : p.scielo ? 'ARTIGOS · SCIELO' : 'ARTIGOS';
+    var registro = null;
+    A.painel(x.corpo, p, {
+      h: h, estado: estadoUI, pintar: pintar,
+      aceita: function (t) { return !P.temDadoPessoal(t); },
+      // síntese: os resumos vão como documento anexado (dado, não instrução; nunca à IA de reserva externa)
+      resumir: function (pergunta, documento) {
+        if (ocupado) return Promise.reject(new Error('ocupado'));
+        return P.perguntar(pergunta, { documento: documento, historico: [] });
+      },
+      copiar: function (t) { return navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject(new Error('sem área de transferência')); },
+      baixar: function (nome, t) { var u = URL.createObjectURL(new Blob([t], { type: 'application/x-research-info-systems' })); var a = h('a', { href: u, download: nome }); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); },
+      // a conversa salva (.md) guarda a lista que está na tela, sem repetir a cada filtro
+      aoMostrar: function (t) { if (!registro) { registro = { papel: 'Paulus', texto: t }; transcricao.push(registro); rolar(true); } else registro.texto = t; }
+    });
     return true;
   }
   var hist = [], hiHist = -1, fila = null;   // histórico e fila ficam só na memória da aba (nada vai para o disco)
