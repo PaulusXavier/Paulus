@@ -1387,7 +1387,7 @@
     var cat = (P.modelos && P.modelos.catalogo) || [], mod = null;
     for (var i = 0; i < cat.length; i++) if (cat[i].id === 'mapa-boa-vista') mod = cat[i];
     if (!mod) { fim('O mapa 3D de Boa Vista não está nesta versão.'); return true; }
-    var w = null; try { w = window.open(P.modelos.url(mod) + '?ordem=' + encodeURIComponent(texto.slice(0, 600)), '_blank', 'noopener'); } catch (e2) { w = null; }
+    var w = abrirAba(P.modelos.url(mod) + '?ordem=' + encodeURIComponent(texto.slice(0, 600)));
     fim(w ? 'Abri o mapa 3D de Boa Vista e mandei a ordem: ' + texto + '. Na próxima vez, com o mapa aberto, a ordem vai direto para ele.' : 'O navegador bloqueou a nova aba. Libere pop-ups para este site e peça de novo.');
     return true;
   }
@@ -1535,6 +1535,9 @@
     var t = q.value.trim(); if (!t) return;
     fila = t; q.value = ''; autoAltura(); aviso('Na fila: envio assim que o Paulus terminar. Esc cancela a resposta atual.');
   }
+  // Abre em outra aba e diz se abriu. Sem 'noopener' no window.open: com ele o navegador devolve sempre null e o app avisava "bloqueado" mesmo abrindo.
+  // O vínculo com o Paulus é cortado logo em seguida (opener = null).
+  function abrirAba(u) { var w = null; try { w = window.open(u, '_blank'); if (w) w.opener = null; } catch (e) { /* bloqueado */ } return !!w; }
   function enviar(texto) {
     texto = String(texto == null ? q.value : texto).trim();
     if (ocupado || (!texto && !anexos.length)) return;
@@ -1930,7 +1933,7 @@
     ];
     APPS.forEach(function (a) {
       P.registrarAcao({ id: a.id, titulo: a.t, rotulos: a.r, executar: function () {
-        var w = null; try { w = window.open(a.u, '_blank', 'noopener'); } catch (e) { w = null; }
+        var w = abrirAba(a.u);
         if (!w) aviso('O navegador bloqueou a nova aba. Libere pop-ups para este site e peça de novo.');
       } });
     });
@@ -2268,7 +2271,6 @@
     if (P.registrarSiteLivre) P.registrarSiteLivre(function (u) {
       if (!abrirAba(u)) aviso('O navegador bloqueou a nova aba. Libere pop-ups para este site e peça de novo.');
     });
-    function abrirAba(u) { var w = null; try { w = window.open(u, '_blank', 'noopener'); } catch (e) { w = null; } return !!w; }
     SISTEMAS.forEach(function (a) {
       P.registrarAcao({ id: a.id, titulo: a.t, rotulos: a.r, nome: /^sis-cas-/.test(a.id), executar: function () {
         if (!abrirAba(a.u)) aviso('O navegador bloqueou a nova aba. Libere pop-ups para este site e peça de novo.');
@@ -2375,7 +2377,7 @@
           var cat = (P.modelos && P.modelos.catalogo) || [], mod = null;
           for (var i = 0; i < cat.length; i++) if (cat[i].id === m.k) mod = cat[i];
           if (!mod) { aviso('Esse modelo 3D não está nesta versão.'); return; }
-          var w = null; try { w = window.open(P.modelos.url(mod), '_blank', 'noopener'); } catch (e) { w = null; }
+          var w = abrirAba(P.modelos.url(mod));
           if (!w) aviso('O navegador bloqueou a nova aba. Libere pop-ups para este site e peça de novo.');
         } });
       });
