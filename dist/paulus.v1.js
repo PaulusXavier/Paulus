@@ -46244,7 +46244,7 @@ function tratarNomeSolto(alvo) {
 
 // Endereço digitado ("globo.com", "www.uol.com.br", "abrir https://exemplo.org/pagina"): abre direto, só se a frase for SÓ o endereço
 // (com verbo/cortesia/ligação opcionais). Só https, só domínios de terminação comum, nada de usuário@ nem porta; e-mail e nome de arquivo ficam de fora.
-const TLDS_SITE = { com: 1, br: 1, org: 1, net: 1, edu: 1, gov: 1, mil: 1, int: 1, io: 1, app: 1, dev: 1, info: 1, me: 1, tv: 1, co: 1, ai: 1, pt: 1, ar: 1, us: 1, uk: 1, de: 1, fr: 1, es: 1, it: 1, jp: 1, cn: 1, ca: 1, mx: 1, cl: 1, uy: 1, py: 1, pe: 1 };
+const TLDS_SITE = { com: 1, br: 1, org: 1, net: 1, edu: 1, gov: 1, mil: 1, int: 1, io: 1, app: 1, dev: 1, info: 1, me: 1, tv: 1, co: 1, ai: 1, pt: 1, ar: 1, us: 1, uk: 1, shop: 1, store: 1, online: 1, site: 1, tech: 1, blog: 1, news: 1, art: 1, xyz: 1, club: 1, live: 1, digital: 1, cloud: 1, ch: 1, nl: 1, be: 1, at: 1, se: 1, ie: 1, nz: 1, au: 1, in: 1, bo: 1, ve: 1, ec: 1, de: 1, fr: 1, es: 1, it: 1, jp: 1, cn: 1, ca: 1, mx: 1, cl: 1, uy: 1, py: 1, pe: 1 };
 const VERBO_ENDERECO = { abrir: 1, abra: 1, abre: 1, acessar: 1, acesse: 1, acessa: 1, chamar: 1, chame: 1, chama: 1, entrar: 1, entre: 1, ir: 1, va: 1, vai: 1, leve: 1, me: 1, mostrar: 1, mostre: 1, navegar: 1, visitar: 1, visite: 1, ao: 1, a: 1, pagina: 1, por: 1, favor: 1, paulus: 1, pode: 1, poderia: 1, voce: 1, quero: 1, que: 1, preciso: 1, vamos: 1, vamo: 1, entao: 1, agora: 1 };
 function urlDeEndereco(palavra) {
   let p = String(palavra || '').trim().replace(/^[("'“‘<]+/, '').replace(/[)"'”’>.,;:!?]+$/, '');
@@ -46286,6 +46286,42 @@ function tratarBuscaNoSite(t) {
   a.abrirBusca(assunto);
   estado.mem.aprenderAcao(a.id);
   return { tipo: 'acao', acao: a.id + ':busca', texto: 'Pronto: pesquisando "' + assunto + '" em ' + a.titulo + '.', executada: true };
+}
+
+// Site pelo NOME, fora do catálogo ("abrir o site da Natura", "abrir natura"): o Paulus não adivinha endereço (evita site falso),
+// pesquisa o nome no Google. Com a palavra "site"/"portal" a pessoa disse o que quer e a pesquisa abre direto; sem ela, o Paulus pergunta antes,
+// porque o nome vai para o Google e pode ser o de uma pessoa. Dado pessoal reconhecível nunca vai.
+const RE_PEDIDO_SITE = /^\s*(?:(?:por favor|paulus|pode|poderia|você pode|voce pode|você poderia|voce poderia|quero que você|quero que voce|preciso que você|preciso que voce|agora)[\s,]+)*(?:abrir|abra|abre|acessar|acesse|acessa)\s+(?:(?:o|a)\s+)?((?:site|portal|página|pagina)\s+(?:(?:oficial|da|do|de|das|dos)\s+)*)?(.+?)(?:[\s,]+(?:por favor|pra mim|para mim|agora))*\s*[.!]*\s*$/i;
+const NAO_E_SITE = /(^| )(um|uma|meu|minha|meus|minhas|esse|essa|este|esta|aquele|aquela|isso|isto|arquivo|arquivos|documento|documentos|pasta|ficha|fichas|cadastro|prontuario|relatorio|relatorios|planilha|planilhas|tabela|conversa|familia|usuario|usuaria|paciente|atendimento|caso|processo|encaminhamento|anexo|foto|fotos|camera|aba|tela|painel|menu|janela|app|aplicativo|chamado|contato|mao|conta|vaga|beneficio)( |$)/;
+function tratarSitePorNome(t, soExplicito) {
+  if (typeof estado.siteLivre !== 'function') return null;
+  const m = RE_PEDIDO_SITE.exec(String(t || ''));
+  if (!m) return null;
+  const explicito = /^(site|portal)/i.test(m[1] || '');
+  if (soExplicito && !explicito) return null;
+  const nome = m[2].trim().replace(/^(?:o|a|os|as)\s+/i, '');
+  const chave = normalizar(nome);
+  if (!chave || nome.length > 60 || chave.split(' ').length > (explicito ? 7 : 4)) return null;
+  if (/[?@<>]|\d{5,}/.test(nome) || temDadoPessoal(t)) return null;
+  if (!explicito && NAO_E_SITE.test(chave)) return null;
+  if (/^(site|sites|pagina|portal|link)$/.test(chave)) return null;
+  if (explicito) {
+    // Nome que o app já conhece (tela, sistema ou site) segue o caminho de sempre.
+    // Confere com e sem o "site"/"portal" da frase, porque há nome cadastrado que o inclui ("portal de periodicos").
+    const rotulos = [];
+    estado.acoes.forEach(function (a) { if (!a.fechar) rotulos.push.apply(rotulos, a.rotulos); });
+    rotulos.sort(function (x, y) { return y.length - x.length; });
+    const conhecido = [normalizar(m[1] + nome), chave].some(function (frase) {
+      let sobra = ' ' + frase + ' ';
+      rotulos.forEach(function (r) { sobra = sobra.split(' ' + r + ' ').join(' '); });
+      return sobra.split(/\s+/).filter(Boolean).every(function (w) { return LIGACAO[w] || w === 'portal' || w === 'oficial'; });
+    });
+    if (conhecido) return null;
+  }
+  const abrir = function () { estado.siteLivre('https://www.google.com/search?q=' + encodeURIComponent(nome)); };
+  if (!explicito) return { tipo: 'acao', acao: 'site-pesquisa', texto: 'Não tenho o endereço de "' + nome + '". Posso pesquisar no Google?', pedeConfirmacao: true, confirmar: abrir };
+  abrir();
+  return { tipo: 'acao', acao: 'site-pesquisa', texto: 'Pronto: pesquisando "' + nome + '" no Google. Toque no site certo nos resultados.', executada: true };
 }
 
 // Verbo de fechar: só vale se a frase for SÓ o pedido e houver ação de fechar registrada com aquele rótulo; senão null (segue para a IA).
@@ -47830,10 +47866,12 @@ async function perguntarFluxo(texto, opcoes) {
     const alvo = normalizar(t).replace(/^((por favor|paulus|pode|poderia|voce pode|voce poderia|quero que voce|preciso que voce|vamos|vamo|entao|agora)\s+)+/, '');
     const bsite = tratarBuscaNoSite(t);
     if (bsite) return bsite;
+    const psite = tratarSitePorNome(t, true);
+    if (psite) return psite;
     let m = REG_ACAO.exec(alvo);
-    if (m) return tratarAcao(m[2]);
+    if (m) { const r = tratarAcao(m[2]); return (r.tipo === 'acao_desconhecida' && tratarSitePorNome(t, false)) || r; }
     m = REG_ACAO_SOLTO.exec(alvo);
-    if (m) { const solta = tratarAcaoSolta(m[2]); if (solta) return solta; }
+    if (m) { const solta = tratarAcaoSolta(m[2]) || tratarSitePorNome(t, false); if (solta) return solta; }
     m = REG_FECHAR.exec(alvo);
     if (m) { const fecha = tratarFechar(m[2]); if (fecha) return fecha; }
     m = REG_BUSCA.exec(alvo);
@@ -48214,7 +48252,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.113.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.114.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
