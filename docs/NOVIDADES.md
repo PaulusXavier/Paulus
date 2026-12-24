@@ -2,6 +2,13 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## Abrir mais sites pelo chat (v0.114.0)
+
+- "Abrir o site da Natura": fora do catálogo, o Paulus pesquisa o nome no Google (não adivinha endereço).
+- "Abrir natura" (sem a palavra "site"): pergunta antes de mandar o nome ao Google.
+- Mais terminações de endereço abrem direto (.shop, .store, .online, .blog e outras).
+- Corrigido o aviso "o navegador bloqueou a nova aba" que aparecia mesmo quando a aba abria.
+
 ## Leitor de PDF e EPUB mais leve (v0.113.0)
 
 - O arquivo fica no armazenamento do aparelho (IndexedDB) e **não é mais carregado inteiro** na memória: o PDF é pedido ao pdf.js por trechos e o EPUB é aberto capítulo a capítulo (na memória ficam no máximo 3, com as imagens deles).
