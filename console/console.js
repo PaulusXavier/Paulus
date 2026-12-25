@@ -1472,6 +1472,17 @@
     pintar(x.corpo, r); transcricao.push({ papel: 'Paulus', texto: r }); estadoUI('idle'); if (vozLigada) falar(r, 'resumo'); rolar(true);
     return true;
   }
+  // Perguntas sobre o apartamento e sobre o que está tocando: respondem no aparelho, com os dados das abas.
+  function abasEnviar(texto) {
+    var CA = window.PaulusChatAbas, A = window.PaulusApto, r = null;
+    try { r = CA ? CA.interpretar(texto, A && A.dados ? A.dados() : null) : null; } catch (e) { r = null; }
+    if (!r) return false;
+    vozPendente = false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'notas'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = r.aba ? 'APARTAMENTO' : 'TOCANDO';
+    pintar(x.corpo, r.texto); transcricao.push({ papel: 'Paulus', texto: r.texto }); estadoUI('idle'); if (vozLigada) falar(r.texto, 'resumo'); rolar(true);
+    if (r.abrir && A && A.abrir) A.abrir(r.aba);
+    return true;
+  }
   // Prazos em dias úteis e busca global: respondem no aparelho, sem IA e sem cota.
   function graficoLocal(promessa) {   // resposta de um comando de gráfico: bolha do Paulus no aparelho, sem IA
     var x = msgPaulus(); x.m.setAttribute('data-k', 'grafico'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = 'GRÁFICO · NO APARELHO';
@@ -1610,7 +1621,7 @@
     if (qBusca !== null && !(qBusca && planilhaNoChat)) { vozPendente = false; FT.abrirBusca(qBusca, arqs); aviso('Busca aberta (nas planilhas deste aparelho).'); return; }
     if (!arqs.length && notasEnviar(texto)) return;
     if (!arqs.length && L) { var lc = L.interpretar(texto); if (lc) { var lx=msgPaulus(); lx.m.setAttribute('data-k','notas'); L.executar(lc).then(function(t){ lx.corpo.textContent=t; transcricao.push({papel:'Paulus',texto:t}); },function(e){lx.corpo.textContent=e.message||'Falha nos lembretes.';}); return; } }
-    if (!arqs.length && despesasEnviar(texto)) return;
+    if (!arqs.length && (abasEnviar(texto) || despesasEnviar(texto))) return;
     if (!arqs.length && localEnviar(texto)) return;
     if (!arqs.length && pesquisaEnviar(texto)) return;
     if (!arqs.length && artigosEnviar(texto)) return;

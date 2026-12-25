@@ -508,6 +508,7 @@
       var f = d && d.fields, remoto = null;
       try { remoto = f && f.json ? normalizar(JSON.parse(f.json.stringValue)) : null; } catch (e) { remoto = null; }
       if (remoto && remoto.atualizado > estado.atualizado) { estado = remoto; gravarLocal(); desenhar(); dizer('Sincronizado (dados mais novos de outro aparelho)', 'ok'); try { if (window.PaulusApto && typeof window.PaulusApto.aoMudar === 'function') window.PaulusApto.aoMudar(); } catch (e) { /* ok */ } }
+      else if (!remoto && !estado.atualizado) dizer('Nada salvo na nuvem ainda');   // aparelho sem dados não envia o padrão
       else if (!remoto || remoto.atualizado < estado.atualizado) { estado.atualizado = estado.atualizado || Date.now(); enviar(); }
       else dizer('Sincronizado', 'ok');
     }, function (e) { sync.carregando = false; erroSync(e); });
@@ -1755,6 +1756,7 @@
     var local = lerLocal(); if (local) estado = local;
     lerUi();
     var b = document.getElementById('ap2'); if (b) b.addEventListener('click', function () { mostrar(); });
+    setTimeout(carregarNuvem, 3000);   // o chat lê estes dados sem a aba ter sido aberta
     window.addEventListener('popstate', function () { if (aberto && histApto) { histApto = false; mostrar(false); } });
     // marca no botão se há parcela em atraso, sem abrir o painel
     try { if (calcular(estado, hojeData()).atrasadas && b) b.classList.add('has-alert'); } catch (e) { /* ok */ }
@@ -1772,7 +1774,7 @@
     sincronizar: function () { carregarNuvem(); },
     aoMudar: null
   };
-  window.PaulusApto = { parcelas: ponteDespesas.parcelas, definirPagamento: ponteDespesas.definirPagamento, restaurarPag: ponteDespesas.restaurarPag, sincronizar: ponteDespesas.sincronizar, aoMudar: null, checklist: CHECKLIST, lerCopia: lerCopia, memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, planosSaldo: planosSaldo, capacidadeFinanciar: capacidadeFinanciar, financiarComExtra: financiarComExtra, normalizar: normalizar, andamentoObra: andamentoObra, proximosPassos: proximosPassos, csvParcelas: csvParcelas, resumoZap: resumoZap, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
+  window.PaulusApto = { dados: function () { var h = hojeData(); return { contrato: CONTRATO, memorial: MEMORIAL, site: SITE, portal: PORTAL_BOLETOS, checklist: CHECKLIST, r: calcular(estado, h), orc: orcamento(estado, h), obra: andamentoObra(estado, h), passos: proximosPassos(estado, h) }; }, abrir: mostrar, parcelas: ponteDespesas.parcelas, definirPagamento: ponteDespesas.definirPagamento, restaurarPag: ponteDespesas.restaurarPag, sincronizar: ponteDespesas.sincronizar, aoMudar: null, checklist: CHECKLIST, lerCopia: lerCopia, memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, planosSaldo: planosSaldo, capacidadeFinanciar: capacidadeFinanciar, financiarComExtra: financiarComExtra, normalizar: normalizar, andamentoObra: andamentoObra, proximosPassos: proximosPassos, csvParcelas: csvParcelas, resumoZap: resumoZap, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   }

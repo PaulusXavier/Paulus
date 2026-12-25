@@ -1929,8 +1929,15 @@
       return { texto: c.nome + ' não tem pagamento registrado nos últimos 24 meses.', acao: null };
     }
 
+    // PERGUNTA nunca registra pagamento ("quanto paguei de água?", "já paguei a energia?")
+    var pergunta = /\?\s*$/.test(String(texto)) || /^(e )?(quanto|quando|qual|quais|sera que)\b/.test(s);
+    if (pergunta && c && /\b(paguei|quitei|pagamos)\b/.test(s)) {
+      var sit = itensDoMes(e, k, hoje).filter(function (x) { return x.id === c.id; })[0];
+      return { texto: !sit ? c.nome + ' não tem lançamento em ' + mesNome(k) + '.' : sit.status === 'paga' ? c.nome + ' de ' + mesNome(k) + ' está paga (' + moeda(sit.pago) + ').' : c.nome + ' de ' + mesNome(k) + ' ainda não está marcada como paga.', acao: null };
+    }
+
     // registrar pagamento
-    if (/\b(paguei|quitei|pagamos|dei baixa|ja paguei)\b/.test(s) && c) {
+    if (!pergunta && /\b(paguei|quitei|pagamos|dei baixa|ja paguei)\b/.test(s) && c) {
       var d = dataDe(texto, hoje);
       if (!d) return { texto: 'Não entendi a data. Diga, por exemplo, "paguei ' + c.nome.toLowerCase() + ' 92,40 ontem" ou "dia 3".', acao: null };
       var abertas = [];
