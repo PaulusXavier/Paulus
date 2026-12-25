@@ -24,7 +24,19 @@ export function normalizarTexto(t) {
     .replace(/[“”"'‘’«»]/g, ' ').replace(/[^a-z0-9%$]+/g, ' ').trim();
 }
 
-export function verificarCitacoes(sintese, fontes) {
+// Números "de peso" (3 dígitos ou mais, porcentagem ou valor em R$): são os que a IA costuma inventar.
+function numerosDe(texto) {
+  const achados = [];
+  const re = /(R\$\s*)?(\d+(?:[.,]\d+)*)(\s*%)?/g;
+  let m;
+  while ((m = re.exec(texto))) {
+    const valor = m[2].replace(/,00$/, '').replace(/\.(?=\d{3}(?!\d))/g, '');
+    if (m[1] || m[3] || valor.replace(/\D/g, '').length >= 3) achados.push({ visto: m[0].trim(), valor });
+  }
+  return achados;
+}
+
+export function verificarCitacoes(sintese, fontes, opcoes) {
   const texto = String(sintese || '');
   const lista = Array.isArray(fontes) ? fontes : [];
   const permitidas = new Set(lista.map(f => normalizarUrl(f && f.url)).filter(Boolean));
@@ -47,10 +59,25 @@ export function verificarCitacoes(sintese, fontes) {
     return m + ' [citação não confirmada nas fontes]';
   });
 
+  // Referências por número, [1] ou [1, 2]: só valem as que existem na lista.
+  saida = saida.replace(/\[(\d{1,2}(?:\s*[,;]\s*\d{1,2})*)\]/g, (m, grupo) => {
+    const bons = grupo.split(/[,;]/).map(Number).filter(n => n >= 1 && n <= lista.length);
+    for (const n of bons) { const u = normalizarUrl(lista[n - 1] && lista[n - 1].url); if (u) citadas.add(u); }
+    return bons.map(n => '[' + n + ']').join('');
+  });
+
+  let numerosNaoEncontrados = [];
+  if (opcoes && opcoes.conferirNumeros && lista.length) {
+    const conhecidos = new Set(numerosDe(lista.map(f => [f.title, f.snippet, f.text].filter(Boolean).join(' ')).join(' ') + ' ' + (opcoes.pergunta || '')).map(n => n.valor));
+    // valores curtos das fontes (ex.: "50 %") também contam
+    for (const n of String(lista.map(f => f.text || f.snippet || '').join(' ')).match(/\d+(?:[.,]\d+)*/g) || []) conhecidos.add(n.replace(/,00$/, '').replace(/\.(?=\d{3}(?!\d))/g, ''));
+    numerosNaoEncontrados = [...new Set(numerosDe(saida.replace(RE_URL, ' ')).filter(n => !conhecidos.has(n.valor)).map(n => n.visto))].slice(0, 8);
+  }
+
   // Sem link válido, ainda vale citar a fonte pelo título (a pergunta do Worker pede "título e URL").
   const citaPorTitulo = lista.some(f => f && f.title && f.title !== f.url && normalizarTexto(saida).includes(normalizarTexto(f.title)) && normalizarTexto(f.title).length >= 6);
   const semCitacao = lista.length > 0 && citadas.size === 0 && !citaPorTitulo;
-  const confiavel = lista.length > 0 && !urlsRemovidas.length && !aspasNaoEncontradas.length && !semCitacao;
+  const confiavel = lista.length > 0 && !urlsRemovidas.length && !aspasNaoEncontradas.length && !semCitacao && !numerosNaoEncontrados.length;
 
   const partes = [];
   if (!lista.length) partes.push('Sem fontes para conferir.');
@@ -58,7 +85,8 @@ export function verificarCitacoes(sintese, fontes) {
     partes.push(citadas.size + (citadas.size === 1 ? ' fonte citada confere' : ' fontes citadas conferem') + ' com as lidas.');
     if (urlsRemovidas.length) partes.push(urlsRemovidas.length + (urlsRemovidas.length === 1 ? ' link inventado removido.' : ' links inventados removidos.'));
     if (aspasNaoEncontradas.length) partes.push(aspasNaoEncontradas.length + (aspasNaoEncontradas.length === 1 ? ' citação não encontrada nas fontes.' : ' citações não encontradas nas fontes.'));
+    if (numerosNaoEncontrados.length) partes.push('Confira nas fontes: ' + numerosNaoEncontrados.join(', ') + ' não aparece nos trechos lidos.');
     if (semCitacao) partes.push('A síntese não cita nenhuma fonte.');
   }
-  return { sintese: saida, citacoes: citadas.size, urlsRemovidas, aspasNaoEncontradas, semCitacao, confiavel, resumo: partes.join(' ') };
+  return { sintese: saida, citacoes: citadas.size, urlsRemovidas, aspasNaoEncontradas, numerosNaoEncontrados, semCitacao, confiavel, resumo: partes.join(' ') };
 }
