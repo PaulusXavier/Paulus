@@ -1,0 +1,291 @@
+{
+ "versao": "0.117.0",
+ "build": "305eb24ed10c",
+ "commit": null,
+ "arquivos": {
+  "paulus.v1.js": {
+   "sha256": "a99507764dcbf0db",
+   "bytes": 4065001
+  },
+  "conhecimento.json": {
+   "sha256": "2ad7587fce1cdf11",
+   "bytes": 13894380
+  },
+  "conhecimento-geral.json": {
+   "sha256": "6fbe15acbe5393be",
+   "bytes": 5507846
+  },
+  "conhecimento-psicologia.json": {
+   "sha256": "7b8655b682e0cdb5",
+   "bytes": 8386535
+  },
+  "pdf-lib.min.js": {
+   "sha256": "0f9a5cad07941f08",
+   "bytes": 525099
+  },
+  "pdf-encrypt.umd.js": {
+   "sha256": "5331d84c0cf6bc74",
+   "bytes": 59251
+  },
+  "jspdf.umd.min.js": {
+   "sha256": "85ba2cc3ff858a20",
+   "bytes": 365730
+  },
+  "jszip.min.js": {
+   "sha256": "acc7e41455a80765",
+   "bytes": 97630
+  },
+  "three.module.min.js": {
+   "sha256": "08fd7545d13d2c7f",
+   "bytes": 691648
+  },
+  "relatorio-individual-pdf.mjs": {
+   "sha256": "4e6a8b3f569b50b5",
+   "bytes": 18549
+  },
+  "visitas.mjs": {
+   "sha256": "74faf253b7b1ade8",
+   "bytes": 29191
+  },
+  "leaflet.js": {
+   "sha256": "db49d009c841f5ca",
+   "bytes": 147552
+  },
+  "login.js": {
+   "sha256": "9305ad694fd70fe0",
+   "bytes": 48435
+  },
+  "console.js": {
+   "sha256": "368791f26c020ad2",
+   "bytes": 301189
+  },
+  "advanced.js": {
+   "sha256": "7c5c9b174b43dc9b",
+   "bytes": 16877
+  },
+  "ortografia.js": {
+   "sha256": "f45f344e7b983fee",
+   "bytes": 9753
+  },
+  "confirmar.js": {
+   "sha256": "f736caf68293100c",
+   "bytes": 2731
+  },
+  "lembretes.js": {
+   "sha256": "8c141af09e287404",
+   "bytes": 17446
+  },
+  "notas.js": {
+   "sha256": "dca3e26b445b7fba",
+   "bytes": 86367
+  },
+  "apartamento.js": {
+   "sha256": "3d9fdb36d86aa6a7",
+   "bytes": 180125
+  },
+  "apartamento3d-mob.js": {
+   "sha256": "e15091ef5248d42f",
+   "bytes": 29420
+  },
+  "apartamento3d.js": {
+   "sha256": "99d7af05bef19854",
+   "bytes": 93974
+  },
+  "apartamento3d-gl.js": {
+   "sha256": "e1ef12969d01c50c",
+   "bytes": 41827
+  },
+  "despesas.js": {
+   "sha256": "33e0c816b4f3c317",
+   "bytes": 197291
+  },
+  "clima.js": {
+   "sha256": "5874b558821dc701",
+   "bytes": 22537
+  },
+  "esfera.js": {
+   "sha256": "69d2115edc554252",
+   "bytes": 25231
+  },
+  "LICENSE-esfera.txt": {
+   "sha256": "ac617ecddb7ffeb2",
+   "bytes": 10773
+  },
+  "estado.js": {
+   "sha256": "cc6d0bc055f591fc",
+   "bytes": 24228
+  },
+  "musica.js": {
+   "sha256": "3c7e3d939f053b8e",
+   "bytes": 128129
+  },
+  "videos.js": {
+   "sha256": "f057e7bf2ebb07cd",
+   "bytes": 61902
+  },
+  "agenda.js": {
+   "sha256": "187af02dee2e0883",
+   "bytes": 211587
+  },
+  "agenda-datas.js": {
+   "sha256": "08dafb313e11b1f4",
+   "bytes": 2209
+  },
+  "agenda-busca.js": {
+   "sha256": "d90b4520eaf51e84",
+   "bytes": 13808
+  },
+  "dias-uteis.js": {
+   "sha256": "e969c9d06d5ab54d",
+   "bytes": 15537
+  },
+  "busca-global.js": {
+   "sha256": "e0fa50a0d9e707aa",
+   "bytes": 13644
+  },
+  "hoje.js": {
+   "sha256": "e98d09c7141b3ed2",
+   "bytes": 14915
+  },
+  "agenda-mds.js": {
+   "sha256": "aa9106648cf01985",
+   "bytes": 9237
+  },
+  "docs.js": {
+   "sha256": "56320dd9e22e9414",
+   "bytes": 29054
+  },
+  "camera.js": {
+   "sha256": "904e6fba8131427d",
+   "bytes": 7057
+  },
+  "leitor.css": {
+   "sha256": "7c44402482a63d3b",
+   "bytes": 17581
+  },
+  "leitor-nucleo.js": {
+   "sha256": "1a64bca884cd4213",
+   "bytes": 26648
+  },
+  "leitor.js": {
+   "sha256": "cd58ecfadb74aea9",
+   "bytes": 106401
+  },
+  "artigos.js": {
+   "sha256": "4ae4549307b86cbe",
+   "bytes": 60128
+  },
+  "cota-local.js": {
+   "sha256": "2f8aaaf2d1b748d9",
+   "bytes": 8213
+  },
+  "ferramentas.js": {
+   "sha256": "c00696d034c07203",
+   "bytes": 191281
+  },
+  "ferramentas.css": {
+   "sha256": "cfdbdb04da882d04",
+   "bytes": 16709
+  },
+  "jarvis.css": {
+   "sha256": "1e8345f961fd3e37",
+   "bytes": 24846
+  },
+  "polimento.css": {
+   "sha256": "817af9c3e14c0a04",
+   "bytes": 28389
+  },
+  "mapa-rotas.css": {
+   "sha256": "13df86c9b4d0d918",
+   "bytes": 73833
+  },
+  "tema-v5.css": {
+   "sha256": "7caf601fac9ecc0f",
+   "bytes": 8483
+  },
+  "mapa-util.js": {
+   "sha256": "e179fd3ed0124bc0",
+   "bytes": 22931
+  },
+  "mapa-foco.js": {
+   "sha256": "f18c13a7eb6906c2",
+   "bytes": 3679
+  },
+  "mapa-offline.js": {
+   "sha256": "2d54f78c7c9b6a43",
+   "bytes": 56341
+  },
+  "mapa-folhas.js": {
+   "sha256": "40fa9983b758fb4a",
+   "bytes": 15543
+  },
+  "mapa-nuvem.js": {
+   "sha256": "c1ef2f73186fbe96",
+   "bytes": 8669
+  },
+  "mapa-rotas.js": {
+   "sha256": "0c0f23ce63ae97ad",
+   "bytes": 153325
+  },
+  "mapa-ui.js": {
+   "sha256": "4c1f575b6c04f2bd",
+   "bytes": 1622
+  },
+  "relatorios-nav.js": {
+   "sha256": "128ed46331355db6",
+   "bytes": 3242
+  },
+  "relatorios-ui.mjs": {
+   "sha256": "2c78adf94003b18d",
+   "bytes": 16493
+  },
+  "relatorios-bf.mjs": {
+   "sha256": "7ace32cdfe7ecf79",
+   "bytes": 33733
+  },
+  "relatorios-abrigos.mjs": {
+   "sha256": "cd8a434defc4b130",
+   "bytes": 10338
+  },
+  "abrigos-ui.mjs": {
+   "sha256": "690dddac3327d3fb",
+   "bytes": 7977
+  },
+  "conferencia-nucleo.mjs": {
+   "sha256": "c11b8bd6e2a52c6f",
+   "bytes": 11100
+  },
+  "conferencia-ui.mjs": {
+   "sha256": "80a83f3fbe7f6280",
+   "bytes": 19836
+  },
+  "rota-folhas.mjs": {
+   "sha256": "a43f52369265d77b",
+   "bytes": 17442
+  },
+  "rota-visita-ui.mjs": {
+   "sha256": "67206557ccce165f",
+   "bytes": 18695
+  },
+  "planilhas-mds.mjs": {
+   "sha256": "bd24ca8ad95f30d9",
+   "bytes": 22011
+  },
+  "planilhas-mds-ui.mjs": {
+   "sha256": "c3ba24a601622d46",
+   "bytes": 18908
+  },
+  "agenda-pdf.mjs": {
+   "sha256": "8ef3a04e0617ac59",
+   "bytes": 8985
+  },
+  "xlsx.bundle.js": {
+   "sha256": "1c7abf2993ff2cd6",
+   "bytes": 425020
+  },
+  "index.html": {
+   "sha256": "e523ccaa423163fd",
+   "bytes": 217573
+  }
+ }
+}
