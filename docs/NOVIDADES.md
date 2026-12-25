@@ -2,6 +2,10 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.119.0
+
+**O chat responde sobre os seus dados.** Contas a pagar, valor e vencimento, tarefas, lembretes, compras, o dia de hoje ou de amanhã e resumo geral, no aparelho, sem IA (`console/meus-dados.js`). Corrigido: "quanto já paguei do apartamento?".
+
 ## 0.118.0
 
 - O chat responde sobre a aba Apartamento (todas as sub-abas) e sobre o que está tocando, no aparelho, sem IA.
