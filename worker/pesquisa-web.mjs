@@ -6,11 +6,60 @@
 const URL_DDG = 'https://html.duckduckgo.com/html/';
 const MAX_REDIRECTS = 3;
 const TEMPO_LIMITE_MS = 10000;
+const TEMPO_LIMITE_BUSCA_MS = 7000;
 const MAX_HTML_BYTES = 1_500_000;
 const MAX_PAGINA_BYTES = 1_500_000;
 const MAX_PDF_BYTES = 1_000_000;
 const MAX_TEXTO = 24_000;
 const MAX_RESULTADOS = 10;
+const MAX_HTML_ANALISE = 500_000;   // depois de tirar scripts e estilos: teto de CPU no Worker gratuito
+const MAX_TEXTO_COMPLETO = 120_000; // texto inteiro, só para escolher os trechos que respondem à consulta
+// Sem identificação, muitos sites (e buscadores) recusam o pedido do Worker.
+const CABECALHOS = {
+  'User-Agent': 'Mozilla/5.0 (compatible; PaulusPesquisa/1.0; +https://paulusxavier.github.io)',
+  'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.5'
+};
+
+// windows-1252 (e ISO-8859-1) decodificado à mão: muitos sites .gov.br antigos ainda usam.
+const CP1252 = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+function decodificarLatin1(bytes) {
+  let saida = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    const parte = bytes.subarray(i, i + 8192);
+    let t = '';
+    for (const b of parte) t += b >= 0x80 && b <= 0x9f ? CP1252[b - 0x80] : String.fromCharCode(b);
+    saida += t;
+  }
+  return saida;
+}
+
+/** Decodifica a página pelo charset do cabeçalho ou do <meta>; UTF-8 inválido cai em windows-1252. */
+export function decodificarPagina(bytes, contentType) {
+  const cabeca = decodificarLatin1(bytes.subarray(0, 4096));
+  const achado = /charset\s*=\s*["']?\s*([\w-]+)/i.exec(String(contentType || '')) ||
+    /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(cabeca);
+  const nome = achado ? achado[1].toLowerCase() : '';
+  if (/^(?:iso-?8859-?1|latin1|windows-1252|cp1252)$/.test(nome)) return decodificarLatin1(bytes);
+  const utf = new TextDecoder('utf-8').decode(bytes);
+  const ruins = utf.split('\ufffd').length - 1;
+  return !nome && ruins > 5 ? decodificarLatin1(bytes) : utf;
+}
+
+// Tira blocos cujo conteúdo não é texto (um "</div>" dentro de um script bagunçava a leitura). Varredura linear.
+function removerBlocos(html) {
+  const re = /<!--|<(script|style|noscript|svg|template)\b/gi;
+  let saida = '', de = 0, m;
+  while ((m = re.exec(html))) {
+    saida += html.slice(de, m.index);
+    const fim = m[1] ? new RegExp('</' + m[1] + '\\s*>', 'gi') : /-->/g;
+    fim.lastIndex = re.lastIndex;
+    const f = fim.exec(html);
+    de = f ? fim.lastIndex : html.length;
+    re.lastIndex = de;
+    saida += ' ';
+  }
+  return saida + html.slice(de);
+}
 
 function limitarInteiro(valor, padrao, minimo, maximo) {
   const n = Number(valor);
@@ -127,9 +176,11 @@ function atributo(tag, nome) {
 }
 
 function suprimirElemento(tag, atributos) {
-  if (/^(script|style|noscript|template|svg|iframe|object|embed|canvas|form|button|select|textarea|nav|header|footer|aside|menu)$/i.test(tag)) return true;
+  if (/^(script|style|noscript|template|svg|iframe|object|embed|canvas|button|select|textarea|nav|header|footer|aside|menu)$/i.test(tag)) return true;
+  if (/^(html|body|main|article)$/i.test(tag)) return false;
   if (/\shidden(?:\s|=|\/|>)/i.test(atributos) || /\baria-hidden\s*=\s*["']?true/i.test(atributos)) return true;
-  const rotulos = (atributo(atributos, 'class') + ' ' + atributo(atributos, 'id')).toLowerCase();
+  const rotulos = (atributo(atributos, 'class') + ' ' + atributo(atributos, 'id')).toLowerCase()
+    .split(/\s+/).filter(c => !/^(?:has|with|no|without)[-_]/.test(c)).join(' ');
   return /(?:^|[\s_-])(nav(?:igation)?|menu|sidebar|cookie|consent|banner|breadcrumb|toolbar|social|share|advert(?:isement)?|promo|newsletter)(?:$|[\s_-])/.test(rotulos);
 }
 
@@ -139,12 +190,16 @@ const TAGS_VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|
 /** Extrai texto legível de HTML, removendo scripts, estilos e navegação comum. */
 export function extrairTextoHtml(html, opcoes) {
   const opts = opcoes || {};
-  const max = limitarInteiro(opts.maxChars, MAX_TEXTO, 1, MAX_TEXTO);
-  const origem = String(html || '').slice(0, MAX_PAGINA_BYTES);
+  const teto = opts.completo ? MAX_TEXTO_COMPLETO : MAX_TEXTO;
+  const max = limitarInteiro(opts.maxChars, teto, 1, teto);
+  const bruto = String(html || '').slice(0, MAX_PAGINA_BYTES);
+  const limpo = removerBlocos(bruto);
+  const origem = limpo.slice(0, MAX_HTML_ANALISE);
   const tokens = origem.match(/<!--[\s\S]*?-->|<![^>]*>|<\/?[a-z][^>]*>|[^<]+|</gi) || [];
   const pilha = [];
   const saida = [];
-  const apensar = txt => { if (txt) saida.push(txt); };
+  const principal = [];   // só o que está dentro de <main>/<article>
+  const apensar = txt => { if (txt) { saida.push(txt); if (pilha.some(x => x.tag === 'main' || x.tag === 'article')) principal.push(txt); } };
   for (const token of tokens) {
     if (token.startsWith('<!--') || /^<!/i.test(token)) continue;
     const fechamento = token.match(/^<\s*\/\s*([\w:-]+)/);
@@ -167,8 +222,10 @@ export function extrairTextoHtml(html, opcoes) {
     }
     if (!pilha.some(x => x.suprimir)) apensar(decodificarEntidades(token).replace(/[\t\r\n ]+/g, ' '));
   }
-  const texto = saida.join('').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-  return { text: texto.slice(0, max), truncated: texto.length > max || origem.length >= MAX_PAGINA_BYTES };
+  const arrumar = partes => partes.join('').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  const miolo = arrumar(principal);
+  const texto = miolo.length >= 600 ? miolo : arrumar(saida);
+  return { text: texto.slice(0, max), truncated: texto.length > max || limpo.length > MAX_HTML_ANALISE || bruto.length >= MAX_PAGINA_BYTES };
 }
 
 function textoDeHtml(html) {
@@ -297,7 +354,7 @@ async function requisitarSeguro(urlInicial, opcoes, limiteBytes) {
     const resposta = await comLimite(fetchFn, atual.href, {
       method: 'GET',
       redirect: 'manual',
-      headers: { Accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.1' }
+      headers: { ...CABECALHOS, Accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.1' }
     }, async resp => {
       const status = Number(resp.status || 0);
       if ([301, 302, 303, 307, 308].includes(status)) {
@@ -323,18 +380,101 @@ async function requisitarSeguro(urlInicial, opcoes, limiteBytes) {
   throw new Error('limite de redirecionamentos excedido');
 }
 
-async function buscarDuckDuckGo(pergunta, opcoes) {
-  const consulta = String(pergunta || '').trim().slice(0, 500);
-  if (!consulta) throw new Error('consulta vazia');
-  const opts = opcoes || {};
-  const quantidade = limitarInteiro(opts.limit, 5, 1, MAX_RESULTADOS);
-  const url = new URL(URL_DDG);
-  url.searchParams.set('q', consulta);
+// ------------------------------------------------------------ termos, trechos e ordenação
+const VAZIAS = new Set(('a o as os um uma uns umas de da do das dos em no na nos nas por para com sem sobre entre ate e ou que qual quais quando onde como ' +
+  'quem quanto quanta quantos quantas porque pq se ja mais menos muito pouco ser estar ter haver foi sao era tem vai pode posso deve meu minha seu sua ' +
+  'me te lhe isso isto esse essa este esta aquele aquela ao aos pela pelo pelas pelos the of and hoje agora atual sao qual voce sabe diga fale explique favor gostaria quero preciso saber informacao informacoes dados').split(' '));
+export function semAcento(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+
+/** Palavras que carregam o assunto da consulta (sem acento, sem palavras de ligação). */
+export function termosDaConsulta(consulta) {
+  return [...new Set(semAcento(consulta).split(/[^a-z0-9]+/).filter(p => (p.length > 2 || /^\d+$/.test(p)) && !VAZIAS.has(p)))];
+}
+const raiz = p => (p.length > 6 ? p.slice(0, p.length - 2) : p);
+
+/** Escolhe os trechos da página que mais tratam da consulta, na ordem em que aparecem. */
+export function selecionarTrechos(texto, consulta, maxChars) {
+  const t = String(texto || '');
+  const max = limitarInteiro(maxChars, 6000, 1, MAX_TEXTO);
+  if (t.length <= max) return t;
+  const termos = termosDaConsulta(consulta).map(raiz);
+  if (!termos.length) return t.slice(0, max);
+  const blocos = [];
+  let atual = '';
+  for (const linha of t.split(/\n+/)) {
+    for (let i = 0; i < linha.length; i += 800) {
+      const parte = linha.slice(i, i + 800);
+      if (atual && atual.length + parte.length > 800) { blocos.push(atual); atual = ''; }
+      atual += (atual ? '\n' : '') + parte;
+    }
+  }
+  if (atual) blocos.push(atual);
+  const normais = blocos.map(semAcento);
+  const peso = termos.map(x => Math.log(1 + blocos.length / (1 + normais.filter(b => b.includes(x)).length)));
+  const notas = normais.map((b, i) => {
+    let n = 0;
+    termos.forEach((x, j) => { const v = b.split(x).length - 1; if (v) n += peso[j] * (1 + Math.min(v - 1, 3) * 0.25); });
+    if (n && /r\$\s*\d|\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4}|\d+\s*%|\b\d+ dias\b|\bart\.? ?\d/.test(b)) n *= 1.2; // valor, data, prazo, artigo
+    return { i, n };
+  });
+  const escolhidos = new Set([0]);
+  let total = blocos[0].length;
+  for (const { i, n } of notas.slice().sort((a, b) => b.n - a.n || a.i - b.i)) {
+    if (!n || escolhidos.has(i) || total + blocos[i].length + 5 > max) continue;
+    escolhidos.add(i); total += blocos[i].length + 5;
+  }
+  if (escolhidos.size === 1) return t.slice(0, max);
+  const ordem = [...escolhidos].sort((a, b) => a - b);
+  return ordem.map((i, k) => (k && i !== ordem[k - 1] + 1 ? '[…]\n' : '') + blocos[i]).join('\n').slice(0, max);
+}
+
+const RE_OFICIAL = /(?:\.gov|\.jus|\.leg|\.mp|\.def|\.edu)\.br$|(?:^|\.)(?:cfp\.org\.br|crp\d*\.org\.br|who\.int|paho\.org|un\.org|unicef\.org|iom\.int|acnur\.org|scielo\.br|planalto\.gov\.br)$/i;
+const RE_POUCO_LEGIVEL = /(?:^|\.)(?:pinterest\.[a-z.]+|facebook\.com|instagram\.com|tiktok\.com|x\.com|twitter\.com|youtube\.com)$/i;
+export function ehFonteOficial(url) { try { return RE_OFICIAL.test(new URL(url).hostname); } catch { return false; } }
+/** Peso da fonte: oficiais sobem, redes sociais (texto ilegível) descem. */
+export function pesoDaFonte(url) {
+  try { const h = new URL(url).hostname; return RE_OFICIAL.test(h) ? 1.35 : RE_POUCO_LEGIVEL.test(h) ? 0.4 : 1; }
+  catch { return 1; }
+}
+export function chaveDaUrl(url) {
+  try { const u = new URL(url); return u.hostname.replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + u.search.replace(/[?&](?:utm_[^&]*|fbclid=[^&]*|gclid=[^&]*)/g, ''); }
+  catch { return String(url); }
+}
+
+// Junta as listas dos buscadores (fusão por posição), sem repetidos e com no máximo 2 por site na frente.
+function juntarResultados(listas, quantidade) {
+  const mapa = new Map();
+  for (const lista of listas) lista.forEach((r, i) => {
+    const chave = chaveDaUrl(r.url);
+    const item = mapa.get(chave) || { r, nota: 0 };
+    item.nota += 1 / (3 + i);
+    if (!item.r.snippet && r.snippet) item.r = { ...item.r, snippet: r.snippet };
+    mapa.set(chave, item);
+  });
+  const ordem = [...mapa.values()].map(x => ({ r: x.r, nota: x.nota * pesoDaFonte(x.r.url) })).sort((a, b) => b.nota - a.nota);
+  const porSite = new Map(), frente = [], resto = [];
+  for (const { r } of ordem) {
+    const site = new URL(r.url).hostname;
+    const n = (porSite.get(site) || 0) + 1;
+    porSite.set(site, n);
+    (n <= 2 ? frente : resto).push(r);
+  }
+  return frente.concat(resto).slice(0, quantidade);
+}
+
+// O RSS do Bing às vezes devolve resultado sem relação com o pedido: só fica o que cita o assunto.
+function pertinentes(lista, consulta) {
+  const termos = termosDaConsulta(consulta).map(raiz);
+  if (!termos.length) return lista;
+  const minimo = termos.length >= 4 ? 2 : 1;
+  return lista.filter(r => { const t = semAcento(r.title + ' ' + r.snippet + ' ' + r.url); return termos.filter(x => t.includes(x)).length >= minimo; });
+}
+
+// ------------------------------------------------------------ buscadores
+async function baixarHtmlDeBusca(url, opts) {
   const fetchFn = fetchInjetado(opts.fetchFn);
-  const tempo = limitarInteiro(opts.timeoutMs, TEMPO_LIMITE_MS, 50, 30000);
-  const html = await comLimite(fetchFn, url.href, {
-    method: 'GET', redirect: 'manual', headers: { Accept: 'text/html' }
-  }, async resp => {
+  const tempo = limitarInteiro(opts.timeoutMs, TEMPO_LIMITE_BUSCA_MS, 50, 30000);
+  return comLimite(fetchFn, url, { method: 'GET', redirect: 'manual', headers: { ...CABECALHOS, Accept: 'text/html' } }, async resp => {
     if (!resp.ok) throw new Error('DuckDuckGo HTTP ' + Number(resp.status || 0));
     const tipo = resp.headers && resp.headers.get && resp.headers.get('content-type') || '';
     if (tipo && !/text\/html|application\/xhtml\+xml/i.test(tipo)) throw new Error('resposta de busca não é HTML');
@@ -342,12 +482,40 @@ async function buscarDuckDuckGo(pergunta, opcoes) {
     if (body.truncated) throw new Error('resultados de busca excedem o limite de bytes');
     return new TextDecoder().decode(body.bytes);
   }, tempo);
-  return parseResultadosDuckDuckGo(html, quantidade);
 }
 
-async function baixarTexto(url, opts) {
-  const tempo = limitarInteiro(opts.timeoutMs, TEMPO_LIMITE_MS, 50, 30000);
-  return comLimite(fetchInjetado(opts.fetchFn), url, { method: 'GET', redirect: 'manual', headers: { Accept: 'application/rss+xml, application/json' } }, async resp => {
+async function buscarDuckDuckGo(consulta, quantidade, opts) {
+  const url = new URL(URL_DDG);
+  url.search = new URLSearchParams({ q: consulta, kl: 'br-pt' }).toString();
+  return parseResultadosDuckDuckGo(await baixarHtmlDeBusca(url.href, opts), quantidade);
+}
+
+export function parseResultadosDuckDuckGoLite(html, quantidade) {
+  const saida = [];
+  const origem = String(html || '');
+  const re = /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi;
+  let m;
+  while ((m = re.exec(origem)) && saida.length < quantidade) {
+    if (!/\bresult-link\b/i.test(atributo(m[1], 'class'))) continue;
+    const url = hrefPublico(atributo(m[1], 'href'));
+    const title = textoDeHtml(m[2]);
+    if (!url || !title) continue;
+    const trecho = /<td[^>]*class\s*=\s*['"]result-snippet['"][^>]*>([\s\S]*?)<\/td>/i.exec(origem.slice(re.lastIndex, re.lastIndex + 3000));
+    saida.push({ title, url: url.href, snippet: trecho ? textoDeHtml(trecho[1]) : '' });
+  }
+  return saida;
+}
+
+async function buscarDuckDuckGoLite(consulta, quantidade, opts) {
+  const url = new URL('https://lite.duckduckgo.com/lite/');
+  url.search = new URLSearchParams({ q: consulta, kl: 'br-pt' }).toString();
+  return parseResultadosDuckDuckGoLite(await baixarHtmlDeBusca(url.href, opts), quantidade);
+}
+
+async function baixarTexto(url, opts, init) {
+  const tempo = limitarInteiro(opts.timeoutMs, TEMPO_LIMITE_BUSCA_MS, 50, 30000);
+  const pedido = { method: 'GET', redirect: 'manual', ...init, headers: { ...CABECALHOS, Accept: 'application/rss+xml, application/json', ...(init && init.headers) } };
+  return comLimite(fetchInjetado(opts.fetchFn), url, pedido, async resp => {
     if (!resp.ok) throw new Error('HTTP ' + Number(resp.status || 0));
     const body = await lerBytes(resp, MAX_HTML_BYTES);
     return new TextDecoder().decode(body.bytes);
@@ -371,38 +539,55 @@ export function parseResultadosRss(xml, quantidade) {
 
 async function buscarBing(consulta, quantidade, opts) {
   const url = new URL('https://www.bing.com/search');
-  url.search = new URLSearchParams({ format: 'rss', q: consulta, setlang: 'pt-BR', cc: 'BR' }).toString();
-  return parseResultadosRss(await baixarTexto(url.href, opts), quantidade);
+  url.search = new URLSearchParams({ format: 'rss', q: consulta, setlang: 'pt-BR', cc: 'BR', mkt: 'pt-BR' }).toString();
+  return pertinentes(parseResultadosRss(await baixarTexto(url.href, opts), MAX_RESULTADOS), consulta).slice(0, quantidade);
+}
+
+// Opcional: Tavily (tem cota gratuita mensal). Só roda com o segredo BUSCA_TAVILY_CHAVE; só a consulta vai para lá.
+async function buscarTavily(consulta, quantidade, opts) {
+  const dados = JSON.parse(await baixarTexto('https://api.tavily.com/search', opts, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + opts.tavilyChave },
+    body: JSON.stringify({ query: consulta, max_results: quantidade, search_depth: 'basic' })
+  }));
+  return (dados.results || []).map(r => {
+    const url = validarUrlPublicaHttps(r.url);
+    return url && r.title ? { title: textoDeHtml(r.title), url: url.href, snippet: String(r.content || '').replace(/\s+/g, ' ').slice(0, 900) } : null;
+  }).filter(Boolean);
 }
 
 async function buscarWikipedia(consulta, quantidade, opts) {
   const url = new URL('https://pt.wikipedia.org/w/api.php');
-  url.search = new URLSearchParams({ action: 'query', list: 'search', format: 'json', srsearch: consulta, srlimit: String(quantidade) }).toString();
+  const termos = termosDaConsulta(consulta).slice(0, 8).join(' ') || consulta;
+  url.search = new URLSearchParams({ action: 'query', list: 'search', format: 'json', srsearch: termos, srlimit: String(quantidade) }).toString();
   const dados = JSON.parse(await baixarTexto(url.href, opts));
   return ((dados.query && dados.query.search) || []).map(r => ({
     title: r.title, url: 'https://pt.wikipedia.org/wiki/' + encodeURIComponent(r.title.replace(/ /g, '_')), snippet: textoDeHtml(r.snippet)
   }));
 }
 
-/** Pesquisa sem chave: DuckDuckGo e, se falhar ou vier vazio, Bing (RSS) e depois Wikipédia. */
+/** Pesquisa: DuckDuckGo e Bing juntos (mais Tavily, se houver chave); DuckDuckGo Lite e Wikipédia de reserva. */
 export async function buscarWeb(pergunta, opcoes) {
   const consulta = String(pergunta || '').trim().slice(0, 500);
   if (!consulta) throw new Error('consulta vazia');
   const opts = opcoes || {};
   const quantidade = limitarInteiro(opts.limit, 5, 1, MAX_RESULTADOS);
   let erroPrincipal = null;
-  try {
-    const r = await buscarDuckDuckGo(consulta, opts);
-    if (r.length) return r;
-  } catch (e) { erroPrincipal = e; }
-  for (const reserva of [buscarBing, buscarWikipedia]) {
-    try {
-      const r = await reserva(consulta, quantidade, opts);
-      if (r.length) return r;
-    } catch { /* tenta o próximo */ }
-  }
-  if (erroPrincipal) throw erroPrincipal;
-  return [];
+  const tentar = async (fn, principal) => {
+    try { return await fn(consulta, MAX_RESULTADOS, opts); }
+    catch (e) { if (principal) erroPrincipal = e; return []; }
+  };
+  const [tavily, bing, ddg] = await Promise.all([
+    opts.tavilyChave ? tentar(buscarTavily) : [],
+    tentar(buscarBing),
+    tentar(buscarDuckDuckGo, true)
+  ]);
+  const listas = [tavily, ddg, bing];
+  if (!ddg.length && !tavily.length) listas.push(await tentar(buscarDuckDuckGoLite));
+  let resultados = juntarResultados(listas, quantidade);
+  if (!resultados.length) resultados = (await tentar(buscarWikipedia)).slice(0, quantidade);
+  if (!resultados.length && erroPrincipal) throw erroPrincipal;
+  return resultados;
 }
 
 /** Lê página pública HTTPS, seguindo redirects manualmente e revalidando cada destino. */
@@ -426,8 +611,14 @@ export async function lerPaginaWeb(url, opcoes) {
   if (tipo && !/^(text\/html|application\/xhtml\+xml)(?:$|;)/i.test(resposta.headerType)) {
     throw new Error('tipo de conteúdo não suportado');
   }
-  const html = new TextDecoder('utf-8').decode(bytes.bytes);
-  const extraido = extrairTextoHtml(html, opcoes);
+  const html = decodificarPagina(bytes.bytes, resposta.headerType);
+  const consulta = opcoes && opcoes.consulta;
+  const extraido = extrairTextoHtml(html, consulta ? { completo: true } : opcoes);
+  if (consulta) {
+    const max = limitarInteiro(opcoes.maxChars, 6000, 1, MAX_TEXTO);
+    extraido.truncated = extraido.truncated || extraido.text.length > max;
+    extraido.text = selecionarTrechos(extraido.text, consulta, max);
+  }
   return {
     url: resposta.url,
     contentType: tipo || 'text/html',

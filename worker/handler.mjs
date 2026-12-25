@@ -530,7 +530,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
         const consulta = typeof dados.query === 'string' ? dados.query.trim().slice(0, 500) : '';
         if (!consulta) return json({ erro: 'Informe uma pesquisa.' }, 400);
         if (temDadoPessoal(consulta)) return json({ erro: AVISO_PESSOAL }, 400);
-        try { return json({ results: await buscarWeb(consulta, { limit: 8 }) }); }
+        try { return json({ results: await buscarWeb(consulta, { limit: 8, tavilyChave: typeof env.BUSCA_TAVILY_CHAVE === 'string' ? env.BUSCA_TAVILY_CHAVE.trim() : '' }) }); }
         catch (e) { return json({ erro: 'A pesquisa Web não está disponível neste momento.' }, 502); }
       }
       if (typeof dados.url !== 'string') return json({ erro: 'Informe a URL pública HTTPS.' }, 400);
