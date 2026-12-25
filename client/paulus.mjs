@@ -281,6 +281,14 @@ async function estadoInvestigacao(id, sinal) {
   const r = await pedidoAuxiliar('/investigacao/' + encodeURIComponent(safe), null, { method: 'GET', signal: sinal });
   return r.json();
 }
+// Guarda o que a pesquisa na web respondeu, para a próxima pergunta ("e qual o prazo?") continuar o assunto.
+function anotarTroca(pergunta, resposta) {
+  const p = String(pergunta || '').trim(), r = String(resposta || '').trim();
+  if (!p || !r || temDadoPessoal(p) || detectarCrise(p)) return false;
+  estado.historico.push({ papel: 'usuario', texto: p.slice(0, 1000) }, { papel: 'paulus', texto: r.slice(0, 3500) });
+  estado.historico = estado.historico.slice(-cfg.maxHistorico * 4);
+  return true;
+}
 async function transcreverAudio(audio, sinal) {
   if (!audio || typeof audio.arrayBuffer !== 'function') throw new Error('Selecione um arquivo de áudio.');
   const r = await pedidoAuxiliar('/voz-ia', null, { audio: audio, signal: sinal });
@@ -2573,10 +2581,11 @@ const Paulus = { init, perguntar, vigenciaTexto,
   fala: { texto: falaTexto, dividir: falaDividir, resumir: falaResumir, trechos: falaTrechos, aprender: falaAprender, dicionario: falaDicionario },
   web: { pesquisar: pesquisarWeb, lerPagina: lerPaginaWeb, baixarPdf: baixarPdfPublico },
   investigacao: { iniciar: iniciarInvestigacao, estado: estadoInvestigacao },
+  anotarTroca,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.119.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.120.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
