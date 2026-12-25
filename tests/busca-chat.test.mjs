@@ -91,13 +91,13 @@ test('curso: lista os cursos e abre um curso com os participantes', () => {
 test('coluna + valor: bairro lista quem mora lá', () => {
   ['bairro pricumã', 'quem mora no bairro pricuma', 'buscar bairro pricumã'].forEach((q) => {
     const r = buscaChatResponder(q, doc());
-    assert.ok(r, q); assert.match(r.texto, /2 pessoa\(s\) com Bairro/); assert.match(r.texto, /Caio Pereira Lima/);
+    assert.ok(r, q); assert.match(r.texto, /3 pessoa\(s\) — PRICUMÃ/i); assert.match(r.texto, /Caio Pereira Lima/); assert.match(r.texto, /Ana Pereira Lima/);   // a mãe entra: o bairro é da família
   });
 });
 
 test('lista por coluna com valor parecido com nome não vira ficha de outra pessoa', () => {
   const r = buscaChatResponder('quem mora no bairro joão de barro', doc());
-  assert.match(r.texto, /1 pessoa\(s\) com Bairro/); assert.match(r.texto, /João Barros Neto/);
+  assert.match(r.texto, /2 pessoa\(s\) — JOÃO DE BARRO/); assert.match(r.texto, /João Barros Neto/);
 });
 
 test('busca que não acha diz isso e ensina; nome solto que não existe segue o fluxo', () => {
@@ -146,7 +146,7 @@ test('curso e lista também vêm com itens clicáveis e a lista completa para o 
   assert.equal(c.cadastro.tipo, 'curso'); assert.ok(c.cadastro.chave);
   assert.ok(c.cadastro.itens.some((i) => i.pedido === 'ficha de Bruno Costa Rocha'));
   const l = buscaChatResponder('bairro pricumã', doc());
-  assert.equal(l.cadastro.tipo, 'lista'); assert.equal(l.resultado.pessoas.length, 2);
+  assert.equal(l.cadastro.tipo, 'lista'); assert.equal(l.resultado.pessoas.length, 3);
   const a = buscaChatResponder('buscar ana', doc());
   assert.equal(a.cadastro.tipo, 'lista'); assert.equal(a.resultado.pessoas.length, 2);
   const abas = cc.ccListaAbas(a.resultado, {});
@@ -169,7 +169,7 @@ test('índice pronto (planilhas da aba): pedido explícito responde, nome solto 
   assert.match(buscaChatResponderIndice('ficha de Bruno Costa Rocha', ind, { estrito: true }).texto, /Bruno Costa Rocha/);
   assert.match(buscaChatResponderIndice('cpf 222.222.222-22', ind, { estrito: true }).texto, /Bruno Costa Rocha/);
   assert.match(buscaChatResponderIndice('curso jiu-jitsu', ind, { estrito: true }).texto, /Jiu-jitsu/);
-  assert.match(buscaChatResponderIndice('bairro pricumã', ind, { estrito: true }).texto, /2 pessoa\(s\)/);
+  assert.match(buscaChatResponderIndice('bairro pricumã', ind, { estrito: true }).texto, /3 pessoa\(s\)/);
   assert.equal(buscaChatResponderIndice('Bruno Costa Rocha', ind, { estrito: true }), null);
   assert.match(buscaChatResponderIndice('Bruno Costa Rocha', ind, {}).texto, /Bruno Costa Rocha/);
   ['oi', 'bom dia', 'gráfico de barras por bairro', 'quantos dependentes tem'].forEach((q) => assert.equal(buscaChatResponderIndice(q, ind, {}), null, q));
