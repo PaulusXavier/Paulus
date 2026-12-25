@@ -1483,6 +1483,19 @@
     if (r.abrir && A && A.abrir) A.abrir(r.aba);
     return true;
   }
+  // Perguntas sobre os meus dados (contas, tarefas, compras, o dia, resumo): no aparelho, sem IA.
+  function dadosEnviar(texto) {
+    var MD = window.PaulusMeusDados, r = null;
+    try { r = MD ? MD.interpretar(texto, { despesas: window.PaulusDespesas, notas: N, agenda: window.PaulusAgenda, lembretes: window.PaulusLembretes }) : null; } catch (e) { r = null; }
+    if (!r) return false;
+    vozPendente = false; modoNota = false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'notas'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = r.rot;
+    x.corpo.textContent = '…'; estadoUI('busy');
+    r.texto.then(null, function () { return 'Não consegui ler os dados agora.'; }).then(function (t) {
+      estadoUI('idle'); pintar(x.corpo, t); transcricao.push({ papel: 'Paulus', texto: t }); if (vozLigada) falar(t, 'resumo'); rolar(true);
+    });
+    return true;
+  }
   // Prazos em dias úteis e busca global: respondem no aparelho, sem IA e sem cota.
   function graficoLocal(promessa) {   // resposta de um comando de gráfico: bolha do Paulus no aparelho, sem IA
     var x = msgPaulus(); x.m.setAttribute('data-k', 'grafico'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = 'GRÁFICO · NO APARELHO';
@@ -1619,6 +1632,7 @@
     // Com planilha em uso (anexada ao chat ou lida na aba Buscar pessoa ou curso), "buscar no cadastro maria" é respondido AQUI, no chat, no aparelho (shared/busca-chat.mjs); só o pedido sem assunto abre a aba.
     var planilhaNoChat = (docAtivo && (docAtivo.folhas || docAtivo.arquivos)) || (FT && FT.buscaTemPlanilhas && FT.buscaTemPlanilhas()) || arqs.some(function (a) { return /\.(xlsx|xls|ods)$/i.test((a && a.name) || ''); });
     if (qBusca !== null && !(qBusca && planilhaNoChat)) { vozPendente = false; FT.abrirBusca(qBusca, arqs); aviso('Busca aberta (nas planilhas deste aparelho).'); return; }
+    if (!arqs.length && dadosEnviar(texto)) return;
     if (!arqs.length && notasEnviar(texto)) return;
     if (!arqs.length && L) { var lc = L.interpretar(texto); if (lc) { var lx=msgPaulus(); lx.m.setAttribute('data-k','notas'); L.executar(lc).then(function(t){ lx.corpo.textContent=t; transcricao.push({papel:'Paulus',texto:t}); },function(e){lx.corpo.textContent=e.message||'Falha nos lembretes.';}); return; } }
     if (!arqs.length && (abasEnviar(texto) || despesasEnviar(texto))) return;

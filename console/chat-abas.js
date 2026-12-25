@@ -63,7 +63,8 @@
     var s = limpo(texto), i;
     if (!s || s.length > 200) return null;
     var m = midia(s); if (m) return m;
-    if (!d || /\b(paguei|quitei|pagamos|dei baixa|desfaz\w*|lembr\w*|anota\w*|adicionar)\b/.test(s)) return null;
+    var pergunta = /^(quanto|quantas|quais|qual)\b/.test(s);   // "quanto já paguei do apartamento" é pergunta, não baixa
+    if (!d || /\b(dei baixa|desfaz\w*|lembr\w*|anota\w*|adicionar)\b/.test(s) || (!pergunta && /\b(paguei|quitei|pagamos)\b/.test(s))) return null;
     var cita = MENCIONA.test(s), segue = (agora || Date.now()) - ultima < 300000 && /^e /.test(s);
     var doAssunto = cita || segue || SO_DO_APTO.test(s) || /\bparcelas?\b/.test(s) || /\baba (parcelas|orcamento|contrato|condominio|diario|3 ?d|ajustes)\b/.test(s);
     if (!doAssunto) return null;
