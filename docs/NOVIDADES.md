@@ -2,6 +2,35 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## Busca pelo chat: cadastro do CAS, pendências e ajuda (v0.117.0)
+
+- **Mudança:** bairro e condomínio valem para a família. No molde do CAS eles ficam só nos dependentes; agora o responsável também aparece em “quem mora no …”.
+- **Pendências:** “pendências do cadastro” conta o que está em branco (CPF, telefone, idade, bairro, escola, curso, matrícula).
+- **Ajuda:** “o que posso buscar?” mostra exemplos com os cursos e bairros da planilha.
+- **Nomes curtos e digitação:** “Oswaldo Cruz”, “escola alfa”, “jiujitso”, “Murilo Teixeira”.
+- **Novas perguntas:** “quem não está matriculado”, “quem mora no condomínio …”, “série de …”, “condomínio de …”.
+- **Correções:** a escola é lida também da coluna `nome_nome_escola`; “quem estuda no …” deixou de virar busca pelo nome “studa”.
+
+## Busca pelo chat: “não”, “desses” e “ver mais” (v0.116.0)
+
+- **Correção importante:** “quem **não** mora no bairro X” respondia com quem **mora** lá. Agora exclui; quando o “não” não dá para aplicar, o Paulus avisa em vez de listar.
+- **“Ou” e “e”:** “Pricumã ou Caranã”, “meninos e meninas”; “balé **e** jiu-jitsu” exige os dois, “balé **ou** jiu-jitsu” aceita qualquer um.
+- **Sobre a última lista:** “desses, quem mora no Pricumã?”, “só as meninas”, “telefones deles”, “ver mais”.
+- **Campo em branco:** “quem está sem CPF / telefone / escola / bairro”, “quem não faz nenhum curso”.
+- **Aniversários:** hoje, nos próximos 7 dias, mês que vem.
+- **Correção:** a escola agora é reconhecida também na coluna `nome_escola`.
+
+## Busca de pessoas pelo chat mais esperta (v0.115.0)
+
+Com a planilha do cadastro anexada (ou lida na aba Buscar pessoa ou curso). Tudo no aparelho, sem IA.
+
+- **Jeito falado:** "busca a Ana", "procura o Thiago", "tem alguma Maria?", "você pode achar a Heloísa?".
+- **Grafia:** "Tiago Sousa" acha "Thiago Souza" e avisa. Com erro de digitação, só sugere os nomes; você toca no certo.
+- **Filtros combinados:** "meninas do balé", "quem mora no Pricumã e faz jiu-jitsu", "crianças de 6 a 10 anos", "quantas crianças fazem balé", "aniversariantes de dezembro", "balé de manhã".
+- **Parentesco:** "telefone da mãe do Caio" responde com o telefone do responsável.
+- **Continuação:** depois de uma ficha, "e o telefone?" ou "qual o CPF dele?" (vale por 10 minutos, só na memória).
+- **Mais perguntas:** "quantos anos tem a Duda", "onde mora o Caio", "número da Heloísa".
+
 ## Abrir mais sites pelo chat (v0.114.0)
 
 - "Abrir o site da Natura": fora do catálogo, o Paulus pesquisa o nome no Google (não adivinha endereço).
