@@ -15,7 +15,8 @@
 // Sem abas (CSV simples, um único bloco), devolve null e quem responde é a consulta de tabela (shared/consulta-tabela.mjs).
 // A resposta é sempre sensível: não entra no histórico nem na memória. Testes: `node --test tests/busca-chat.test.mjs`.
 import { psiDividirLinha } from './psicometria.mjs';
-import { ccIndexar, ccBuscarPessoas, ccBuscarCampo, ccComando, ccFicha, ccFichaTexto, ccCurso, ccNorm } from './consulta-cadastro.mjs';
+import { ccIndexar, ccBuscarPessoas, ccBuscarCampo, ccComando, ccFicha, ccFichaTexto, ccCurso, ccNorm, ccResumoPessoa, ccPerfil } from './consulta-cadastro.mjs';
+import { bcfParecidos, bcfAnalisar, bcfFiltrar, bcfDescricao } from './busca-chat-filtros.mjs';
 
 const BC_MAX_LISTA = 15;
 const BC_BUSCA_MAX = 5000;   // a lista inteira vai para PDF/planilha; só BC_MAX_LISTA aparecem no texto
@@ -28,12 +29,26 @@ const bcResp = (texto, extra) => Object.assign({ tipo: 'consulta', busca: true, 
 function bcAnexar(resp, ind, cadastro, resultado) {
   if (!resp) return resp;
   resp.cadastro = cadastro;
+  bcLembrar(ind, cadastro.tipo === 'ficha' ? cadastro.chave : null);
+  if (cadastro.tipo !== 'ficha') {
+    const chaves = resultado && resultado.pessoas ? resultado.pessoas.map((p) => p.chave) : cadastro.tipo === 'curso' ? ccCurso(ind, cadastro.chave).participantes.map((p) => p.chave) : [];
+    bcLembrarLista(ind, chaves.length && !resp.aproximado ? { chaves, desc: cadastro.consulta || cadastro.nome, mostrados: Math.min(chaves.length, BC_MAX_LISTA), quando: Date.now() } : null);
+  }
   const oculto = (k, v) => Object.defineProperty(resp, k, { value: v, enumerable: false, writable: true, configurable: true });
   oculto('indice', ind);
   if (resultado) oculto('resultado', resultado);
   if (bcMemo && bcMemo.ind === ind && bcMemo.fontes) oculto('fontesBusca', bcMemo.fontes);
   return resp;
 }
+// Última pessoa respondida (só na memória, junto do índice, por 10 minutos) para "e o telefone?" e "e os irmãos dele?"
+const BC_CONTEXTO_MS = 10 * 60 * 1000;
+function bcLembrar(ind, chave) { Object.defineProperty(ind, 'bcUltima', { value: chave ? { chave, quando: Date.now() } : null, enumerable: false, writable: true, configurable: true }); }
+const bcUltima = (ind) => (ind.bcUltima && Date.now() - ind.bcUltima.quando < BC_CONTEXTO_MS && ind.pessoas.has(ind.bcUltima.chave) ? ind.bcUltima.chave : null);
+// Última lista (para “desses, quem faz balé?” e “ver mais”): só as chaves, na memória, pelos mesmos 10 minutos
+function bcLembrarLista(ind, lista) { Object.defineProperty(ind, 'bcLista', { value: lista, enumerable: false, writable: true, configurable: true }); }
+const bcListaAtual = (ind) => (ind.bcLista && Date.now() - ind.bcLista.quando < BC_CONTEXTO_MS ? ind.bcLista : null);
+const BC_NEGA = /\b(nao|sem|exceto|fora|nem|nunca|menos(?! de\b))\b/;
+const BC_NAO_ENTENDI = 'Não consegui aplicar o “não” desse jeito, e prefiro não devolver a lista ao contrário. Tente, por exemplo, “quem não mora no <bairro>”, “quem não faz <curso>” ou “quem está sem telefone”.';
 const bcItemPessoa = (p, sub) => ({ rotulo: p.nome, sub: sub || (p.papeis || []).join(', '), pedido: 'ficha de ' + p.nome });
 const bcItemCurso = (nome, sub) => ({ rotulo: nome, sub: sub || '', pedido: 'curso ' + nome });
 
@@ -79,11 +94,20 @@ const BC_FILLER = '(?:(?:por favor|paulus|pode|poderia|consegue|quero|preciso|go
 const BC_VERBO = '(?:buscar|busque|procurar|procure|pesquisar|pesquise|achar|ache|encontrar|encontre|localizar|localize|consultar|consulte|ver|veja|mostrar|mostre|abrir|abra|listar|liste)';
 const BC_ONDE = '(?:(?:n[oa]s?|d[oa]s?)\\s+(?:cadastros?|planilhas?|tabelas?|bases?|listas?|arquivos?)\\s*(?:de|do|da|:)?\\s*)?';
 
+// Jeito falado de pedir: "me mostra", "você pode achar", "tem alguma Ana?", "procura o Thiago". Vale só quando a busca ACHA alguém (senão a conversa segue).
+const BC_FALADO = /^(?:(?:por favor|paulus|oi|ei|entao|então|agora)[,\s]+)*(?:(?:voce|você|vc)\s+)?(?:(?:pode|poderia|consegue)\s+)?(?:(?:eu\s+)?(?:quero|queria|preciso|gostaria)\s+(?:de\s+)?)?(?:me\s+)?(?:(?:busca|buscar|procura|procurar|acha|achar|mostra|mostrar|abre|abrir|ver|vê|encontra|encontrar|pesquisa|pesquisar|consulta|consultar|puxa|puxar|saber)\s+(?:(?:pra|para)\s+mim\s+)?|(?:tem|existe|há|ha)\s+(?:algum|alguma|alguém chamado|alguem chamado)\s+|cad[eê]\s+)?/i;
+const BC_NAO_CADASTRO = /\b(google|internet|web|youtube|site|portaria|lei|resolucao|decreto|noticia|noticias|artigo|artigos|agenda|mapa|pdf|busca ativa)\b/;
+function bcFalado(s) {
+  const m = BC_FALADO.exec(s); if (!m || !m[0].trim()) return null;
+  const resto = s.slice(m[0].length).replace(/[?!.]+$/, '').replace(/^(?:(?:n[oa]s?)\s+(?:cadastro|planilha|lista)\s+)?(?:(?:a|o|as|os)\s+)?(?:(?:ficha|dados|cadastro|registro)\s+)?(?:(?:de|do|da)\s+)?/i, '').trim();
+  return resto && resto !== s ? resto : null;
+}
+
 // Campos que se pergunta de uma pessoa ("telefone da Ana", "qual o bairro do Caio"): rótulo no texto -> classe
 const BC_CAMPOS = [
-  ['contato', /\b(?:telefones?|contatos?|celular(?:es)?|whatsapp|zap)\b/],
+  ['contato', /\b(?:telefones?|contatos?|celular(?:es)?|whatsapp|zap|numero d[aoe](?! (?:cpf|nis|rg|documento))|fone)\b/],
   ['doc', /\b(?:cpf|nis|rg|rnm|documentos?|identidade)\b/],
-  ['idade', /\b(?:idade|quantos anos|anos)\b/],
+  ['idade', /\b(?:idade|quantos anos)\b/],
   ['nascimento', /\b(?:nascimento|nasceu|aniversario|data de nascimento)\b/],
   ['bairro', /\bbairro\b/],
   ['escola', /\b(?:escola|colegio)\b/],
@@ -92,11 +116,13 @@ const BC_CAMPOS = [
   ['endereco', /\b(?:endereco|rua|mora|moradia)\b/],
   ['cursos', /\b(?:cursos?|oficinas?|atividades?|participa)\b/],
   ['sexo', /\b(?:sexo|genero)\b/],
+  ['condominio', /\bcondominio\b/],
+  ['serie', /\b(?:serie|ano escolar)\b/],
   ['escolaridade', /\bescolaridade\b/],
   ['nacionalidade', /\bnacionalidade\b/],
   ['familia', /\b(?:familia|dependentes?|filhos?|irmaos?)\b/]
 ];
-const BC_PALAVRAS_PERGUNTA = new Set(['qual', 'quais', 'quem', 'que', 'como', 'onde', 'e', 'eh', 'era', 'sao', 'o', 'a', 'os', 'as', 'um', 'uma', 'de', 'da', 'do', 'das', 'dos', 'numero', 'num', 'dado', 'dados', 'informacao', 'informacoes', 'ficha', 'cadastro', 'da', 'me', 'diga', 'passe', 'informe', 'mostre', 'por', 'favor', 'paulus', 'tem', 'moram', 'mora', 'fica', 'estuda', 'estudam', 'na', 'no', 'em', 'planilha', 'tabela', 'base', 'completo', 'completa', 'inteira', 'inteiro', 'todos', 'todas']);
+const BC_PALAVRAS_PERGUNTA = new Set(['qual', 'quais', 'quem', 'que', 'como', 'onde', 'e', 'eh', 'era', 'sao', 'o', 'a', 'os', 'as', 'um', 'uma', 'de', 'da', 'do', 'das', 'dos', 'numero', 'num', 'dado', 'dados', 'informacao', 'informacoes', 'ficha', 'cadastro', 'da', 'me', 'diga', 'passe', 'informe', 'mostre', 'por', 'favor', 'paulus', 'tem', 'moram', 'mora', 'fica', 'estuda', 'estudam', 'na', 'no', 'em', 'planilha', 'tabela', 'base', 'completo', 'completa', 'inteira', 'inteiro', 'todos', 'todas', 'quantos', 'anos', 'quero', 'queria', 'saber', 'preciso', 'me', 'pode', 'voce', 'mim', 'para', 'pra', 'pela', 'pelo', 'ele', 'ela', 'dele', 'dela', 'mostra', 'busca', 'procura', 'ver', 'fala', 'dados', 'faz', 'fazem', 'frequenta']);
 
 // Tira o enfeite do começo e devolve o texto em torno do nome. null quando não parece pedido sobre pessoa/curso.
 export function buscaChatPedido(texto) {
@@ -107,7 +133,7 @@ export function buscaChatPedido(texto) {
   const re = new RegExp('^' + BC_FILLER + BC_VERBO + '\\s+' + BC_ONDE + '(?:(?:a |o |as |os )?(?:ficha|dados|cadastro|registro|informa[cç][oõ]es)\\s+)?(?:(?:de|do|da|dos|das)\\s+)?(.+)$', 'i');
   if ((m = re.exec(s))) { const r = m[1].trim(); return r || null; }
   // "ficha de maria", "dados da maria", "quem é maria", "cadastro de maria"
-  if ((m = new RegExp('^' + BC_FILLER + '(?:a |o )?(?:ficha|dados|cadastro|registro|quem (?:[eé]|foi))\\s*(?:(?:de|do|da|dos|das|:)\\s*)?(.+)$', 'i').exec(s))) return m[1].trim() || null;
+  if ((m = new RegExp('^' + BC_FILLER + '(?:a |o )?(?:ficha|dados|cadastro|registro|quem (?:[eé]|foi)(?![a-zà-ÿ]))\\s*(?:(?:de|do|da|dos|das|:)\\s*)?(.+)$', 'i').exec(s))) return m[1].trim() || null;
   // comandos curtos do próprio cadastro: cpf/nis/rg + número, curso/oficina X, cursos
   if (/^(?:cpf|nis|rg|rnm|doc(?:umento)?)\s*:?\s*\S+/i.test(s)) return s;
   if (/^(?:(?:todos os |listar |ver |mostrar )?(?:cursos|oficinas|turmas)|(?:curso|oficina|turma|atividade)s?\s*(?:de|da|do|:)?\s*\S.*)$/i.test(s)) return s;
@@ -149,9 +175,11 @@ function bcRotuloEhClasse(rot, classe) {
     case 'idade': return /^idade\b/.test(n);
     case 'nascimento': return /(dt nasc|data nasc|nascimento)/.test(n);
     case 'bairro': return /^bairro\b/.test(n);
+    case 'condominio': return /^condominio\b/.test(n);
+    case 'serie': return /^serie\b/.test(n);
     case 'escola': return /\bescola\b/.test(n);
     case 'renda': return /\brenda\b/.test(n);
-    case 'endereco': return /\b(endereco|condominio|moradia)\b/.test(n);
+    case 'endereco': return /\b(endereco|condominio|moradia)\b/.test(n) || /^bairro\b/.test(n);
     case 'sexo': return /^(genero|sexo)\b/.test(n);
     case 'escolaridade': return /^escolaridade\b/.test(n);
     case 'nacionalidade': return /^nacionalidade\b/.test(n);
@@ -170,7 +198,7 @@ function bcDadoResposta(ind, chave, classes) {
     const before = linhas.length;
     f.cartao.forEach(([rot, v]) => { if (cl !== 'doc' && bcRotuloEhClasse(rot, cl)) poe(rot, v); else if (cl === 'doc' && bcRotuloEhClasse(rot, cl) && !f.docs.length) poe(rot, v); });
     if (cl !== 'doc' && linhas.length === before) {
-      const pf = f.perfil || {}, mapa = { contato: pf.contato, bairro: pf.bairro, escola: pf.escola, renda: pf.renda, sexo: pf.sexo, nascimento: pf.nascimento, idade: pf.idade == null ? '' : pf.idade + ' anos' };
+      const pf = f.perfil || {}, mapa = { contato: pf.contato, bairro: pf.bairro, condominio: pf.condominio, escola: pf.escola, renda: pf.renda, sexo: pf.sexo, nascimento: pf.nascimento, idade: pf.idade == null ? '' : pf.idade + ' anos' };
       if (mapa[cl]) poe(cl[0].toUpperCase() + cl.slice(1) + ' (da família ou do cadastro ligado)', mapa[cl]);
     }
   });
@@ -178,9 +206,102 @@ function bcDadoResposta(ind, chave, classes) {
   return bcAnexar(bcResp(f.nome + (f.papeis.length ? ' — ' + f.papeis.join(', ') : '') + '\n' + linhas.join('\n') + '\n\nPara ver tudo desta pessoa, peça "ficha de ' + f.nome + '" ou baixe a ficha nos botões abaixo.', { pessoa: f.nome }), ind, { tipo: 'ficha', chave, nome: f.nome, itens: [] }, null);
 }
 
+// "telefone da mãe do Caio", "filhos da Ana", "responsável pela Heloísa": o dado é de quem tem essa relação com a pessoa citada.
+const BC_RELACAO = /\b(?:mae|pai|responsavel)\s+(?:de|da|do|pel[oa])\s+(?!nome\b)(.+)$/;
+function bcRelacaoResposta(ind, n, campos) {
+  const m = BC_RELACAO.exec(n); if (!m) return null;
+  const pedem = campos.filter((c) => c !== 'responsavel' && c !== 'familia');
+  if (!pedem.length) return null;
+  const nome = m[1].split(' ').filter((t) => t && !BC_PALAVRAS_PERGUNTA.has(t)).join(' ');
+  const pessoas = nome ? bcResolverPessoas(ind, nome) : [];
+  if (pessoas.length !== 1) return null;
+  const f = ccFicha(ind, pessoas[0].chave); if (!f) return null;
+  const resps = f.familia.filter((x) => x.relacao === 'Responsável');
+  if (!resps.length) return bcResp('Não há responsável ligado a ' + f.nome + ' nas planilhas lidas.', { naoAchou: true });
+  const r = bcDadoResposta(ind, resps[0].chave, pedem);
+  if (!r) return bcResp('O responsável por ' + f.nome + ' é ' + resps.map((x) => x.nome).join(' e ') + ', mas esse dado não está preenchido.', { naoAchou: true });
+  r.texto = 'Responsável por ' + f.nome + ':\n' + r.texto;
+  return r;
+}
+
+// nenhum nome exato: mesma pronúncia ou erro de digitação. Nunca abre ficha sozinho por erro de digitação (dado pessoal: confirme tocando no nome).
+function bcParecidosResposta(ind, consulta, campos) {
+  const achados = bcfParecidos(ind, consulta, BC_MAX_LISTA);
+  if (!achados.length) return null;
+  const aviso = 'Não achei “' + consulta + '” com essa grafia.';
+  if (achados.length === 1 && achados[0].nivel === 0) {
+    const r = campos && campos.length ? bcDadoResposta(ind, achados[0].chave, campos) : bcFichaResposta(ind, achados[0].chave);
+    if (r) { r.texto = aviso + ' Mostrando o nome de mesma pronúncia:\n\n' + r.texto; r.aproximado = true; return r; }
+  }
+  const pessoas = achados.map((a) => ccResumoPessoa(ind, ind.pessoas.get(a.chave)));
+  const pref = campos && campos.length ? campos[0] + ' de ' : 'ficha de ';
+  const resp = bcResp(aviso + ' Você quis dizer:\n' + pessoas.map(bcLinhaPessoa).join('\n') + '\n\nToque no nome certo ou escreva o nome completo.', { aproximado: true, sugestoes: pessoas.slice(0, 4).map((p) => pref + p.nome) });
+  return bcAnexar(resp, ind, { tipo: 'lista', consulta, itens: pessoas.map((p) => Object.assign(bcItemPessoa(p), { pedido: pref + p.nome })) }, { tipo: 'pessoas', consulta, pessoas, cursos: [], campo: null });
+}
+
+// filtros combinados: "meninas do balé no Pricumã", "crianças de 6 a 10 anos", "aniversariantes de dezembro", "quantos adolescentes fazem jiu-jitsu"
+function bcFiltroResposta(ind, s) {
+  if (/\b(grafico|graficos|histograma|pizza|correlacao|media|mediana|desvio|soma|percentual|porcentagem|tabela por)\b/.test(ccNorm(s))) return null;
+  if (/^(?:ficha|dados|cpf|nis|rg)\b/.test(ccNorm(s))) return null;
+  const a = bcfAnalisar(ind, s);
+  if (!a.filtros.length) return null;
+  const tipos = new Set(a.filtros.map((f) => f.tipo === 'curso' ? 'curso' : f.tipo));
+  // pedido de lista com um “não” que sobrou sem aplicar: avisa, para nenhum outro atalho responder como se o “não” não existisse
+  if (a.sobra.length) return /\b(?:quem|quais|liste|listar|lista|quant[oa]s)\b/.test(ccNorm(s)) && a.sobra.some((w) => /^(?:nao|nem|nunca|menos|exceto|fora)$/.test(w)) ? bcResp(BC_NAO_ENTENDI, { naoAchou: true, combinados: 2 }) : null;
+  // sem palavra de lista, só vale com dois filtros ("balé no Pricumã"); um filtro solto segue os caminhos antigos
+  if (!a.gatilho && tipos.size < 2 && !/^(?:bairro|condominio) /.test(ccNorm(s))) return null;
+  // "quantos dependentes" (só o papel) continua sendo conta da planilha
+  if (a.contar && a.filtros.every((f) => f.tipo === 'papel')) return null;
+  const resp = bcListaDeFiltro(ind, a, bcfFiltrar(ind, a.filtros), bcfDescricao(a.filtros) + (a.ambos ? ' (os dois cursos)' : ''), tipos.size);
+  if (resp && (tipos.has('bairro') || tipos.has('condominio'))) resp.porFamilia = true;
+  return resp;
+}
+function bcListaDeFiltro(ind, a, pessoas, desc, combinados) {
+  if (!pessoas.length) return bcResp('Ninguém nas planilhas lidas com: ' + desc + '.', { naoAchou: true, combinados });
+  const partes = [bcFmt(pessoas.length) + ' pessoa(s) — ' + desc + (pessoas.length > BC_MAX_LISTA ? ' (mostrando ' + BC_MAX_LISTA + ')' : '') + ':', pessoas.slice(0, BC_MAX_LISTA).map(a.contato ? bcLinhaContato : bcLinhaPessoa).join('\n')];
+  if (a.filtros.some((f) => f.tipo === 'falta')) partes.push('\nÉ o campo em branco nas planilhas lidas, não uma confirmação de que a pessoa não tem.');
+  if (a.filtros.some((f) => f.nao && f.tipo !== 'curso')) partes.push('\nQuem está com esse campo em branco não entra.');
+  if (a.filtros.some((f) => f.tipo === 'idade')) partes.push('\nQuem está sem idade ou data de nascimento na planilha não entra nesta contagem.');
+  if (pessoas.length > BC_MAX_LISTA) partes.push('\nEscreva “ver mais” para continuar. A lista inteira vai no PDF, na planilha ou no .csv (botões abaixo).');
+  return bcAnexar(bcResp(partes.join('\n'), { total: pessoas.length, combinados, sugestoes: pessoas.length > BC_MAX_LISTA ? ['ver mais'] : [] }), ind, { tipo: 'lista', consulta: desc, itens: pessoas.slice(0, BC_MAX_LISTA).map((p) => bcItemPessoa(p, p.valor)) }, { tipo: 'pessoas', consulta: desc, pessoas, cursos: [], campo: null });
+}
+
+const bcLinhaContato = (p) => bcLinhaPessoa(p) + ' · ' + (p.contato ? 'tel. ' + p.contato : 'sem telefone na planilha');
+
+// “desses, quem faz balé?”, “só as meninas”, “telefones deles”: filtra a última lista
+const BC_REFINA = /^(?:e )?(?:agora )?(?:so|somente|apenas)\b|\b(?:desses|destes|dessas|destas|deles|delas|entre eles|entre elas)\b/;
+function bcRefinar(ind, s, n) {
+  const lista = bcListaAtual(ind); if (!lista || !BC_REFINA.test(n)) return null;
+  const a = bcfAnalisar(ind, s);
+  if (a.sobra.length || (!a.filtros.length && !a.contato)) return null;
+  const desc = lista.desc + (a.filtros.length ? ' + ' + bcfDescricao(a.filtros) : '');
+  return bcListaDeFiltro(ind, a, bcfFiltrar(ind, a.filtros, lista.chaves), desc, 2);
+}
+// “ver mais”: os próximos da última lista
+function bcMais(ind, n) {
+  const lista = bcListaAtual(ind);
+  if (!lista || !/^(?:(?:ver|mostrar|mostra|mostre|me mostra) )?(?:mais|o resto|o restante|os outros|as outras|os proximos|proximos)$|^(?:ver|mostrar|mostra|mostre) todos$/.test(n) || lista.mostrados >= lista.chaves.length) return null;
+  const de = lista.mostrados, parte = lista.chaves.slice(de, de + BC_MAX_LISTA).map((k) => ccResumoPessoa(ind, ind.pessoas.get(k)));
+  const ate = de + parte.length, resta = lista.chaves.length - ate;
+  const todos = lista.chaves.map((k) => ccResumoPessoa(ind, ind.pessoas.get(k)));
+  const resp = bcResp(lista.desc + ' — ' + bcFmt(de + 1) + ' a ' + bcFmt(ate) + ' de ' + bcFmt(lista.chaves.length) + ':\n' + parte.map(bcLinhaPessoa).join('\n') + (resta ? '\n\nFaltam ' + bcFmt(resta) + '. Escreva “ver mais”.' : ''), { sugestoes: resta ? ['ver mais'] : [] });
+  bcAnexar(resp, ind, { tipo: 'lista', consulta: lista.desc, itens: parte.map((p) => bcItemPessoa(p)) }, { tipo: 'pessoas', consulta: lista.desc, pessoas: todos, cursos: [], campo: null });
+  bcLembrarLista(ind, Object.assign({}, lista, { mostrados: ate, quando: Date.now() }));
+  return resp;
+}
+
+// "Ana do Pricumã", "Caio do jiu-jitsu": nome + filtro para separar homônimos de primeiro nome
+function bcNomeComFiltro(ind, consulta) {
+  const a = bcfAnalisar(ind, consulta);
+  if (!a.filtros.length || !a.sobra.length) return [];
+  const base = ccBuscarPessoas(ind, a.sobra.join(' '), BC_BUSCA_MAX);
+  return base.length ? bcfFiltrar(ind, a.filtros, base.map((p) => p.chave)) : [];
+}
+
 // "bairro pricumã", "quem mora no bairro pricumã", "escola glemiria": acha a coluna pelo nome e lista quem tem aquele valor.
 const BC_LIGACAO = new Set(['de', 'da', 'do', 'das', 'dos', 'no', 'na', 'em', 'e', 'igual', 'com', 'contendo', 'que', 'se', 'chama']);
-function bcCampoValor(ind, n) {
+function bcCampoValor(ind, n, mesmoNegado) {
+  if (!mesmoNegado && BC_NEGA.test(n)) return null;   // “não mora no X” jamais pode virar a lista de quem mora no X
   const tok = n.split(' ').filter(Boolean), rot = Array.from(ind.rotulos.keys());
   for (let i = 0; i < tok.length - 1; i++) {
     const t = tok[i]; if (t.length < 4) continue;
@@ -237,11 +358,9 @@ export function buscaChatResponder(texto, documento) {
   if (!temAbas) return null;
   const s = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim();
   if (!s) return null;
-  // gráficos, estatística e pedidos de aba/total têm caminho próprio
-  if (BC_SO_OUTRO_CAMINHO.test(ccNorm(s)) && !/^(?:cpf|nis|rg)\b/.test(ccNorm(s))) return null;
   const ind = bcIndice(documento);
   if (!ind) return null;
-  return bcResponder(s, ind, {});
+  return bcAtender(s, ind, {});
 }
 
 // Mesmo atendimento sobre um índice pronto (planilhas lidas na aba Buscar pessoa ou curso).
@@ -250,8 +369,51 @@ export function buscaChatResponderIndice(texto, ind, opcoes) {
   if (!ind || typeof ind !== 'object' || !ind.pessoas || !ind.pessoas.size) return null;
   const s = String(texto == null ? '' : texto).replace(/\s+/g, ' ').trim();
   if (!s) return null;
-  if (BC_SO_OUTRO_CAMINHO.test(ccNorm(s)) && !/^(?:cpf|nis|rg)\b/.test(ccNorm(s))) return null;
-  return bcResponder(s, ind, opcoes || {});
+  return bcAtender(s, ind, opcoes || {});
+}
+
+// “o que posso buscar?”: exemplos montados com os cursos e bairros que existem na própria planilha
+const BC_AJUDA = /^(?:(?:ajuda|help)(?: (?:da|na|de|com a))? (?:busca|cadastro|planilha)|o que (?:eu )?(?:posso|consigo|da para|dá para) (?:buscar|perguntar|procurar|pesquisar)(?: (?:no|na) (?:cadastro|planilha|chat))?|como (?:eu )?(?:busco|buscar|pesquiso|procuro)(?: (?:no|na) (?:cadastro|planilha))?)$/;
+function bcAjuda(ind) {
+  const curso = ind.cursos.size ? ind.cursos.values().next().value.nome : '';
+  let bairro = '';
+  for (const k of ind.pessoas.keys()) { bairro = ccPerfil(ind, k).bairro; if (bairro) break; }
+  const ex = ['pendências do cadastro', 'crianças de 6 a 10 anos', 'aniversariantes do mês', 'quem está sem telefone'];
+  if (curso) ex.splice(1, 0, 'quem faz ' + curso);
+  if (bairro) ex.splice(2, 0, 'quem mora no ' + bairro);
+  return bcResp('O que dá para perguntar sobre a planilha:\n- Uma pessoa: o nome, ou “ficha de …”, ou o CPF/NIS\n- Um dado: “telefone de …”, “bairro de …”, “quantos anos tem …”, “telefone da mãe de …”\n- Listas: ' + ex.map((e) => '“' + e + '”').join(', ') + '\n- Depois de uma lista: “desses, quem…”, “só as meninas”, “telefones deles”, “ver mais”\n- Depois de uma ficha: “e o telefone?”\n- Arquivo: “baixar em pdf” ou “baixar planilha sem cpf”', { sugestoes: ex.slice(0, 4) });
+}
+
+// “pendências do cadastro”: quantos registros estão com cada dado em branco, cada um com um toque para ver quem são
+const BC_PENDENCIAS = /^(?:(?:ver|mostrar|mostre|mostra|listar|liste|quais|quais sao|resumo|relatorio) (?:as |de |das )?)?(?:pendencias?|dados (?:faltando|em branco|incompletos)|o que (?:esta )?(?:faltando|falta))(?: (?:do|no|da|na) (?:cadastro|planilha))$|^pendencias?$/;
+function bcPendencias(ind) {
+  const itens = [['quem está sem CPF', 'sem CPF/documento'], ['quem está sem telefone', 'sem telefone'], ['quem está sem idade', 'sem idade'], ['quem está sem bairro', 'sem bairro'], ['crianças e adolescentes sem escola', 'crianças e adolescentes sem escola'], ['dependentes que não fazem nenhum curso', 'dependentes fora de curso'], ['quem não está matriculado', 'marcados como não matriculados']]
+    .map(([pedido, rotulo]) => { const a = bcfAnalisar(ind, pedido); return { pedido, rotulo, total: a.sobra.length || !a.filtros.length ? 0 : bcfFiltrar(ind, a.filtros).length }; }).filter((x) => x.total);
+  if (!itens.length) return bcResp('Não achei pendências nos campos que eu confiro (CPF, telefone, idade, bairro, escola, curso e matrícula).');
+  const resp = bcResp('Pendências nas planilhas lidas (' + bcFmt(ind.pessoas.size) + ' pessoas):\n' + itens.map((x) => '- ' + bcFmt(x.total) + ' ' + x.rotulo).join('\n') + '\n\nToque em um item (ou escreva a frase) para ver quem são. Campo em branco na planilha não confirma a situação da pessoa.', { sugestoes: itens.slice(0, 4).map((x) => x.pedido) });
+  return bcAnexar(resp, ind, { tipo: 'lista', consulta: 'pendências', itens: itens.map((x) => ({ rotulo: x.rotulo, sub: bcFmt(x.total), pedido: x.pedido })) }, null);
+}
+
+function bcAtender(s, ind, opcoes) {
+  const n = ccNorm(s);
+  if (BC_AJUDA.test(n)) return bcAjuda(ind);
+  if (BC_PENDENCIAS.test(n)) return bcPendencias(ind);
+  const continua = bcMais(ind, n) || bcRefinar(ind, s, n);
+  if (continua) return continua;
+  // "quantas crianças fazem balé" é contagem de pessoas com filtro; o resto de gráficos, estatística e totais tem caminho próprio
+  if (/^(?:e )?quant[oa]s\b/.test(n) && !/^quantos anos\b/.test(n)) return bcFiltroResposta(ind, s);
+  if (BC_SO_OUTRO_CAMINHO.test(n.replace(/\bquantos anos\b/, 'idade')) && !/^(?:cpf|nis|rg)\b/.test(n)) return null;
+  // "e o telefone?", "os irmãos dele", "ficha dela": continua na última pessoa respondida
+  const ult = bcUltima(ind);
+  if (ult && (/^e (?:o |a |os |as |qual |onde |quantos )/.test(n) || /\b(?:dele|dela)$/.test(n))) {
+    const campos = bcCampoPedido(n);
+    const sobra = n.split(' ').filter((t) => t && !BC_PALAVRAS_PERGUNTA.has(t) && !BC_CAMPOS.some(([, re]) => re.test(t)));
+    if (!sobra.length) {
+      if (campos.length) { const r = bcDadoResposta(ind, ult, campos); if (r) return r; return bcResp(ind.pessoas.get(ult).nome + ': esse dado não está preenchido nas planilhas lidas.', { naoAchou: true }); }
+      if (/\bficha\b/.test(n)) return bcFichaResposta(ind, ult);
+    }
+  }
+  return bcResponder(s, ind, opcoes);
 }
 
 function bcResponder(s, ind, opcoes) {
@@ -260,13 +422,26 @@ function bcResponder(s, ind, opcoes) {
   const campos = bcCampoPedido(n);
   // "quem mora no bairro joão de barro": pedido de LISTA por coluna + valor; vem antes do dado de pessoa (o valor pode parecer um nome)
   const coletivo = /^(?:quem|pessoas|alunos|criancas|familias|participantes|dependentes|responsaveis|listar|lista|liste)\b/.test(n);
-  if (coletivo) { const cv0 = bcCampoValor(ind, n); if (cv0) return bcListaResposta(ind, cv0, s); }
+  // um filtro só com o nome da coluna (“quem mora no bairro pricumã”) mantém a resposta por coluna; dois ou mais (“… e faz balé”) combinam
+  const filtro = bcFiltroResposta(ind, s);
+  // bairro e condomínio valem para a família inteira, com ou sem a palavra “bairro” na frase
+  if (filtro && (filtro.combinados > 1 || filtro.porFamilia)) return filtro;
+  if (!filtro && (coletivo || campos.length) && BC_NEGA.test(n) && bcCampoValor(ind, n, true)) return bcResp(BC_NAO_ENTENDI, { naoAchou: true, combinados: 2 });
+  if (coletivo || filtro) { const cv0 = bcCampoValor(ind, n); if (cv0) return bcListaResposta(ind, cv0, s); }
+  if (filtro) return filtro;
+  if (campos.length) { const rel = bcRelacaoResposta(ind, n, campos); if (rel) return rel; }
   if (campos.length) {
     const tokens = n.split(' ').filter((t) => t && !BC_PALAVRAS_PERGUNTA.has(t) && !BC_CAMPOS.some(([, re]) => re.test(t)));
     const nome = tokens.join(' ');
     if (nome && tokens.length >= 1 && tokens.every((t) => t.length >= 2)) {
-      const pessoas = bcResolverPessoas(ind, nome);
-      if (pessoas.length === 1) { const r = bcDadoResposta(ind, pessoas[0].chave, campos); if (r) return r; }
+      let pessoas = bcResolverPessoas(ind, nome);
+      if (!pessoas.length) pessoas = bcNomeComFiltro(ind, nome);
+      if (!pessoas.length) { const par = bcParecidosResposta(ind, nome, campos); if (par) return par; }
+      if (pessoas.length === 1) {
+        const r = bcDadoResposta(ind, pessoas[0].chave, campos); if (r) return r;
+        const p = ind.pessoas.get(pessoas[0].chave);
+        return bcAnexar(bcResp(p.nome + ': esse dado não está preenchido nas planilhas lidas.', { naoAchou: true, pessoa: p.nome }), ind, { tipo: 'ficha', chave: p.chave, nome: p.nome, itens: [] }, null);
+      }
       else if (pessoas.length > 1 && pessoas.length <= 40) {
         const resp = bcResp('Achei ' + bcFmt(pessoas.length) + ' pessoas para “' + nome + '”. Diga o nome completo para eu responder o ' + campos[0] + ':\n' + pessoas.slice(0, BC_MAX_LISTA).map(bcLinhaPessoa).join('\n') + (pessoas.length > BC_MAX_LISTA ? '\n… e mais ' + (pessoas.length - BC_MAX_LISTA) + '.' : ''), { sugestoes: bcSugestoes(pessoas).map((x) => campos[0] + ' ' + x.replace(/^ficha de /, 'de ')) });
         return bcAnexar(resp, ind, { tipo: 'lista', consulta: nome, itens: pessoas.slice(0, BC_MAX_LISTA).map((p) => bcItemPessoa(p)) }, { tipo: 'pessoas', consulta: nome, pessoas, cursos: [], campo: null });
@@ -277,13 +452,24 @@ function bcResponder(s, ind, opcoes) {
   // 2) comando explícito ("buscar maria", "ficha de maria", "cpf 123...", "curso balé")
   const pedido = buscaChatPedido(s);
   if (pedido) {
-    let r = ccComando(ind, pedido, BC_BUSCA_MAX);
-    if (r.tipo === 'vazio') r = bcCampoValor(ind, ccNorm(pedido)) || r;
-    const resp = bcListaResposta(ind, r, s);
-    if (resp) return resp;
+    const achado = bcProcurar(ind, pedido, s);
+    if (achado) return achado;
     // pediu uma coluna ("dados de renda"), não uma pessoa: deixa a consulta de tabela responder
-    if (campos.length) return null;
+    if (campos.length || BC_NAO_CADASTRO.test(ccNorm(pedido))) return null;
+    // “ver o clima”, “abrir as notas”: esses verbos servem ao app todo; sem achar ninguém (e sem falar em ficha ou cadastro), segue o fluxo
+    if (/\b(?:ver|veja|mostrar|mostre|abrir|abra|listar|liste)\b/.test(n) && !/\b(?:ficha|dados|cadastro|planilha|registro)\b/.test(n)) return null;
     return bcResp('Não achei “' + pedido + '” nas planilhas lidas. Tente só o sobrenome, o CPF/NIS, ou diga “cursos” para ver todos os cursos. (Acento e maiúscula não importam.)', { naoAchou: true });
+  }
+
+  // 2b) jeito falado ("procura o thiago", "tem alguma Ana?"): só responde se achar; o que não é do cadastro segue o fluxo
+  const falado = BC_NAO_CADASTRO.test(n) ? null : bcFalado(s);
+  if (falado) {
+    // “mostra”, “abre” e “ver” também servem para outras coisas do app: aí só vale nome exato (palavra inteira), sem grafia parecida
+    const procura = /\b(busca|buscar|procura|procurar|acha|achar|encontra|encontrar|ficha|algum|alguma|cade)\b/.test(n);
+    const palavra = ccNorm(falado);
+    const solta = !procura && !palavra.includes(' ') && !Array.from(ind.pessoas.keys()).some((k) => k.split(' ').includes(palavra)) && !ind.cursos.has(palavra);
+    const achado = solta ? null : bcProcurar(ind, falado, s, !procura);
+    if (achado) return achado;
   }
 
   // 3) coluna + valor sem verbo ("bairro pricumã", "quem mora no bairro pricumã")
@@ -303,9 +489,25 @@ function bcResponder(s, ind, opcoes) {
       const filtradas = pal.length === 1 ? pessoas.filter((p) => p.chave.split(' ').includes(pal[0])) : pessoas;
       if (filtradas.length === 1) return bcFichaResposta(ind, filtradas[0].chave);
       if (filtradas.length > 1) return bcListaResposta(ind, { tipo: 'pessoas', consulta: s, pessoas: filtradas, cursos: [], campo: null }, s);
+      if (!pessoas.length) { const cf = bcNomeComFiltro(ind, s); if (cf.length === 1) return bcFichaResposta(ind, cf[0].chave); if (cf.length) return bcListaResposta(ind, { tipo: 'pessoas', consulta: s, pessoas: cf, cursos: [], campo: null }, s); }
+      // nome solto com outra grafia: só com duas palavras ou mais, para conversa comum não virar busca
+      if (!pessoas.length && pal.length > 1) return bcParecidosResposta(ind, s, null);
     }
   }
   return null;
+}
+
+// nome, CPF, curso ou coluna; depois nome + filtro, filtros soltos, valor conhecido (bairro, escola) e, por fim, grafia parecida
+function bcProcurar(ind, pedido, s, soExato) {
+  let r = ccComando(ind, pedido, BC_BUSCA_MAX);
+  if (r.tipo === 'vazio') r = bcCampoValor(ind, ccNorm(pedido)) || r;
+  const resp = bcListaResposta(ind, r, s);
+  if (resp) return resp;
+  const comFiltro = bcNomeComFiltro(ind, pedido);
+  if (comFiltro.length) return bcListaResposta(ind, { tipo: 'pessoas', consulta: pedido, pessoas: comFiltro, cursos: [], campo: null }, s);
+  const filtro = bcFiltroResposta(ind, 'listar ' + pedido);
+  if (filtro && !filtro.naoAchou) return filtro;
+  return soExato ? null : bcParecidosResposta(ind, pedido, null);
 }
 
 // ------------------------------------------------------------------ "baixar em PDF / planilha / csv" logo depois de um resultado

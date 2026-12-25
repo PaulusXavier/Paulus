@@ -210,7 +210,7 @@ export function ccBuscarPessoas(ind, consulta, max) {
     for (const [d, chaves] of ind.docs) if (d === dq || (dq.length >= 6 && d.includes(dq))) chaves.forEach((k) => achadas.add(k));
     achadas.forEach((k) => saida.push({ p: ind.pessoas.get(k), score: 3 }));
   } else {
-    const nq = ccNorm(q), tok = ccPalavras(q);
+    const nq = ccNorm(q), todas = ccPalavras(q), tok = todas.filter((t) => !ccMINUSC.has(t));
     if (!tok.length) return [];
     for (const p of ind.pessoas.values()) {
       const pal = p.chave.split(' ');
@@ -221,7 +221,7 @@ export function ccBuscarPessoas(ind, consulta, max) {
   saida.sort((a, b) => b.score - a.score || ccOrd(a.p.nome, b.p.nome));
   return saida.slice(0, lim).map(({ p }) => ccResumoPessoa(ind, p));
 }
-function ccResumoPessoa(ind, p) {
+export function ccResumoPessoa(ind, p) {
   const cursos = [];
   for (const c of ind.cursos.values()) c.partic.forEach((x) => { if (x.chave === p.chave) cursos.push(c.nome); });
   return { chave: p.chave, nome: p.nome, papeis: Array.from(p.papeis), registros: p.proprios.length, cursos, docs: Array.from(p.docs) };
@@ -229,8 +229,8 @@ function ccResumoPessoa(ind, p) {
 
 // ------------------------------------------------------------------ perfil rápido (para os cursos e a ficha)
 const CLASSES = [
-  ['sexo', /^(genero|sexo)$/], ['idade', /^idade$/], ['nascimento', /(dt nasc|data nasc|data de nasc|nascimento)/], ['bairro', /^bairro$/],
-  ['escola', /^(nome da escola|escola)$/], ['contato', /^(contato|contato do responsavel|contato responsavel|telefone)/], ['renda', /^renda familiar/], ['escolaridade', /^escolaridade$/]
+  ['sexo', /^(genero|sexo)$/], ['idade', /^idade$/], ['nascimento', /(dt nasc|data nasc|data de nasc|nascimento)/], ['bairro', /^bairro$/], ['condominio', /^condominio$/], ['matriculado', /^matriculado$/],
+  ['escola', /^(?:(?:nome|da) )*escola$/], ['contato', /^(contato|contato do responsavel|contato responsavel|telefone)/], ['renda', /^renda familiar/], ['escolaridade', /^escolaridade$/]
 ];
 function ccPrimeiro(ind, chave, classe) {
   const re = CLASSES.filter((c) => c[0] === classe)[0][1], p = ind.pessoas.get(chave); if (!p) return '';
@@ -247,13 +247,16 @@ export function ccIdade(ind, chave) {
   return a >= 0 && a < 110 ? a : null;
 }
 const ccFaixa = (i) => (i == null ? 'Não informada' : i < 6 ? '00 a 05 anos' : i < 12 ? '06 a 11 anos' : i < 15 ? '12 a 14 anos' : i < 18 ? '15 a 17 anos' : i < 30 ? '18 a 29 anos' : i < 40 ? '30 a 39 anos' : i < 50 ? '40 a 49 anos' : '50 anos ou mais');
-function ccPerfil(ind, chave) {
+export function ccPerfil(ind, chave) {
   const resps = Array.from(ind.depResp.get(chave) || []);
   const doResp = (cl) => { for (const r of resps) { const v = ccPrimeiro(ind, r, cl); if (v) return v; } return ''; };
   const idade = ccIdade(ind, chave);
+  const doDep = (cl) => { for (const d of ind.respDeps.get(chave) || []) { const v = ccPrimeiro(ind, d, cl); if (v) return v; } return ''; };
   return {
     sexo: ccPrimeiro(ind, chave, 'sexo'), idade, faixa: ccFaixa(idade), nascimento: ccPrimeiro(ind, chave, 'nascimento'),
-    bairro: ccPrimeiro(ind, chave, 'bairro') || doResp('bairro'), escola: ccPrimeiro(ind, chave, 'escola'),
+    // o cadastro do CAS só tem bairro e condomínio nos dependentes: o responsável recebe o dos dependentes (mesma família)
+    bairro: ccPrimeiro(ind, chave, 'bairro') || doResp('bairro') || doDep('bairro'), condominio: ccPrimeiro(ind, chave, 'condominio') || doResp('condominio') || doDep('condominio'),
+    matriculado: ccPrimeiro(ind, chave, 'matriculado'), escola: ccPrimeiro(ind, chave, 'escola'),
     responsavel: resps.map((r) => ind.pessoas.get(r).nome).join('; '), contato: ccPrimeiro(ind, chave, 'contato') || doResp('contato'),
     renda: ccPrimeiro(ind, chave, 'renda') || doResp('renda')
   };
