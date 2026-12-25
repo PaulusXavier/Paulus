@@ -1496,11 +1496,19 @@
   var agendaBtn = document.createElement('button'); agendaBtn.type='button'; agendaBtn.textContent='AGENDA'; agendaBtn.className='ch'; agendaBtn.setAttribute('aria-label','Abrir agenda Paulus'); agendaBtn.addEventListener('click',function(){window.PaulusAgenda.abrir(true);});
   var toolbar=document.getElementById('tb'); if(toolbar) toolbar.appendChild(agendaBtn);
   var hojeBtn=document.createElement('button'); hojeBtn.type='button'; hojeBtn.textContent='HOJE'; hojeBtn.className='ch'; hojeBtn.setAttribute('aria-label','Abrir o painel Hoje'); hojeBtn.addEventListener('click',function(){ if(window.PaulusHoje) window.PaulusHoje.abrir(); }); if(toolbar) toolbar.appendChild(hojeBtn);
-  function enviarPesquisa(pergunta) {
+  function enviarPesquisa(pergunta, confirmado) {
+    if (!confirmado && pareceNome(pergunta)) {   // nome de pessoa só sai do aparelho com um toque de confirmação
+      var c = msgPaulus(); c.m.setAttribute('data-k', 'acao'); var ck = c.m.querySelector('.mh .k'); if (ck) ck.textContent = 'CONFIRMAR PESQUISA';
+      c.corpo.textContent = 'Isto parece ter o nome de uma pessoa: "' + pergunta + '". Se for de alguém atendido, não pesquise. Enviar para a internet?';
+      var box = h('div', { class: 'ac' });
+      box.appendChild(btn('Pesquisar', function () { box.remove(); enviarPesquisa(pergunta, true); }));
+      box.appendChild(btn('Cancelar', function () { box.remove(); c.corpo.textContent = 'Pesquisa cancelada. Nada foi enviado.'; }));
+      c.corpo.appendChild(box); estadoUI('idle'); rolar(true); return true;
+    }
     var idStore = 'paulus.investigacoes';
     function tokenPesquisa() { var S = window.PaulusSessao; if (!S || !S.token) return Promise.resolve(''); try { return Promise.resolve(typeof S.token === 'function' ? S.token() : S.token).then(function (t) { return t || ''; }, function () { return ''; }); } catch (_) { return Promise.resolve(''); } }
     function api(url, opts) { return tokenPesquisa().then(function (tk) { opts = opts || {}; opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {}); if (tk) opts.headers.Authorization = 'Bearer ' + tk; opts.credentials = 'omit'; return fetch(ENDPOINT + url, opts).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.erro || 'Falha na pesquisa.'); return j; }); }); }); }
-    var x = msgPaulus(); x.m.setAttribute('data-k', 'busca'); x.corpo.textContent = 'Iniciando pesquisa pública…';
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'busca'); x.corpo.textContent = 'Iniciando pesquisa pública…'; var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = 'PESQUISA NA WEB';
     function apresentar(res) { x.corpo.textContent = ''; var v = res.verification || {}; var selo = h('p', { class: 'verificacao', text: (v.reliable ? 'Verificação: fontes e citações conferidas.' : 'Verificação limitada: ' + (v.summary || 'revise fontes e citações.')) }); x.corpo.appendChild(selo); var body = h('div'); pintar(body, res.synthesis || 'Pesquisa concluída sem síntese.'); x.corpo.appendChild(body); if (res.sources && res.sources.length) { var list=h('ol'); res.sources.forEach(function (f) { var li=h('li'), a=h('a',{href:f.url,target:'_blank',rel:'noopener noreferrer',text:f.title||f.url}); li.appendChild(a); if(f.status!=='ok') li.appendChild(h('span',{text:' ('+f.status+')'})); list.appendChild(li); }); x.corpo.appendChild(list); } transcricao.push({papel:'Paulus',texto:res.synthesis||'Pesquisa concluída.'}); }
     function poll(id) { api('/investigacao/'+encodeURIComponent(id)).then(function (j) { if (j.status==='complete' && j.output) { localStorage.removeItem(idStore); apresentar(j.output); estadoUI('idle'); return; } if (j.status==='errored' || j.erro) { localStorage.removeItem(idStore); x.corpo.textContent=j.erro||'A pesquisa falhou.'; estadoUI('idle'); return; } setTimeout(function(){poll(id);},2500); }).catch(function(e){ x.corpo.textContent='Pesquisa em andamento; reconecte para retomar. '+e.message; }); }
     estadoUI('busy'); var saved=''; try { var g=JSON.parse(localStorage.getItem(idStore)||'null'); if(g && g.q===pergunta) saved=g.id; } catch(_) { /* sem armazenamento: pesquisa nova */ }
@@ -1516,9 +1524,20 @@
     var v = verbo.exec(t);
     if (!v || !onde.test(t)) return null;
     return t.slice(v[0].length).replace(onde, ' ').replace(/\s+/g, ' ').trim()
-      .replace(/^[\s,:;-]*(?:(?:para mim|pra mim|por favor)\s+)?(?:(?:sobre|por|a respeito de)\s+)?/i, '').replace(/(?:[\s,]+(?:por favor|para mim|pra mim))?[\s?.!:;,]*$/i, '');
+      .replace(/^[\s,:;´`'"-]*(?:(?:para mim|pra mim|por favor)\s+)?(?:(?:sobre|por|a respeito de)\s+)?/i, '').replace(/(?:[\s,]+(?:por favor|para mim|pra mim))?[\s?.!:;,]*$/i, '');
   }
   // <<< pedido-web
+  // >>> parece-nome: duas ou mais palavras com inicial maiúscula que não são lugar, órgão ou programa conhecido
+  function pareceNome(texto) {
+    var publico = /^(Boa|Vista|Roraima|Brasil|Bolsa|Família|Cadastro|Único|Conselho|Tutelar|Federal|Estadual|Municipal|Regional|Ministério|Secretaria|Operação|Acolhida|Centro|Referência|Assistência|Social|Desenvolvimento|Universidade|Instituto|Tribunal|Defensoria|Prefeitura|Governo|Programa|Serviço|Sistema|Único|Saúde|Educação|Justiça|Lei|Norma|Portaria|Resolução|Diário|Oficial|São|Paulo|Rio|Janeiro|Grande|Norte|Sul|Minas|Gerais|Mato|Grosso|Santa|Catarina|Espírito|Santo|Previdência|Cidadania|Benefício|Censo|Suas|Pronto|Atendimento|Hospital|Escola|Psicologia)$/;
+    var re = /[A-ZÀ-Ý][a-zà-ÿ]+(?:\s+(?:(?:de|da|do|dos|das|e)\s+)?[A-ZÀ-Ý][a-zà-ÿ]+)+/g, m;
+    while ((m = re.exec(String(texto || '')))) {
+      var livres = m[0].split(/\s+/).filter(function (p) { return /^[A-ZÀ-Ý]/.test(p) && !publico.test(p); });
+      if (livres.length >= 2) return true;
+    }
+    return false;
+  }
+  // <<< parece-nome
   function webEnviar(texto) {
     var c = pedidoWeb(texto);
     if (c === null || P.temDadoPessoal(texto) || P.detectarCrise(texto)) return false;
