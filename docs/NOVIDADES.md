@@ -2,6 +2,10 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.120.0
+
+**Pesquisa na internet refeita.** DuckDuckGo e Bing consultados juntos (DuckDuckGo Lite e Wikipédia de reserva), identificação nos pedidos, fontes oficiais na frente, a pergunta original mais três consultas curtas, leitura do trecho que responde (não só o começo da página), resposta com fontes numeradas e conferência de números. Quando a cota acaba: IA externa (se configurada) ou os trechos das fontes. O resultado entra na memória da conversa. Corrigido: páginas lidas em branco (classe no `body`, `form` em volta, script com marcação), acentos em sites ISO-8859-1, retomada da pesquisa após recarregar. Opcional: `BUSCA_TAVILY_CHAVE`.
+
 ## 0.119.0
 
 **O chat responde sobre os seus dados.** Contas a pagar, valor e vencimento, tarefas, lembretes, compras, o dia de hoje ou de amanhã e resumo geral, no aparelho, sem IA (`console/meus-dados.js`). Corrigido: "quanto já paguei do apartamento?".
