@@ -274,7 +274,7 @@ Painéis do cabeçalho do console (grupo "Meu dia a dia"). Os dados ficam no apa
 
 - **Avisos com o app fechado** (Web Push): o Worker acorda um Durable Object na hora certa; só hora e bloco cifrado passam pelo servidor. [PUSH.md](PUSH.md)
 
-- **Pesquisa pública em segundo plano e lembretes** (`/pesquisar`, "me lembre de..."): investigação durável no Worker com checagem de links. [PESQUISA-LEMBRETES.md](PESQUISA-LEMBRETES.md)
+- **Pesquisa pública em segundo plano e lembretes** (`/pesquisar` ou "pesquise na internet ...", e "me lembre de..."): investigação durável no Worker com checagem de links. [PESQUISA-LEMBRETES.md](PESQUISA-LEMBRETES.md)
 
 - **Rotas salvas** do Mapa e rotas, no Firestore. [ROTAS-FIREBASE.md](ROTAS-FIREBASE.md)
 
