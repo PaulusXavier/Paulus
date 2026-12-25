@@ -2,6 +2,11 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.118.0
+
+- O chat responde sobre a aba Apartamento (todas as sub-abas) e sobre o que está tocando, no aparelho, sem IA.
+- Correção: perguntar sobre uma despesa não registra mais pagamento.
+
 ## Busca pelo chat: cadastro do CAS, pendências e ajuda (v0.117.0)
 
 - **Mudança:** bairro e condomínio valem para a família. No molde do CAS eles ficam só nos dependentes; agora o responsável também aparece em “quem mora no …”.
