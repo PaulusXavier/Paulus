@@ -1,19 +1,19 @@
 {
- "versao": "0.117.0",
- "build": "305eb24ed10c",
+ "versao": "0.118.0",
+ "build": "7931ad9b6efb",
  "commit": null,
  "arquivos": {
   "paulus.v1.js": {
-   "sha256": "a99507764dcbf0db",
+   "sha256": "aa337c544e3fdcbb",
    "bytes": 4065001
   },
   "conhecimento.json": {
-   "sha256": "2ad7587fce1cdf11",
-   "bytes": 13894380
+   "sha256": "04ff92db9c7aa344",
+   "bytes": 13890560
   },
   "conhecimento-geral.json": {
-   "sha256": "6fbe15acbe5393be",
-   "bytes": 5507846
+   "sha256": "28702d6783ff4f2b",
+   "bytes": 5504026
   },
   "conhecimento-psicologia.json": {
    "sha256": "7b8655b682e0cdb5",
@@ -56,8 +56,8 @@
    "bytes": 48435
   },
   "console.js": {
-   "sha256": "368791f26c020ad2",
-   "bytes": 301189
+   "sha256": "c896b4038a14c273",
+   "bytes": 305738
   },
   "advanced.js": {
    "sha256": "7c5c9b174b43dc9b",
@@ -80,8 +80,8 @@
    "bytes": 86367
   },
   "apartamento.js": {
-   "sha256": "3d9fdb36d86aa6a7",
-   "bytes": 180125
+   "sha256": "f775eacaeb8efca2",
+   "bytes": 180630
   },
   "apartamento3d-mob.js": {
    "sha256": "e15091ef5248d42f",
@@ -96,8 +96,12 @@
    "bytes": 41827
   },
   "despesas.js": {
-   "sha256": "33e0c816b4f3c317",
-   "bytes": 197291
+   "sha256": "26d441b095e44f00",
+   "bytes": 197937
+  },
+  "chat-abas.js": {
+   "sha256": "c270b8d86014bc2c",
+   "bytes": 11536
   },
   "clima.js": {
    "sha256": "5874b558821dc701",
@@ -284,8 +288,8 @@
    "bytes": 425020
   },
   "index.html": {
-   "sha256": "e523ccaa423163fd",
-   "bytes": 217573
+   "sha256": "056bc01118fe3afb",
+   "bytes": 217663
   }
  }
 }
