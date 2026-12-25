@@ -196,6 +196,18 @@ export async function processarInvestigacao(env, step, payload, dependenciasOpci
     }
   }
 
+  // Nenhuma subquestão trouxe fonte: tenta a pergunta como foi escrita.
+  if (!fontes.length) {
+    const direta = await step.do('investigacao-busca-direta', async () => {
+      try { return { results: serializarResultadoBusca(await buscar(query, { limit: MAX_RESULTADOS_POR_BUSCA })) }; }
+      catch (erro) { return { results: [], error: statusDeErro(erro, 'falha_na_busca') }; }
+    });
+    for (const resultado of (direta && direta.results) || []) {
+      const validada = validarUrlPublicaHttps(resultado.url);
+      if (validada) fontes.push({ title: resultado.title || validada.href, url: validada.href, snippet: resultado.snippet || '', status: 'not_read_limit' });
+    }
+  }
+
   const subquestions = subquestoes.map((question, i) => ({
     question,
     sources: urlsPorSubquestao[i].filter(url => fontePorUrl.has(url))

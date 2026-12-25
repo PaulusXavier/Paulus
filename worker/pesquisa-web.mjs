@@ -323,8 +323,7 @@ async function requisitarSeguro(urlInicial, opcoes, limiteBytes) {
   throw new Error('limite de redirecionamentos excedido');
 }
 
-/** Pesquisa no DuckDuckGo HTML sem chave e retorna título, URL HTTPS e trecho. */
-export async function buscarWeb(pergunta, opcoes) {
+async function buscarDuckDuckGo(pergunta, opcoes) {
   const consulta = String(pergunta || '').trim().slice(0, 500);
   if (!consulta) throw new Error('consulta vazia');
   const opts = opcoes || {};
@@ -344,6 +343,66 @@ export async function buscarWeb(pergunta, opcoes) {
     return new TextDecoder().decode(body.bytes);
   }, tempo);
   return parseResultadosDuckDuckGo(html, quantidade);
+}
+
+async function baixarTexto(url, opts) {
+  const tempo = limitarInteiro(opts.timeoutMs, TEMPO_LIMITE_MS, 50, 30000);
+  return comLimite(fetchInjetado(opts.fetchFn), url, { method: 'GET', redirect: 'manual', headers: { Accept: 'application/rss+xml, application/json' } }, async resp => {
+    if (!resp.ok) throw new Error('HTTP ' + Number(resp.status || 0));
+    const body = await lerBytes(resp, MAX_HTML_BYTES);
+    return new TextDecoder().decode(body.bytes);
+  }, tempo);
+}
+
+export function parseResultadosRss(xml, quantidade) {
+  const saida = [];
+  const campo = (item, nome) => {
+    const m = item.match(new RegExp('<' + nome + '>([\\s\\S]*?)</' + nome + '>', 'i'));
+    return m ? textoDeHtml(decodificarEntidades(m[1].replace(/^<!\[CDATA\[|\]\]>$/g, ''))) : '';
+  };
+  for (const item of String(xml || '').match(/<item>[\s\S]*?<\/item>/gi) || []) {
+    const url = validarUrlPublicaHttps(campo(item, 'link'));
+    const title = campo(item, 'title');
+    if (url && title) saida.push({ title, url: url.href, snippet: campo(item, 'description') });
+    if (saida.length >= quantidade) break;
+  }
+  return saida;
+}
+
+async function buscarBing(consulta, quantidade, opts) {
+  const url = new URL('https://www.bing.com/search');
+  url.search = new URLSearchParams({ format: 'rss', q: consulta, setlang: 'pt-BR', cc: 'BR' }).toString();
+  return parseResultadosRss(await baixarTexto(url.href, opts), quantidade);
+}
+
+async function buscarWikipedia(consulta, quantidade, opts) {
+  const url = new URL('https://pt.wikipedia.org/w/api.php');
+  url.search = new URLSearchParams({ action: 'query', list: 'search', format: 'json', srsearch: consulta, srlimit: String(quantidade) }).toString();
+  const dados = JSON.parse(await baixarTexto(url.href, opts));
+  return ((dados.query && dados.query.search) || []).map(r => ({
+    title: r.title, url: 'https://pt.wikipedia.org/wiki/' + encodeURIComponent(r.title.replace(/ /g, '_')), snippet: textoDeHtml(r.snippet)
+  }));
+}
+
+/** Pesquisa sem chave: DuckDuckGo e, se falhar ou vier vazio, Bing (RSS) e depois Wikipédia. */
+export async function buscarWeb(pergunta, opcoes) {
+  const consulta = String(pergunta || '').trim().slice(0, 500);
+  if (!consulta) throw new Error('consulta vazia');
+  const opts = opcoes || {};
+  const quantidade = limitarInteiro(opts.limit, 5, 1, MAX_RESULTADOS);
+  let erroPrincipal = null;
+  try {
+    const r = await buscarDuckDuckGo(consulta, opts);
+    if (r.length) return r;
+  } catch (e) { erroPrincipal = e; }
+  for (const reserva of [buscarBing, buscarWikipedia]) {
+    try {
+      const r = await reserva(consulta, quantidade, opts);
+      if (r.length) return r;
+    } catch { /* tenta o próximo */ }
+  }
+  if (erroPrincipal) throw erroPrincipal;
+  return [];
 }
 
 /** Lê página pública HTTPS, seguindo redirects manualmente e revalidando cada destino. */
