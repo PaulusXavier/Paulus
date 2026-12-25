@@ -59,3 +59,11 @@ test('investigação devolve verification e remove link inventado da síntese', 
   assert.equal(r.verification.reliable, false);
   assert.doesNotMatch(r.synthesis, /falso\.example/);
 });
+
+test('avisa sobre número que não está nas fontes', () => {
+  const f = [{ title: 'Norma', url: 'https://example.org/n', text: 'O benefício é de R$ 600,00 e o prazo é de 30 dias.' }];
+  assert.equal(verificarCitacoes('São R$ 600 [1].', f, { conferirNumeros: true }).confiavel, true);
+  const ruim = verificarCitacoes('São R$ 750 [1].', f, { conferirNumeros: true });
+  assert.equal(ruim.confiavel, false);
+  assert.match(ruim.resumo, /750/);
+});

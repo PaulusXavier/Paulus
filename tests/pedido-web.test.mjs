@@ -11,7 +11,8 @@ test('pedido com "internet" vira pesquisa na web', () => {
     'você pode buscar na web editais do CFP?': 'editais do CFP',
     'faça uma pesquisa na internet sobre Operação Acolhida': 'Operação Acolhida',
     'pesquisa online concurso em Roraima, por favor': 'concurso em Roraima',
-    'pesquise isso na internet': 'isso'
+    'pesquise isso na internet': 'isso',
+    'me pesquisa na internet o valor do BPC': 'o valor do BPC'
   };
   for (const [q, r] of Object.entries(casos)) assert.equal(pedidoWeb(q), r, q);
 });

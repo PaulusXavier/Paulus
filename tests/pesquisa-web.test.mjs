@@ -5,6 +5,7 @@ import {
   baixarPdfPublico,
   extrairTextoHtml,
   lerPaginaWeb,
+  selecionarTrechos,
   parseResultadosDuckDuckGo,
   validarUrlPublicaHttps
 } from '../worker/pesquisa-web.mjs';
@@ -35,15 +36,16 @@ test('parser DuckDuckGo tolera classes/aspas e decodifica entidades e redirects 
 });
 
 test('busca sem chave chama DuckDuckGo com a consulta e respeita limite de resultados', async () => {
-  let chamada;
+  const chamadas = [];
   const resultado = await buscarWeb('política pública', {
     limit: 1,
     fetchFn: async (url, init) => {
-      chamada = { url: new URL(url), init };
+      chamadas.push({ url: new URL(url), init });
       return resposta(200, htmlResultados, { 'content-type': 'text/html; charset=utf-8' });
     }
   });
-  assert.equal(chamada.url.hostname, 'html.duckduckgo.com');
+  const chamada = chamadas.find((c) => c.url.hostname === 'html.duckduckgo.com');
+  assert.ok(chamada.init.headers['User-Agent']);
   assert.equal(chamada.url.searchParams.get('q'), 'política pública');
   assert.equal(chamada.init.redirect, 'manual');
   assert.equal(resultado.length, 1);
@@ -191,4 +193,38 @@ test('rejeita PDF truncado, MIME incompatível, bytes insuficientes e conteúdo 
   await assert.rejects(() => baixarPdfPublico('https://public.example/file', {
     fetchFn: async () => resposta(200, new TextEncoder().encode('not-a-pdf'))
   }), /não é um PDF válido/);
+});
+
+test('não perde a página por causa de classe no body, formulário em volta ou script com marcação', () => {
+  for (const html of [
+    '<body class="page has-sidebar"><main><p>CONTEUDO</p></main></body>',
+    '<body><form id="aspnetForm"><div><p>CONTEUDO</p></div></form></body>',
+    '<div><script>var a="</div>LIXO";</script><p>CONTEUDO</p></div>'
+  ]) assert.equal(extrairTextoHtml(html).text, 'CONTEUDO', html);
+});
+
+test('lê página em ISO-8859-1 sem estragar os acentos', async () => {
+  const r = await lerPaginaWeb('https://public.example/a', {
+    fetchFn: async () => resposta(200, Buffer.from('<p>Assistência à família</p>', 'latin1'), { 'content-type': 'text/html; charset=iso-8859-1' })
+  });
+  assert.equal(r.text, 'Assistência à família');
+});
+
+test('escolhe o trecho que responde, mesmo no fim de uma página longa', () => {
+  const texto = 'Título\n' + 'Texto de abertura sem relação.\n'.repeat(600) + 'O prazo do recurso de condicionalidades é de 30 dias.';
+  const r = selecionarTrechos(texto, 'prazo recurso condicionalidades', 2000);
+  assert.ok(r.length <= 2000);
+  assert.match(r, /30 dias/);
+});
+
+test('junta os buscadores sem repetir, descarta resultado do Bing fora do assunto e aceita a Tavily', async () => {
+  const rss = '<rss><item><title>Receita de bolo</title><link>https://bolo.example.com/x</link><description>doce</description></item>' +
+    '<item><title>Calendário do Bolsa Família</title><link>https://www.gov.br/mds/calendario</link><description>datas</description></item></rss>';
+  const r = await buscarWeb('calendário Bolsa Família', {
+    limit: 5, tavilyChave: 'k',
+    fetchFn: async (url) => url.includes('tavily') ? resposta(200, JSON.stringify({ results: [{ title: 'Calendário Bolsa Família', url: 'https://www.gov.br/mds/calendario/', content: 'datas' }] }), { 'content-type': 'application/json' })
+      : url.includes('bing') ? resposta(200, rss, { 'content-type': 'application/rss+xml' }) : resposta(200, '<html></html>', { 'content-type': 'text/html' })
+  });
+  assert.equal(r.length, 1);
+  assert.match(r[0].url, /gov\.br/);
 });
