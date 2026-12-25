@@ -1503,11 +1503,33 @@
     var x = msgPaulus(); x.m.setAttribute('data-k', 'busca'); x.corpo.textContent = 'Iniciando pesquisa pública…';
     function apresentar(res) { x.corpo.textContent = ''; var v = res.verification || {}; var selo = h('p', { class: 'verificacao', text: (v.reliable ? 'Verificação: fontes e citações conferidas.' : 'Verificação limitada: ' + (v.summary || 'revise fontes e citações.')) }); x.corpo.appendChild(selo); var body = h('div'); pintar(body, res.synthesis || 'Pesquisa concluída sem síntese.'); x.corpo.appendChild(body); if (res.sources && res.sources.length) { var list=h('ol'); res.sources.forEach(function (f) { var li=h('li'), a=h('a',{href:f.url,target:'_blank',rel:'noopener noreferrer',text:f.title||f.url}); li.appendChild(a); if(f.status!=='ok') li.appendChild(h('span',{text:' ('+f.status+')'})); list.appendChild(li); }); x.corpo.appendChild(list); } transcricao.push({papel:'Paulus',texto:res.synthesis||'Pesquisa concluída.'}); }
     function poll(id) { api('/investigacao/'+encodeURIComponent(id)).then(function (j) { if (j.status==='complete' && j.output) { localStorage.removeItem(idStore); apresentar(j.output); estadoUI('idle'); return; } if (j.status==='errored' || j.erro) { localStorage.removeItem(idStore); x.corpo.textContent=j.erro||'A pesquisa falhou.'; estadoUI('idle'); return; } setTimeout(function(){poll(id);},2500); }).catch(function(e){ x.corpo.textContent='Pesquisa em andamento; reconecte para retomar. '+e.message; }); }
-    estadoUI('busy'); var saved=''; try { saved=localStorage.getItem(idStore)||''; } catch(_) { /* sem armazenamento: pesquisa nova */ }
-    (saved ? Promise.resolve({id:saved}) : api('/investigacao',{method:'POST',body:JSON.stringify({query:pergunta})})).then(function(j){ if(!j.id) throw new Error('O Worker não devolveu um identificador.'); try{localStorage.setItem(idStore,j.id);}catch(_){ /* segue sem guardar o id */ } x.corpo.textContent='Pesquisa em andamento…'; poll(j.id); }).catch(function(e){ x.m.setAttribute('data-k','erro'); x.corpo.textContent=e.message||'Não foi possível iniciar a pesquisa.'; estadoUI('idle'); });
+    estadoUI('busy'); var saved=''; try { var g=JSON.parse(localStorage.getItem(idStore)||'null'); if(g && g.q===pergunta) saved=g.id; } catch(_) { /* sem armazenamento: pesquisa nova */ }
+    (saved ? Promise.resolve({id:saved}) : api('/investigacao',{method:'POST',body:JSON.stringify({query:pergunta})})).then(function(j){ if(!j.id) throw new Error('O Worker não devolveu um identificador.'); try{localStorage.setItem(idStore,JSON.stringify({id:j.id,q:pergunta}));}catch(_){ /* segue sem guardar o id */ } x.corpo.textContent='Pesquisa em andamento…'; poll(j.id); }).catch(function(e){ x.m.setAttribute('data-k','erro'); x.corpo.textContent=e.message||'Não foi possível iniciar a pesquisa.'; estadoUI('idle'); });
     return true;
   }
   function pesquisaEnviar(texto) { var m=/^\/pesquisar\s+([\s\S]+)$/i.exec(texto.trim()); if(!m) return false; enviarPesquisa(m[1].trim()); return true; }
+  // >>> pedido-web: só quando o pedido cita a internet de forma clara ("pesquise na internet ...")
+  function pedidoWeb(texto) {
+    var t = String(texto || '').trim().replace(/^(?:(?:paulus|por favor|agora|então)[\s,!:]+)+/i, '').replace(/^(?:(?:você )?(?:pode|poderia|consegue)|quero que (?:você )?|preciso que (?:você )?)\s*/i, '');
+    var verbo = /^(?:pesquis(?:a|e|ar)|busc(?:a|ar)|busque|procur(?:a|e|ar)|olh(?:a|e|ar)|v(?:eja|er|ê)|fa(?:ça|z|zer) uma (?:pesquisa|busca))(?![a-zà-ú])/i;
+    var onde = /(?:^|\s)(?:(?:na|pela) (?:internet|web|rede)|no google|on-?line)(?=$|[\s,.:;?!])/i;
+    var v = verbo.exec(t);
+    if (!v || !onde.test(t)) return null;
+    return t.slice(v[0].length).replace(onde, ' ').replace(/\s+/g, ' ').trim()
+      .replace(/^[\s,:;-]*(?:(?:para mim|pra mim|por favor)\s+)?(?:(?:sobre|por|a respeito de)\s+)?/i, '').replace(/(?:[\s,]+(?:por favor|para mim|pra mim))?[\s?.!:;,]*$/i, '');
+  }
+  // <<< pedido-web
+  function webEnviar(texto) {
+    var c = pedidoWeb(texto);
+    if (c === null || P.temDadoPessoal(texto) || P.detectarCrise(texto)) return false;
+    var A = window.PaulusArtigos; if (A && /\bartigos?\b/i.test(c) && A.interpretar(texto)) return false;
+    if (!c || /^(?:isso|isto|essa (?:pergunta|dúvida)|esse assunto)$/i.test(c)) {   // "pesquise isso na internet": usa a pergunta anterior
+      var meus = transcricao.filter(function (m) { return m.papel === 'Você'; });
+      c = meus.length > 1 ? String(meus[meus.length - 2].texto || '') : '';
+      if (!c || P.temDadoPessoal(c) || P.detectarCrise(c)) return false;
+    }
+    vozPendente = false; enviarPesquisa(c.slice(0, 400)); return true;
+  }
   // Artigos científicos (console/artigos.js). Dado pessoal ou crise não são enviados a terceiros: o pedido segue para o Paulus, que trata.
   function artigosEnviar(texto) {
     var A = window.PaulusArtigos, p = A && A.interpretar(texto);
@@ -1549,6 +1571,7 @@
     anexos = []; renderAnexos(); q.value = ''; autoAltura(); sl.hidden = true; if (pv) pv.textContent = '';
     if (vozPendente) legenda(texto, false); else legenda('');
     msgUsuario(texto, nomes);
+    if (!arqs.length && webEnviar(texto)) return;
     if (!arqs.length && mapaOrdemEnviar(texto)) return;
     if (!arqs.length && pedidoDeMapa(texto)) { vozPendente = false; mostrarMapaBV(); return; }
     if (!arqs.length && /^(?:\/agenda|agenda|abrir agenda|mostrar agenda)$/i.test(texto)) { window.PaulusAgenda.abrir(true); return; }
