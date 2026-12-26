@@ -461,8 +461,8 @@
   function gravarUi() { try { localStorage.setItem(UI_CHAVE, JSON.stringify({ aba: aba, filtro: filtro })); } catch (e) { /* ok */ } }
   var sync = { ligado: false, texto: 'Só neste aparelho', sujo: false, temporizador: null, carregando: false };
 
-  function lerLocal() { try { var s = localStorage.getItem(CHAVE); return s ? normalizar(JSON.parse(s)) : null; } catch (e) { return null; } }
-  function gravarLocal() { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (e) { /* sem armazenamento: continua na memória */ } }
+  function lerLocal() { try { var s = localStorage.getItem(CHAVE); var C = window.PaulusCofre; if (C && s) s = C.abrir(s); return s ? normalizar(JSON.parse(s)) : null; } catch (e) { return null; } }
+  function gravarLocal() { try { var C = window.PaulusCofre, t = JSON.stringify(estado); if (C && !C.aberto()) return; localStorage.setItem(CHAVE, C ? C.selar(t) : t); } catch (e) { /* sem armazenamento: continua na memória */ } }
 
   function jwt(token) { try { var p = String(token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(decodeURIComponent(escape(atob(p + '==='.slice((p.length + 3) % 4))))); } catch (e) { return null; } }
   function sessao() {
@@ -492,9 +492,9 @@
     else dizer('Sem conexão com o Firebase. Salvo neste aparelho; tento de novo ao próximo ajuste.', 'aviso');
   }
   function enviar() {
-    sync.temporizador = null; var copia = JSON.stringify(estado), marca = estado.atualizado;
+    sync.temporizador = null; var C = window.PaulusCofre; if (C && !C.aberto()) return; var copia = JSON.stringify(estado), marca = estado.atualizado;
     dizer('Sincronizando…');
-    chamar('PATCH', { fields: { json: { stringValue: copia }, atualizado: { integerValue: String(marca) } } }).then(function () { sync.ligado = true; sync.sujo = false; dizer('Sincronizado ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), 'ok'); }, erroSync);
+    chamar('PATCH', { fields: { json: { stringValue: C ? C.selar(copia) : copia }, atualizado: { integerValue: String(marca) } } }).then(function () { sync.ligado = true; sync.sujo = false; dizer('Sincronizado ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), 'ok'); }, erroSync);
   }
   function salvar() {
     estado.atualizado = Date.now(); gravarLocal(); sync.sujo = true;
@@ -503,7 +503,12 @@
   }
   function carregarNuvem() {
     if (sync.carregando) return; sync.carregando = true;
+    var claro = false;
     chamar('GET').then(function (d) {
+      var C = window.PaulusCofre, j = d && d.fields && d.fields.json;
+      if (!C) return d;
+      return C.abrirAsync(j && j.stringValue).then(function (t) { if (j) { claro = !C.cifrado(j.stringValue); j.stringValue = t; } return d; });
+    }).then(function (d) {
       sync.carregando = false; sync.ligado = true;
       var f = d && d.fields, remoto = null;
       try { remoto = f && f.json ? normalizar(JSON.parse(f.json.stringValue)) : null; } catch (e) { remoto = null; }
@@ -511,6 +516,7 @@
       else if (!remoto && !estado.atualizado) dizer('Nada salvo na nuvem ainda');   // aparelho sem dados não envia o padrão
       else if (!remoto || remoto.atualizado < estado.atualizado) { estado.atualizado = estado.atualizado || Date.now(); enviar(); }
       else dizer('Sincronizado', 'ok');
+      if (claro && !sync.temporizador && remoto && remoto.atualizado >= estado.atualizado) enviar();   // regrava cifrado o que estava em claro
     }, function (e) { sync.carregando = false; erroSync(e); });
   }
 
@@ -1753,6 +1759,7 @@
   }
 
   function iniciar() {
+    if (window.PaulusCofre) window.PaulusCofre.aoAbrir(function () { var l = lerLocal(); if (l) { estado = l; gravarLocal(); } });
     var local = lerLocal(); if (local) estado = local;
     lerUi();
     var b = document.getElementById('ap2'); if (b) b.addEventListener('click', function () { mostrar(); });

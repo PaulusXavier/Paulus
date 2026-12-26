@@ -279,7 +279,21 @@
       return sessaoMemo;
     });
   }
+  function cofre() { return (typeof window !== 'undefined' && window.PaulusCofre) || null; }
+  function textos(j, achados) { if (j && typeof j === 'object') Object.keys(j).forEach(function (k) { if (k === 'texto' && j[k] && j[k].stringValue) achados.push(j); else textos(j[k], achados); }); return achados; }
   function chamar(metodo, sufixo, corpo, raiz) {
+    var C = cofre();
+    if (!C) return chamarRede(metodo, sufixo, corpo, raiz);
+    return C.pronto.then(function () {
+      if (corpo) { corpo = JSON.parse(JSON.stringify(corpo)); textos(corpo, []).forEach(function (f) { if (!C.cifrado(f.texto.stringValue)) f.texto.stringValue = C.selar(f.texto.stringValue); }); }
+      return chamarRede(metodo, sufixo, corpo, raiz);
+    }).then(function (j) {
+      // itens antigos em claro são regravados cifrados na primeira leitura
+      if (metodo === 'GET') ((j && j.documents) || []).forEach(function (d) { var t = d.fields && d.fields.texto; if (t && t.stringValue && !C.cifrado(t.stringValue)) chamar('PATCH', '/' + d.name.split('/').pop() + '?updateMask.fieldPaths=texto&currentDocument.exists=true', { fields: { texto: { stringValue: t.stringValue } } }).catch(function () { }); });
+      return Promise.all(textos(j, []).map(function (f) { return C.abrirAsync(f.texto.stringValue).then(function (t) { f.texto.stringValue = t; }, function () { f.texto.stringValue = '🔒 cifrado com outra senha'; }); })).then(function () { return j; });
+    });
+  }
+  function chamarRede(metodo, sufixo, corpo, raiz) {
     return sessao().then(function (s) {
       return fetch((raiz ? s.docs : s.base) + (sufixo || ''), { method: metodo, headers: { Authorization: 'Bearer ' + s.t, 'Content-Type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined }).then(function (r) {
         if (r.status === 403) throw new Error('O Firebase recusou o acesso. Falta publicar a regra das anotações (veja docs/NOTAS.md).');

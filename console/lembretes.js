@@ -107,10 +107,11 @@
   function ler() {
     if (lista) return lista;
     lista = [];
-    try { var j = JSON.parse(localStorage.getItem(CHAVE) || '[]'); if (Array.isArray(j)) lista = j.filter(function (x) { return x && typeof x.texto === 'string' && typeof x.quando === 'number'; }); } catch (e) { /* sem armazenamento: só nesta sessão */ }
+    try { var C = window.PaulusCofre, s = localStorage.getItem(CHAVE) || '[]'; if (C && C.cifrado(s) && !C.aberto()) { lista = null; return []; } var j = JSON.parse(C ? C.abrir(s) : s); if (Array.isArray(j)) lista = j.filter(function (x) { return x && typeof x.texto === 'string' && typeof x.quando === 'number'; }); } catch (e) { /* sem armazenamento: só nesta sessão */ }
     return lista;
   }
-  function gravar() { try { localStorage.setItem(CHAVE, JSON.stringify(lista.slice(-MAX))); } catch (e) { /* segue na memória */ } }
+  if (typeof window !== 'undefined' && window.PaulusCofre) window.PaulusCofre.aoAbrir(function () { lista = null; ler(); gravar(); });
+  function gravar() { try { var C = window.PaulusCofre, t = JSON.stringify(lista.slice(-MAX)); if (C && !C.aberto()) return; localStorage.setItem(CHAVE, C ? C.selar(t) : t); } catch (e) { /* segue na memória */ } }
   function mudo() { try { return localStorage.getItem(CHAVE_MUDO) === '1'; } catch (e) { return !!cfg._mudo; } }
   function definirMudo(v) { cfg._mudo = !!v; try { localStorage.setItem(CHAVE_MUDO, v ? '1' : '0'); } catch (e) { /* segue */ } }
 
