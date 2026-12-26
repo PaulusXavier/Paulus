@@ -34,3 +34,10 @@ test('comando e outros assuntos passam adiante', () => {
 test('quanto já paguei do apartamento', () => {
   assert.match(win.PaulusChatAbas.interpretar('quanto já paguei do apartamento?', win.PaulusApto.dados()).texto, /^Já pago: R\$/);
 });
+
+test('nome da conta vem de x.conta, como as Despesas entregam (antes saía "undefined")', async () => {
+  const item = { conta: { nome: 'Água e esgoto' }, id: 'agua', venc: new Date(2026, 11, 14), previsto: 70, status: 'atrasada' };
+  const despesas = { estado: () => ({}), itensDoMes: () => [item], chat: () => null };
+  const r = win.PaulusMeusDados.interpretar('quando vence a água?', { despesas }, new Date(2026, 11, 26));
+  assert.match(await r.texto, /^Água e esgoto: vence em 14\/12\/2026/);
+});
