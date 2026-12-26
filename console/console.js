@@ -2937,6 +2937,7 @@
       P.registrarAcao({ id: 'tema-auto', nome: true, titulo: 'Tema automático', rotulos: ['tema automatico', 'tema do aparelho', 'modo automatico', 'tema auto', 'seguir o tema do aparelho'], executar: function () { return definirTema('auto'); } });
     }
     P.registrarAcao && P.registrarAcao({ id: 'painel-estado', titulo: 'Estado do Paulus', rotulos: ['estado do paulus', 'estado do app', 'diagnóstico', 'diagnostico', 'por que está lento', 'por que esta lento'], nome: true, executar: function () { if (window.PaulusEstado) window.PaulusEstado.abrir(); } });
+    P.registrarAcao && P.registrarAcao({ id: 'autoavaliacao', titulo: 'Autoavaliação e autoconserto', rotulos: ['autoavaliacao', 'autoconserto', 'se avalie', 'se autoavalie', 'se conserte', 'se autoconserte', 'faca uma autoavaliacao', 'verifique voce mesmo', 'teste voce mesmo'], nome: true, executar: function () { if (window.PaulusEstado && window.PaulusSaude) { window.PaulusEstado.abrir(); window.PaulusSaude.executar(); } else aviso('A autoavaliação ainda não carregou. Tente de novo em instantes.'); } });
     P.registrarAcao && P.registrarAcao({ id: 'painel-aparencia', titulo: 'Aparência', rotulos: ['aparencia', 'aparência', 'tema', 'tamanho do texto'], nome: true, executar: function () { painelAparencia(true); } });
   })();
 

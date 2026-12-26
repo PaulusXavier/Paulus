@@ -10,6 +10,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.open-meteo.com https://firestore.googleapis.com https://*.workers.dev https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://routing.openstreetmap.de https://router.project-osrm.org https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee https://api.crossref.org https://www.ebi.ac.uk https://doaj.org https://api.openalex.org; img-src 'self' data: blob: https:; media-src 'self' blob:; object-src 'none'; frame-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <!-- Baixa tudo em paralelo. Sem isto, com a CSP em <meta>, o navegador buscava um script por vez e a abertura demorava. Script novo: acrescente aqui também. -->
 <link rel="preload" as="script" href="estado.js">
+<link rel="preload" as="script" href="saude.js">
 <link rel="preload" as="script" href="paulus.v1.js">
 <link rel="preload" as="script" href="ortografia.js">
 <link rel="preload" as="script" href="confirmar.js">
@@ -2396,6 +2397,7 @@ body.lock #esfera,body.foco #esfera{display:none}
 <div id="scrim" aria-hidden="true"></div>
 <div id="boot" hidden aria-hidden="true"></div>
 <script src="estado.js"></script>
+<script src="saude.js"></script>
 <script src="paulus.v1.js"></script>
 <script src="ortografia.js"></script>
 <script src="confirmar.js"></script>

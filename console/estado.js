@@ -257,8 +257,10 @@
   }
   function criarPainel() {
     U.quando = h('small'); U.corpo = h('div', { 'aria-live': 'polite' }); U.aviso = h('p', { class: 'es-rod', role: 'status' });
+    U.saude = h('div', { 'aria-live': 'polite' });
     painel = h('div', { class: 'es-pn', role: 'dialog', 'aria-label': 'Estado do Paulus', hidden: true }, [
       h('div', { class: 'es-top' }, [h('div', {}, [h('h2', { text: 'Estado do Paulus' }), U.quando]), h('button', { type: 'button', class: 'es-x', 'aria-label': 'Fechar', text: '✕', on: { click: function () { mostrar(false); try { botao.focus(); } catch (e) { /* ok */ } } } })]),
+      U.saude,
       U.corpo,
       h('div', { class: 'es-acoes' }, [
         h('button', { type: 'button', text: '↻ Medir de novo', on: { click: medir } }),
@@ -277,7 +279,7 @@
     if (!painel) criarPainel();
     aberto = typeof v === 'boolean' ? v : !aberto; painel.hidden = !aberto;
     if (botao) { botao.setAttribute('aria-expanded', String(aberto)); botao.classList.toggle('on', aberto); }
-    if (aberto) { desenhar(); medir(); }
+    if (aberto) { if (window.PaulusSaude) window.PaulusSaude.montar(U.saude); desenhar(); medir(); }
   }
   function iniciar() {
     var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
