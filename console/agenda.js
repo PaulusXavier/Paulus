@@ -64,6 +64,13 @@
       if (r && r.catch) r.catch(function () { /* sem selo */ });
     } catch (_) { /* sem selo */ }
   }
+  function monthDots(y, m, info) {
+    var p = y + '-' + pad(m + 1), has = {};
+    Object.keys(info.map).forEach(function (k) { if (k.indexOf(p) === 0) has[info.map[k][1]] = 1; });
+    if (Object.keys(mds()).some(function (k) { return k.indexOf(p) === 0; })) has.mds = 1;
+    if (Object.keys(state.days).some(function (k) { return k.indexOf(p) === 0 && state.days[k].length; })) has.nota = 1;
+    return '<span class="ag-mdots" aria-hidden="true">' + Object.keys(has).map(function (t) { return '<i class="' + esc(t) + '"></i>'; }).join('') + '</span>';
+  }
   function order(entries) {
     return entries.map(function (e, i) { return i; }).sort(function (a, b) {
       var ta = cleanTime(entries[a].time), tb = cleanTime(entries[b].time);
@@ -621,7 +628,7 @@
     if (!ui) return;
     var y = month.getFullYear(), m = month.getMonth(), today = key(new Date()), sel = key(chosen), info = yearData(y);
     q('[data-label]').textContent = MONTHS[m]; q('[data-year]').textContent = y; q('[data-select]').value = m;
-    q('[data-months]').innerHTML = MONTHS.map(function (n, i) { return '<button type="button" data-m="' + i + '" class="' + (i === m ? 'on' : '') + '" aria-pressed="' + (i === m) + '">' + n.slice(0, 3) + '</button>'; }).join('');
+    q('[data-months]').innerHTML = MONTHS.map(function (n, i) { return '<button type="button" data-m="' + i + '" class="' + (i === m ? 'on' : '') + '" aria-pressed="' + (i === m) + '">' + n.slice(0, 3) + monthDots(y, i, info) + '</button>'; }).join('');
     var html = '', cells, nWeeks = 6;
     if (view.week) { cells = weekDates(chosen); cells.forEach(function (d) { html += cellHtml(d, d.getMonth(), today, sel, true); }); }
     else { var start = new Date(y, m, 1 - new Date(y, m, 1).getDay(), 12); nWeeks = Math.ceil((new Date(y, m, 1).getDay() + new Date(y, m + 1, 0).getDate()) / 7); for (var i = 0; i < nWeeks * 7; i++) html += cellHtml(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i, 12), m, today, sel, false); }
@@ -940,8 +947,50 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     'body.claro .ag-side{background:#ffffff80}'
   ].join('\n');
 
+  /* ---------- aparência "caderno do Argo" em versão J.A.R.V.I.S. ---------- */
+  CSS += [
+    '@font-face{font-family:"Lora";src:url(lora-400-normal.woff2) format("woff2");font-weight:400 500;font-style:normal;font-display:swap}',
+    '@font-face{font-family:"Lora";src:url(lora-700-normal.woff2) format("woff2");font-weight:600 800;font-style:normal;font-display:swap}',
+    '@font-face{font-family:"Lora";src:url(lora-700-italic.woff2) format("woff2");font-weight:600 800;font-style:italic;font-display:swap}',
+    '@font-face{font-family:"Caveat";src:url(caveat-700.woff2) format("woff2");font-weight:400 800;font-display:swap}',
+    '#pa-agenda{padding-left:30px;clip-path:none;border-radius:6px 18px 18px 6px}',
+    /* lombada com argolas, como no Argo: aqui é um trilho de energia */
+    '#pa-agenda>.ag-binding{position:absolute;left:0;top:0;bottom:0;width:30px;z-index:5;background:linear-gradient(90deg,#010609,#0a3346 60%,#06202c);border-right:1px solid var(--c);box-shadow:0 0 14px #37e6ff55}',
+    '.ag-binding::before{content:"";position:absolute;left:8px;width:14px;top:12px;bottom:12px;background:radial-gradient(circle,#dffcff 0 2px,#37e6ff 2.5px 3px,transparent 3.5px 4.5px,#37e6ff99 5px 6px,transparent 6.5px) 0 0/14px 26px repeat-y;filter:drop-shadow(0 0 3px #37e6ff)}',
+    /* capa: título em itálico serifado + reator */
+    '.ag-title{font:italic 800 24px/1.05 Georgia,"Times New Roman",serif;letter-spacing:0;text-transform:none}',
+    '.ag-title small{display:block;font:italic 12px Georgia,serif;color:var(--mut);letter-spacing:.02em;text-shadow:none}',
+    '.ag-title .ag-led{width:30px;height:30px;flex:none;border:2px dashed var(--c);background:radial-gradient(circle,#dffcff 0 3px,#37e6ff66 4px 6px,transparent 7px);box-shadow:0 0 12px #37e6ff88,0 0 8px #37e6ff66 inset;animation:ag-reator 14s linear infinite}',
+    '.ag-title .ag-led-ok{border-color:var(--pag)}.ag-title .ag-led-error{border-color:var(--fer)}',
+    '@keyframes ag-reator{to{transform:rotate(360deg)}}',
+    '.ag-top .ag-btn,.ag-top select{border-radius:20px}.ag-seg .ag-btn:first-child{border-radius:20px 0 0 20px}.ag-seg .ag-btn:last-child{border-radius:0 20px 20px 0}',
+    /* faixa dos 12 meses com pontos do que há em cada um */
+    '.ag-months button{display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:10px;font-weight:800;text-transform:capitalize}',
+    '.ag-months button.on{background:var(--c);border-color:var(--c);color:#02202b;box-shadow:0 0 14px #37e6ff77}',
+    '.ag-mdots{display:flex;gap:3px;height:6px}.ag-mdots i{width:6px;height:6px;border-radius:50%}.ag-mdots .feriado{background:var(--fer)}.ag-mdots .facultativo{background:var(--fac)}.ag-mdots .pagamento{background:var(--pag)}.ag-mdots .extra{background:var(--ext)}.ag-mdots .mds{background:var(--mds)}.ag-mdots .nota{box-shadow:0 0 0 1.5px var(--c2) inset}',
+    /* página do calendário e página das anotações */
+    '.ag-body{grid-template-columns:minmax(0,1fr) 310px}.ag-side{border-left:1px dashed var(--c);box-shadow:inset 10px 0 12px -12px #37e6ff}',
+    '.ag-week{border-bottom:2px solid var(--c)}.ag-week div{font:800 12px var(--hud)}.ag-week div:first-child{color:var(--fer)}',
+    '.ag-cell{border-radius:4px}.ag-cell:hover{transform:translateY(-1px)}.ag-n{font:700 13px var(--hud)}',
+    '.ag-cell:nth-child(7n+1) .ag-n{color:var(--fer)}.ag-cell.today .ag-n,.ag-cell.today:nth-child(7n+1) .ag-n{color:#02202b}',
+    '.ag-cell.today{background:#37e6ff26;box-shadow:inset 0 0 0 3px var(--c),0 0 16px #37e6ff66;animation:ag-hoje 3s ease-in-out infinite}',
+    '.ag-cell.today .ag-n::before{content:"HOJE ";font-size:9px;letter-spacing:.1em}',
+    '@keyframes ag-hoje{50%{box-shadow:inset 0 0 0 3px var(--c),0 0 26px #37e6ffaa}}',
+    '.ag-cell.late{box-shadow:inset 4px 0 0 var(--fer)}',
+    '.ag-note{font:italic 700 13px/1.2 Georgia,"Times New Roman",serif;color:var(--c2);background:transparent;border-left-width:2px}.ag-note b{font-style:normal}',
+    '.ag-side h3,.ag-card h3{font:italic 800 17px Georgia,serif;letter-spacing:0;text-transform:none}',
+    '@media(min-width:701px){.ag-mlabel{display:none}.ag-grid{grid-template-rows:none;grid-auto-rows:minmax(76px,1fr)}.ag-grid .ag-note{white-space:normal;overflow-wrap:anywhere}.ag-grid.wk .ag-note{font-size:17px}.ag-grid.wk .ag-n{font-size:20px}}',
+    '@media(max-width:700px){#pa-agenda{padding-left:16px}#pa-agenda>.ag-binding{width:16px}.ag-binding::before{left:1px}.ag-title{font-size:19px}.ag-title .ag-led{width:22px;height:22px}.ag-note{font-size:10.5px}.ag-cell.today .ag-n::before{content:none}}',
+    '@media(prefers-reduced-motion:reduce){.ag-title .ag-led,.ag-cell.today{animation:none}.ag-cell:hover{transform:none}}',
+    '#pa-agenda,#pa-agenda *{font-family:Lora,Georgia,"Times New Roman",serif}',
+    '#pa-agenda .ag-note,#pa-agenda .ag-note span,#pa-agenda .ag-etext>span:not([class]){font-family:Caveat,cursive;font-style:normal;font-weight:700}',
+    '#pa-agenda .ag-note{font-size:17px;line-height:1.12}#pa-agenda .ag-note b{font-size:11px}#pa-agenda .ag-grid.wk .ag-note{font-size:21px}#pa-agenda .ag-etext>span:not([class]){font-size:19px;line-height:1.1;color:var(--c2)}',
+    '@media(max-width:700px){#pa-agenda .ag-note{font-size:13px}}',
+    '@media print{#pa-agenda>.ag-binding{display:none}}'
+  ].join('\n');
+
   var HTML = '\
-<header class="ag-top"><strong class="ag-title"><i class="ag-led" data-led></i>Agenda <small>PAULUS // SINC. ARGO</small></strong>\
+<div class="ag-binding" aria-hidden="true"></div><header class="ag-top"><strong class="ag-title"><i class="ag-led" data-led></i><span>Agenda <small>Paulus, sincronizada com o Argo</small></span></strong>\
 <button type="button" class="ag-btn" data-prev aria-label="Mês anterior">‹</button><select data-select aria-label="Mês"></select><button type="button" class="ag-btn" data-next aria-label="Próximo mês">›</button>\
 <button type="button" class="ag-btn" data-today>Hoje</button>\
 <span class="ag-seg" role="group" aria-label="Visão"><button type="button" class="ag-btn" data-view-month aria-pressed="true">Mês</button><button type="button" class="ag-btn" data-view-week aria-pressed="false">Semana</button></span>\
