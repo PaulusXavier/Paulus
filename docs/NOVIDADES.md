@@ -2,6 +2,10 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.129.0
+
+**Anotar no dia, como no Argo, e agenda mais fácil de ler.** Tocar num dia abre a janela dele: anotações do dia, texto com várias linhas, horário, tipo, repetição e botão Adicionar (Ctrl+Enter); o ✎ edita ali mesmo, sem perder as quebras de linha. Texto em fonte limpa e maior no lugar da manuscrita, lista usando a largura toda e painel mais largo no computador. No celular, o botão **Lista** da barra inferior abre busca e pendências (Sincronizar continua no topo).
+
 ## 0.128.0
 
 **Apresentação em PowerPoint e mais leitura.** A apresentação do mapa 3D de Boa Vista também sai em .pptx, com textos e barras editáveis, capa com título escolhido, um slide de principais achados e outro com a rede de assistência social (diretório, incompleto) nos bairros de maior valor.
