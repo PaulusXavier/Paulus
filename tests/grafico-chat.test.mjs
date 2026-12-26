@@ -264,7 +264,7 @@ test('ligação: console, painel, build e service worker conhecem as habilidades
   assert.match(app, /graficoChatPreparar\(tx\)/); assert.match(app, /o\.ultimoGraficoPedido/);
   assert.match(sw, /var V = 'paulus-console-v105'/);
   assert.match(ler('docs/NOVIDADES.md'), /Limite de categorias no chat \(v0\.98\.0\)/);
-  assert.equal(JSON.parse(ler('package.json')).version, '0.126.0');
+  assert.equal(JSON.parse(ler('package.json')).version, '0.128.0');
   assert.ok(aparenciaLer('x com aparência (paleta=frio)'));
 });
 

@@ -238,7 +238,8 @@ test('mapa 3D de Boa Vista: arquivo único, sem rede, sem biblioteca; o catálog
   assert.ok(m && m.arquivo === 'mapa-boa-vista-3d-didatico-v1.html');
   const t = semRotasRede(bvHtml());
   assert.ok(!/<script[^>]+src=/i.test(t), 'script externo');
-  assert.ok(!/https?:\/\//.test(t.replace(/"fonte":"[^"]*"/, '')), 'endereço de internet dentro do arquivo');
+  // os nomes de formato do .pptx (schemas.openxmlformats.org) são identificadores do XML: nada é baixado deles
+  assert.ok(!/https?:\/\//.test(t.replace(/"fonte":"[^"]*"/, '').replace(/http:\/\/schemas\.openxmlformats\.org\//g, '')), 'endereço de internet dentro do arquivo');
   assert.match(t, /<canvas id="mapa"/);
 });
 
