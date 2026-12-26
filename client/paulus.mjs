@@ -105,6 +105,7 @@ import { respostaRelatorios } from '../shared/relatorios-guia.mjs';
 import { falaTexto, falaDividir, falaResumir, falaTrechos, falaAprender, falaDicionario } from '../shared/fala.mjs';
 import { SKINS } from './skins.mjs';
 import { criarMemoria, memEhSensivel } from './memoria.mjs';
+import { smCriar } from '../shared/sobre-mim.mjs';
 import { createRoutineManager, createLocalStorageAdapter } from '../shared/rotinas.mjs';
 
 const AVISO_PESSOAL = 'Para proteger as famílias, não consigo analisar mensagens com nome, documento, telefone ou endereço residencial. Reescreva a pergunta sem identificar ninguém.';
@@ -163,6 +164,7 @@ const estado = {
   lugaresPronto: null,
   aparelho: null,
   mem: criarMemoria({ app: '' }),
+  sobreMim: smCriar(),
   // Cota da IA esgotada (aviso do Worker): até quando o app não tenta a IA (ate) e quando a cota renova de verdade (renova), em ms.
   pausaIA: { ate: 0, renova: 0, motivo: '' },
   // Uso sem internet: perguntas que só a base respondeu (a IA estava fora) e quem quer saber quando o estado da IA muda. Só na sessão: nada vai para o disco.
@@ -314,6 +316,7 @@ function init(opcoes) {
   estado.envios = [];
   estado.lexico = null;
   estado.mem = criarMemoria({ app: cfg.app, perfil: o.perfil, armazenamento: o.armazenamento, agora: o.agora, ativa: o.memoria !== false });
+  estado.sobreMim = smCriar({ armazenamento: o.armazenamento });
   if (Array.isArray(o.conhecimento)) {
     definirBase(o.conhecimento);
   } else if (o.conhecimentoUrl && typeof fetch === 'function') {
@@ -973,8 +976,10 @@ async function pedirIA(texto, opcoes) {
   if (typeof opcoes.panorama === 'string' && opcoes.panorama.trim()) corpo.panorama = opcoes.panorama.trim().slice(0, 3000);
 
   // Base do app (verbetes, valores de referência, calendários): só texto público do próprio app, até 4 itens.
-  if (Array.isArray(opcoes.baseApp) && opcoes.baseApp.length) {
-    const base = opcoes.baseApp.slice(0, 4).map(function (b) {
+  // "Escreva como eu": só o console pede (opcoes.sobreMim); o que foi ensinado vai à IA apenas nesse tipo de pedido.
+  const baseDoApp = (opcoes.sobreMim && !memEhSensivel(texto) ? estado.sobreMim.baseParaIA(texto) : []).concat(Array.isArray(opcoes.baseApp) ? opcoes.baseApp : []);
+  if (baseDoApp.length) {
+    const base = baseDoApp.slice(0, 4).map(function (b) {
       return { titulo: String((b && b.titulo) || '').slice(0, 100), texto: String((b && b.texto) || '').slice(0, 1500), origem: String((b && b.origem) || '').slice(0, 200) };
     }).filter(function (b) { return b.titulo && b.texto; });
     if (base.length) corpo.baseApp = base;
@@ -2576,7 +2581,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   // PDF no aparelho (v0.14.0): ler(texto, { temArquivo }) -> pedido ou null; responder(texto, arquivos) -> resultado; editar(operacoes, arquivos); baixar(arquivo)
   pdf: { mais: { ler: lerPedidoPdfMais, executar: function (pedido, arquivos) { return pdfLerArquivos(arquivos).then(async function (l) { const PDFLib = await pdfCarregarLib(); let pdfjs = null; try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; } const deps = { PDFLib: PDFLib, pdfjs: pdfjs }; if (pdfjs && l[0] && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, l[0].bytes); if (deps.renderizar) await pdfLigarOcr(deps, l[0].bytes, pedido); return executarPdfMais(pedido, l, deps); }); } }, removerSenha: pdfRemoverSenha, pedeRemoverSenha: function (texto, o) { try { const c = lerPedidoDeCentral(String(texto || ''), { temArquivo: !!(o && o.temArquivo) }); return !!(c && (c.etapas || []).some(function (e) { return e.ferramenta === 'Unlock'; })); } catch (e) { return false; } }, central: lerPedidoDeCentral, centralInstrucao: instrucaoDeCentral, centralTexto: textoDeCentral, ler: lerPedidoDePdf, responder: function (t, arquivos, opc) { return pdfLerArquivos(arquivos).then(function (l) { const pedido = lerPedidoDePdf(t, { temArquivo: l.length > 0 }); if (pedido && pedido.operacoes.some(function (op) { return op.op === 'proteger'; })) return respostaDePdf(t, l, Object.assign({ protegerLocal: cfg.pdfProtegerLocal }, opc || {})); return (l.length ? pdfCarregarLib() : Promise.resolve(null)).then(function (PDFLib) { return respostaDePdf(t, l, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opc || {})); }); }); }, editar: pdfEditarNoAparelho, proteger: pdfProteger, baixar: pdfBaixar, blob: pdfBlob, paginas: resolverPaginasPdf, lista: listaPaginasPdf,
     // Central de PDF do console (v0.50.0): ehComando(texto), grupos, ferramentas, ferramenta(id), sugestoes(info), info(arquivos), campos(arquivos) (campos do formulário do 1º PDF), miniaturas(arquivos) (v0.50.0), executar(id, valores, arquivos, info)
-    centralLocal: { tarjaTecla: tarjaPorTecla, ehComando: ehComandoCentralPdf, paginas: lerPaginasDaCentral, grupos: CENTRAL_PDF_GRUPOS, ferramentas: CENTRAL_PDF_FERRAMENTAS, ferramenta: ferramentaDaCentral, sugestoes: sugestoesDaCentral, campos: pdfCentralCampos, info: pdfCentralInfo, miniaturas: pdfCentralMiniaturas, executar: pdfCentralExecutar } }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, limpar, skin, iaLigada, voz: vozDoServidor,
+    centralLocal: { tarjaTecla: tarjaPorTecla, ehComando: ehComandoCentralPdf, paginas: lerPaginasDaCentral, grupos: CENTRAL_PDF_GRUPOS, ferramentas: CENTRAL_PDF_FERRAMENTAS, ferramenta: ferramentaDaCentral, sugestoes: sugestoesDaCentral, campos: pdfCentralCampos, info: pdfCentralInfo, miniaturas: pdfCentralMiniaturas, executar: pdfCentralExecutar } }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, sobreMim: function (t) { return estado.sobreMim.responder(t); }, limpar, skin, iaLigada, voz: vozDoServidor,
   // Texto para a voz (v0.23.0): texto(bruto) limpa Markdown, fontes, links e símbolos; dividir(texto) -> trechos curtos; resumir(bruto) -> primeiras frases + "O restante está na tela."
   fala: { texto: falaTexto, dividir: falaDividir, resumir: falaResumir, trechos: falaTrechos, aprender: falaAprender, dicionario: falaDicionario },
   web: { pesquisar: pesquisarWeb, lerPagina: lerPaginaWeb, baixarPdf: baixarPdfPublico },
