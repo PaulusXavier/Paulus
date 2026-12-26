@@ -1,19 +1,19 @@
 {
- "versao": "0.118.0",
- "build": "7931ad9b6efb",
+ "versao": "0.123.0",
+ "build": "f089941b3879",
  "commit": null,
  "arquivos": {
   "paulus.v1.js": {
-   "sha256": "aa337c544e3fdcbb",
-   "bytes": 4065001
+   "sha256": "dc8317459ad682f2",
+   "bytes": 4084499
   },
   "conhecimento.json": {
-   "sha256": "04ff92db9c7aa344",
-   "bytes": 13890560
+   "sha256": "2ad7587fce1cdf11",
+   "bytes": 13894380
   },
   "conhecimento-geral.json": {
-   "sha256": "28702d6783ff4f2b",
-   "bytes": 5504026
+   "sha256": "6fbe15acbe5393be",
+   "bytes": 5507846
   },
   "conhecimento-psicologia.json": {
    "sha256": "7b8655b682e0cdb5",
@@ -52,12 +52,12 @@
    "bytes": 147552
   },
   "login.js": {
-   "sha256": "9305ad694fd70fe0",
-   "bytes": 48435
+   "sha256": "2d61511571205b7d",
+   "bytes": 48572
   },
   "console.js": {
-   "sha256": "c896b4038a14c273",
-   "bytes": 305738
+   "sha256": "f8a5fa8007fdab7b",
+   "bytes": 311350
   },
   "advanced.js": {
    "sha256": "7c5c9b174b43dc9b",
@@ -72,16 +72,16 @@
    "bytes": 2731
   },
   "lembretes.js": {
-   "sha256": "8c141af09e287404",
-   "bytes": 17446
+   "sha256": "d3da5a608727a423",
+   "bytes": 17782
   },
   "notas.js": {
-   "sha256": "dca3e26b445b7fba",
-   "bytes": 86367
+   "sha256": "7dab47fbeba84b62",
+   "bytes": 87831
   },
   "apartamento.js": {
-   "sha256": "f775eacaeb8efca2",
-   "bytes": 180630
+   "sha256": "a71b3ae61f91557f",
+   "bytes": 181411
   },
   "apartamento3d-mob.js": {
    "sha256": "e15091ef5248d42f",
@@ -96,12 +96,16 @@
    "bytes": 41827
   },
   "despesas.js": {
-   "sha256": "26d441b095e44f00",
-   "bytes": 197937
+   "sha256": "30557d6b9d6ab775",
+   "bytes": 198718
   },
   "chat-abas.js": {
-   "sha256": "c270b8d86014bc2c",
-   "bytes": 11536
+   "sha256": "1cb3d53e54fd7410",
+   "bytes": 11695
+  },
+  "meus-dados.js": {
+   "sha256": "d4b3e9ec3e4f4ae3",
+   "bytes": 9306
   },
   "clima.js": {
    "sha256": "5874b558821dc701",
@@ -116,8 +120,16 @@
    "bytes": 10773
   },
   "estado.js": {
-   "sha256": "cc6d0bc055f591fc",
-   "bytes": 24228
+   "sha256": "cc8264aefc951819",
+   "bytes": 24354
+  },
+  "saude.js": {
+   "sha256": "678186331828eb4a",
+   "bytes": 29785
+  },
+  "cofre.js": {
+   "sha256": "bf717aacf50deaee",
+   "bytes": 10248
   },
   "musica.js": {
    "sha256": "3c7e3d939f053b8e",
@@ -288,8 +300,8 @@
    "bytes": 425020
   },
   "index.html": {
-   "sha256": "056bc01118fe3afb",
-   "bytes": 217663
+   "sha256": "d32b54f20c3bb1d5",
+   "bytes": 217919
   }
  }
 }
