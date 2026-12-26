@@ -266,6 +266,22 @@
       });
     }).catch(function (e) { state.connecting = ''; setSync('error', e.message); });
   }
+  /* ---------- juntar mudanças locais pendentes com a nuvem (sem apagar o que veio do Argo) ---------- */
+  // state.dirty[dia] guarda (cifrado) como o dia estava na nuvem antes da mudança local.
+  function sig(e) { return JSON.stringify(Object.keys(e).sort().map(function (n) { return [n, e[n]]; })); }
+  function baseOf(k) {
+    try { var t = dec(state.dirty[k]); return t ? JSON.parse(t) : []; } catch (_) { return []; }
+  }
+  // Entradas de a que não têm par em b (conta repetidas).
+  function minus(a, b) {
+    var left = b.map(sig);
+    return a.filter(function (e) { var i = left.indexOf(sig(e)); if (i < 0) return true; left.splice(i, 1); return false; });
+  }
+  // nuvem - (o que apaguei ou editei aqui) + (o que criei ou editei aqui)
+  function merge(base, local, cloud) {
+    var out = minus(cloud, minus(base, local));
+    return out.concat(minus(minus(local, base), out));
+  }
   function onSnap(snap) {
     if (!state.key) return;
     var cloud = {}, locked = {}, docs = 0, unread = 0;
@@ -286,7 +302,9 @@
     var resend = [];
     Object.keys(state.dirty).forEach(function (k) {
       if (locked[k]) { delete state.dirty[k]; return; }
-      var l = state.days[k] || [];
+      var seen = cloud[k] || [], l = merge(baseOf(k), state.days[k] || [], seen), meta = snap.metadata || {};
+      // Só o estado confirmado pelo servidor vira a nova referência.
+      if (!meta.hasPendingWrites && !meta.fromCache) state.dirty[k] = enc(JSON.stringify(seen));
       if (l.length) cloud[k] = l; else delete cloud[k];
       resend.push({ k: k, entries: l });
     });
@@ -298,7 +316,8 @@
   function forCloud(e) { var o = Object.assign({}, e, { text: enc(e.text) }); if (typeof o.createdAt !== 'number') o.createdAt = Date.now(); return o; }
   // Grava vários dias numa operação só (tudo ou nada). Lista vazia apaga o dia. Resolve 'ok', 'slow' (sem resposta a tempo) ou 'local'.
   function cloudWrite(updates) {
-    if (!state.db || !state.code || state.sync === 'error' && !state.unsub) return Promise.resolve('local');
+    // Antes da primeira leitura da nuvem não grava: onSnap junta os dois lados e reenvia.
+    if (!state.db || !state.code || state.sync !== 'ok') return Promise.resolve('local');
     var bad = updates.filter(function (u) { return state.locked[u.k]; })[0];
     if (bad) return Promise.reject(new Error('outra-senha'));
     var b = state.db.batch(), col = cloudCol();
@@ -310,7 +329,7 @@
   // Grava local na hora e depois na nuvem. updates: [{k, entries}]
   function commit(updates, okMsg) {
     for (var i = 0; i < updates.length; i++) if (state.locked[updates[i].k]) { status(errText(new Error('outra-senha')), true); return Promise.resolve(false); }
-    updates.forEach(function (u) { if (u.entries.length) state.days[u.k] = u.entries; else delete state.days[u.k]; state.dirty[u.k] = 1; });
+    updates.forEach(function (u) { if (!state.dirty[u.k]) state.dirty[u.k] = state.key ? enc(JSON.stringify(rows(u.k))) : 1; if (u.entries.length) state.days[u.k] = u.entries; else delete state.days[u.k]; });
     saveLocal(); render();
     return cloudWrite(updates).then(function (r) {
       status(okMsg + (r === 'local' ? ' (neste aparelho)' : r === 'slow' ? ' · sincronização pendente' : ''), false);
