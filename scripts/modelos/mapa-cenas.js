@@ -9,7 +9,8 @@ const CN_CHAVES = [["rotulos", "bRotulos", () => rotulos], ["numeros", "bNum", (
 function cnValida(c) {
   if (!c || typeof c !== "object" || !c.cam) return null;
   const n = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
-  return { t: String(c.t || "").slice(0, 80), n: String(c.n || "").slice(0, 400), auto: !!c.auto, metrica: METRICAS[c.metrica] ? c.metrica : "tot", dest: String(c.dest || "").slice(0, 120), sel: c.sel != null && porId(c.sel) ? c.sel : null,
+  const g = (Array.isArray(c.g) ? c.g : []).slice(0, 8).filter((b) => Array.isArray(b) && typeof b[1] === "number" && isFinite(b[1])).map((b) => [String(b[0]).slice(0, 60), b[1], String(b[2]).slice(0, 60)]);
+  return { g: g, dados: !!c.dados, t: String(c.t || "").slice(0, 80), n: String(c.n || "").slice(0, 400), auto: !!c.auto, metrica: METRICAS[c.metrica] ? c.metrica : "tot", dest: String(c.dest || "").slice(0, 120), sel: c.sel != null && porId(c.sel) ? c.sel : null,
     rotulos: !!c.rotulos, numeros: !!c.numeros, aneis: !!c.aneis, plano: !!c.plano, exagero: clamp(n(c.exagero, 1), 0, 1.5), vista: clamp(Math.round(n(c.vista, 0)), 0, 2),
     cam: { tx: n(c.cam.tx, 0), ty: n(c.cam.ty, 0), dr: clamp(n(c.cam.dr, n(c.cam.dist, distAjuste) / distAjuste), 0.02, 1.6), yaw: n(c.cam.yaw, 0), pitch: n(c.cam.pitch, PITCH0) } };
 }
@@ -38,13 +39,15 @@ function cnDescricao(c) {
 function cnBarra() {
   const n = CENAS.lista.length, c = CENAS.lista[CENAS.atual];
   $("apT").textContent = c ? c.t : ""; $("apTx").textContent = c ? c.n : ""; $("apPos").textContent = c ? "Cena " + (CENAS.atual + 1) + " de " + n : "";
+  $("apG").innerHTML = c && c.g && c.g.length ? adBarras(c.g) : "";
+  document.body.classList.toggle("apres-lado", CENAS.apres && !!c && (c.dados || c.g.length > 0));
   $("apAnt").disabled = CENAS.atual <= 0; $("apProx").disabled = CENAS.atual >= n - 1;
   document.querySelectorAll(".cena").forEach((el) => el.classList.toggle("atual", +el.dataset.i === CENAS.atual));
 }
 let cnAltBarra = 0;
 function cnAjuste() {                                                              // o cartão muda de altura de uma cena para outra: o mapa se reenquadra na área que sobra
   if (!CENAS.apres) return;
-  const h = $("apres").getBoundingClientRect().height; if (Math.abs(h - cnAltBarra) > 4) { cnAltBarra = h; ajustar(); }
+  const h = $("apres").getBoundingClientRect().height + (document.body.classList.contains("apres-lado") ? 10000 : 0); if (Math.abs(h - cnAltBarra) > 4) { cnAltBarra = h; ajustar(); }
 }
 function cnIr(i) {
   const n = CENAS.lista.length; if (!n) return "Ainda não há cenas. Salve uma na aba Cenas ou peça o roteiro automático.";
@@ -60,7 +63,7 @@ function cnPasso(p) {
 function cnApresentar(on) {
   if (!on) {
     if (!CENAS.apres) return "A apresentação não estava aberta.";
-    CENAS.apres = false; document.body.classList.remove("apresentando"); $("apres").hidden = true; ajustar(); sujo = true; if (aba === "cenas") renderAba();
+    CENAS.apres = false; document.body.classList.remove("apresentando", "apres-lado"); $("apres").hidden = true; ajustar(); sujo = true; if (aba === "cenas") renderAba();
     return "Apresentação encerrada.";
   }
   if (!CENAS.lista.length) cnAuto();
@@ -150,8 +153,8 @@ function htmlCenas(c) {
   $("cArq").addEventListener("change", (e) => { cnAbrir(e.target.files[0]); e.target.value = ""; });
   c.querySelectorAll(".cena").forEach((el) => {
     const i = +el.dataset.i, s = CENAS.lista[i];
-    el.querySelector(".cena-t").addEventListener("change", (e) => { s.t = e.target.value.slice(0, 80); s.auto = false; });
-    el.querySelector(".cena-n").addEventListener("change", (e) => { s.n = e.target.value.slice(0, 400); s.auto = false; });
+    el.querySelector(".cena-t").addEventListener("change", (e) => { s.t = e.target.value.slice(0, 80); s.auto = false; s.dados = false; });
+    el.querySelector(".cena-n").addEventListener("change", (e) => { s.n = e.target.value.slice(0, 400); s.auto = false; s.dados = false; });
     el.querySelectorAll("[data-ac]").forEach((b) => b.addEventListener("click", () => {
       const ac = b.dataset.ac, L = CENAS.lista;
       if (ac === "ver") { cnIr(i); return; }

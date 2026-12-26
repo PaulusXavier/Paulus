@@ -356,6 +356,16 @@
   .apres .btn:disabled { opacity: .4; cursor: default; }
   body.apresentando .topbar, body.apresentando .painel, body.apresentando #dest, body.apresentando #camadas, body.apresentando #ferr { display: none !important; }
   body.apresentando .legenda { right: 10px; }
+  body.apresentando #rtAbre, body.apresentando #rt { display: none !important; }
+  @media (min-width: 821px) { body.apres-lado .apres { left: 10px; transform: none; width: 410px; max-height: calc(100vh - 140px); overflow: auto; } }
+  #apTx { white-space: pre-line; }
+  #tTitulo { width: 100%; font: inherit; color: var(--text); background: var(--campo); border: 1px solid var(--linha); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  #apG .gb { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; margin: 0 0 8px; font-size: .9375rem; }
+  #apG .gb i { grid-column: 1 / -1; height: 8px; border-radius: 5px; background: var(--accent); min-width: 3px; }
+  #apG .gv { font-weight: 700; }
+  #adAviso { position: fixed; left: 50%; bottom: 130px; transform: translateX(-50%); z-index: 24; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 20px); padding: 10px 14px; border-radius: var(--radius); font-weight: 700; }
+  #adAviso[hidden], body.apresentando #adAviso, body.priv #adAviso { display: none; }
+  @media (max-width: 820px) { #adAviso { bottom: auto; top: 130px; } .apres { max-height: 52vh; overflow: auto; } #apG .gb { font-size: .8125rem; margin-bottom: 4px; } #apG .gb i { height: 5px; } }
   @media (max-width: 820px) { .apres h2 { font-size: 1.1875rem; } .apres p { font-size: 1rem; } body.apresentando .legenda { bottom: 8px; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   button.topbtn { display: inline-flex; align-items: center; justify-content: center; background: var(--panel); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid var(--panel-border); border-radius: var(--radius); font-weight: 700; padding: 0 14px; cursor: pointer; min-height: 50px; color: var(--text); font-size: .9375rem; box-shadow: 0 14px 36px rgba(0,0,0,.5); }
@@ -553,9 +563,11 @@
 </div>
 
 <section class="apres glass" id="apres" role="region" aria-label="Apresentação" aria-live="polite" hidden>
-  <h2 id="apT"></h2><p id="apTx"></p>
+  <h2 id="apT"></h2><p id="apTx"></p><div id="apG"></div>
   <div class="ap-nav"><button class="btn" id="apAnt">‹ Anterior</button><span id="apPos"></span><button class="btn" id="apProx">Próxima ›</button><button class="btn" id="apSai">Sair</button></div>
 </section>
+
+<div class="glass" id="adAviso" role="status" hidden><span id="adTxt"></span><button class="btn on" id="adVer">▶ Apresentar</button><button class="btn" id="adPptx">PowerPoint</button><button class="btn" id="adBaixa">Baixar .html</button><button class="btn" id="adX" aria-label="Fechar o aviso">✕</button></div>
 
 <aside class="painel glass" id="painel" aria-label="Painel de estudo">
   <button class="grip" id="grip" aria-expanded="true" aria-controls="corpo"><span id="gripTxt">Toque para ampliar o painel</span></button>
@@ -1090,6 +1102,8 @@ function ajustar() {
   cv.width = cvR.width = Math.round(W * DPR); cv.height = cvR.height = Math.round(H * DPR);
   const apr = document.body.classList.contains("apresentando"), PW = apr ? 0 : 348;               // na apresentação o painel e a barra de cima somem e o cartão da cena ocupa o topo
   TOPO = (apr ? $("apres").getBoundingClientRect().bottom : document.querySelector(".topbar").getBoundingClientRect().bottom) + 6;
+  const lado = apr && W > 820 && document.body.classList.contains("apres-lado"), ESQ = lado ? 420 : 0;   // slide com gráfico no computador: cartão à esquerda, mapa à direita
+  if (lado) TOPO = 10;
   $("dest").style.top = TOPO + "px";
   if (W <= 820) {                                                                  // celular: o painel vira uma gaveta embaixo e a legenda fica logo acima dela
     $("painel").style.top = "";
@@ -1102,7 +1116,7 @@ function ajustar() {
     $("painel").style.top = TOPO + "px"; $("legenda").style.bottom = "";
     LEG_H = $("legenda").offsetHeight || 92;                                      // a legenda é uma faixa embaixo do mapa
     XMAX = W - PW - 16; YMAX = H - LEG_H - 22; IMG_W = W - PW - 12; IMG_H = H;
-    LW = W - PW - 24; LH = H - TOPO - 12 - LEG_H - 8; CX = LW / 2 + 6; CY = TOPO + LH / 2;
+    LW = W - PW - 24 - ESQ; LH = H - TOPO - 12 - LEG_H - 8; CX = ESQ + LW / 2 + 6; CY = TOPO + LH / 2;
   }
   const dw = 22.8 * H / (2 * TANV * LW), dh = 16.2 * H / (2 * TANV * LH);          // a cidade (≈ 21 km por 16 km) cabe na área livre
   const antes = distAjuste; distAjuste = Math.max(dw, dh) * 1.1;
@@ -1293,7 +1307,7 @@ function desenhaAneisRotulos() {
     pillTexto(k + " km", p[0], p[1], 11, "#ffca6b", "rgba(7,17,14,0.7)");
   }
 }
-function posBussola() { return W > 820 ? [LW - 24, TOPO + 36] : [W - 42, TOPO + 36]; }   // canto de cima à direita da área do mapa (a esquerda é da caixa Destacar)
+function posBussola() { return W > 820 ? [CX + LW / 2 - 30, TOPO + 36] : [W - 42, TOPO + 36]; }   // canto de cima à direita da área do mapa (a esquerda é da caixa Destacar)
 function desenhaBussola() {
   const bu = posBussola(), x = bu[0], y = bu[1], a = proj(cam.tx, cam.ty, 0), b = proj(cam.tx, cam.ty + 1.5, 0);
   let dx = b[0] - a[0], dy = b[1] - a[1]; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
@@ -3116,6 +3130,7 @@ function aplicarTabela() {
   $("bMeus").hidden = !TAB.ativa; $("bRazao").hidden = !TAB.ativa; $("bPorHab").hidden = !TAB.ativa;
   if (TAB.ativa) { numeros = true; $("bNum").classList.add("on"); $("bNum").setAttribute("aria-pressed", "true"); mudarMetrica("meus"); focarNaTabela(); } else { if (metrica === "meus" || metrica === "razao" || metrica === "porhab") mudarMetrica("tot"); desfocarTabela(); }
   montarCras();
+  if (typeof adAtualizar === "function") adAtualizar();
   sujo = true;
 }
 // apresentação nos dados da tabela: a câmera enquadra só os bairros que ela alcança (como o destaque) e solta a seleção anterior
@@ -3127,7 +3142,7 @@ function focarNaTabela() {
 function desfocarTabela() { if (enqDest && !selecionado && !DEST.ativo) { enqDest = false; alvoCam = { tx: 0, ty: 0, dist: distAjuste }; } }
 function limparTabela() {
   TAB.tab = null; TAB.res = null; TAB.ativa = false; TAB.abas = null; TAB.aba = 0; TAB.loc = null; TAB.resumo = null; TAB.pontes = new Map(); TAB.camadas = []; TAB.sufixo = "";
-  M.forEach((m) => { m.meus = null; }); limparCrasTab(); TAB.crasUn = null; $("bMeus").hidden = true; $("bRazao").hidden = true; $("bPorHab").hidden = true; if (metrica === "meus" || metrica === "razao" || metrica === "porhab" || metrica === "crastab") mudarMetrica("tot"); desfocarTabela(); sujo = true;
+  M.forEach((m) => { m.meus = null; }); limparCrasTab(); TAB.crasUn = null; $("bMeus").hidden = true; $("bRazao").hidden = true; $("bPorHab").hidden = true; if (metrica === "meus" || metrica === "razao" || metrica === "porhab" || metrica === "crastab") mudarMetrica("tot"); desfocarTabela(); if (typeof adAtualizar === "function") adAtualizar(); sujo = true;
 }
 function usarTabela(t, texto, origem) {
   TAB.texto = texto || ""; TAB.origem = origem || ""; TAB.erro = ""; TAB.aviso = "";
@@ -3217,6 +3232,7 @@ function htmlDados(c) {
   let h = "<h2>Meus dados no mapa</h2><div class=\"sub\">Solte uma planilha em cima do mapa (ou aqui). O mapa acha o bairro de cada linha sozinho: pela coluna de bairro, pelo endereço, pelo nome da pessoa em outra aba ou pelo nome da escola. A altura e a cor passam a mostrar o seu dado.</div>"
     + '<label class="zona" for="tArq">Solte o arquivo aqui ou toque para abrir<small>.xls, .xlsx, .csv, .tsv ou .txt · também dá para colar com Ctrl+V</small><input type="file" id="tArq" accept=".xls,.xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>'
     + (TAB.origem ? '<div class="sub">Tabela atual: <b>' + esc(TAB.origem) + "</b></div>" : "");
+  if (TAB.ativa && typeof adQuantos === "function" && adQuantos()) h += '<h3>Apresentação dos seus dados</h3><div class="sub">' + adQuantos() + ' slides montados com o que você colocou.</div><label class="campo" for="tTitulo">Título da capa (opcional)</label><input type="text" id="tTitulo" maxlength="80" value="' + esc(TAB.titulo || "") + '"><div class="passos quebra"><button class="btn on" id="tApres">▶ Apresentar</button><button class="btn" id="tPptx" title="Textos e barras editáveis; o mapa entra como imagem">Baixar PowerPoint</button><button class="btn" id="tBaixaApres" title="Arquivo .html com o mapa e os gráficos de cada slide; dá para imprimir ou salvar em PDF">Baixar .html / PDF</button></div>';
   if (TAB.abas && TAB.abas.length > 1) h += '<label class="campo" for="tAba">Aba do arquivo (começo pela que liga mais linhas a bairros)</label><select id="tAba">' + opcoes(TAB.abas.map((x, i) => { const s = TAB.resumo && TAB.resumo[i]; return x.nome + (x.oculta ? " (oculta)" : "") + (x.tabela.erro ? " · sem tabela" : s ? " · " + nf(s.ok) + " de " + nf(s.total) + " linhas no mapa" : ""); }), TAB.aba) + "</select>";
   h += '<label class="campo" for="tTexto">Ou cole a tabela (a primeira linha são os títulos)</label><textarea id="tTexto" rows="5" spellcheck="false" placeholder="Bairro;Famílias&#10;Centro;120&#10;Asa Branca;340">' + esc(TAB.texto) + "</textarea>"
     + '<div class="passos quebra"><button class="btn on" id="tLer">Mostrar no mapa</button><button class="btn" id="tEx">Exemplo</button><button class="btn" id="tLimpa">Limpar</button></div>';
@@ -3278,6 +3294,7 @@ function htmlDados(c) {
   $("tLer").addEventListener("click", () => { lerTexto($("tTexto").value, "texto colado"); htmlDados(c); });
   $("tTexto").addEventListener("paste", () => { setTimeout(() => { lerTexto($("tTexto").value, "texto colado"); htmlDados(c); }, 0); });
   $("tEx").addEventListener("click", () => { lerTexto(EXEMPLO, "exemplo"); htmlDados(c); });
+  if ($("tApres")) { $("tApres").addEventListener("click", adApresentar); $("tBaixaApres").addEventListener("click", adBaixar); $("tPptx").addEventListener("click", adBaixarPptx); $("tTitulo").addEventListener("input", (e) => { TAB.titulo = e.target.value; }); }
   $("tLimpa").addEventListener("click", () => { TAB.texto = ""; TAB.origem = ""; TAB.erro = ""; TAB.aviso = ""; limparTabela(); htmlDados(c); });
   $("tArq").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; if (f) abrirArquivo(f); });
   c.querySelectorAll("[data-b]").forEach((b) => b.addEventListener("click", () => selecionar(porId(b.dataset.b), true)));
@@ -3423,6 +3440,7 @@ if (DEST.ativo && DEST.ordem.length) {                             // aberto com
 /*__COMPARAR__*/
 /*__VIASROTA__*/
 /*__CENAS__*/
+/*__APRESDADOS__*/
 /*__PAINEL__*/
 /*__ROTAS__*/
 /*__ORDENS__*/
