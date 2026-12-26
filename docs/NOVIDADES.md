@@ -2,6 +2,18 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.126.0
+
+**Marcar pelo chat.** "marque reunião segunda às 10h com a escola" mostra data, hora e o que já há no dia; só grava na Agenda depois de tocar em Marcar, com Desfazer. Repetição continua pela caixa da Agenda.
+
+## 0.125.0
+
+**Mais perguntas sobre a agenda.** Um dia ou período (junta agenda, tarefas com data, contas e calendário, com manhã/tarde/noite), horário livre, contagem, próximos e último compromisso, feriado por nome ou mês, último pagamento e continuação ("e amanhã?"). Pergunta de trabalho que só cita visita ou grupo continua indo para a IA.
+
+## 0.124.0
+
+**A agenda responde pelo chat.** Pagamento e 13º (calendário oficial), datas do MDS, mês inteiro, compromissos por tipo, atrasados e busca pelas palavras anotadas, no aparelho, sem IA (`console/agenda-chat.js`). "O que tenho hoje/amanhã" passa a mostrar também pagamento, ponto facultativo e datas do MDS.
+
 ## 0.123.0
 
 **Senha do cofre uma vez só.** Depois de digitada, o cofre continua aberto ao recarregar a página ou abrir outra aba, até o navegador ser fechado por completo (o que inclui desligar o computador). A senha não é gravada; "Sair da conta" tranca na hora. Atenção: com "continuar de onde você parou" ligado, o navegador pode restaurar a sessão e o cofre abrir sem senha.
