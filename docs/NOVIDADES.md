@@ -2,6 +2,14 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.128.0
+
+**Apresentação em PowerPoint e mais leitura.** A apresentação do mapa 3D de Boa Vista também sai em .pptx, com textos e barras editáveis, capa com título escolhido, um slide de principais achados e outro com a rede de assistência social (diretório, incompleto) nos bairros de maior valor.
+
+## 0.127.0
+
+**Apresentação dos seus dados no mapa 3D de Boa Vista.** Ao colocar uma tabela, o mapa monta os slides sozinho (visão geral, maiores, menores, concentração, zonas, proporção por moradores e, em fichas de cadastro, quem está nos registros), com gráfico em cada um. Dá para apresentar em tela cheia ou baixar um arquivo para imprimir ou salvar em PDF. Só totais.
+
 ## 0.126.0
 
 **Marcar pelo chat.** "marque reunião segunda às 10h com a escola" mostra data, hora e o que já há no dia; só grava na Agenda depois de tocar em Marcar, com Desfazer. Repetição continua pela caixa da Agenda.
