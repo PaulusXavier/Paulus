@@ -35,7 +35,7 @@
 
   /* ---------- estado ---------- */
   var state = { days: {}, locked: {}, dirty: {}, code: '', key: null, db: null, unsub: null, sync: 'off', lastSync: null, connecting: '' };
-  var ui = null, month = new Date(), chosen = new Date(), tab = 'month', editing = null, armed = null, armTimer = null, alerted = {};
+  var ui = null, month = new Date(), chosen = new Date(), tab = 'month', armed = null, armTimer = null, alerted = {};
   var bs = { estado: '', ordem: 'relevancia' }, hlQ = null;
   var view = { week: false, hideDone: false, dots: false, full: false, side: true, fs: true, cat: '' };
 
@@ -405,18 +405,7 @@
     var input = q('[data-entry]'), p = parseQuick(input.value);
     if (!p.text) { status('Escreva o texto da anotação.', true); return; }
     if (p.bad || !p.date) { status('Não entendi a data. Use hoje, amanhã, sexta, 15/12…', true); return; }
-    var ed = editing, createdAt = Date.now();
-    if (ed) {
-      var list = rows(ed.k).slice(), cur = list[ed.i];
-      if (!cur) { cancelEdit(); return; }
-      var nk = key(p.date), upd = Object.assign({}, cur, { text: p.text.slice(0, MAX_TEXTO), time: p.time || '', cat: p.cat || '' });
-      var ups = [];
-      if (nk === ed.k) { list[ed.i] = upd; ups.push({ k: ed.k, entries: list }); }
-      else { list.splice(ed.i, 1); ups.push({ k: ed.k, entries: list }, { k: nk, entries: rows(nk).concat([upd]) }); }
-      cancelEdit(); input.value = '';
-      if (isMobile()) { try { input.blur(); } catch (_) { /* ok */ } buzz(15); }
-      commit(ups, 'Anotação atualizada.'); return;
-    }
+    var createdAt = Date.now();
     var entry = { text: p.text.slice(0, MAX_TEXTO), time: p.time || '', cat: p.cat || '', done: false, createdAt: createdAt };
     var updates;
     if (p.rec) {
@@ -429,14 +418,86 @@
     if (isMobile()) { try { input.blur(); } catch (_) { /* ok */ } buzz(15); }
     commit(updates, p.rec ? updates.length + ' anotações criadas.' : 'Anotação salva para ' + dlabel(p.date) + '.');
   }
-  function startEdit(k, i) {
-    var e = rows(k)[i]; if (!e) return;
-    editing = { k: k, i: i }; chosen = day(k);
-    var input = q('[data-entry]');
-    input.value = (k !== key(new Date()) ? dlabel(day(k), { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' ' : '') + (e.time ? e.time + ' ' : '') + (e.cat ? '#' + e.cat + ' ' : '') + e.text;
-    q('[data-add]').textContent = '✓'; q('[data-cancel-edit]').hidden = false; input.focus(); hint(); render();
+  /* ---------- janela do dia (como no Argo): ler e escrever anotações com calma ----------
+     O texto é guardado como foi digitado, com as quebras de linha. A anotação em edição é reencontrada pela
+     assinatura (e não pela posição), porque a sincronização pode reordenar o dia enquanto a pessoa escreve. */
+  var note = { k: '', edit: null, cat: '', orig: '', discard: false, opener: null };
+  function noteOpen() { return !!ui && !q('[data-note]').hidden; }
+  function noteForm() { return [q('[data-ntext]').value.trim(), q('[data-ntime]').value, note.cat, note.edit ? q('[data-ndate]').value : '', note.edit ? '' : q('[data-nrep]').value].join('\u0001'); }
+  function noteDirty() { return noteForm() !== note.orig; }
+  function noteCat(c) { note.cat = cleanCat(c); ui.querySelectorAll('[data-ncat]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.ncat === note.cat)); }); }
+  function noteMsg(t) { q('[data-nmsg]').textContent = t || ''; }
+  function noteCount() { q('[data-ncount]').textContent = q('[data-ntext]').value.length + '/' + MAX_TEXTO; q('[data-ntime-clear]').hidden = !q('[data-ntime]').value; }
+  // Zera o formulário (nova anotação) ou carrega a anotação que será editada.
+  function noteFill(e) {
+    note.edit = e ? { k: note.k, sig: sig(e) } : null; note.discard = false;
+    q('[data-ntext]').value = e ? e.text : ''; q('[data-ntime]').value = e ? cleanTime(e.time) : '';
+    q('[data-ndate]').value = note.k; q('[data-nrep]').value = ''; noteCat(e ? e.cat : '');
+    q('[data-ndate-w]').hidden = !e; q('[data-nrep-w]').hidden = !!e;
+    q('[data-nbanner]').hidden = !e; q('[data-nsave]').textContent = e ? 'Salvar alteração' : 'Adicionar';
+    note.orig = noteForm(); noteCount(); noteMsg('');
   }
-  function cancelEdit() { editing = null; q('[data-add]').textContent = '＋'; q('[data-cancel-edit]').hidden = true; q('[data-entry]').value = ''; hint(); }
+  // Lista do dia e cabeçalho. Não mexe no que está sendo digitado.
+  function renderNote() {
+    if (!noteOpen()) return;
+    var k = note.k, o = official(k), all = rows(k), ord = order(all);
+    q('[data-ntitle]').textContent = dlabel(day(k), { weekday: 'long', day: '2-digit', month: 'long' });
+    q('[data-nsub]').innerHTML = esc([k.slice(0, 4), relDay(k)].filter(Boolean).join(' · ')) + (o ? ' <span class="ag-tag ag-' + esc(o[1]) + '">' + esc(kindText(k)) + '</span>' : '');
+    var md = mds()[k] || [];
+    q('[data-nmds]').innerHTML = md.map(function (it) { return '<div class="ag-mdsbox"><b>MDS · ' + esc(mdsCat(it)) + '</b> ' + esc(mdsText(it)) + '</div>'; }).join('');
+    q('[data-nlist]').innerHTML = ord.length ? '<ul class="ag-list">' + ord.map(function (i) { return entryHtml(k, i, all[i], false, false); }).join('') + '</ul>' : '<p class="ag-small">Nenhuma anotação neste dia.</p>';
+  }
+  function openNote(k, i) {
+    if (needKey()) return;
+    if (!noteOpen()) note.opener = document.activeElement;
+    note.k = k; chosen = day(k);
+    if (chosen.getMonth() !== month.getMonth() || chosen.getFullYear() !== month.getFullYear()) month = new Date(chosen.getFullYear(), chosen.getMonth(), 1, 12);
+    var e = i == null ? null : rows(k)[i];
+    q('[data-note]').hidden = false; noteFill(e || null); render();
+    // No celular, só abre o teclado quando a pessoa pediu para escrever (editar ou dia vazio).
+    if (!isMobile() || e || !rows(k).length) q('[data-ntext]').focus({ preventScroll: true });
+  }
+  // Fechar, trocar de dia ou editar outra com texto não salvo pede um segundo toque.
+  function noteGuard() {
+    if (!noteDirty() || note.discard) return true;
+    note.discard = true; noteMsg('Há texto não salvo. Repita a ação para descartar.'); return false;
+  }
+  function closeNote(force) {
+    if (!noteOpen() || (!force && !noteGuard())) return;
+    q('[data-note]').hidden = true; note.edit = null;
+    var cell = q('[data-grid] [data-day="' + note.k + '"]'), t = note.opener && document.contains(note.opener) ? note.opener : cell;
+    if (t && t.focus && !isMobile()) t.focus({ preventScroll: true });
+  }
+  function noteStep(n) { if (noteGuard()) openNote(addDays(note.k, n)); }
+  function saveNote() {
+    var text = q('[data-ntext]').value.replace(/\r\n?/g, '\n').trim(), time = cleanTime(q('[data-ntime]').value), cat = note.cat;
+    if (!text) { noteMsg('Escreva o texto da anotação.'); q('[data-ntext]').focus(); return; }
+    text = text.slice(0, MAX_TEXTO);
+    var k = note.k, ups, msg;
+    if (state.locked[k]) { noteMsg(errText(new Error('outra-senha'))); return; }
+    if (note.edit) {
+      var l = rows(k).slice(), i = l.map(sig).indexOf(note.edit.sig), dest = q('[data-ndate]').value || k;
+      if (i < 0) { noteMsg('Esta anotação mudou em outro aparelho. Copie o texto e abra o dia de novo.'); return; }
+      if (!/^\d{4}-\d\d-\d\d$/.test(dest)) { noteMsg('Data inválida.'); return; }
+      if (state.locked[dest]) { noteMsg(errText(new Error('outra-senha'))); return; }
+      var upd = Object.assign({}, l[i], { text: text, time: time, cat: cat });
+      if (dest === k) { l[i] = upd; ups = [{ k: k, entries: l }]; msg = 'Anotação atualizada.'; }
+      else { l.splice(i, 1); ups = [{ k: k, entries: l }, { k: dest, entries: rows(dest).concat([upd]) }]; msg = 'Movida para ' + dlabel(day(dest)) + '.'; note.k = dest; chosen = day(dest); month = new Date(chosen.getFullYear(), chosen.getMonth(), 1, 12); }
+    } else {
+      var createdAt = Date.now(), entry = { text: text, time: time, cat: cat, done: false, createdAt: createdAt }, rep = q('[data-nrep]').value;
+      var dates = rep ? recurDates(rep === 'm' ? { type: 'monthly', day: day(k).getDate() } : { type: 'weekly', step: +rep }, day(k)) : [];
+      if (dates.length > 1) {
+        var series = 's' + createdAt.toString(36);
+        ups = dates.map(function (d) { var dk = key(d); return { k: dk, entries: rows(dk).concat([Object.assign({}, entry, { series: series })]) }; }).filter(function (u) { return !state.locked[u.k]; });
+        msg = ups.length + ' anotações criadas.';
+      } else { ups = [{ k: k, entries: rows(k).concat([entry]) }]; msg = 'Anotação salva para ' + dlabel(day(k)) + '.'; }
+    }
+    noteFill(null); buzz(15);
+    commit(ups, msg);
+    noteMsg('✓ ' + msg);
+    q('[data-ntext]').focus({ preventScroll: true });
+  }
+  function startEdit(k, i) { if (!rows(k)[i]) return; if (noteOpen() && !noteGuard()) return; openNote(k, i); }
   function toggleDone(k, i, v) { var l = rows(k).slice(); if (!l[i]) return; buzz(v ? 18 : 8); l[i] = Object.assign({}, l[i], { done: !!v }); commit([{ k: k, entries: l }], v ? 'Concluída.' : 'Reaberta.'); }
   // Mudar uma anotação de dia (botões +1d/+7d/Hoje e arrastar no calendário): devolve as atualizações ou null.
   function planMove(k, i, dest) {
@@ -446,7 +507,7 @@
   }
   function moveEntry(k, i, dest) {
     var ups = planMove(k, i, dest); if (!ups) return;
-    armed = null; if (editing && editing.k === k) cancelEdit();
+    armed = null;
     commit(ups, 'Movida para ' + dlabel(day(dest), { weekday: 'short', day: '2-digit', month: '2-digit' }) + '.');
   }
   function removeEntry(k, i, scope) {
@@ -459,7 +520,7 @@
         if (keep.length !== state.days[dk].length) ups.push({ k: dk, entries: keep });
       });
     } else ups.push({ k: k, entries: l.filter(function (x, j) { return j !== i; }) });
-    armed = null; if (editing && editing.k === k) cancelEdit();
+    armed = null;
     commit(ups, ups.length > 1 ? ups.length + ' anotações apagadas.' : 'Anotação apagada.');
   }
   function lateList() {
@@ -509,6 +570,7 @@
     }).catch(function (e) { setupMsg(e.message); });
   }
   function lock() {
+    if (ui) closeNote(true);
     state.key = null; state.days = {}; state.locked = {};
     if (state.unsub) { try { state.unsub(); } catch (_) { /* ok */ } state.unsub = null; }
     state.connecting = ''; try { sessionStorage.removeItem(SKEY); } catch (_) { /* ok */ } lsSet(LKEY, null);
@@ -626,7 +688,7 @@
     if (!v) { el.textContent = isMobile() ? '' : 'Ex.: amanhã 14h #visita Família Silva · toda segunda 9h #grupo · 15/12 #prazo'; return; }
     var p = parseQuick(v);
     if (p.bad) { el.textContent = 'Data não reconhecida.'; return; }
-    el.textContent = (editing ? 'Editando: ' : '→ ') + dlabel(p.date, { weekday: 'short', day: '2-digit', month: 'short' }) + (p.time ? ' às ' + p.time : '') + (p.cat ? ' · ' + CATS[p.cat].label : '') + (p.rec ? ' · repete (' + p.rec.dates.length + 'x)' : '') + (p.text ? '' : ' · falta o texto');
+    el.textContent = '→ ' + dlabel(p.date, { weekday: 'short', day: '2-digit', month: 'short' }) + (p.time ? ' às ' + p.time : '') + (p.cat ? ' · ' + CATS[p.cat].label : '') + (p.rec ? ' · repete (' + p.rec.dates.length + 'x)' : '') + (p.text ? '' : ' · falta o texto');
   }
   function weekDates(d) { var s = new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay(), 12); return Array.apply(null, Array(7)).map(function (_, i) { return new Date(s.getFullYear(), s.getMonth(), s.getDate() + i, 12); }); }
   function cellHtml(d, m, today, sel, wide) {
@@ -670,7 +732,7 @@
     var mk = y + '-' + pad(m + 1), notes = 0, mdsN = 0; Object.keys(state.days).forEach(function (k) { if (k.slice(0, 7) === mk) notes += state.days[k].length; }); Object.keys(mds()).forEach(function (k) { if (k.slice(0, 7) === mk) mdsN += mds()[k].length; });
     q('[data-legend]').innerHTML = ['feriado:Feriado', 'facultativo:Facultativo', 'pagamento:Pagamento', 'extra:13º salário'].map(function (s) { var p = s.split(':'); return cnt[p[0]] ? '<span class="ag-lg ag-' + p[0] + '">' + p[1] + ' ' + cnt[p[0]] + '</span>' : ''; }).join('') + '<span class="ag-lg ag-mds">MDS ' + mdsN + '</span>';
     q('[data-footer]').textContent = (info.estimated ? 'Atenção: ' + y + ' ainda não tem datas oficiais cadastradas — mostrando só feriados calculados (sem pagamentos nem pontos facultativos). ' : '') + 'Anotações em ' + MONTHS[m].toLowerCase() + ': ' + notes + ' · dias úteis: ' + businessDays(y, m);
-    renderFilter(); renderDay(); renderList(); paintSync();
+    renderFilter(); renderDay(); renderList(); renderNote(); paintSync();
     q('.ag-cal').classList.toggle('wk', !!view.week);
     var on = q('[data-months] .on'); if (on && isMobile()) { try { on.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (_) { /* sem rolagem */ } }
     updateBadge();
@@ -692,7 +754,7 @@
   function entryHtml(k, i, e, showDate, nxt) {
     var d = day(k), isArm = armed && armed.k === k && armed.i === i;
     return '<li class="ag-entry' + (e.done ? ' done' : '') + (nxt ? ' next' : '') + '"><label class="ag-chk"><input type="checkbox" data-done="' + i + '" data-day="' + k + '"' + (e.done ? ' checked' : '') + ' aria-label="Concluída"><span></span></label>' +
-      '<div class="ag-etext" data-jump="' + k + '">' + (showDate ? '<em class="ag-ed">' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3) + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '') + '</em>' : '') + (nxt ? '<span class="ag-next">próxima</span>' : '') + (e.time ? '<b class="ag-et">' + esc(e.time) + '</b>' : '') + catBadge(e.cat) + '<span>' + hlText(e.text) + '</span></div>' +
+      '<div class="ag-etext" data-jump="' + k + '">' + (showDate ? '<em class="ag-ed">' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0, 3) + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '') + '</em>' : '') + (nxt ? '<span class="ag-next">próxima</span>' : '') + (e.time ? '<b class="ag-et">' + esc(e.time) + '</b>' : '') + catBadge(e.cat) + '<span class="ag-txt">' + hlText(e.text) + '</span></div>' +
       '<div class="ag-eact">' + (isArm
         ? (e.series ? '<button type="button" class="ag-danger" data-del="' + i + '" data-day="' + k + '" data-scope="one">Só esta</button><button type="button" class="ag-danger" data-del="' + i + '" data-day="' + k + '" data-scope="series">Esta e as próximas</button>' : '<button type="button" class="ag-danger" data-del="' + i + '" data-day="' + k + '" data-scope="one">Apagar mesmo?</button>')
         : '<button type="button" data-edit="' + i + '" data-day="' + k + '" aria-label="Editar anotação">✎</button>' + (e.done ? '' : (k < key(new Date()) ? '<button type="button" class="ag-mv" data-move="today" data-day="' + k + '" data-i="' + i + '" title="Mover para hoje" aria-label="Mover para hoje">Hoje</button>' : '<button type="button" class="ag-mv" data-move="1" data-day="' + k + '" data-i="' + i + '" title="Adiar para amanhã" aria-label="Adiar para o dia seguinte">+1d</button>') + '<button type="button" class="ag-mv" data-move="7" data-day="' + k + '" data-i="' + i + '" title="Adiar uma semana" aria-label="Adiar uma semana">+7d</button>') + '<button type="button" data-arm="' + i + '" data-day="' + k + '" aria-label="Apagar anotação">×</button>') + '</div></li>';
@@ -1008,6 +1070,41 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     '@media print{#pa-agenda>.ag-binding{display:none}}'
   ].join('\n');
 
+  /* ---------- leitura (vem por último): texto em fonte limpa, maior, e anotação usando a largura toda ---------- */
+  CSS += [
+    '#pa-agenda{--read:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Arial,sans-serif}',
+    '#pa-agenda .ag-note,#pa-agenda .ag-note span,#pa-agenda .ag-etext,#pa-agenda .ag-etext *,#pa-agenda .ag-nform textarea,#pa-agenda .ag-nform input,#pa-agenda .ag-nform select,#pa-agenda .ag-add input,#pa-agenda .ag-search{font-family:var(--read);font-style:normal}',
+    '#pa-agenda .ag-note{font-size:13px;font-weight:500;line-height:1.3;color:var(--t)}#pa-agenda .ag-note b{font-size:12px;font-weight:700;color:var(--c2)}',
+    /* no mês, até 3 linhas por anotação: o texto inteiro fica a um clique */
+    '#pa-agenda .ag-grid:not(.wk):not(.full) .ag-note{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}',
+    '#pa-agenda .ag-grid.wk .ag-note{font-size:15px;white-space:pre-wrap}',
+    /* lista: caixa de marcar à esquerda, texto na largura toda, ações embaixo */
+    '#pa-agenda .ag-entry{grid-template-columns:28px minmax(0,1fr);gap:2px 8px;padding:10px 2px;border-bottom:1px solid var(--ln)}',
+    '#pa-agenda .ag-eact{grid-column:2;justify-content:flex-end}#pa-agenda .ag-eact button{min-width:36px;min-height:32px}',
+    '#pa-agenda .ag-etext{font-size:15px;line-height:1.45}#pa-agenda .ag-etext>.ag-txt{display:block;margin-top:3px;font-size:15px;font-weight:450;color:var(--t);white-space:pre-wrap;overflow-wrap:anywhere}',
+    '#pa-agenda .ag-etext .ag-et{font-size:14px;font-weight:700}#pa-agenda .ag-etext .ag-cat{font-size:11px}',
+    '#pa-agenda .ag-small,#pa-agenda .ag-hint,#pa-agenda .ag-foot{font-size:12px}',
+    '#pa-agenda .ag-sbar[hidden]{display:none}',
+    '#pa-agenda .ag-tabs button{min-width:0;padding:8px 2px;letter-spacing:0;text-transform:none;font-size:12px}',
+    '@media(min-width:861px){#pa-agenda>.ag-body{grid-template-columns:minmax(0,1fr) clamp(330px,26vw,430px)}#pa-agenda.noside>.ag-body{grid-template-columns:minmax(0,1fr)}}',
+    /* janela do dia */
+    '#pa-agenda>.ag-note-modal{z-index:8}#pa-agenda .ag-nbox{width:min(620px,100%)}',
+    '.ag-nhead{display:flex;align-items:center;gap:8px;margin-bottom:8px}.ag-ndate{flex:1;min-width:0}#pa-agenda .ag-nbox h3{margin:0;font-size:19px;text-transform:none;letter-spacing:0}#pa-agenda .ag-ndate p{margin:2px 0 0;font-size:13px}.ag-ndate .ag-tag{display:inline-block;margin-left:6px}',
+    '#pa-agenda [data-nlist] .ag-list{max-height:40vh;overflow:auto}',
+    /* na janela larga, as ações ficam ao lado do texto para caber mais anotações */
+    '@media(min-width:701px){#pa-agenda [data-nlist] .ag-entry{grid-template-columns:28px minmax(0,1fr) auto}#pa-agenda [data-nlist] .ag-eact{grid-column:3}}',
+    '.ag-nform{margin-top:10px}.ag-nbanner{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;color:var(--fac);font-size:13px}.ag-nbanner[hidden]{display:none}',
+    '#pa-agenda .ag-nform textarea{display:block;width:100%;min-height:104px;resize:vertical;padding:11px 12px;border:1px solid var(--ln2);border-radius:6px;background:#03111a;color:var(--t);font-size:16px;line-height:1.5}',
+    '#pa-agenda .ag-nform textarea:focus{outline:2px solid var(--c);outline-offset:0}',
+    '.ag-nrow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:8px}#pa-agenda .ag-nrow label{display:flex;align-items:center;gap:6px;margin:0;font:600 13px var(--read);letter-spacing:0;text-transform:none;color:var(--mut)}#pa-agenda .ag-nrow label[hidden]{display:none}',
+    '#pa-agenda .ag-nrow input,#pa-agenda .ag-nrow select{min-height:38px;padding:6px 9px;border:1px solid var(--ln2);border-radius:6px;background:#03111a;color:var(--t);font-size:15px;color-scheme:dark}',
+    '.ag-ncats{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}#pa-agenda .ag-ncats button{min-height:36px;padding:6px 13px;border:1px solid var(--cat);border-radius:999px;background:transparent;color:var(--cat);font:600 13px var(--read)}#pa-agenda .ag-ncats button[aria-pressed=true]{background:var(--cat);color:#021b24}',
+    '.ag-nfoot{display:flex;align-items:center;gap:10px;margin-top:12px}.ag-nmsg{flex:1;font-size:13px;color:var(--c2)}.ag-ncount{font:12px var(--mono);color:var(--mut)}#pa-agenda .ag-nfoot .primary{min-height:42px;padding:8px 22px;font-size:15px}',
+    '@media(max-width:700px){#pa-agenda .ag-nbox{width:100%}#pa-agenda [data-nlist] .ag-list{max-height:30vh}#pa-agenda .ag-note{font-size:11px}#pa-agenda .ag-etext>.ag-txt{font-size:16px}#pa-agenda .ag-eact button{min-width:44px;min-height:40px}}',
+    'body.claro #pa-agenda .ag-nform textarea,body.claro #pa-agenda .ag-nrow input,body.claro #pa-agenda .ag-nrow select{background:#fff;color-scheme:light}body.claro #pa-agenda .ag-ncats button{color:var(--t)}body.claro #pa-agenda .ag-ncats button[aria-pressed=true]{background:color-mix(in srgb,var(--cat) 45%,#fff)}'
+  ].join('\n');
+
+
   var HTML = '\
 <div class="ag-binding" aria-hidden="true"></div><header class="ag-top"><strong class="ag-title"><i class="ag-led" data-led></i><span>Agenda <small>Paulus, sincronizada com o Argo</small></span></strong>\
 <button type="button" class="ag-btn" data-prev aria-label="Mês anterior">‹</button><select data-select aria-label="Mês"></select><button type="button" class="ag-btn" data-next aria-label="Próximo mês">›</button>\
@@ -1025,13 +1122,14 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
 <div class="ag-body"><section class="ag-cal" aria-label="Calendário"><div class="ag-mlabel"><span data-label></span><span data-year></span></div><div class="ag-week" aria-hidden="true">' + WEEK.map(function (x) { return '<div>' + x + '</div>'; }).join('') + '</div><div class="ag-grid" data-grid role="grid" aria-label="Dias do mês"></div><div class="ag-legend" data-legend></div><div class="ag-filter" data-filter role="group" aria-label="Filtrar por tipo"></div></section>\
 <aside class="ag-side" aria-label="Anotações">\
 <div class="ag-sheethead" data-sheethead><button type="button" class="ag-grab" data-sheet-tall aria-label="Ampliar ou reduzir"><i></i></button><span data-sheet-title></span><button type="button" class="ag-sheetx" data-sheet-x aria-label="Fechar">✕</button></div>\
-<div><div class="ag-add"><input data-entry placeholder="Anotar… ex.: amanhã 14h #visita Silva" aria-label="Nova anotação" maxlength="2060" autocomplete="off" enterkeyhint="done" autocapitalize="sentences"><button type="button" data-add aria-label="Salvar anotação">＋</button><button type="button" data-cancel-edit hidden aria-label="Cancelar edição">✕</button></div><div class="ag-hint" data-hint></div><div class="ag-quick" data-quick aria-label="Atalhos de data e hora"></div><div class="ag-catbar" data-catbar></div></div>\
+<div><div class="ag-add"><input data-entry placeholder="Anotar… ex.: amanhã 14h #visita Silva" aria-label="Nova anotação" maxlength="2060" autocomplete="off" enterkeyhint="done" autocapitalize="sentences"><button type="button" data-add aria-label="Salvar anotação">＋</button></div><div class="ag-hint" data-hint></div><div class="ag-quick" data-quick aria-label="Atalhos de data e hora"></div><div class="ag-catbar" data-catbar></div></div>\
 <div class="ag-card" data-day-card></div>\
 <div><input class="ag-search" data-search placeholder="Buscar anotações, datas, tipos…" aria-label="Buscar" type="search" autocomplete="off" spellcheck="false"><div class="ag-sbar" data-sbar hidden><span class="ag-small" data-sinfo></span><div class="ag-sbtns"><button type="button" data-sst="" aria-pressed="true">Todas</button><button type="button" data-sst="pendente" aria-pressed="false">Pendentes</button><button type="button" data-sst="feita" aria-pressed="false">Concluídas</button><button type="button" data-sord title="Mudar a ordem dos resultados">Relevância</button><button type="button" data-sclear>Limpar</button></div></div><details class="ag-shelp"><summary>Como buscar</summary><p>Todas as palavras precisam aparecer (sem acento; erro pequeno de digitação é aceito). <b>"frase exata"</b> · <b>-palavra</b> exclui · <b>#visita</b> tipo · <b>status:pendente</b> ou <b>status:feita</b> · <b>de:01/11 ate:30/11</b> período · <b>mes:novembro</b> · <b>hora:14</b> ou <b>hora:sem</b>. Também acha por data (14/11), dia da semana e mês. Atalhos: <b>/</b> abre a busca, <b>Esc</b> limpa.</p></details><div class="ag-tabs" data-tabs role="tablist"><button type="button" role="tab" data-tab="month">Neste mês</button><button type="button" role="tab" data-tab="pending">Pendências</button><button type="button" role="tab" data-tab="next">Próximos</button><button type="button" role="tab" data-tab="all">Todas</button></div><div class="ag-small" data-summary></div><div data-events></div></div>\
 </aside></div>\
 <footer class="ag-foot" data-footer></footer>\
-<nav class="ag-dock" data-dock aria-label="Ações rápidas"><button type="button" data-dock-today><b>◉</b>Hoje</button><button type="button" data-dock-view><b>▦</b><span data-dock-view-t>Semana</span></button><button type="button" class="fab" data-dock-add aria-label="Nova anotação"><b>＋</b>Anotar</button><button type="button" data-dock-av><b>🔔</b>Avisos</button><button type="button" data-dock-sync><b>⟳</b>Sincr.</button></nav>\
+<nav class="ag-dock" data-dock aria-label="Ações rápidas"><button type="button" data-dock-today><b>◉</b>Hoje</button><button type="button" data-dock-view><b>▦</b><span data-dock-view-t>Semana</span></button><button type="button" class="fab" data-dock-add aria-label="Nova anotação"><b>＋</b>Anotar</button><button type="button" data-dock-av><b>🔔</b>Avisos</button><button type="button" data-dock-list><b>☰</b>Lista</button></nav>\
 <div class="ag-locked" data-locked hidden><b>AGENDA TRANCADA</b><span>As anotações ficam cifradas. Informe a senha da equipe para abrir.</span><button type="button" class="ag-btn primary" data-unlock-open>Desbloquear</button></div>\
+<div class="ag-modal ag-note-modal" data-note hidden role="dialog" aria-modal="true" aria-labelledby="ag-ntitle"><div class="ag-box ag-nbox"><div class="ag-nhead"><button type="button" class="ag-btn" data-nprev aria-label="Dia anterior">‹</button><div class="ag-ndate"><h3 id="ag-ntitle" data-ntitle></h3><p data-nsub></p></div><button type="button" class="ag-btn" data-nnext aria-label="Próximo dia">›</button><button type="button" class="ag-btn" data-nclose aria-label="Fechar o dia">✕</button></div><div data-nmds></div><div data-nlist></div><div class="ag-nform"><div class="ag-nbanner" data-nbanner hidden><span>Editando uma anotação</span><button type="button" class="ag-btn" data-ncancel>Cancelar edição</button></div><textarea data-ntext rows="4" maxlength="2000" spellcheck="true" lang="pt-BR" autocapitalize="sentences" placeholder="Escrever nova anotação…" aria-label="Texto da anotação"></textarea><div class="ag-nrow"><label>Horário <input type="time" data-ntime></label><button type="button" class="ag-btn" data-ntime-clear hidden>Sem horário</button><label data-ndate-w hidden>Dia <input type="date" data-ndate></label><label data-nrep-w>Repetir <select data-nrep><option value="">Não repete</option><option value="7">Toda semana</option><option value="14">A cada 15 dias</option><option value="m">Todo mês</option></select></label></div><div class="ag-ncats" role="group" aria-label="Tipo (opcional)">' + Object.keys(CATS).map(function (c) { return '<button type="button" data-ncat="' + c + '" aria-pressed="false" style="--cat:' + CATS[c].color + '">' + CATS[c].label + '</button>'; }).join('') + '</div><div class="ag-nfoot"><span class="ag-nmsg" data-nmsg role="status" aria-live="polite"></span><span class="ag-ncount" data-ncount></span><button type="button" class="ag-btn primary" data-nsave>Adicionar</button></div></div></div></div>\
 <div class="ag-modal" data-setup hidden role="dialog" aria-modal="true" aria-label="Sincronização da agenda"><div class="ag-box"><h3>Sincronizar com o Argo</h3><p>Usa o mesmo Firebase (<b>agenda-boa-vista</b>) e a mesma cifragem do Argo. Informe o <b>mesmo código</b> e a <b>mesma senha da equipe</b>: o que você anota aqui aparece no Argo e vice-versa. A senha não é salva em disco.</p>\
 <label for="ag-code">Código de sincronização</label><input id="ag-code" type="text" data-code placeholder="agenda-xxxxxxxxxx (deixe vazio para só neste aparelho)" autocomplete="off" spellcheck="false">\
 <div class="ag-row"><button type="button" class="ag-btn" data-gen>Gerar código novo</button><button type="button" class="ag-btn" data-copy hidden>Copiar código</button></div>\
@@ -1123,9 +1221,9 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     };
     q('[data-dock-today]').onclick = function () { today(); buzz(8); if (sheetOpen) openSheet(false); };
     q('[data-dock-view]').onclick = function () { view.week = !view.week; saveView(); render(); };
-    q('[data-dock-add]').onclick = function () { if (!state.key) { showSetup(); return; } openSheet(true); };
+    q('[data-dock-add]').onclick = function () { if (sheetOpen) closeSheet(); openNote(key(chosen)); };
     q('[data-dock-av]').onclick = openAvisos;
-    q('[data-dock-sync]').onclick = showSetup;
+    q('[data-dock-list]').onclick = function () { if (!state.key) { showSetup(); return; } openSheet(false); ui.classList.add('tall'); };
     q('[data-sheet-x]').onclick = closeSheet;
     q('[data-sheet-tall]').onclick = function () { ui.classList.toggle('tall'); };
     // Arrastar a alça para baixo fecha a folha.
@@ -1181,13 +1279,13 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
       var p = String(e.dataTransfer.getData('text/plain') || '').split('|');
       if (p.length === 2 && /^\d{4}-\d\d-\d\d$/.test(p[0])) moveEntry(p[0], +p[1], c.dataset.day);
     });
-    grid.onclick = function (e) { var cd = e.target.closest('[data-cdone]'); if (cd) { e.stopPropagation(); var ck = cd.dataset.day, ci = +cd.dataset.cdone; if (rows(ck)[ci]) toggleDone(ck, ci, !rows(ck)[ci].done); return; } var c = e.target.closest('[data-day]'); if (c) { chosen = day(c.dataset.day); render(); if (isMobile()) { buzz(8); openSheet(false); } else if (!view.week) { var n = q('[data-day="' + c.dataset.day + '"]'); if (n) n.focus({ preventScroll: true }); } } };
+    grid.onclick = function (e) { var cd = e.target.closest('[data-cdone]'); if (cd) { e.stopPropagation(); var ck = cd.dataset.day, ci = +cd.dataset.cdone; if (rows(ck)[ci]) toggleDone(ck, ci, !rows(ck)[ci].done); return; } var c = e.target.closest('[data-day]'); if (!c) return; chosen = day(c.dataset.day); render(); buzz(8); if (state.key) openNote(c.dataset.day); };
     grid.onkeydown = function (e) {
       if (e.target.closest('[data-cdone]')) return;
       var c = e.target.closest('[data-day]'); if (!c) return;
       var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
       if (step) { e.preventDefault(); var d = day(c.dataset.day); d.setDate(d.getDate() + step); goto(d); var n = q('[data-day="' + key(d) + '"]'); if (n) n.focus(); }
-      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); q('[data-entry]').focus(); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNote(c.dataset.day); }
     };
     q('[data-close]').onclick = function () { open(false); };
     q('[data-side-btn]').onclick = function () { view.side = !view.side; saveView(); render(); };
@@ -1230,8 +1328,8 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     window.addEventListener('afterprint', function () { if (!hadClaro) document.body.classList.remove('claro'); });
     q('[data-notify]').onclick = openAvisos;
     q('[data-late]').onclick = function () { tab = 'pending'; q('[data-search]').value = ''; render(); if (window.confirm('Mover as atrasadas para hoje? (Cancelar só mostra a lista)')) rescheduleLate(); };
-    q('[data-add]').onclick = addEntry; q('[data-cancel-edit]').onclick = cancelEdit;
-    var inp = q('[data-entry]'); inp.oninput = hint; inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addEntry(); } else if (e.key === 'Escape' && editing) { e.stopPropagation(); cancelEdit(); } };
+    q('[data-add]').onclick = addEntry;
+    var inp = q('[data-entry]'); inp.oninput = hint; inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addEntry(); } };
     q('[data-catbar]').onclick = function (e) { var b = e.target.closest('[data-cat]'); if (!b) return; var v = inp.value.replace(/(^|\s)#\p{L}+(?=\s|$)/gu, '$1').trim(); inp.value = (v ? v + ' ' : '') + '#' + b.dataset.cat + ' '; inp.focus(); hint(); };
     q('[data-search]').oninput = renderList;
     q('[data-search]').onkeydown = function (e) { if (e.key === 'Escape' && this.value) { e.stopPropagation(); this.value = ''; renderList(); } };
@@ -1249,10 +1347,19 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
       if ((t = e.target.closest('[data-move]'))) { var mk0 = t.dataset.day, mv = t.dataset.move; moveEntry(mk0, +t.dataset.i, mv === 'today' ? key(new Date()) : addDays(mk0, +mv)); return; }
       if ((t = e.target.closest('[data-del]'))) { clearTimeout(armTimer); removeEntry(t.dataset.day, +t.dataset.del, t.dataset.scope); return; }
       if ((t = e.target.closest('[data-edit]'))) { startEdit(t.dataset.day, +t.dataset.edit); return; }
-      if ((t = e.target.closest('[data-jump]'))) { goto(day(t.dataset.jump)); }
+      if ((t = e.target.closest('[data-jump]'))) { if (this === q('[data-nlist]')) return; goto(day(t.dataset.jump)); }
     }
     function listChange(e) { var t = e.target.closest('[data-done]'); if (t) toggleDone(t.dataset.day, +t.dataset.done, t.checked); }
-    [q('[data-day-card]'), q('[data-events]')].forEach(function (el) { el.addEventListener('click', listClick); el.addEventListener('change', listChange); });
+    [q('[data-day-card]'), q('[data-events]'), q('[data-nlist]')].forEach(function (el) { el.addEventListener('click', listClick); el.addEventListener('change', listChange); });
+    q('[data-nprev]').onclick = function () { noteStep(-1); }; q('[data-nnext]').onclick = function () { noteStep(1); };
+    q('[data-nclose]').onclick = function () { closeNote(); }; q('[data-nsave]').onclick = saveNote;
+    q('[data-ncancel]').onclick = function () { noteFill(null); q('[data-ntext]').focus(); };
+    q('[data-ntime-clear]').onclick = function () { q('[data-ntime]').value = ''; noteCount(); };
+    q('[data-ntext]').oninput = q('[data-ntime]').oninput = function () { note.discard = false; noteMsg(''); noteCount(); };
+    q('.ag-ncats').onclick = function (e) { var b = e.target.closest('[data-ncat]'); if (b) { noteCat(note.cat === b.dataset.ncat ? '' : b.dataset.ncat); note.discard = false; } };
+    q('[data-note]').onkeydown = function (e) { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNote(); } };
+    // Tocar fora só fecha se não houver nada escrito.
+    q('[data-note]').onclick = function (e) { if (e.target === this && !noteDirty()) closeNote(); };
     q('[data-unlock]').onclick = unlock; q('[data-setup-close]').onclick = hideSetup; q('[data-disconnect]').onclick = disconnect;
     q('[data-gen]').onclick = function () { q('[data-code]').value = genCode(); paintSetup(); q('[data-pass]').focus(); };
     q('[data-code]').oninput = paintSetup;
@@ -1265,10 +1372,10 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
       if (!ui || ui.hidden || e.ctrlKey || e.metaKey || e.altKey || e.key === 'Escape') return;
       var tg = e.target, tag = tg && tg.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
-      if (!q('[data-setup]').hidden || !q('[data-stats-modal]').hidden || !state.key) return;
+      if (noteOpen() || !q('[data-setup]').hidden || !q('[data-stats-modal]').hidden || !state.key) return;
       var kk = e.key.toLowerCase(), done = true;
       if (kk === 't') today();
-      else if (kk === 'n') { q('[data-entry]').focus(); }
+      else if (kk === 'n') { openNote(key(chosen)); }
       else if (kk === '/') { q('[data-search]').focus(); }
       else if (kk === '[') moveMonth(-1);
       else if (kk === ']') moveMonth(1);
@@ -1289,8 +1396,9 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
       if (q('[data-more]').classList.contains('open')) { q('[data-more-btn]').click(); return; }
       if (!q('[data-stats-modal]').hidden) q('[data-stats-modal]').hidden = true;
       else if (!q('[data-setup]').hidden) hideSetup();
+      else if (noteOpen()) closeNote();
       else if (sheetOpen) closeSheet();
-      else if (!editing) open(false);
+      else open(false);
     });
     hint(); paintSync();
   }
