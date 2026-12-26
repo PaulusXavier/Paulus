@@ -2,6 +2,14 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.122.0
+
+**Cópias e histórico da autoavaliação.** Até 3 cópias por dado seu (IndexedDB, só no aparelho), com restaurar e apagar; dado ilegível é separado assim que o app abre, antes que a tela regrave vazio; botão para reiniciar depois do conserto; histórico das 10 últimas avaliações com "aparece desde"; 12 provas (antes 6). Corrigido: `scripts/e2e-console.mjs` não entregava `.mjs` e `.css` com o tipo certo.
+
+## 0.121.0
+
+**Autoavaliação e autoconserto.** Em "Estado do Paulus" (ou escrevendo "autoavaliação" no chat): arquivos guardados conferidos com o `versao.json`, partes do app carregadas, seis provas com resposta conhecida, dados salvos, service worker e espaço. Conserta sozinho arquivo corrompido ou faltando (só grava se a impressão digital conferir) e service worker ausente; dado ilegível só com confirmação e cópia; erro de código vira pedido pronto para o Claude. Roda sozinha no máximo uma vez por dia, depois do login. Tudo no aparelho, sem IA (`console/saude.js`).
+
 ## 0.120.0
 
 **Pesquisa na internet refeita.** DuckDuckGo e Bing consultados juntos (DuckDuckGo Lite e Wikipédia de reserva), identificação nos pedidos, fontes oficiais na frente, a pergunta original mais três consultas curtas, leitura do trecho que responde (não só o começo da página), resposta com fontes numeradas e conferência de números. Quando a cota acaba: IA externa (se configurada) ou os trechos das fontes. O resultado entra na memória da conversa. Corrigido: páginas lidas em branco (classe no `body`, `form` em volta, script com marcação), acentos em sites ISO-8859-1, retomada da pesquisa após recarregar. Opcional: `BUSCA_TAVILY_CHAVE`.
