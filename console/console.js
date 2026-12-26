@@ -513,6 +513,9 @@
     { c: '/voz', d: 'Escolher a voz, a velocidade e o tom', f: function () { painelVoz(true); } },
     { c: '/som', d: 'Ligar ou desligar os sons da interface', f: function () { alternarSom(); } },
     { c: '/memoria', d: 'Ver o que o Paulus aprendeu', f: function () { memoria(); } },
+    { c: '/eu', d: 'O que o Paulus sabe sobre você', f: function () { enviar('o que você sabe sobre mim?'); } },
+    { c: '/entrevista', d: 'Ensinar o Paulus a ser você', f: function () { enviar('me entreviste'); } },
+    { c: '/meutexto', d: 'Colar um texto seu para ele aprender seu jeito', t: 'meu texto: ' },
     { c: '/lacunas', d: 'O que escrever a seguir (perguntas sem resposta ou com 👎)', f: function () { lacunas(); } },
     { c: '/faltou', d: 'Anotar um assunto que faltou na base', t: '/faltou ' },
     { c: '/esquecer', d: 'Apagar a memória do aparelho', f: function () { var C = window.PaulusConfirmar; (C ? C.pedir('Apagar tudo que o Paulus aprendeu neste aparelho?', { sim: 'Apagar memória' }) : Promise.resolve(false)).then(function (sim) { if (sim) { try { P.memoria.esquecer(); aviso('Memória apagada.'); } catch (e) { aviso('Não consegui apagar a memória.'); } } }); } }
@@ -1687,6 +1690,14 @@
   // Abre em outra aba e diz se abriu. Sem 'noopener' no window.open: com ele o navegador devolve sempre null e o app avisava "bloqueado" mesmo abrindo.
   // O vínculo com o Paulus é cortado logo em seguida (opener = null).
   function abrirAba(u) { var w = null; try { w = window.open(u, '_blank'); if (w) w.opener = null; } catch (e) { /* bloqueado */ } return !!w; }
+  // "Sobre mim" (shared/sobre-mim.mjs): o Paulus como a versão em IA do Paulo. Responde no aparelho, sem IA.
+  function sobreMimEnviar(texto) {
+    var t = null; try { t = P.sobreMim(texto); } catch (e) { t = null; }
+    if (t === null) return false;
+    vozPendente = false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'acao'); pintar(x.corpo, t);
+    return true;
+  }
   function enviar(texto) {
     texto = String(texto == null ? q.value : texto).trim();
     if (ocupado || (!texto && !anexos.length)) return;
@@ -1698,6 +1709,7 @@
     anexos = []; renderAnexos(); q.value = ''; autoAltura(); sl.hidden = true; if (pv) pv.textContent = '';
     if (vozPendente) legenda(texto, false); else legenda('');
     msgUsuario(texto, nomes);
+    if (!arqs.length && sobreMimEnviar(texto)) return;
     if (!arqs.length && webEnviar(texto)) return;
     if (!arqs.length && mapaOrdemEnviar(texto)) return;
     if (!arqs.length && pedidoDeMapa(texto)) { vozPendente = false; mostrarMapaBV(); return; }
@@ -1752,6 +1764,7 @@
       if (d && d.texto && d.texto.length > 2000000 && reagirMascote) { var nl = 0, pos = -1; while ((pos = d.texto.indexOf('\n', pos + 1)) >= 0) nl++; try { reagirMascote({ tipo: 'tabela-grande', linhas: nl }); } catch (e) { /* o mascote nunca atrapalha */ } }
       if (d && d.texto) { docAtivo = d; renderAnexos(); if (d.cortado) aviso(d.nome + ': tabela muito grande, li as primeiras ' + Number(d.cortado).toLocaleString('pt-BR') + ' linhas (limite do aparelho). As contas valem só para essas linhas; divida o arquivo para analisar o resto.'); }
       return P.perguntar(texto, {
+      sobreMim: true,
       ultimoGraficoPedido: ultimoGrafico && ultimoGrafico.pedidoGrafico ? ultimoGrafico.pedidoGrafico : '',
       ultimaTabelaCriada: ultimaTabelaCriada || undefined,
       arquivos: querPdf ? arqs : docArqs, documento: querPdf ? null : docAtivo, cadastroIndice: (!querPdf && !docAtivo && FT && FT.buscaIndice) ? FT.buscaIndice() : null, imagem: foto && foto.dados ? foto : undefined,
