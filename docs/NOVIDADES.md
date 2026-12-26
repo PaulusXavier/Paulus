@@ -2,6 +2,10 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.123.0
+
+**Senha do cofre uma vez só.** Depois de digitada, o cofre continua aberto ao recarregar a página ou abrir outra aba, até o navegador ser fechado por completo (o que inclui desligar o computador). A senha não é gravada; "Sair da conta" tranca na hora. Atenção: com "continuar de onde você parou" ligado, o navegador pode restaurar a sessão e o cofre abrir sem senha.
+
 ## 0.122.0
 
 **Cópias e histórico da autoavaliação.** Até 3 cópias por dado seu (IndexedDB, só no aparelho), com restaurar e apagar; dado ilegível é separado assim que o app abre, antes que a tela regrave vazio; botão para reiniciar depois do conserto; histórico das 10 últimas avaliações com "aparece desde"; 12 provas (antes 6). Corrigido: `scripts/e2e-console.mjs` não entregava `.mjs` e `.css` com o tipo certo.
