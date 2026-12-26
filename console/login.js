@@ -509,6 +509,8 @@
   function sair(aviso) {
     try { if (window.Paulus && Paulus.limpar) Paulus.limpar(); } catch (e) { /* segue */ }
     apagar(sessionStorage, KEY); apagar(localStorage, KEY);
+    // sair pelo botão também tranca o cofre; sessão vencida não
+    if (!aviso && window.PaulusCofre) window.PaulusCofre.trancar();
     if (aviso) gravar(sessionStorage, AVISO, aviso);
     location.reload();
   }
