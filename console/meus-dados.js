@@ -40,6 +40,7 @@
     var c = { acao: 'ver', lista: lista }; if (filtro) c.filtro = filtro;
     return d.notas.executar(c).then(null, function () { return 'Não consegui ler as Anotações.'; });
   }
+  function nomeConta(x) { return (x.conta && x.conta.nome) || x.nome || ''; }   // os itens das Despesas trazem o nome em x.conta
   function agenda(d, hoje, dias) {
     var A = d.agenda, L = [], i, dt;
     if (!A || !A.pendencias || (A.dias && A.dias() === null)) return 'Agenda: está bloqueada. Abra a Agenda e informe a senha para eu ver os compromissos.';
@@ -60,8 +61,9 @@
   function doDia(d, hoje, soma) {
     var dt = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + soma), k = chave(dt), rot = soma ? 'amanhã' : 'hoje', D = d.despesas, extra = [];
     try {
-      D.itensDoMes(D.estado(), k.slice(0, 7), hoje).forEach(function (x) { if (x.status !== 'paga' && chave(x.venc) === k) extra.push('• Conta que vence ' + rot + ': ' + x.nome + (x.previsto > 0 ? ' (' + rs(x.previsto) + ')' : '')); });
+      D.itensDoMes(D.estado(), k.slice(0, 7), hoje).forEach(function (x) { if (x.status !== 'paga' && chave(x.venc) === k) extra.push('• Conta que vence ' + rot + ': ' + nomeConta(x) + (x.previsto > 0 ? ' (' + rs(x.previsto) + ')' : '')); });
     } catch (e) { extra.push('Não consegui ler as Despesas.'); }
+    if (raiz.PaulusAgendaChat) raiz.PaulusAgendaChat.doDia(k).forEach(function (t) { extra.push('• Calendário: ' + t); });
     if (d.lembretes) d.lembretes.lista().forEach(function (l) { if (chave(new Date(l.quando)) === k) extra.push('• Lembrete: ' + l.texto); });
     return juntar([agenda(d, hoje, { de: soma, n: 1, rotulo: rot }), extra.join('\n'), anotadas(d, 'tarefas', { tipo: soma ? 'data' : 'hoje', data: k })]);
   }
@@ -71,11 +73,11 @@
     nome = nome.replace(/^(?:a|o) /, ''); nome = SINONIMOS[nome] || nome;
     try { itens = D.itensDoMes(D.estado(), chave(hoje).slice(0, 7), hoje); } catch (e) { return null; }
     // nome inteiro, uma palavra dele ("Conta de energia") ou o identificador da conta; duas candidatas = não adivinha
-    var achadas = itens.filter(function (i) { return limpo(i.nome) === nome; });
-    if (!achadas.length) achadas = itens.filter(function (i) { return (' ' + limpo(i.nome) + ' ').indexOf(' ' + nome + ' ') >= 0 || i.id === nome || (nome === 'energia' && i.id === 'ambar'); });
+    var achadas = itens.filter(function (i) { return limpo(nomeConta(i)) === nome; });
+    if (!achadas.length) achadas = itens.filter(function (i) { return (' ' + limpo(nomeConta(i)) + ' ').indexOf(' ' + nome + ' ') >= 0 || i.id === nome || (nome === 'energia' && i.id === 'ambar'); });
     if (achadas.length !== 1) return null;
     var x = achadas[0];
-    return x.nome + ': vence em ' + br(x.venc) + (x.previsto > 0 ? ', ' + rs(x.previsto) : ', valor ainda não informado') + (x.status === 'paga' ? ' (paga).' : x.status === 'atrasada' ? ' (atrasada).' : ' (a pagar).');
+    return nomeConta(x) + ': vence em ' + br(x.venc) + (x.previsto > 0 ? ', ' + rs(x.previsto) : ', valor ainda não informado') + (x.status === 'paga' ? ' (paga).' : x.status === 'atrasada' ? ' (atrasada).' : ' (a pagar).');
   }
 
   function interpretar(texto, d, agora) {

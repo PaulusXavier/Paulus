@@ -129,6 +129,7 @@
     if (ctx.dias === null) avisos.push('A agenda está bloqueada: abra a Agenda e informe a senha para eu ler os compromissos. Abaixo, só o que não depende dela.');
     for (k = per.de; k <= fim; k = somaK(k, 1)) {
       if (ctx.dias && ctx.dias[k]) ctx.dias[k].forEach(function (e) { add(k, typeof e.time === 'string' ? e.time : '', (e.done ? '✓ ' : '') + e.text); });
+      if (root.PaulusAgendaChat) root.PaulusAgendaChat.doDia(k).forEach(function (t) { add(k, '', 'calendário: ' + t); });
       var dnum = +k.slice(8, 10);
       (ctx.contas || []).forEach(function (c) { if (c.dia && +c.dia === dnum) add(k, '', 'conta: ' + c.nome + ' vence'); });
       if (per.proximo && n) break;

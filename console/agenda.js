@@ -2005,7 +2005,24 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     if (typeof k !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
     open(true); chosen = day(k); month = new Date(chosen.getFullYear(), chosen.getMonth(), 1, 12); if (ui) render();
   }
+  // Gravação pedida pelo chat (já confirmada na conversa). Passa pelo mesmo caminho da caixa da agenda: local na hora, depois nuvem.
+  function marcar(p) {
+    if (!state.key) return Promise.resolve({ ok: false, msg: 'A agenda está bloqueada: abra a Agenda, informe a senha e peça de novo.' });
+    if (!p || !/^\d{4}-\d{2}-\d{2}$/.test(p.k) || !String(p.texto || '').trim()) return Promise.resolve({ ok: false, msg: 'Faltou a data ou o texto do compromisso.' });
+    if (state.sync === 'connecting') return Promise.resolve({ ok: false, msg: 'A agenda ainda está sincronizando. Tente de novo em alguns segundos.' });
+    var id = Date.now(), e = { text: String(p.texto).trim().slice(0, MAX_TEXTO), time: cleanTime(p.hora || ''), cat: cleanCat(p.cat || ''), done: false, createdAt: id };
+    return commit([{ k: p.k, entries: rows(p.k).concat([e]) }], 'Anotação salva.').then(function (ok) {
+      updateBadge();
+      return ok ? { ok: true, id: id } : { ok: false, msg: 'Não consegui salvar: esse dia tem anotações cifradas com outra senha.' };
+    });
+  }
+  function desmarcar(k, id) {
+    var l = rows(k), resto = l.filter(function (e) { return e.createdAt !== id; });
+    if (!state.key || resto.length === l.length) return Promise.resolve(false);
+    return commit([{ k: k, entries: resto }], 'Anotação removida.').then(function (ok) { updateBadge(); return ok; });
+  }
   window.PaulusAgenda = {
+    marcar: marcar, desmarcar: desmarcar,
     sync: function () { var ok = state.sync === 'ok'; return { estado: state.sync, quando: state.lastSync, texto: ok ? 'sincronizada' + (state.lastSync ? ' às ' + pad(state.lastSync.getHours()) + ':' + pad(state.lastSync.getMinutes()) : '') : state.sync === 'connecting' ? 'conectando' : state.sync === 'error' ? 'com erro' : state.code ? 'desconectada' : 'só neste aparelho' }; },
     abrir: open, init: init, avisosMudaram: pushSync, saudacao: greeting, avisos: openAvisos, dias: allDays, irPara: goTo,
     // Ganchos para teste e para o resto do Paulus (somente leitura).

@@ -1486,6 +1486,40 @@
     if (r.abrir && A && A.abrir) A.abrir(r.aba);
     return true;
   }
+  // Agenda pelo chat (pagamento e 13º, datas do MDS, mês inteiro, seus compromissos): responde no aparelho, sem IA.
+  function agendaEnviar(texto) {
+    var AC = window.PaulusAgendaChat, r = null, p = null;
+    try { p = AC && window.PaulusAgenda && window.PaulusAgenda.marcar ? AC.pedido(texto) : null; } catch (e) { p = null; }
+    if (p) { marcarPeloChat(p); return true; }
+    try { r = AC ? AC.responder(texto) : null; } catch (e) { r = null; }
+    if (!r) return false;
+    vozPendente = false; modoNota = false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'notas'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = r.rot;
+    pintar(x.corpo, r.texto); transcricao.push({ papel: 'Paulus', texto: r.texto }); estadoUI('idle'); if (vozLigada) falar(r.texto, 'resumo'); rolar(true);
+    return true;
+  }
+  // "marque reunião segunda às 10h": mostra o que vai gravar e só grava depois do toque em Marcar.
+  function marcarPeloChat(p) {
+    var AC = window.PaulusAgendaChat, A = window.PaulusAgenda;
+    vozPendente = false; modoNota = false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'acao'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = 'AGENDA';
+    function dizer(t) { pintar(x.corpo, t); transcricao.push({ papel: 'Paulus', texto: t }); if (vozLigada) falar(t, 'resumo'); rolar(true); }
+    estadoUI('idle');
+    if (p.erro) { dizer(p.erro); return; }
+    if (A.dias() === null) { dizer('A agenda está bloqueada: abra a Agenda, informe a senha e peça de novo.'); return; }
+    dizer(AC.confirmacao(p));
+    var box = h('div', { class: 'ac' });
+    box.appendChild(btn('Marcar', function () {
+      box.remove();
+      A.marcar(p).then(function (r) {
+        if (!r.ok) { dizer(r.msg); return; }
+        dizer('Marcado na Agenda: **' + p.texto + '**, ' + p.k.split('-').reverse().join('/') + (p.hora ? ' às ' + p.hora : '') + '.');
+        var des = h('div', { class: 'ac' }); des.appendChild(btn('Desfazer', function () { des.remove(); A.desmarcar(p.k, r.id).then(function (ok) { dizer(ok ? 'Desfeito: o compromisso saiu da Agenda.' : 'Não consegui desfazer. Apague pela Agenda.'); }); })); x.corpo.appendChild(des); rolar(true);
+      }, function () { dizer('Não consegui salvar na Agenda.'); });
+    }));
+    box.appendChild(btn('Cancelar', function () { box.remove(); dizer('Nada foi marcado.'); }));
+    x.corpo.appendChild(box); rolar(true);
+  }
   // Perguntas sobre os meus dados (contas, tarefas, compras, o dia, resumo): no aparelho, sem IA.
   function dadosEnviar(texto) {
     var MD = window.PaulusMeusDados, r = null;
@@ -1728,6 +1762,7 @@
     // Com planilha em uso (anexada ao chat ou lida na aba Buscar pessoa ou curso), "buscar no cadastro maria" é respondido AQUI, no chat, no aparelho (shared/busca-chat.mjs); só o pedido sem assunto abre a aba.
     var planilhaNoChat = (docAtivo && (docAtivo.folhas || docAtivo.arquivos)) || (FT && FT.buscaTemPlanilhas && FT.buscaTemPlanilhas()) || arqs.some(function (a) { return /\.(xlsx|xls|ods)$/i.test((a && a.name) || ''); });
     if (qBusca !== null && !(qBusca && planilhaNoChat)) { vozPendente = false; FT.abrirBusca(qBusca, arqs); aviso('Busca aberta (nas planilhas deste aparelho).'); return; }
+    if (!arqs.length && agendaEnviar(texto)) return;
     if (!arqs.length && dadosEnviar(texto)) return;
     if (!arqs.length && notasEnviar(texto)) return;
     if (!arqs.length && L) { var lc = L.interpretar(texto); if (lc) { var lx=msgPaulus(); lx.m.setAttribute('data-k','notas'); L.executar(lc).then(function(t){ lx.corpo.textContent=t; transcricao.push({papel:'Paulus',texto:t}); },function(e){lx.corpo.textContent=e.message||'Falha nos lembretes.';}); return; } }
