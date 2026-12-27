@@ -2127,9 +2127,12 @@ body.lock #esfera,body.foco #esfera{display:none}
       <h4 class="mds-sub">Relatórios individuais — técnicos gerais</h4>
       <p>Gera um PDF de Relatório de Repercussão Individual para cada aba de técnico da planilha escolhida (um PDF por técnico, num ZIP). O <strong>Território Volante</strong> fica de fora: ele tem as etapas 2 e 3.</p>
       <label class="bf-report-check"><input id="mds-visita" type="checkbox" checked><span>Incluir uma caixa <strong>Visita</strong> por família para marcar à mão.</span></label>
+      <label class="bf-report-check"><span>Senha do ZIP</span><input id="mds-zip-senha" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64" style="flex:1;min-width:0;padding:10px;font-size:16px"></label>
+      <div class="bf-report-actions"><button id="mds-zip-gerar" type="button">Gerar senha</button></div>
       <div class="bf-report-actions"><button id="mds-pdf" class="ab-gerar" type="button" disabled>Gerar PDF por técnico</button></div>
       <details class="mds-backup"><summary>Backup das planilhas guardadas</summary>
-        <p>O backup (.json) tem o mesmo formato do Anona: um app lê o arquivo do outro. Restaurar não apaga o que já está guardado, só acrescenta o que faltar. Guarde o arquivo num lugar seguro: ele contém dados pessoais.</p>
+        <p>O backup (.json) sai cifrado com a senha do cofre. Para levar ao Anona, marque o backup sem cifra: ele contém dados pessoais, então apague depois de usar. Restaurar aceita os dois e só acrescenta o que faltar.</p>
+        <label class="bf-report-check"><input id="mds-backup-aberto" type="checkbox"><span>Backup <strong>sem cifra</strong> (para o Anona)</span></label>
         <div class="bf-report-actions"><button id="mds-backup" type="button" disabled>Baixar backup (.json)</button><label class="mds-restaurar">Restaurar backup<input id="mds-restaurar" type="file" accept=".json,application/json"></label><button id="mds-apagar-tudo" type="button" disabled>Apagar todas</button></div>
       </details>
       <p id="mds-status" role="status" aria-live="polite"></p>

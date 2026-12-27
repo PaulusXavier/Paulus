@@ -516,6 +516,14 @@
     if (t.dinamico === 'tarja') { var tj = pdfTarja(); leitores.tarja = tj.ler; campos.appendChild(tj.el); }
     if (t.dinamico === 'formulario') { var fm = pdfFormulario(api); leitores.formulario = fm.ler; campos.appendChild(fm.el); }
     (t.campos || []).forEach(function (c) { var k = pdfCampo(c); leitores[c.nome] = k.ler; campos.appendChild(k.el); });
+    var senhaZip = null;
+    if (t.via === 'zip-senha') {
+      senhaZip = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: '64' });
+      campos.appendChild(h('label', { class: 'ft-campo' }, [h('span', { text: 'Senha do ZIP' }), senhaZip, h('small', { text: 'Anote antes de sair desta tela: a senha não fica guardada.' })]));
+      campos.appendChild(h('div', { class: 'ft-linha' }, [h('button', { type: 'button', class: 'ft-btn peq', text: 'Gerar senha', on: { click: function () {
+        if (window.PaulusZip) senhaZip.value = window.PaulusZip.gerarSenha(); else aviso('O gerador de ZIP ainda não carregou. Tente de novo em um instante.');
+      } } })]));
+    }
     var estado = h('p', { class: 'ft-estado', role: 'status', 'aria-live': 'polite' });
     var barra = h('progress', { class: 'ft-progresso', max: '100', value: '0', hidden: true, 'aria-label': 'Andamento' });
     var res = h('div');
@@ -527,7 +535,8 @@
     ]);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (!pdf.arquivos.length && t.precisa !== 'nenhum') { estado.textContent = t.id === 'fotos' ? 'Escolha as fotos primeiro.' : 'Escolha o PDF primeiro.'; estado.className = 'ft-estado erro'; return; }
+      if (!pdf.arquivos.length && t.precisa !== 'nenhum') { estado.textContent = t.id === 'fotos' ? 'Escolha as fotos primeiro.' : t.via === 'zip-senha' ? 'Escolha os arquivos primeiro.' : 'Escolha o PDF primeiro.'; estado.className = 'ft-estado erro'; return; }
+      if (senhaZip) { pdfZipSenha(senhaZip.value, pdf.arquivos.slice(), ir, estado); return; }
       var valores = {}; Object.keys(leitores).forEach(function (k) { valores[k] = leitores[k](); });
       ir.disabled = true; estado.textContent = 'Trabalhando neste aparelho…'; estado.className = 'ft-estado'; res.textContent = ''; barra.hidden = true; barra.value = 0;
       var arq = pdf.arquivos.slice();
@@ -543,6 +552,23 @@
     u.formSec.appendChild(form);
     try { u.formSec.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* segue */ }
     var primeiro = form.querySelector('input[type=text],select,textarea'); if (primeiro) { try { primeiro.focus({ preventScroll: true }); } catch (e2) { /* segue */ } } else ir.focus();
+  }
+
+  // ZIP com senha: tudo neste aparelho; a senha não vai para a conversa.
+  function pdfZipSenha(senha, arq, botao, estado) {
+    var z = window.PaulusZip;
+    function falha(t) { estado.textContent = t; estado.className = 'ft-estado erro'; botao.disabled = false; }
+    if (!z) return falha('O gerador de ZIP ainda não carregou. Recarregue o Paulus.');
+    if (senha.length < z.minimo) return falha('Digite uma senha com ' + z.minimo + ' caracteres ou mais, ou toque em "Gerar senha".');
+    botao.disabled = true; estado.textContent = 'Criando o ZIP neste aparelho…'; estado.className = 'ft-estado';
+    Promise.all(arq.map(function (a) { return a.arrayBuffer(); })).then(function (dados) {
+      var nomes = nomesUnicos(arq.map(function (a) { return { nome: a.name }; }));
+      return z.criar(dados.map(function (b, i) { return { nome: nomes[i], bytes: b }; }), senha);
+    }).then(function (blob) {
+      var d = new Date(), dd = ('0' + d.getDate()).slice(-2) + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + d.getFullYear();
+      baixarBlob(blob, 'Arquivos com senha - ' + dd + '.zip');
+      estado.textContent = 'ZIP com senha baixado (' + arq.length + ' arquivo(s)).'; estado.className = 'ft-estado ok'; botao.disabled = false;
+    }, function () { falha('Não consegui criar o ZIP neste aparelho. Os arquivos originais não foram alterados.'); });
   }
 
   function pdfResultado(t, r, arq, estado, res) {

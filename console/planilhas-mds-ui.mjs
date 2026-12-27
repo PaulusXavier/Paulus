@@ -1,11 +1,12 @@
 // Etapa 7 da janela "Relatórios locais": planilhas do MDS (Repercussão de Condicionalidades) guardadas neste aparelho.
-// Organiza a planilha bruta por técnico, guarda uma cópia no IndexedDB DESTE navegador (não vai à nuvem nem à IA),
+// Organiza a planilha bruta por técnico, guarda uma cópia no IndexedDB DESTE navegador (não vai à nuvem nem à IA), cifrada com a senha do cofre,
 // filtra por bairro, gera os PDFs individuais dos técnicos gerais e faz backup/restauração em JSON (o mesmo formato do Anona).
 // A lógica está em shared/planilhas-mds.mjs (testada); aqui só entram tela, XLSX, IndexedDB e download.
 import {
   MESES_NOMES, MAX_BYTES_PLANILHA,
   descobrirMesAno, organizarRepercussao, bairrosDaPlanilha, filtrarPorBairros, montarAbasPlanilha, gruposDeOrganizada, dadosDeFiltrada,
-  nomeArquivoOrganizada, nomeArquivoFiltrada, nomeArquivoBackup, criarBackup, lerBackup, resumoArmazenamento, prepararRelatoriosTecnicosGerais
+  nomeArquivoOrganizada, nomeArquivoFiltrada, nomeArquivoBackup, criarBackup, lerBackup, resumoArmazenamento, prepararRelatoriosTecnicosGerais,
+  selarRegistro, abrirRegistro, gerarSenhaZip, zipComSenha, SENHA_ZIP_MIN
 } from './planilhas-mds.mjs';
 import { gerarPdfRelatorioIndividual } from './relatorio-individual-pdf.mjs';
 
@@ -19,6 +20,7 @@ import { gerarPdfRelatorioIndividual } from './relatorio-individual-pdf.mjs';
 
   const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const MAX_BACKUP_BYTES = 60 * 1024 * 1024;
+  const MAX_BACKUP_CIFRADO_BYTES = 85 * 1024 * 1024; // a cifra em base64 aumenta um terço
   const lista = $('mds-lista');
   const bairrosEl = $('mds-bairros');
   const info = $('mds-info');
@@ -45,7 +47,7 @@ import { gerarPdfRelatorioIndividual } from './relatorio-individual-pdf.mjs';
   }
   const carregarXlsx = () => carregarScript('xlsx.bundle.js', () => !!window.XLSX, 'Não consegui carregar o leitor local de planilhas.').then(() => window.XLSX);
   const carregarJsPdf = () => carregarScript('jspdf.umd.min.js', () => !!(window.jspdf && window.jspdf.jsPDF), 'Não consegui carregar a biblioteca local de PDF.');
-  const carregarJsZip = () => carregarScript('jszip.min.js', () => !!window.JSZip, 'Não consegui carregar a biblioteca local para juntar os PDFs num ZIP.');
+  const carregarZip = () => carregarScript('zip-native.min.js', () => !!window.zip, 'Não consegui carregar a biblioteca local para criar o ZIP com senha.').then(() => window.zip);
 
   // ---------------------------------------------------------------- IndexedDB (só neste navegador)
   function abrirBanco() {
@@ -72,8 +74,27 @@ import { gerarPdfRelatorioIndividual } from './relatorio-individual-pdf.mjs';
     } finally { db.close(); }
   }
   const pedido = (req) => new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
-  const lerTodas = () => transacao('readonly', (s) => pedido(s.getAll()));
-  const gravar = (registros) => transacao('readwrite', (s) => { registros.forEach((r) => s.put(r)); });
+  const cofre = () => window.PaulusCofre;
+  const lerBruto = () => transacao('readonly', (s) => pedido(s.getAll()));
+  const gravarBruto = (registros) => transacao('readwrite', (s) => { registros.forEach((r) => s.put(r)); });
+  // cifra ANTES de abrir a transação (o IndexedDB fecha a transação se esperar outra coisa no meio)
+  const gravar = async (registros) => { const selados = []; for (const r of registros) selados.push(await selarRegistro(r, cofre())); await gravarBruto(selados); };
+  // cópias antigas, guardadas em claro, são regravadas cifradas
+  async function cifrarAntigas(todas) {
+    const emClaro = todas.filter((r) => !cofre().cifrado(r.dataBase64));
+    if (emClaro.length) await gravar(emClaro);
+  }
+  let ilegiveis = 0;
+  async function lerTodas() {
+    if (!cofre()) throw new Error('O cofre não carregou. Recarregue a página.');
+    await cofre().pronto;
+    const todas = await lerBruto();
+    await cifrarAntigas(todas);
+    const abertas = [];
+    ilegiveis = 0;
+    for (const r of todas) { try { abertas.push(await abrirRegistro(r, cofre())); } catch (e) { ilegiveis++; } }
+    return abertas;
+  }
   const apagar = (id) => transacao('readwrite', (s) => { s.delete(id); });
   const apagarTodas = () => transacao('readwrite', (s) => { s.clear(); });
 
@@ -213,6 +234,7 @@ import { gerarPdfRelatorioIndividual } from './relatorio-individual-pdf.mjs';
   async function recarregar(escolher) {
     try { guardadas = await lerTodas(); } catch (e) { guardadas = []; mostrar(e.message, true); }
     desenharLista(escolher);
+    if (ilegiveis) mostrar(`${ilegiveis} planilha(s) cifrada(s) com outra senha não puderam ser abertas. Elas continuam guardadas.`, true);
   }
 
   // ---------------------------------------------------------------- ações
@@ -234,14 +256,15 @@ import { gerarPdfRelatorioIndividual } from './relatorio-individual-pdf.mjs';
       const base64 = paraBase64(bytes);
       const registro = { id: 'local_' + Date.now(), filename: nome, mes, ano, sizeKB: Math.round((base64.length * 3 / 4) / 1024), uploadedAt: Date.now(), dataBase64: base64 };
       let guardou = true;
-      try { await gravar([registro]); } catch (e) { guardou = false; }
+      let motivo = '';
+      try { await gravar([registro]); } catch (e) { guardou = false; motivo = e.message; }
       await recarregar(guardou ? registro.id : '');
       const avisos = org.totalNaoMapeadas
         ? ` Atenção: ${org.totalNaoMapeadas} linha(s) com bairro desconhecido NÃO entraram: ${org.bairrosNaoMapeados.map((b) => `${b.bairro} (${b.qtd})`).join(', ')}. Pode ser erro de digitação na planilha.`
         : '';
       mostrar(guardou
-        ? `Planilha organizada e baixada: ${nome}. Uma cópia ficou guardada só neste aparelho.${avisos}`
-        : `Planilha organizada e baixada: ${nome}, mas não coube no armazenamento deste navegador: ela NÃO aparece na lista guardada.${avisos}`, !guardou || !!avisos);
+        ? `Planilha organizada e baixada: ${nome}. Uma cópia cifrada ficou guardada só neste aparelho.${avisos}`
+        : `Planilha organizada e baixada: ${nome}, mas NÃO foi guardada. ${motivo}${avisos}`, !guardou || !!avisos);
     });
   });
   lista.addEventListener('change', atualizarSelecao);
@@ -275,45 +298,58 @@ import { gerarPdfRelatorioIndividual } from './relatorio-individual-pdf.mjs';
   $('mds-pdf').addEventListener('click', () => comOcupado($('mds-pdf'), 'Gerando PDFs…', async () => {
     const rep = selecionada();
     if (!rep) return;
+    const senha = $('mds-zip-senha').value;
+    if (senha.length < SENHA_ZIP_MIN) throw new Error(`Antes, digite uma senha com ${SENHA_ZIP_MIN} caracteres ou mais, ou toque em "Gerar senha".`);
     const prep = prepararRelatoriosTecnicosGerais(await abasGuardadas(rep), { mesTexto: `${MESES_NOMES[rep.mes]}/${rep.ano}` });
     if (!prep.ok) throw new Error(prep.texto);
     await carregarJsPdf();
     const gerados = prep.relatorios.map((r) => gerarPdfRelatorioIndividual(r, { jsPDF: window.jspdf.jsPDF, incluirVisita: $('mds-visita').checked }));
     const aviso = prep.semRegistros.length ? ` (${prep.semRegistros.join(', ')} sem registros, pulado(s))` : '';
-    if (gerados.length === 1) {
-      baixar(new Blob([gerados[0].bytes], { type: 'application/pdf' }), gerados[0].nomeArquivo);
-      mostrar(`1 relatório individual gerado e baixado${aviso}. O Território Volante fica de fora: use as etapas 2 e 3.`);
-      return;
-    }
-    await carregarJsZip();
-    const zip = new window.JSZip();
     const usados = new Set();
-    gerados.forEach(({ nomeArquivo, bytes }) => {
+    const arquivos = gerados.map(({ nomeArquivo, bytes }) => {
       let nome = nomeArquivo; let n = 2;
       while (usados.has(nome)) nome = nomeArquivo.replace(/\.pdf$/i, ` (${n++}).pdf`);
       usados.add(nome);
-      zip.file(nome, bytes);
+      return { nome, bytes };
     });
-    baixar(await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 4 } }), `Relatorios Individuais por Tecnico - ${dataArquivo()}.zip`);
-    mostrar(`${gerados.length} relatórios individuais gerados e baixados num ZIP${aviso}. O Território Volante fica de fora: use as etapas 2 e 3.`);
+    baixar(await zipComSenha(await carregarZip(), arquivos, senha), `Relatorios Individuais por Tecnico - ${dataArquivo()}.zip`);
+    mostrar(`${arquivos.length} relatório(s) num ZIP com senha${aviso}. Anote a senha: ela não fica guardada. O Território Volante fica de fora: use as etapas 2 e 3.`);
   }));
 
-  $('mds-backup').addEventListener('click', () => {
-    if (!guardadas.length) return;
-    baixar(new Blob([JSON.stringify(criarBackup(guardadas))], { type: 'application/json' }), nomeArquivoBackup(dataArquivo()));
-    mostrar(`Backup baixado com ${guardadas.length} planilha(s). Ele contém NIS, CPF e nomes: guarde num lugar seguro.`);
+  $('mds-zip-gerar').addEventListener('click', () => {
+    $('mds-zip-senha').value = gerarSenhaZip();
+    mostrar('Senha gerada. Copie e guarde antes de fechar esta janela.');
   });
+
+  $('mds-backup').addEventListener('click', () => comOcupado($('mds-backup'), 'Gerando…', async () => {
+    if (!guardadas.length) return;
+    const aberto = $('mds-backup-aberto').checked;
+    let texto = JSON.stringify(criarBackup(guardadas));
+    if (!aberto) {
+      await cofre().pronto;
+      if (!cofre().aberto()) throw new Error('O cofre está trancado. Recarregue a página e digite a senha.');
+      texto = cofre().selar(texto);
+    }
+    baixar(new Blob([texto], { type: 'application/json' }), nomeArquivoBackup(dataArquivo()));
+    mostrar(aberto
+      ? `Backup SEM CIFRA baixado com ${guardadas.length} planilha(s). Ele contém NIS, CPF e nomes: apague depois de usar.`
+      : `Backup cifrado baixado com ${guardadas.length} planilha(s). Para restaurar, use a mesma senha do cofre.`, aberto);
+  }));
 
   $('mds-restaurar').addEventListener('change', async (evento) => {
     const file = evento.target.files && evento.target.files[0];
     evento.target.value = '';
     if (!file) return;
     await comOcupado(null, '', async () => {
-      if (file.size > MAX_BACKUP_BYTES) throw new Error('Este arquivo é grande demais para ser um backup de planilhas (acima de 60 MB).');
-      const lido = lerBackup(await file.text(), guardadas);
+      if (file.size > MAX_BACKUP_CIFRADO_BYTES) throw new Error('Este arquivo é grande demais para ser um backup de planilhas.');
+      let texto = await file.text();
+      if (cofre() && cofre().cifrado(texto)) {
+        try { texto = await cofre().abrirAsync(texto); } catch (e) { throw new Error('Este backup foi cifrado com outra senha do cofre.'); }
+      } else if (file.size > MAX_BACKUP_BYTES) throw new Error('Este arquivo é grande demais para ser um backup de planilhas (acima de 60 MB).');
+      const lido = lerBackup(texto, guardadas);
       if (!lido.ok) throw new Error(lido.texto);
       if (!lido.novos.length) { mostrar('Todas as planilhas deste backup já estão guardadas neste aparelho: nada novo para restaurar.'); return; }
-      try { await gravar(lido.novos); } catch (e) { throw new Error('Não coube tudo no armazenamento deste navegador. Tente um backup menor ou apague planilhas antigas antes.'); }
+      try { await gravar(lido.novos); } catch (e) { throw new Error(`Não consegui guardar. ${e.message}`); }
       await recarregar('');
       mostrar(`${lido.novos.length} planilha(s) restaurada(s)${lido.jaExistem ? `; ${lido.jaExistem} já existia(m)` : ''}${lido.descartados ? `; ${lido.descartados} ignorada(s) por formato inválido` : ''}.`, !!lido.descartados);
     });
@@ -329,6 +365,14 @@ import { gerarPdfRelatorioIndividual } from './relatorio-individual-pdf.mjs';
   // Ao abrir a janela: lista o que já está guardado. Fechar a janela NÃO apaga as planilhas guardadas (é o propósito da etapa);
   // só limpa a escolha de bairros e a mensagem.
   $('rb').addEventListener('click', () => { recarregar(''); });
-  dialogo.addEventListener('close', () => { Array.from(bairrosEl.options).forEach((o) => { o.selected = false; }); mostrar(''); });
+  dialogo.addEventListener('close', () => { $('mds-zip-senha').value = ''; Array.from(bairrosEl.options).forEach((o) => { o.selected = false; }); mostrar(''); });
   desenharLista('');
+  // a Central de PDF (ferramentas.js, script comum) usa o mesmo ZIP com senha
+  window.PaulusZip = {
+    minimo: SENHA_ZIP_MIN,
+    gerarSenha: gerarSenhaZip,
+    criar: async (arquivos, senha) => zipComSenha(await carregarZip(), arquivos, senha)
+  };
+  // assim que o cofre abre, cifra o que tiver ficado em claro, mesmo sem abrir esta janela
+  if (cofre()) cofre().aoAbrir(() => { lerBruto().then(cifrarAntigas).catch(() => { /* tenta de novo ao abrir a janela */ }); });
 })();
