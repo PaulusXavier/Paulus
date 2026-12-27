@@ -100,3 +100,10 @@ Corrigido nesta rodada:
 - **Servidor de voz:** o texto tem teto de 8000 caracteres antes de qualquer processamento.
 
 Limite conhecido, não alterado: a cifra `enc1` da agenda (`console/agenda.js`) é caseira (fluxo derivado de FNV-1a, sem autenticação da mensagem) e a chave vem de um SHA-256 simples da senha. Trocá-la por AES-GCM + PBKDF2 exige mudar o Argo junto (mesmo formato nos dois apps) e migrar as notas já gravadas; por isso ficou como próximo passo. Até lá, use uma senha longa.
+
+## Planilhas do MDS cifradas (v0.133.0)
+- A etapa 7 dos Relatórios locais grava o conteúdo no IndexedDB cifrado com a senha do cofre (`console/cofre.js`). Cópias antigas em claro são cifradas quando o cofre abre.
+- Ficam em claro: nome do arquivo, mês, ano, tamanho e data.
+- O backup sai cifrado; "sem cifra" é opção, para levar ao Anona.
+- Excel, PDF e ZIP baixados **não** são cifrados.
+- Senha do cofre esquecida = planilhas e backups cifrados perdidos.

@@ -2,6 +2,18 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.135.0
+
+**ZIP com senha na Central de PDF** (Privacidade): PDFs, fotos e Word num ZIP com AES-256, com botão para gerar a senha.
+
+## 0.134.0
+
+**ZIP com senha (AES-256)** nos relatórios individuais por técnico, com botão para gerar a senha. Mesmo com um só técnico, o PDF sai dentro do ZIP.
+
+## 0.133.0
+
+**Planilhas do MDS cifradas** com a senha do cofre, no aparelho e no backup. Cópias antigas são cifradas quando o cofre abre. Há opção de backup sem cifra para o Anona.
+
 ## 0.132.0
 
 **Chat com mais raciocínio.** A resposta final passa a ser escrita pelo `@cf/openai/gpt-oss-120b` (o Llama 70B fica de reserva), com esforço de pensamento conforme a dificuldade (`low`, `medium`, `high`). O esqueleto de análise e a resolução de contas e lógica pensam em `high`. A pergunta aceita até 4.000 caracteres (antes 1.200) e o navegador espera o modelo pensar. Desenho e tema de suicídio seguem no modelo de antes. Ajustes no `wrangler.toml`: `ESFORCO="medium"` gasta menos cota; `MODELO_CHAT="@cf/meta/llama-3.3-70b-instruct-fp8-fast"` volta ao anterior.
