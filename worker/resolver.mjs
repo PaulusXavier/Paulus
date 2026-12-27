@@ -34,9 +34,10 @@ function semAcento(t) { return String(t == null ? '' : t).normalize('NFD').repla
 const RE_MODELO_PENSA = /gpt-oss|qwq|deepseek-r1|qwen3|glm-|kimi|reasoning|thinking|\br1\b/i;
 export const FOLGA_DE_PENSAMENTO = 2000;
 export function ehModeloDePensar(modelo) { return RE_MODELO_PENSA.test(String(modelo || '')); }
-export function tetoDeTokens(modelo, tokens) {
+const FOLGA_POR_ESFORCO = { low: 1000, medium: FOLGA_DE_PENSAMENTO, high: 5000 };
+export function tetoDeTokens(modelo, tokens, esforco) {
   const n = Number(tokens) > 0 ? Number(tokens) : 900;
-  return ehModeloDePensar(modelo) ? n + FOLGA_DE_PENSAMENTO : n;
+  return ehModeloDePensar(modelo) ? n + (FOLGA_POR_ESFORCO[esforco] || FOLGA_DE_PENSAMENTO) : n;
 }
 
 // ------------------------------------------------------------------ o que é questão de lógica

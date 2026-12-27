@@ -67,6 +67,7 @@ import { contasDoPedido, contasDeProva } from '../shared/calculo-mais.mjs';
 import { pedeAnalise, montarMensagensRaciocinio, lerRaciocinio, raciocinioComoTexto, buscaDoRaciocinio, completarAchados, conferirRaciocinio, calibrarSeguranca, exigirRespostaDireta, revisarRaciocinio, tipoDeAnalise, disseSemAnalise, montarMensagensReformatar, limparPensamento, precisaAuditoria, montarMensagensAuditoria, lerAuditoria, aplicarAuditoria } from './raciocinar.mjs';
 import { resolverConferindo, pedidoDeLogica, contarQuestoes, tetoDeTokens } from './resolver.mjs';
 import { tratarVoz } from './voz.mjs';
+import { modeloDoChat, aceitaEsforco, limitarEsforco, esforcoDaResposta, comBlocoPensador, criarLimpador } from './pensamento.mjs';
 import { externaLigada, chamarExterna, conversaSensivel } from './reserva-externa.mjs';
 import { consultarCota, ehErroDeCota, marcarCotaEsgotada, cotaMarcadaEsgotada, corpoCotaEsgotada } from './cota.mjs';
 import { imagemSaneada, lerImagem, lerImagens, sanearLeitura, CORPO_MAX_COM_IMAGEM, MAX_IMAGENS_POR_PEDIDO } from './visao.mjs';
@@ -90,9 +91,10 @@ function modeloDeConferencia(env) { return env.MODELO_CONFERENCIA || MODELO_CONF
 function ajusteDePensar(env, ajuste) {
   const a = ajuste || {};
   const modelo = a.modelo || modeloDePensar(env);
-  return Object.assign({}, a, { modelo: modelo, reserva: a.reserva || env.MODELO || MODELO_PADRAO, ultima: env.MODELO_RESERVA || MODELO_RESERVA_PADRAO, max_tokens: tetoDeTokens(modelo, a.max_tokens) });
+  const esforco = limitarEsforco(env, a.esforco || 'high');
+  return Object.assign({}, a, { modelo: modelo, esforco: esforco, reserva: a.reserva || env.MODELO || MODELO_PADRAO, ultima: env.MODELO_RESERVA || MODELO_RESERVA_PADRAO, max_tokens: tetoDeTokens(modelo, a.max_tokens, esforco) });
 }
-const MAX_PERGUNTA = 1200;
+const MAX_PERGUNTA = 4000;   // um caso bem contado cabe inteiro (antes, 1200 cortava o fim, onde costuma estar a pergunta)
 const MAX_CORPO = 64000;
 // Cada pergunta usa até 2 chamadas (interpretar + responder), por isso o limite é o dobro do antigo.
 const LIMITE_POR_MINUTO = 16;
@@ -183,11 +185,11 @@ export async function corrigirCitacoes(ctx, rascunho) {
     let novo;
     try {
       novo = extrairTexto(await Promise.race([
-        chamarIA(env, montarMensagensCorrecao(basEnxutaDaCorrecao(mensagens), rascunho, sem), false, { modelo: ajuste && ajuste.modelo, max_tokens: (ajuste && ajuste.max_tokens) || 900, temperature: 0 }),
+        chamarIA(env, montarMensagensCorrecao(basEnxutaDaCorrecao(mensagens), rascunho, sem), false, { modelo: ajuste && ajuste.modelo, max_tokens: (ajuste && ajuste.max_tokens) || 900, temperature: 0, esforco: 'low' }),
         limite
       ]));
     } finally { clearTimeout(temporizador); }
-    novo = limparPensamento(novo || '');
+    novo = criarLimpador()(limparPensamento(novo || ''));
     if (!novo || novo.length < 40 || novo.length < rascunho.length * 0.4) return '';
     if (temDadoPessoal(novo)) return '';
     if (citacoesSemFonte(novo, citaveis, fontes, vistos).length >= sem.length) return '';
@@ -209,7 +211,8 @@ function normalizarFluxo(upstream, fontes, habilidades, citaveis, recuperar, ima
   return new ReadableStream({
     async start(ctl) {
       const emitir = function (obj) { if (!cancelado) ctl.enqueue(enc.encode('data: ' + JSON.stringify(obj) + '\n\n')); };
-      let buf = '', enviou = false, falhou = false, acumulado = '';
+      let buf = '', enviou = false, falhou = false, acumulado = '', ultimoSinal = 0;
+      const limpar = criarLimpador();
       const tratarLinha = function (linha) {
         const t = linha.trim();
         if (t.indexOf('data:') !== 0) return;
@@ -217,7 +220,9 @@ function normalizarFluxo(upstream, fontes, habilidades, citaveis, recuperar, ima
         if (!corpo || corpo === '[DONE]') return;
         try {
           const p = extrairPedaco(JSON.parse(corpo));
-          if (p) { enviou = true; acumulado += p; emitir({ t: p }); }
+          if (p) { const limpo = limpar(p); if (limpo) { enviou = true; acumulado += limpo; emitir({ t: limpo }); } }
+          // Pedaço só de pensamento: um comentário SSE (o navegador ignora) evita que o limite de silêncio corte a resposta.
+          else if (!cancelado && Date.now() - ultimoSinal > 3000) { ultimoSinal = Date.now(); ctl.enqueue(enc.encode(': pensando\n\n')); }
         } catch (e) { /* linha incompleta ou de controle: ignora */ }
       };
       if (fontes.length) emitir({ fontes: fontes });
@@ -239,7 +244,7 @@ function normalizarFluxo(upstream, fontes, habilidades, citaveis, recuperar, ima
       } catch (e) { falhou = true; }
       if (!enviou && !cancelado && typeof recuperar === 'function') {
         try {
-          const texto = await recuperar();
+          const texto = criarLimpador()(await recuperar());
           if (texto) { enviou = true; falhou = false; acumulado = texto; emitir({ t: texto }); }
         } catch (e) { /* sem reserva: segue para o aviso de erro */ }
       }
@@ -264,8 +269,10 @@ function resolverModelos(env, ajuste) {
   return { principal: ajuste.modelo || env.MODELO || MODELO_PADRAO, reserva: ajuste.reserva || env.MODELO_RESERVA || MODELO_RESERVA_PADRAO };
 }
 
-function parametrosDaIA(mensagens, ajuste, stream) {
-  return { messages: mensagens, max_tokens: ajuste.max_tokens || 900, temperature: ajuste.temperature != null ? ajuste.temperature : 0.4, stream: !!stream };
+function parametrosDaIA(mensagens, ajuste, stream, modelo) {
+  const p = { messages: mensagens, max_tokens: ajuste.max_tokens || 900, temperature: ajuste.temperature != null ? ajuste.temperature : 0.4, stream: !!stream };
+  if (ajuste.esforco && aceitaEsforco(modelo)) p.reasoning_effort = ajuste.esforco;
+  return p;
 }
 
 // Cache de prefixo do Workers AI: o começo do prompt de sistema (regras e normas fixas, milhares de tokens) é igual em
@@ -298,7 +305,6 @@ async function viaExterna(env, mensagens, stream, ajuste, erroCota) {
 async function chamarIA(env, mensagens, stream, extra) {
   const ajuste = extra || {};
   const { principal, reserva } = resolverModelos(env, ajuste);
-  const params = parametrosDaIA(mensagens, ajuste, stream);
   // Cota do dia já esgotada (marcada há pouco): nem tenta. Os modelos gastam da mesma franquia, então falhariam igual e a pessoa esperaria à toa.
   if (cotaMarcadaEsgotada()) { const e = new Error('4006: daily free allocation used up'); e.code = 4006; return viaExterna(env, mensagens, stream, ajuste, e); }
   // Cadeia: principal, reserva e (só nos passos de raciocínio) uma última. A seguinte assume se a anterior falhar OU devolver texto vazio.
@@ -307,7 +313,7 @@ async function chamarIA(env, mensagens, stream, extra) {
   let ultimaSaida = null, ultimoErro = null;
   for (let i = 0; i < cadeia.length; i++) {
     try {
-      const saida = await env.AI.run(cadeia[i], params, OPCOES_IA);
+      const saida = await env.AI.run(cadeia[i], parametrosDaIA(mensagens, ajuste, stream, cadeia[i]), OPCOES_IA);
       if (stream || extrairTexto(saida) || i === cadeia.length - 1) return saida;
       ultimaSaida = saida;
     } catch (e) {
@@ -878,7 +884,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
           tipoAnalise = tipoDeAnalise(pergunta, hist);
           const mensagensRac = montarMensagensRaciocinio({ app: app, historico: hist, pergunta: pergunta, achados: achados, fichas: fichasRecebidas, baseApp: corpo.baseApp, habilidades: habilidades, panorama: corpo.panorama, tipo: tipoAnalise, partes: partes, modo: modo });
           // 1500 tokens: o caderno PENSAR (até 1200 caracteres), o CAMINHO de até 850 e as outras linhas cabem sem cortar o fim (SEGURANCA). Modelo que pensa em voz alta (<think>) tem o pensamento removido antes da leitura.
-          const ajusteRac = ajusteDePensar(env, { max_tokens: 1500, temperature: 0.2 });
+          const ajusteRac = ajusteDePensar(env, { max_tokens: 1500, temperature: 0.2, esforco: 'high' });
           let textoRac = limparPensamento(extrairTexto(await chamarIA(env, mensagensRac, false, ajusteRac)));
           let lido = lerRaciocinio(textoRac);
           // Fora do formato (e não foi "SEM ANALISE"): uma segunda tentativa, só pedindo as linhas rotuladas.
@@ -901,7 +907,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
               try {
                 const problemasDoCodigo = (lido.sem || []).map(function (x) { return 'citação sem fonte (' + x + ')'; }).concat((lido.fatosSem || []).map(function (x) { return 'número em FATOS que a pessoa não disse (' + x + ')'; }));
                 const mensagensAud = montarMensagensAuditoria({ app: app, historico: hist, pergunta: pergunta, achados: achados, fichas: fichasRecebidas, baseApp: corpo.baseApp, habilidades: habilidades, panorama: corpo.panorama, lido: lido, tipo: tipoAnalise, problemasDoCodigo: problemasDoCodigo });
-                const aud = lerAuditoria(limparPensamento(extrairTexto(await chamarIA(env, mensagensAud, false, ajusteDePensar(env, { max_tokens: 800, temperature: 0 })))));
+                const aud = lerAuditoria(limparPensamento(extrairTexto(await chamarIA(env, mensagensAud, false, ajusteDePensar(env, { max_tokens: 800, temperature: 0, esforco: 'medium' })))));
                 const corrigido = aplicarAuditoria(lido, aud);
                 if (corrigido !== lido) lido = conferirRaciocinio(corrigido, achados, origensRac);
               } catch (e) { /* sem a auditoria vale o esqueleto como estava */ }
@@ -916,7 +922,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       if (sobreSi) {
         // Os temas saem da pergunta; se ela não diz o que quer saber ("e as normas?" já diz, "e aí?" não), vale a conversa.
         const textoSi = temasDaPergunta(pergunta).length ? pergunta : consulta;
-        voce = fichaComoTexto(ficha, textoSi, { app: app, pagina: corpo.pagina, modelos: resolverModelos(env, {}), mapa: (dadosAuto && dadosAuto.mapaCodigo) || null });
+        voce = fichaComoTexto(ficha, textoSi, { app: app, pagina: corpo.pagina, modelos: resolverModelos(env, aceitaEsforco(modeloDoChat(env)) ? { modelo: modeloDoChat(env), reserva: env.MODELO || MODELO_PADRAO } : {}), mapa: (dadosAuto && dadosAuto.mapaCodigo) || null });
       }
       // Prompt enxuto: só os blocos opcionais que a pergunta pede (regras de mapa/rota, de PDF, visão dos outros apps) e, no pedido de ajuste
       // ("mais curto"), só o essencial para reescrever. PROMPT_ENXUTO="desligado" (wrangler.toml) volta ao texto inteiro em toda pergunta.
@@ -977,6 +983,18 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
         if (!(pref && pref.tamanho === 'curto')) ajuste.max_tokens = Math.max(ajuste.max_tokens || 0, 1300);
       }
       if (modo === 'saudacao') { ajuste.modelo = env.MODELO_RESERVA || MODELO_RESERVA_PADRAO; ajuste.reserva = env.MODELO || MODELO_PADRAO; }
+      // Quem escreve a resposta (worker/pensamento.mjs). Desenho e tema de suicídio seguem no modelo de antes, já ajustado para eles.
+      const modeloChat = modeloDoChat(env);
+      if (modo !== 'saudacao' && !tema && !pedidoDeDesenho(pergunta) && !ajuste.modelo) {
+        ajuste.modelo = modeloChat;
+        if (aceitaEsforco(modeloChat)) {
+          ajuste.esforco = limitarEsforco(env, esforcoDaResposta({ pergunta: pergunta, modo: modo, analise: pedeAnalise(pergunta, modo, hist), temEsqueleto: !!raciocinio, temCaderno: !!resolucao, quantitativo: quantitativo, matematica: comMatematica, logica: comLogica, partes: partesDaMsg.length }));
+          ajuste.max_tokens = tetoDeTokens(modeloChat, ajuste.max_tokens, ajuste.esforco);
+          ajuste.reserva = env.MODELO || MODELO_PADRAO;
+          ajuste.ultima = env.MODELO_RESERVA || MODELO_RESERVA_PADRAO;
+          mensagens = comBlocoPensador(mensagens);
+        }
+      }
       saida = await chamarIA(env, mensagens, querStream, ajuste);
     } catch (e) {
       return falhaDaIA(e, 'A IA não respondeu agora (a cota gratuita do dia pode ter acabado).');
@@ -992,7 +1010,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       return sse(normalizarFluxo(saida, fontes, nomesHabilidades, citaveis, recuperar, imagemLida, function (texto) { return corrigirCitacoes(ctxCorrecao, texto); }, !!saida.externa));
     }
 
-    let resposta = extrairTexto(saida);
+    let resposta = criarLimpador()(extrairTexto(saida)).trim();
     if (!resposta) return json({ erro: 'Resposta vazia.' }, 502);
     resposta = (await corrigirCitacoes(ctxCorrecao, resposta)) || resposta;
     return json({ resposta: resposta, fontes: fontes, habilidades: nomesHabilidades, citaveis: citaveis, imagem: imagemLida || undefined, externa: saida && saida.externa ? true : undefined });
