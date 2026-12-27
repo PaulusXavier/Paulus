@@ -12,7 +12,7 @@
 //   ehComandoCentralPdf(texto)            -> true se a pessoa só pediu para abrir a Central ("central de pdf", "/central")
 //   CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS -> o catálogo (o painel desenha os botões a partir dele)
 //   ferramentaDaCentral(id)               -> ferramenta do catálogo ou null
-//   montarPedidoCentral(id, valores, ctx) -> { via:'mais', pedido } | { via:'editar', operacoes } | { via:'senha' } | { via:'senha-abrir' } | { erro }
+//   montarPedidoCentral(id, valores, ctx) -> { via:'mais', pedido } | { via:'editar', operacoes } | { via:'senha' } | { via:'senha-abrir' } | { via:'zip-senha' } | { erro }
 //        ctx = { total (páginas do 1º PDF), nArquivos, nPdfs, nWords (arquivos Word .docx anexados; só Word → PDF usa) }
 //   lerPaginasDaCentral(texto, total)     -> { spec, todas } | { erro }   ("2, 5, 7-9", "2 a 4", "última", "pares")
 //   sugestoesDaCentral(info)              -> [{ id, motivo }]  o que vale a pena fazer neste arquivo
@@ -199,6 +199,7 @@ export const CENTRAL_PDF_FERRAMENTAS = [
 
   // ---- Privacidade
   { id: 'senha', grupo: 'privacidade', rotulo: 'Proteger com senha', via: 'senha', precisa: 'um-ou-mais', descricao: 'AES-256 neste aparelho. A senha é digitada em campo local e não pode ser recuperada.', campos: [] },
+  { id: 'zipSenha', grupo: 'privacidade', rotulo: 'ZIP com senha', via: 'zip-senha', precisa: 'um-ou-mais', descricao: 'Junta os arquivos escolhidos (PDF, fotos ou Word) num ZIP com senha AES-256. Para abrir, use 7-Zip, WinRAR ou ZArchiver. Os nomes dos arquivos aparecem sem a senha.', campos: [] },
   { id: 'semsenha', grupo: 'privacidade', rotulo: 'Remover senha', via: 'senha-abrir', precisa: 'um-ou-mais', descricao: 'Gera uma cópia que abre sem senha. Você precisa saber a senha de abrir, digitada em campo local. Cada página vira imagem com texto invisível; perde formulários e links.', campos: [] },
   { id: 'tarjar', grupo: 'privacidade', rotulo: 'Tarjar dados', via: 'mais', precisa: 'um', descricao: 'Cobre de preto e apaga o texto de baixo (a página vira imagem). Confira o resultado.', campos: [
     { nome: 'padroes', rotulo: 'O que tarjar', tipo: 'marcas', padrao: ['cpf', 'telefone'], opcoes: [['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['nis', 'NIS/NIT'], ['email', 'E-mail'], ['telefone', 'Telefone'], ['nascimento', 'Datas']] },
@@ -508,6 +509,7 @@ var CP_MONTAR = {
   conferir: function () { return { via: 'mais', pedido: { op: 'conferir' } }; },
   acessibilidade: function () { return { via: 'mais', pedido: { op: 'acessibilidade' } }; },
   senha: function () { return { via: 'senha' }; },
+  zipSenha: function () { return { via: 'zip-senha' }; },
   semsenha: function () { return { via: 'senha-abrir' }; },
   tarjar: function (v, ctx, f) {
     var pad = cpMarcas(v.padroes, cpEscolhas(f, 'padroes')), t = cpTermos(v.termos);
@@ -539,7 +541,7 @@ function cpArquivosServem(f, ctx) {
   if (f.precisa === 'varios' && n < 2) return 'Para unir, anexe dois ou mais arquivos (PDF ou foto).';
   if (f.precisa === 'dois' && pdfs !== 2) return 'Esta ferramenta usa exatamente dois PDFs (anexados na ordem certa). Anexados agora: ' + pdfs + '.';
   if (f.id === 'fotos') { if (n - pdfs < 1) return 'Anexe pelo menos uma foto (JPG ou PNG).'; return ''; }
-  if (f.precisa !== 'varios' && f.id !== 'juntar' && pdfs < 1) return 'Esta ferramenta trabalha com PDF. Anexe um arquivo .pdf.';
+  if (f.precisa !== 'varios' && f.id !== 'juntar' && f.id !== 'zipSenha' && pdfs < 1) return 'Esta ferramenta trabalha com PDF. Anexe um arquivo .pdf.';
   return '';
 }
 

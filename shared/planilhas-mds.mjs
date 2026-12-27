@@ -362,3 +362,32 @@ export function gruposDeOrganizada(org) {
 export function dadosDeFiltrada(f) {
   return { cabecalho: f.grupos[0].header, grupos: f.grupos.map((g) => ({ nome: g.nome, formacao: g.formacao, bairros: g.bairros, linhas: g.linhas })), informacoes: f.informacoes };
 }
+
+// ---- cifra com a senha do cofre (console/cofre.js): o conteúdo da planilha nunca fica em claro no aparelho ----
+export async function selarRegistro(registro, cofre) {
+  if (!cofre) throw new Error('O cofre não carregou. Recarregue a página.');
+  await cofre.pronto;
+  if (!cofre.aberto()) throw new Error('O cofre está trancado. Recarregue a página e digite a senha.');
+  return cofre.cifrado(registro.dataBase64) ? registro : { ...registro, dataBase64: cofre.selar(registro.dataBase64) };
+}
+export async function abrirRegistro(registro, cofre) {
+  if (!cofre) throw new Error('O cofre não carregou. Recarregue a página.');
+  return { ...registro, dataBase64: await cofre.abrirAsync(registro.dataBase64) };
+}
+
+// ---- ZIP com senha (AES-256) ----
+export const SENHA_ZIP_MIN = 10;
+const LETRAS_SENHA = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; // sem 0/O, 1/l/I
+export function gerarSenhaZip(aleatorio = (b) => globalThis.crypto.getRandomValues(b)) {
+  const limite = 256 - (256 % LETRAS_SENHA.length); // descarta o excesso para não favorecer letras
+  let s = '';
+  while (s.length < 16) for (const x of aleatorio(new Uint8Array(32))) if (x < limite && s.length < 16) s += LETRAS_SENHA[x % LETRAS_SENHA.length];
+  return s.match(/.{4}/g).join('-');
+}
+export async function zipComSenha(zip, arquivos, senha) {
+  if (String(senha || '').length < SENHA_ZIP_MIN) throw new Error(`Digite uma senha com ${SENHA_ZIP_MIN} caracteres ou mais, ou toque em "Gerar senha".`);
+  zip.configure({ useWebWorkers: false }); // a política de segurança do console não libera workers de blob
+  const escritor = new zip.ZipWriter(new zip.BlobWriter('application/zip'), { password: senha, encryptionStrength: 3 });
+  for (const { nome, bytes } of arquivos) await escritor.add(nome, new zip.Uint8ArrayReader(new Uint8Array(bytes)));
+  return escritor.close();
+}
