@@ -3,7 +3,7 @@
 
    SINCRONIZAÇÃO: usa o MESMO projeto Firebase do Argo ("agenda-boa-vista") e o MESMO caminho
    agendas/{código}/notes/{AAAA-MM-DD}, com o mesmo formato de documento ({ entries: [...] }) e a mesma cifragem das
-   anotações (enc1, chave derivada da senha da equipe do Argo). Com o mesmo código e a mesma senha, o que se anota aqui
+   anotações (enc1 ou enc2, chave derivada da senha da equipe do Argo). Com o mesmo código e a mesma senha, o que se anota aqui
    aparece no Argo e vice-versa. A senha nunca é gravada em disco; só a chave fica na memória (e na sessão da aba). */
 (function () {
   'use strict';
@@ -137,7 +137,85 @@
   function mdsSource(it) { var M = window.ARGO_MDS || {}; return it.f && M.fontes ? M.fontes[it.f] : null; }
   function mdsText(it) { return (it.prev ? '~ ' : '') + it.t; }
 
-  /* ---------- cifragem (idêntica à do Argo: enc1) ---------- */
+  /* ---------- cifragem (idêntica à do Argo: enc1 e enc2) ---------- */
+  // Senha forte: cole aqui o MESMO bloco "strong" do js/auth-config.js do Argo ({ salt, iterations, hash }), no lugar de null.
+  // Com null, grava enc1 como antes. Com o bloco, grava enc2 e continua lendo o enc1 antigo (mesma senha).
+  var FORTE = window.PAULUS_AGENDA_FORTE || /* bloco strong */ null;
+  // ChaCha20-Poly1305 (RFC 8439), copiado sem alterações do js/app.js do Argo.
+  function argoChaChaBlock(key32, counter, nonce12) {
+    const s = new Uint32Array(16);
+    s[0] = 0x61707865; s[1] = 0x3320646e; s[2] = 0x79622d32; s[3] = 0x6b206574;
+    const kv = new DataView(key32.buffer, key32.byteOffset, 32);
+    for (let i = 0; i < 8; i++) s[4 + i] = kv.getUint32(i * 4, true);
+    s[12] = counter >>> 0;
+    const nv = new DataView(nonce12.buffer, nonce12.byteOffset, 12);
+    s[13] = nv.getUint32(0, true); s[14] = nv.getUint32(4, true); s[15] = nv.getUint32(8, true);
+    const x = new Uint32Array(s);
+    const qr = (a, b, c, d) => {
+      x[a] = (x[a] + x[b]) >>> 0; x[d] ^= x[a]; x[d] = (x[d] << 16) | (x[d] >>> 16);
+      x[c] = (x[c] + x[d]) >>> 0; x[b] ^= x[c]; x[b] = (x[b] << 12) | (x[b] >>> 20);
+      x[a] = (x[a] + x[b]) >>> 0; x[d] ^= x[a]; x[d] = (x[d] << 8) | (x[d] >>> 24);
+      x[c] = (x[c] + x[d]) >>> 0; x[b] ^= x[c]; x[b] = (x[b] << 7) | (x[b] >>> 25);
+    };
+    for (let r = 0; r < 10; r++) {
+      qr(0, 4, 8, 12); qr(1, 5, 9, 13); qr(2, 6, 10, 14); qr(3, 7, 11, 15);
+      qr(0, 5, 10, 15); qr(1, 6, 11, 12); qr(2, 7, 8, 13); qr(3, 4, 9, 14);
+    }
+    const out = new Uint8Array(64), ov = new DataView(out.buffer);
+    for (let i = 0; i < 16; i++) ov.setUint32(i * 4, (x[i] + s[i]) >>> 0, true);
+    return out;
+  }
+  function argoChaChaXor(key32, counter, nonce12, data) {
+    const out = new Uint8Array(data.length);
+    for (let off = 0; off < data.length; off += 64, counter++) {
+      const ks = argoChaChaBlock(key32, counter, nonce12);
+      const n = Math.min(64, data.length - off);
+      for (let i = 0; i < n; i++) out[off + i] = data[off + i] ^ ks[i];
+    }
+    return out;
+  }
+  function argoPoly1305(key32, msg) {
+    const le = (b, o, n) => { let v = 0n; for (let i = n - 1; i >= 0; i--) v = (v << 8n) | BigInt(b[o + i]); return v; };
+    const P = (1n << 130n) - 5n;
+    const clamp = 0x0ffffffc0ffffffc0ffffffc0fffffffn;
+    const r = le(key32, 0, 16) & clamp, sKey = le(key32, 16, 16);
+    let acc = 0n;
+    for (let off = 0; off < msg.length; off += 16) {
+      const n = Math.min(16, msg.length - off);
+      const blk = le(msg, off, n) | (1n << BigInt(8 * n));
+      acc = ((acc + blk) * r) % P;
+    }
+    let tag = (acc + sKey) & ((1n << 128n) - 1n);
+    const out = new Uint8Array(16);
+    for (let i = 0; i < 16; i++) { out[i] = Number(tag & 0xffn); tag >>= 8n; }
+    return out;
+  }
+  function argoAeadMacData(ct) {
+    const pad = (16 - (ct.length % 16)) % 16;
+    const m = new Uint8Array(ct.length + pad + 16);
+    m.set(ct, 0);
+    const dv = new DataView(m.buffer);
+    dv.setUint32(ct.length + pad + 8, ct.length >>> 0, true); // aad=0 | len(ct) 64-bit LE
+    dv.setUint32(ct.length + pad + 12, Math.floor(ct.length / 4294967296), true);
+    return m;
+  }
+  function argoAeadSeal(key32, nonce12, plain) {
+    const polyKey = argoChaChaBlock(key32, 0, nonce12).subarray(0, 32);
+    const ct = argoChaChaXor(key32, 1, nonce12, plain);
+    const tag = argoPoly1305(polyKey, argoAeadMacData(ct));
+    const out = new Uint8Array(ct.length + 16);
+    out.set(ct, 0); out.set(tag, ct.length);
+    return out;
+  }
+  function argoAeadOpen(key32, nonce12, sealed) {
+    if (sealed.length < 16) return null;
+    const ct = sealed.subarray(0, sealed.length - 16), tag = sealed.subarray(sealed.length - 16);
+    const polyKey = argoChaChaBlock(key32, 0, nonce12).subarray(0, 32);
+    const exp = argoPoly1305(polyKey, argoAeadMacData(ct));
+    let diff = 0; for (let i = 0; i < 16; i++) diff |= exp[i] ^ tag[i];
+    if (diff !== 0) return null;
+    return argoChaChaXor(key32, 1, nonce12, ct);
+  }
   function toB64(b) { var s = ''; for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
   function fromB64(s) { var x = atob(s), b = new Uint8Array(x.length); for (var i = 0; i < x.length; i++) b[i] = x.charCodeAt(i); return b; }
   function stream(bytes, keyBytes, nonce) {
@@ -155,24 +233,48 @@
   }
   function enc(text, k) {
     k = k || state.key; if (!k) throw new Error('trancada');
+    var plain = new TextEncoder().encode(String(text));
+    if (k.length === 64) {   // chave dupla: [32 bytes do enc1 | 32 bytes do enc2]
+      var n12 = crypto.getRandomValues(new Uint8Array(12));
+      return 'enc2:' + toB64(n12) + ':' + toB64(argoAeadSeal(k.subarray(32), n12, plain));
+    }
     var nonce = crypto.getRandomValues(new Uint8Array(16));
-    return 'enc1:' + toB64(nonce) + ':' + toB64(stream(new TextEncoder().encode(String(text)), k, nonce));
+    return 'enc1:' + toB64(nonce) + ':' + toB64(stream(plain, k, nonce));
   }
-  // Devolve o texto, ou null quando não dá para ler (outra senha, formato enc2 ou lixo). Texto sem prefixo é texto antigo em claro.
+  // Devolve o texto, ou null quando não dá para ler (outra senha, enc2 sem senha forte configurada ou lixo). Texto sem prefixo é texto antigo em claro.
   function dec(text, k) {
     k = k || state.key;
     if (typeof text !== 'string') return null;
     if (text.indexOf('enc') !== 0) return text;
-    if (text.indexOf('enc1:') !== 0 || !k) return null;
+    if (!k) return null;
     var p = text.split(':');
     if (p.length !== 3) return null;
     try {
-      var s = new TextDecoder('utf-8', { fatal: true }).decode(stream(fromB64(p[2]), k, fromB64(p[1])));
+      if (p[0] === 'enc2') {
+        var aberto = k.length === 64 ? argoAeadOpen(k.subarray(32), fromB64(p[1]), fromB64(p[2])) : null;
+        return aberto ? new TextDecoder().decode(aberto) : null;   // autenticado: não precisa adivinhar se é lixo
+      }
+      if (p[0] !== 'enc1') return null;
+      var s = new TextDecoder('utf-8', { fatal: true }).decode(stream(fromB64(p[2]), k.subarray(0, 32), fromB64(p[1])));
       return /[\u0000-\u0008\u000e-\u001f\ufffd]/.test(s) ? null : s;   // senha errada vira lixo: recusa em vez de mostrar
     } catch (_) { return null; }
   }
   function derive(pass) {
-    return crypto.subtle.digest('SHA-256', new TextEncoder().encode('argo-suas-enc-v1:' + pass)).then(function (x) { return new Uint8Array(x); });
+    var te = new TextEncoder();
+    var antiga = crypto.subtle.digest('SHA-256', te.encode('argo-suas-enc-v1:' + pass)).then(function (x) { return new Uint8Array(x); });
+    if (!FORTE) return antiga;
+    // Igual ao strongDerive do Argo: PBKDF2 gera um mestre; dele saem, por HMAC, o verificador e a chave do enc2.
+    if (!(FORTE.iterations >= 100000) || !/^([0-9a-f]{2}){16,}$/.test(FORTE.salt) || !FORTE.hash) return Promise.reject(new Error('Configuração da senha forte inválida.'));
+    var salt = new Uint8Array(FORTE.salt.match(/../g).map(function (h) { return parseInt(h, 16); }));
+    return crypto.subtle.importKey('raw', te.encode(pass), 'PBKDF2', false, ['deriveBits'])
+      .then(function (base) { return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: FORTE.iterations }, base, 256); })
+      .then(function (mestre) { return crypto.subtle.importKey('raw', mestre, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); })
+      .then(function (hk) { return Promise.all([antiga, crypto.subtle.sign('HMAC', hk, te.encode('argo-suas-verify-v1')), crypto.subtle.sign('HMAC', hk, te.encode('argo-suas-enc-v2'))]); })
+      .then(function (r) {
+        var ver = Array.prototype.map.call(new Uint8Array(r[1]), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+        if (ver !== FORTE.hash) throw new Error('A senha não confere com a do Argo. Nada foi alterado.');
+        var k = new Uint8Array(64); k.set(r[0]); k.set(new Uint8Array(r[2]), 32); return k;
+      });
   }
   // A chave fica na sessão da aba (12 h). Se a pessoa escolher "manter destrancada neste aparelho", fica também no aparelho por 30 dias:
   // assim o app reaberto pelo ícone (o celular fecha o app sozinho) continua avisando sem pedir a senha de novo.
@@ -181,16 +283,17 @@
     try { sessionStorage.setItem(SKEY, JSON.stringify({ k: toB64(state.key), exp: Date.now() + KEY_TTL })); } catch (_) { /* sem sessionStorage */ }
     if (lsGet(LEMBRAR) === '1') lsSet(LKEY, JSON.stringify({ k: toB64(state.key), exp: Date.now() + LTTL })); else lsSet(LKEY, null);
   }
+  function keyServe(b64) { try { return fromB64(b64).length === (FORTE ? 64 : 32); } catch (_) { return false; } }
   function keyRestore() {
     try {
       var r = JSON.parse(sessionStorage.getItem(SKEY) || 'null');
-      if (r && r.k && Date.now() < r.exp) { state.key = fromB64(r.k); return true; }
+      if (r && r.k && Date.now() < r.exp && keyServe(r.k)) { state.key = fromB64(r.k); return true; }
       sessionStorage.removeItem(SKEY);
     } catch (_) { /* ignora */ }
     if (lsGet(LEMBRAR) === '1') {
       try {
         var l = JSON.parse(lsGet(LKEY) || 'null');
-        if (l && l.k && Date.now() < l.exp) { state.key = fromB64(l.k); return true; }
+        if (l && l.k && Date.now() < l.exp && keyServe(l.k)) { state.key = fromB64(l.k); return true; }
       } catch (_) { /* ignora */ }
       lsSet(LKEY, null);
     }
