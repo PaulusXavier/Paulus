@@ -196,3 +196,14 @@
 #lv .textLayer[data-main-rotation="90"]{transform:rotate(90deg) translateY(-100%)}
 #lv .textLayer[data-main-rotation="180"]{transform:rotate(180deg) translate(-100%,-100%)}
 #lv .textLayer[data-main-rotation="270"]{transform:rotate(270deg) translateX(-100%)}
+
+/* texto ajustável do PDF, tabelas inteiras na mesma coluna */
+#lv .lv-txt{font:700 14px system-ui,sans-serif}
+#lv .lv-txt[aria-pressed=true]{background:var(--vidro)}
+#lv .lv-texto table,#lv .lv-texto tr,#lv .lv-texto figure{break-inside:avoid}
+#lv .lv-semtexto{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;color:var(--fraco)}
+#lv .lv-semtexto p{text-align:center}
+#lv .textLayer mark.lv-grifo{background:var(--g)}
+#lv .textLayer mark.lv-grifo.sublinhado{background:transparent;text-decoration:none;border-bottom:2px solid #e0342b}
+@media(max-width:380px){#lv .lv-topo .lv-ib{width:38px}}
+#lv .t-auto{background:linear-gradient(135deg,#fff 50%,#000 50%);color:#8e8e93}

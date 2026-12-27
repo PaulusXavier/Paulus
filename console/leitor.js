@@ -64,12 +64,12 @@
   function apagar(loja, id) { return op(loja, 'readwrite', function (s) { if (s) return s.delete(id); delete memoria[loja][id]; return null; }); }
 
   // ---------- preferências ----------
-  var PADRAO = { tema: 'original', fonte: 'serifa', tam: 19, linha: 1.55, margem: 1, modo: 'paginas', justificar: true, pdfModo: 'paginas', ordem: 'recentes', pdfAjuste: 'pagina', pdfCores: false, pdfCortar: false, acesa: true, brilho: 1 };
+  var PADRAO = { voz: '', dormir: 0, tema: 'original', fonte: 'serifa', tam: 19, linha: 1.55, margem: 1, modo: 'paginas', justificar: true, pdfModo: 'paginas', ordem: 'recentes', pdfAjuste: 'pagina', pdfCores: false, pdfCortar: false, acesa: true, brilho: 1 };
   var pref = (function () { var p = {}; try { p = JSON.parse(localStorage.getItem('paulus-leitor-pref') || '{}') || {}; } catch (e) { /* ok */ } return Object.assign({}, PADRAO, p); })();
   function guardarPref() { try { localStorage.setItem('paulus-leitor-pref', JSON.stringify(pref)); } catch (e) { /* ok */ } }
   var FONTES = { serifa: 'Charter,"Iowan Old Style","Palatino Linotype",Georgia,serif', georgia: 'Georgia,"Times New Roman",serif', sem: 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', legivel: 'Verdana,"Atkinson Hyperlegible",Tahoma,sans-serif', mono: 'ui-monospace,Menlo,Consolas,monospace' };
   var NOMES_FONTE = { serifa: 'Charter', georgia: 'Georgia', sem: 'Sem serifa', legivel: 'Verdana', mono: 'Máquina' };
-  var TEMAS = { original: 'Original', quieto: 'Quieto', papel: 'Papel', negrito: 'Negrito', calmo: 'Calmo', noite: 'Noite' };
+  var TEMAS = { auto: 'Automático', original: 'Original', quieto: 'Quieto', papel: 'Papel', negrito: 'Negrito', calmo: 'Calmo', noite: 'Noite' };
   var CORES = ['amarelo', 'verde', 'azul', 'rosa', 'roxo', 'sublinhado'];
 
   // ---------- voltar do celular (mesma pilha dos players) ----------
@@ -86,6 +86,9 @@
   var L = null;   // livro aberto
   var avisoT = 0, gravaT = 0, redesenhoT = 0;
 
+  // PDF mostrado como página desenhada (o "texto ajustável" usa o mesmo caminho do EPUB)
+  function ehPdf() { return !!L && L.b.tipo === 'pdf' && !L.texto; }
+  function posCap() { var p = L.b.pos || {}; return L.texto ? (p.pag || 1) - 1 : p.cap || 0; }
   function aviso(t, ms) { U.aviso.textContent = t; U.aviso.hidden = false; clearTimeout(avisoT); avisoT = setTimeout(function () { U.aviso.hidden = true; }, ms || 3500); }
 
   function criar() {
@@ -107,9 +110,10 @@
     U.titulo = h('div', { class: 'lv-tit' });
     U.btMarca = botIcone('marca', 'Marcar esta página', alternarMarca, 'lv-marcar');
     U.btAa = h('button', { type: 'button', class: 'lv-ib lv-aa', title: 'Temas e ajustes', 'aria-label': 'Temas e ajustes', onclick: painelAjustes, text: 'Aa' });
+    U.btTexto = h('button', { type: 'button', class: 'lv-ib lv-txt', onclick: alternarTexto, text: 'Txt', hidden: true });
     U.topo = h('div', { class: 'lv-topo' }, [
       botIcone('voltar', 'Voltar à biblioteca', fecharLivro), botIcone('lista', 'Sumário, marcadores e grifos', function () { painelIndice(); }),
-      U.titulo, botIcone('voz', 'Ler em voz alta', iniciarVoz), botIcone('busca', 'Procurar no livro', painelBusca), U.btAa, U.btMarca
+      U.titulo, botIcone('voz', 'Ler em voz alta', iniciarVoz), botIcone('busca', 'Procurar no livro', painelBusca), U.btTexto, U.btAa, U.btMarca
     ]);
     U.palco = h('div', { class: 'lv-palco' });
     U.barra = h('input', { type: 'range', min: '0', max: '1000', value: '0', class: 'lv-range', 'aria-label': 'Posição no livro', oninput: function () { previaBarra(); }, onchange: function () { irFracao(U.barra.value / 1000); } });
@@ -434,7 +438,7 @@
     var cap = meu.caps[i];
     if (cap.no) return Promise.resolve(cap.no);
     if (cap.vindo) return cap.vindo;
-    cap.vindo = meu.zip.txt(cap.caminho).then(function (t) {
+    cap.vindo = (meu.texto ? paginaEmTexto(meu, i + 1).then(function (no) { cap.urls = {}; cap.no = no; }) : meu.zip.txt(cap.caminho).then(function (t) {
       var pedidas = {}, urls = {};
       converter(meu, cap, t, function (c) { pedidas[c] = 1; return ''; });
       return Promise.all(Object.keys(pedidas).map(function (c) {
@@ -442,7 +446,7 @@
       })).then(function () {
         cap.urls = urls; cap.no = converter(meu, cap, t, function (c) { return urls[c] || ''; });
       });
-    }).catch(function () {
+    })).catch(function () {
       cap.urls = {}; cap.no = h('div', {}, [h('p', { text: 'Não consegui abrir este capítulo: o arquivo parece danificado.' })]);
     }).then(function () {
       cap.vindo = null;
@@ -466,6 +470,7 @@
   function corpoDoCap(meu, i) {
     var cap = meu.caps[i];
     if (cap.no) return Promise.resolve(cap.no);
+    if (meu.texto) return paginaEmTexto(meu, i + 1);
     return meu.zip.txt(cap.caminho).then(function (t) { return converter(meu, cap, t, function () { return '#'; }); });
   }
   function pesoDe(no) { return Math.max(1, no.textContent.length + no.querySelectorAll('img').length * 500); }
@@ -512,7 +517,7 @@
       return Promise.resolve().then(function () {
         L = { b: b, cap: 0, pagina: 0, paginas: 1, pag: 1, saltos: [], ficha: 0 };
         U.bib.hidden = true; U.lei.hidden = false; raiz.classList.add('lendo'); raiz.classList.remove('imerso');
-        U.titulo.textContent = b.titulo; U.palco.setAttribute('lang', 'pt-BR'); U.retorno.hidden = true; aplicarTema(); limpar(U.palco);
+        U.btTexto.hidden = b.tipo !== 'pdf'; U.titulo.textContent = b.titulo; U.palco.setAttribute('lang', 'pt-BR'); U.retorno.hidden = true; aplicarTema(); limpar(U.palco);
         empilhar(voltarDoLivro);
         if (!b.bytes) b.bytes = a.blob.size;
         if (b.tipo === 'pdf') return abrirPdf(a.blob);
@@ -570,7 +575,8 @@
   function salvarJa() { clearTimeout(gravaT); if (L) gravar('livros', L.b).catch(function () { aviso('Não consegui guardar a posição (espaço cheio?).'); }); }
 
   function aplicarTema() {
-    raiz.setAttribute('data-tema', pref.tema);
+    var escuro = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+    raiz.setAttribute('data-tema', pref.tema === 'auto' ? (escuro ? 'noite' : 'original') : pref.tema);
     raiz.style.setProperty('--lv-fonte', FONTES[pref.fonte] || FONTES.serifa);
     raiz.style.setProperty('--lv-tam', pref.tam + 'px');
     raiz.style.setProperty('--lv-linha', String(pref.linha));
@@ -581,9 +587,9 @@
   function redesenhar() {
     if (!L) return;
     U.sel.hidden = true;
-    if (L.b.tipo === 'pdf') return desenharPdf();
+    if (ehPdf()) return desenharPdf();
     if (!L.fluxo || !L.fluxo.firstChild) return;   // o primeiro capítulo ainda está chegando
-    var off = L.b.pos && L.b.pos.cap === L.cap ? L.b.pos.off : deslocamentoVisivel();
+    var off = L.b.pos && posCap() === L.cap ? L.b.pos.off || 0 : deslocamentoVisivel();
     montarCapitulo(L.cap, { off: off }).then(function () { if (V) destacarFala(); });
   }
 
@@ -599,8 +605,7 @@
       clearTimeout(L.rolaT); L.rolaT = setTimeout(anotarPosicao, 200);
     });
     L.fluxo.addEventListener('click', cliqueNoTexto);
-    var pos = L.b.pos || { cap: 0, off: 0 };
-    return montarCapitulo(Math.min(pos.cap || 0, L.caps.length - 1), { off: pos.off || 0 });
+    return montarCapitulo(Math.min(posCap(), L.caps.length - 1), { off: (L.b.pos && L.b.pos.off) || 0 });
   }
   function nosDeTexto(el) { var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), l = [], n; while ((n = w.nextNode())) l.push(n); return l; }
   function intervalo(el, ini, fim) {
@@ -654,7 +659,12 @@
     f.appendChild(cap.no.cloneNode(true));
     f.firstChild.className = 'lv-texto';
     L.fim = h('span', { class: 'lv-fim' }); f.appendChild(L.fim);
-    (L.b.grifos || []).forEach(function (g) { if (g.cap === i) envolver(f.firstChild, g.ini, g.fim, { class: 'lv-grifo ' + g.cor + (g.nota ? ' com-nota' : ''), 'data-g': g.id }); });
+    (L.b.grifos || []).forEach(function (g) {
+      var onde_ = null;
+      if (L.texto) onde_ = g.pag === i + 1 ? N.acharTrecho(f.firstChild.textContent, g.texto, g.ini) : null;
+      else if (g.cap === i) onde_ = g;
+      if (onde_) envolver(f.firstChild, onde_.ini, onde_.fim, { class: 'lv-grifo ' + g.cor + (g.nota ? ' com-nota' : ''), 'data-g': g.id });
+    });
     if (onde.achado) envolver(f.firstChild, onde.achado.ini, onde.achado.fim, { class: 'lv-achado' });
     medir();
     var imgs = Array.prototype.slice.call(f.querySelectorAll('img'));
@@ -675,7 +685,7 @@
     }
     posicionar();
     // o próximo capítulo já fica pronto, para a virada não esperar
-    if (meu.zip && i + 1 < meu.caps.length) ocioso(function () { if (L === meu && meu.cap === i) carregarCap(meu, i + 1); });
+    if ((meu.zip || meu.texto) && i + 1 < meu.caps.length) ocioso(function () { if (L === meu && meu.cap === i) carregarCap(meu, i + 1); });
     return prontas.then(posicionar);
   }
   function irRect(r) {
@@ -727,10 +737,10 @@
     return L.paginas > 1 ? L.pagina / (L.paginas - 1) : 0;
   }
   function anotarPosicao(offFixo) {
-    if (!L || L.b.tipo === 'pdf') return;
+    if (!L || ehPdf() || !L.fluxo) return;
     var off = typeof offFixo === 'number' ? offFixo : deslocamentoVisivel();
     var f = fracaoNoCapitulo();
-    L.b.pos = { cap: L.cap, off: off };
+    if (L.texto) { L.pag = L.cap + 1; L.b.pos = { pag: L.pag, off: off }; } else L.b.pos = { cap: L.cap, off: off };
     L.b.prog = N.andamento(L.tamanhos, L.cap, pref.modo === 'rolagem' ? f : L.pagina / L.paginas);
     atualizarRodape(); salvar();
   }
@@ -755,7 +765,12 @@
     if (!L) return;
     var pct = Math.round((L.b.prog || 0) * 100);
     U.barra.value = String(Math.round((L.b.prog || 0) * 1000));
-    if (L.b.tipo === 'pdf') U.rotulo.textContent = 'Página ' + paginasVisiveis().join('–') + ' de ' + L.doc.numPages + ' · ' + pct + '%';
+    if (ehPdf()) U.rotulo.textContent = 'Página ' + paginasVisiveis().join('–') + ' de ' + L.doc.numPages + ' · ' + pct + '%';
+    else if (L.texto) {
+      var falta = L.paginas - 1 - L.pagina;
+      U.rotulo.textContent = 'Página ' + L.pag + ' de ' + L.doc.numPages + ' · ' + pct + '%' + (pref.modo !== 'rolagem' && falta > 0 ? ' · +' + falta + (falta === 1 ? ' tela' : ' telas') : '');
+      U.titulo.textContent = tituloDoCapitulo(L.cap) || L.b.titulo;
+    }
     else {
       var resta = L.paginas - 1 - L.pagina;
       U.rotulo.textContent = pct + '%' + (pref.modo === 'rolagem' ? '' : ' · ' + (resta > 0 ? 'faltam ' + resta + (resta === 1 ? ' página' : ' páginas') + ' no capítulo' : 'fim do capítulo'));
@@ -783,7 +798,7 @@
     if (!L) return;
     U.sel.hidden = true;
     if (V && V.tocando) alternarVoz();
-    if (L.b.tipo === 'pdf') return virarPdf(d);
+    if (ehPdf()) return virarPdf(d);
     if (pref.modo === 'rolagem') {
       var v = L.vista, fim = v.scrollTop + v.clientHeight >= v.scrollHeight - 4;
       if (d > 0 && fim) { if (L.cap < L.caps.length - 1) montarCapitulo(L.cap + 1, { off: 0 }); }
@@ -803,14 +818,14 @@
   // ---------- saltos (notas de rodapé, sumário): botão para voltar ----------
   function guardarSalto() {
     if (!L) return;
-    var de = L.b.tipo === 'pdf' ? { pag: L.pag } : { cap: L.cap, off: L.b.pos ? L.b.pos.off : 0 };
+    var de = L.b.tipo === 'pdf' ? { pag: L.pag, off: L.texto && L.b.pos ? L.b.pos.off : 0 } : { cap: L.cap, off: L.b.pos ? L.b.pos.off : 0 };
     L.saltos.push(de); if (L.saltos.length > 20) L.saltos.shift();
     U.retorno.textContent = '↩ Voltar para ' + (de.pag ? 'a página ' + de.pag : 'onde eu estava'); U.retorno.hidden = false;
   }
   function voltarDeSalto() {
     var de = L && L.saltos.pop(); if (!de) return;
     U.retorno.hidden = true;
-    if (de.pag) irPdf(de.pag); else montarCapitulo(de.cap, { off: de.off });
+    if (de.pag) irPdf(de.pag, { off: de.off || 0 }); else montarCapitulo(de.cap, { off: de.off });
   }
   function irAlvo(caminho, frag) {
     var i = L.caps.map(function (c) { return c.caminho; }).indexOf(caminho);
@@ -838,22 +853,26 @@
       if (pdf) { guardarSalto(); irPdf(n); } else irFracao(n / 100);
     }
     campo.addEventListener('keydown', function (e) { if (e.key === 'Enter') ir(); });
-    abrirPainel(pdf ? 'Ir para a página (1 a ' + max + ')' : 'Ir para (% do livro)', [campo, bot('Ir', ir, 'lv-forte')], 'lado');
+    abrirPainel(pdf ? 'Ir para a página (1 a ' + max + ')' : 'Ir para (% do livro)', [campo, bot('Ir', ir, 'lv-forte'), pdf || L.texto ? null : h('p', { class: 'lv-nada', text: tempoQueFalta() })], 'lado');
     campo.focus(); campo.select();
+  }
+  function tempoQueFalta() {
+    var total = L.tamanhos.reduce(function (a, b) { return a + b; }, 0), m = N.minutos(total * (1 - (L.b.prog || 0)));
+    return m ? 'Faltam cerca de ' + (m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min') + ' para terminar o livro.' : 'Menos de um minuto para o fim.';
   }
   function temSelecao() { var s = window.getSelection(); return !!s && !s.isCollapsed && String(s).trim().length > 0; }
   function ligarToques(el) {
     var x0 = 0, y0 = 0, t0 = 0, ultimoToque = 0;
     el.addEventListener('pointerdown', function (e) { x0 = e.clientX; y0 = e.clientY; t0 = Date.now(); });
     el.addEventListener('pointerup', function (e) {
-      if (e.button > 0 || e.target.closest('a,mark.lv-grifo') || temSelecao() || pincando) return;
-      var dx = e.clientX - x0, dy = e.clientY - y0, pag = L && (L.b.tipo === 'pdf' ? pref.pdfModo : pref.modo) === 'paginas';
-      var ampliado = L && L.b.tipo === 'pdf' && L.zoom > 1;
+      if (e.button > 0 || e.target.closest('a,button,mark.lv-grifo') || temSelecao() || pincando) return;
+      var dx = e.clientX - x0, dy = e.clientY - y0, pag = L && (ehPdf() ? pref.pdfModo : pref.modo) === 'paginas';
+      var ampliado = ehPdf() && L.zoom > 1;
       if (pag && !ampliado && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) return virar(dx < 0 ? 1 : -1);
       if (Math.abs(dx) > 8 || Math.abs(dy) > 8 || Date.now() - t0 > 500) return;
       var r = el.getBoundingClientRect(), rel = (e.clientX - r.left) / r.width;
       if (e.target.tagName === 'IMG') return;   // o clique abre a imagem
-      if (L.b.tipo === 'pdf' && (ampliado || (rel >= 0.22 && rel <= 0.78))) {
+      if (ehPdf() && (ampliado || (rel >= 0.22 && rel <= 0.78))) {
         var duplo = Date.now() - ultimoToque < 300; ultimoToque = duplo ? 0 : Date.now();
         if (duplo) { raiz.classList.toggle('imerso'); ampliar(L.zoom > 1 ? 1 / L.zoom : 2 / L.zoom); return desenharPdf(); }
       }
@@ -862,13 +881,13 @@
     });
     var roda = 0;
     el.addEventListener('wheel', function (e) {
-      if (L && L.b.tipo === 'pdf' && (e.ctrlKey || e.metaKey)) {
+      if (ehPdf() && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         if (Date.now() - roda > 200) { roda = Date.now(); ampliar(e.deltaY < 0 ? 1.15 : 1 / 1.15); desenharPdf(); }
         return;
       }
       if (el.scrollHeight > el.clientHeight + 8) return;
-      if (!L || (L.b.tipo === 'pdf' ? pref.pdfModo === 'rolagem' || L.zoom > 1 : pref.modo === 'rolagem') || e.ctrlKey) return;
+      if (!L || (ehPdf() ? pref.pdfModo === 'rolagem' || L.zoom > 1 : pref.modo === 'rolagem') || e.ctrlKey) return;
       e.preventDefault();
       if (Date.now() - roda < 350) return;
       var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -888,10 +907,13 @@
     else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'f') { e.preventDefault(); painelBusca(); }
     else if (e.ctrlKey || e.metaKey || e.altKey) return;
     else if (k === 'Home' || k === 'End') { e.preventDefault(); irFracao(k === 'End' ? 1 : 0); }
-    else if (L.b.tipo === 'pdf' && k.toLowerCase() === 'r') { e.preventDefault(); girar(); }
-    else if (L.b.tipo === 'pdf' && (k === '+' || k === '=' || k === '-' || k === '0')) { e.preventDefault(); ampliar(k === '0' ? 1 / L.zoom : k === '-' ? 1 / 1.25 : 1.25); desenharPdf(); }
+    else if (ehPdf() && k.toLowerCase() === 'r') { e.preventDefault(); girar(); }
+    else if (ehPdf() && (k === '+' || k === '=' || k === '-' || k === '0')) { e.preventDefault(); ampliar(k === '0' ? 1 / L.zoom : k === '-' ? 1 / 1.25 : 1.25); desenharPdf(); }
   }
   function cliqueNoTexto(e) {
+    var o = e.target.closest('button[data-ocr]');
+    if (o) return reconhecerPagina(+o.getAttribute('data-ocr'), o);
+    if (e.target.closest('button[data-original]')) return alternarTexto();
     var a = e.target.closest('a[data-lv-ir]');
     if (!a && e.target.tagName === 'IMG' && !temSelecao()) return verImagem(e.target);
     if (a) { e.preventDefault(); var p = a.getAttribute('data-lv-ir'), i = p.indexOf('#'), cam = p.slice(0, i), frag = p.slice(i + 1); if (!mostrarNota(a.textContent, cam, frag)) irAlvo(cam, frag); return; }
@@ -908,7 +930,7 @@
     var r = s.getRangeAt(0), texto = String(s).replace(/\s+/g, ' ').trim();
     if (!texto || !U.palco.contains(r.commonAncestorContainer)) return null;
     var rect = r.getBoundingClientRect();
-    if (L.b.tipo === 'pdf') {
+    if (ehPdf()) {
       var base = (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement).closest('.lv-miolo');
       if (!base) return null;
       var bx = base.getBoundingClientRect();
@@ -916,12 +938,13 @@
         .filter(function (c) { var deitado = L.giro % 180; return c[deitado ? 3 : 2] > 0.002 && c[deitado ? 3 : 2] < 0.98 && c[deitado ? 2 : 3] < 0.1 && c[1] >= 0 && c[1] < 1; })
         .map(function (c) { return N.girarRet(c, -L.giro); });
       if (!rects.length) return null;
-      return { dados: { pag: +base.getAttribute('data-p'), rects: rects, texto: texto }, rect: rect };
+      return { dados: { pag: +base.closest('.lv-folha').getAttribute('data-p'), rects: rects, texto: texto }, rect: rect };
     }
     var el = L.fluxo.firstChild;
     if (!el || !el.contains(r.commonAncestorContainer)) return null;
     var pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
     var ini = pre.toString().length, fim = ini + r.toString().length;
+    if (L.texto) return { dados: { pag: L.cap + 1, rects: [], ini: ini, texto: texto }, rect: rect };
     return { dados: { cap: L.cap, ini: ini, fim: fim, texto: texto, cap_titulo: tituloDoCapitulo(L.cap) }, rect: rect };
   }
   function menuDaSelecao() {
@@ -950,7 +973,7 @@
     }));
     U.sel.appendChild(bot('Procurar', function () { painelBusca(alvo.texto.slice(0, 60)); }));
     U.sel.appendChild(bot('Perguntar ao Paulus', function () { perguntar(alvo.texto); }));
-    if (alvo.cap !== undefined && window.speechSynthesis) U.sel.appendChild(bot('Ouvir daqui', function () { U.sel.hidden = true; window.getSelection().removeAllRanges(); iniciarVoz(alvo.ini); }));
+    if (!ehPdf() && alvo.ini !== undefined && window.speechSynthesis) U.sel.appendChild(bot('Ouvir daqui', function () { U.sel.hidden = true; window.getSelection().removeAllRanges(); iniciarVoz(alvo.ini); }));
     if (g) U.sel.appendChild(bot('Remover', function () { L.b.grifos = L.b.grifos.filter(function (x) { return x !== g; }); U.sel.hidden = true; salvarJa(); repintarGrifos(); }, 'lv-perigo'));
     U.sel.hidden = false;
     var lw = raiz.clientWidth, sw = U.sel.offsetWidth, sh = U.sel.offsetHeight;
@@ -972,7 +995,7 @@
     return g;
   }
   function repintarGrifos() {
-    if (L.b.tipo === 'pdf') return Array.prototype.forEach.call(U.palco.querySelectorAll('.lv-folha[data-pronta]'), pintarGrifosPdf);
+    if (ehPdf()) return Array.prototype.forEach.call(U.palco.querySelectorAll('.lv-folha[data-pronta]'), function (el) { pintarGrifosPdf(el); marcarGrifosNaCamada(el); });
     var off = L.b.pos ? L.b.pos.off : 0, y = L.vista.scrollTop;
     montarCapitulo(L.cap, { off: off });
     if (pref.modo === 'rolagem') L.vista.scrollTop = y;
@@ -1009,7 +1032,7 @@
     var corpo = h('div', { class: 'lv-lista' });
     abrirPainel(L.b.titulo, [abas, corpo], 'lado');
     function nada(t) { corpo.appendChild(h('p', { class: 'lv-nada', text: t })); }
-    function irMarca(m) { guardarSalto(); fecharPainel(); if (m.pag) irPdf(m.pag); else montarCapitulo(m.cap, { off: m.off !== undefined ? m.off : m.ini }); }
+    function irMarca(m) { guardarSalto(); fecharPainel(); if (m.pag) irPdf(m.pag, m.ini !== undefined && L.texto ? { off: m.ini } : null); else montarCapitulo(m.cap, { off: m.off !== undefined ? m.off : m.ini }); }
     if (aba === 'sumario') {
       if (!(L.sumario || []).length) return nada('Este arquivo não tem sumário. Use as miniaturas ou a busca.');
       L.sumario.forEach(function (s) {
@@ -1061,8 +1084,8 @@
           res.appendChild(h('button', { type: 'button', class: 'lv-item', onclick: function () { guardarSalto(); fecharPainel(); irAchado(achados, i); } }, [h('span', {}, [a.antes, h('mark', { text: a.achado }), a.depois]), h('small', { text: rotulo })]));
         });
       }
-      function fim() { if (!total) res.appendChild(h('p', { class: 'lv-nada', text: L.b.tipo === 'pdf' ? 'Nada encontrado. PDF escaneado não tem texto: passe o OCR na Central de PDF.' : 'Nada encontrado.' })); }
-      var pdf = L.b.tipo === 'pdf', ultima = pdf ? L.doc.numPages : L.caps.length;
+      function fim() { if (!total) res.appendChild(h('p', { class: 'lv-nada', text: L.b.tipo === 'pdf' && !L.texto ? 'Nada encontrado. PDF escaneado não tem texto: passe o OCR na Central de PDF.' : 'Nada encontrado.' })); }
+      var pdf = ehPdf(), ultima = pdf ? L.doc.numPages : L.caps.length;
       var p = 1;
       var andando = h('p', { class: 'lv-nada', text: 'Procurando…' }); res.appendChild(andando);
       (function proxima() {
@@ -1072,8 +1095,8 @@
         (pdf ? textoDaPagina(n) : textoDoCapitulo(n - 1)).then(function (txt) {
           if (minha !== vez || L !== meu) return;
           if (pdf) mostrarAchados(N.buscar(txt, t, 20), 'Página ' + n, function () { L.realce = t; L.realcePag = n; L.mostrarAchado = true; L.refazer = true; irPdf(n); });
-          else mostrarAchados(N.buscar(txt, t, 200), tituloDoCapitulo(n - 1) || 'Parte ' + n, function (a) { montarCapitulo(n - 1, { achado: a }); });
-          andando.textContent = 'Procurando… ' + (pdf ? 'página ' : 'parte ') + n + ' de ' + ultima;
+          else mostrarAchados(N.buscar(txt, t, 200), tituloDoCapitulo(n - 1) || (L.texto ? 'Página ' : 'Parte ') + n, function (a) { montarCapitulo(n - 1, { achado: a }); });
+          andando.textContent = 'Procurando… ' + (pdf || L.texto ? 'página ' : 'parte ') + n + ' de ' + ultima;
           if (n % 8) proxima(); else setTimeout(proxima, 0);
         }, function () { setTimeout(proxima, 0); });
       })();
@@ -1087,7 +1110,7 @@
   function painelAjustes() {
     if (!L) return;
     if (!U.painel.hidden && U.painel.classList.contains('ajustes')) return fecharPainel();
-    var pdf = L.b.tipo === 'pdf';
+    var pdf = ehPdf();
     function grupo(rotulo, opcoes, atual, fn) {
       return h('div', { class: 'lv-grupo' }, [h('span', { class: 'lv-grot', text: rotulo }), h('div', { class: 'lv-linha' }, opcoes.map(function (o) {
         return h('button', { type: 'button', class: 'lv-chip', 'aria-pressed': String(atual === o[0]), text: o[1], onclick: function () { fn(o[0]); guardarPref(); aplicarTema(); aplicar(); } });
@@ -1098,12 +1121,15 @@
       var m = mudouModo; mudouModo = false;
       U.painel.hidden = true; painelAjustes();
       if (pdf) return desenharPdf();
-      if (m) { var pos = L.b.pos; montarEpubNaTela(); if (pos) montarCapitulo(pos.cap, { off: pos.off }); } else redesenhar();
+      if (m) montarEpubNaTela(); else redesenhar();
     }
     var temas = h('div', { class: 'lv-temas' }, Object.keys(TEMAS).map(function (t) {
       return h('button', { type: 'button', class: 'lv-tema t-' + t, 'aria-pressed': String(pref.tema === t), onclick: function () { pref.tema = t; guardarPref(); aplicarTema(); aplicar(); } }, [h('strong', { text: 'Aa' }), h('span', { text: TEMAS[t] })]);
     }));
     var filhos = [temas];
+    if (L.b.tipo === 'pdf') filhos.push(h('div', { class: 'lv-grupo' }, [h('span', { class: 'lv-grot', text: 'PDF' }), h('div', { class: 'lv-linha' }, [[false, 'Página original'], [true, 'Texto ajustável']].map(function (o) {
+      return h('button', { type: 'button', class: 'lv-chip', 'aria-pressed': String(!!L.texto === o[0]), text: o[1], onclick: function () { if (!!L.texto !== o[0]) alternarTexto(); painelAjustes(); } });
+    }))]));
     if (pdf) {
       filhos.push(grupo('Exibição', [['paginas', 'Página a página'], ['rolagem', 'Rolagem']], pref.pdfModo, function (v) { pref.pdfModo = v; }));
       if (pref.pdfModo === 'paginas') filhos.push(grupo('Encaixe', [['pagina', 'Página inteira'], ['largura', 'Largura da tela']], pref.pdfAjuste, function (v) { pref.pdfAjuste = v; }));
@@ -1118,6 +1144,15 @@
       filhos.push(grupo('Margens', [[0, 'Estreitas'], [1, 'Médias'], [2, 'Largas']], pref.margem, function (v) { pref.margem = v; }));
       filhos.push(grupo('Alinhamento', [[true, 'Justificado'], [false, 'À esquerda']], pref.justificar, function (v) { pref.justificar = v; }));
       filhos.push(grupo('Exibição', [['paginas', 'Página a página'], ['rolagem', 'Rolagem']], pref.modo, function (v) { mudouModo = pref.modo !== v; pref.modo = v; }));
+    }
+    if (window.speechSynthesis) {
+      var vozes = window.speechSynthesis.getVoices().filter(function (v) { return v.lang.toLowerCase().indexOf((L.idioma || 'pt').slice(0, 2).toLowerCase()) === 0; });
+      if (vozes.length > 1) {
+        var sv = h('select', { class: 'lv-campo', 'aria-label': 'Voz da leitura', onchange: function () { pref.voz = sv.value; guardarPref(); if (V && V.tocando) falar(); } }, [h('option', { value: '', text: 'Automática (do aparelho)' })].concat(vozes.map(function (v) { return h('option', { value: v.name, text: v.name + (v.localService ? '' : ' (pela internet)') }); })));
+        sv.value = pref.voz || '';
+        filhos.push(h('div', { class: 'lv-grupo' }, [h('span', { class: 'lv-grot', text: 'Voz' }), sv]));
+      }
+      filhos.push(grupo('Parar a voz depois de', [[0, 'Sem limite'], [10, '10 min'], [20, '20 min'], [30, '30 min'], [60, '1 h']], pref.dormir, function (v) { pref.dormir = v; armarSono(); }));
     }
     filhos.push(grupo('Brilho da página', [[1, 'Normal'], [0.8, 'Suave'], [0.6, 'Baixo'], [0.45, 'Mínimo']], pref.brilho, function (v) { pref.brilho = v; }));
     filhos.push(grupo('Tela acesa ao ler', [[true, 'Ligada'], [false, 'Desligada']], pref.acesa, function (v) { pref.acesa = v; telaDeLeitura(); }));
@@ -1139,8 +1174,9 @@
       L.doc = doc; L.zoom = L.b.zoom || 1; L.giro = L.b.giro || 0; L.tam = {}; L.textos = {}; L.sumario = [];
       L.frac = (L.b.pos && L.b.pos.f) || 0;
       L.pag = Math.min(doc.numPages, Math.max(1, (L.b.pos && L.b.pos.pag) || 1));
-      sumarioPdf(L);
-      return desenharPdf();
+      sumarioPdf(L); pintarBotaoTexto();
+      ocioso(function () { recuperarGrifos(doc); });
+      return L.b.texto ? montarTextoDoPdf() : desenharPdf();
     });
   }
   function vpDe(pg, escala) { return pg.getViewport({ scale: escala, rotation: (pg.rotate + L.giro) % 360 }); }
@@ -1175,7 +1211,10 @@
         }, Promise.resolve());
       }
       return andar(o, 0);
-    }).then(function () { meu.sumario = saida; }, function () { /* sem sumário */ });
+    }).then(function () {
+      meu.sumario = saida.map(function (s) { s.caminho = 'p' + s.pag; s.frag = ''; return s; });
+      if (L === meu && meu.texto) atualizarRodape();
+    }, function () { /* sem sumário */ });
   }
   function textoDaPagina(n) {
     if (L.textos[n] !== undefined) return Promise.resolve(L.textos[n]);
@@ -1183,13 +1222,16 @@
     return meu.doc.getPage(n).then(function (p) {
       return p.getTextContent().then(function (c) {
         if (L === meu && paginasVisiveis().indexOf(n) < 0) p.cleanup();   // página fora da tela não fica na memória
-        return (meu.textos[n] = c.items.map(function (i) { return (i.str || '') + (i.hasEOL ? '\n' : ''); }).join(''));
+        var t = c.items.map(function (i) { return (i.str || '') + (i.hasEOL ? '\n' : ''); }).join('');
+        // página escaneada já reconhecida: busca e voz usam o texto do OCR
+        return (meu.textos[n] = t.trim() ? t : (meu.b.ocr && meu.b.ocr[n]) || t);
       });
     });
   }
   function duasPaginas() { var p = U.palco; return pref.pdfModo === 'paginas' && p.clientWidth >= 900 && p.clientWidth > p.clientHeight && tamDe(1).h >= tamDe(1).w && L.doc.numPages > 1; }
   function paginasVisiveis() {
     if (!L.doc) return [1];
+    if (L.texto) return [L.pag];
     // capa sozinha; depois 2–3, 4–5…
     if (!duasPaginas() || L.pag === 1) return [L.pag];
     var a = L.pag % 2 ? L.pag - 1 : L.pag;
@@ -1229,6 +1271,7 @@
         var tl = new meu.pj.TextLayer({ textContentSource: conteudo, container: camada, viewport: vp });
         return tl.render().then(function () {
           if (L !== meu) return;
+          marcarGrifosNaCamada(el);
           if (meu.realce && meu.realcePag === n) {
             var m = marcarNaCamada(camada, meu.realce, 'lv-achado');
             if (m && meu.mostrarAchado) { meu.mostrarAchado = false; m.scrollIntoView({ block: 'center', inline: 'nearest' }); }
@@ -1239,18 +1282,19 @@
     }).catch(function (e) { if (e && e.name !== 'RenderingCancelledException') el.removeAttribute('data-pronta'); });
   }
   // destaca um trecho na camada de texto, mesmo que ele atravesse linhas e pedaços
-  function marcarNaCamada(camada, termo, classe) {
+  function marcarNaCamada(camada, termo, classe, grifo, soUm) {
     var w = document.createTreeWalker(camada, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT), nos = [], t = '', n;
     while ((n = w.nextNode())) {
       if (n.nodeType === 3) { nos.push({ no: n, ini: t.length }); t += n.nodeValue; } else if (n.tagName === 'BR') t += '\n';
     }
-    var achados = N.ocorrencias(t, termo, 50), primeiro = null;
+    var um = soUm && N.acharTrecho(t, termo);
+    var achados = soUm ? (um ? [um] : []) : N.ocorrencias(t, termo, 50), primeiro = null;
     nos.reverse().forEach(function (x) {
       var tam = x.no.length;
       achados.slice().reverse().forEach(function (o) {
         var a = Math.max(0, o.ini - x.ini), b = Math.min(tam, o.fim - x.ini);
         if (a >= b) return;
-        var r = document.createRange(), m = h('mark', { class: classe });
+        var r = document.createRange(), m = h('mark', { class: classe, 'data-g': grifo });
         r.setStart(x.no, a); r.setEnd(x.no, b); r.surroundContents(m); primeiro = m;
       });
     });
@@ -1283,7 +1327,7 @@
     var n = +el.getAttribute('data-p');
     (L.b.grifos || []).forEach(function (g) {
       if (g.pag !== n) return;
-      g.rects.forEach(function (bruto) {
+      (g.rects || []).forEach(function (bruto) {
         var r = N.girarRet(bruto, L.giro);
         m.appendChild(h('i', { class: 'lv-grifo ' + g.cor, 'data-g': g.id, style: 'left:' + r[0] * 100 + '%;top:' + r[1] * 100 + '%;width:' + r[2] * 100 + '%;height:' + r[3] * 100 + '%' }));
       });
@@ -1292,7 +1336,7 @@
   // toque em cima de um grifo do PDF (a camada de texto fica por cima, então procura pelo ponto)
   function cliqueNoPdf(e) {
     if (temSelecao()) return;
-    var achado = Array.prototype.filter.call(U.palco.querySelectorAll('i.lv-grifo'), function (i) { var r = i.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })[0];
+    var achado = Array.prototype.filter.call(U.palco.querySelectorAll('i.lv-grifo,mark.lv-grifo'), function (i) { var r = i.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })[0];
     if (achado) { raiz.classList.remove('imerso'); menuDoGrifo(achado.getAttribute('data-g'), achado.getBoundingClientRect()); }
   }
   function desenharPdf() {
@@ -1367,7 +1411,8 @@
     L.b.prog = L.doc.numPages > 1 ? (ult - 1) / (L.doc.numPages - 1) : 1;
     atualizarRodape(); salvar();
   }
-  function irPdf(n) {
+  function irPdf(n, onde) {
+    if (L.texto) { L.pag = Math.min(L.doc.numPages, Math.max(1, n)); return montarCapitulo(L.pag - 1, onde || { off: 0 }); }
     L.pag = Math.min(L.doc.numPages, Math.max(1, n)); L.frac = 0;
     if (pref.pdfModo === 'rolagem' && !L.refazer) {
       var el = U.palco.querySelector('.lv-folha[data-p="' + L.pag + '"]');
@@ -1425,6 +1470,117 @@
       abrirPainel('Nota ' + chamada.trim(), [h('p', { class: 'lv-rodape-nota', text: t }), bot('Ir até a nota', function () { irAlvo(caminho, frag); })]);
     }, function () { if (L === meu) irAlvo(caminho, frag); });
     return true;
+  }
+
+  // ---------- PDF como texto ajustável: cada página vira um capítulo, com letra, tema, grifo e voz do EPUB ----------
+  function paginaEmTexto(meu, n) {
+    return meu.doc.getPage(n).then(function (pg) {
+      return pg.getTextContent().then(function (c) {
+        var ps = N.paragrafosDoPdf(c.items);
+        if (!ps.length && meu.b.ocr && meu.b.ocr[n]) ps = N.paragrafosDoOcr(meu.b.ocr[n]);
+        var no = document.createElement('div');
+        ps.forEach(function (p) { no.appendChild(h(p.titulo ? 'h3' : 'p', { text: p.t })); no.appendChild(document.createTextNode('\n')); });
+        if (!ps.length) {
+          var vazia = h('div', { class: 'lv-semtexto' }, [h('p', { text: 'Página ' + n + ' sem texto (imagem ou folha escaneada).' }), h('button', { type: 'button', class: 'lv-bt lv-forte', 'data-ocr': n }, ['Reconhecer o texto (OCR)']), h('button', { type: 'button', class: 'lv-bt', 'data-original': '1' }, ['Ver a página original'])]);
+          no.appendChild(vazia);
+        }
+        return no;
+      });
+    });
+  }
+  function montarTextoDoPdf() {
+    var total = L.doc.numPages;
+    L.texto = true; L.zip = null; L.usados = []; L.textosCap = {};
+    L.caps = []; for (var n = 1; n <= total; n++) L.caps.push({ caminho: 'p' + n, no: null });
+    L.tamanhos = L.caps.map(function () { return 1800; });
+    pintarBotaoTexto();
+    return montarEpubNaTela();
+  }
+  function pintarBotaoTexto() {
+    var t = !!(L && L.texto), rot = t ? 'Ver as páginas originais' : 'Texto ajustável (letra maior)';
+    U.btTexto.title = rot; U.btTexto.setAttribute('aria-label', rot); U.btTexto.setAttribute('aria-pressed', String(t));
+  }
+  function desmontarPdf() {
+    if (L.obs) { L.obs.disconnect(); L.obs = null; }
+    Array.prototype.forEach.call(U.palco.querySelectorAll('.lv-folha'), soltarPagina);
+    (L.caps || []).forEach(soltarCap);
+    L.desenho = (L.desenho || 0) + 1; L.ficha++;
+    L.vista = L.fluxo = null; limpar(U.palco);
+  }
+  function alternarTexto() {
+    if (!L || L.b.tipo !== 'pdf' || !L.doc) return;
+    pararVoz(); fecharAchados(); fecharPainel(); U.sel.hidden = true; U.retorno.hidden = true; L.saltos = [];
+    var pag = L.pag;
+    desmontarPdf();
+    L.b.pos = { pag: pag }; L.pag = pag; L.frac = 0;
+    if (L.texto) { L.texto = false; L.b.texto = false; L.caps = null; L.textosCap = {}; U.titulo.textContent = L.b.titulo; pintarBotaoTexto(); desenharPdf(); }
+    else { L.b.texto = true; montarTextoDoPdf(); }
+    salvar();
+  }
+
+  // ---------- OCR de página escaneada, no próprio aparelho (mesma pasta tesseract/ da Central de PDF) ----------
+  var ocrP = null;
+  function leitorOcr() {
+    if (ocrP) return ocrP;
+    var base = new URL('tesseract/', document.baseURI).href;
+    ocrP = carregarScript(base + 'tesseract.min.js', 'Tesseract').then(function (T) {
+      return T.createWorker('por', 1, { workerPath: base + 'worker.min.js', corePath: base + 'core', langPath: base + 'lang', workerBlobURL: false, gzip: true });
+    });
+    ocrP.catch(function () { ocrP = null; });
+    return ocrP;
+  }
+  function reconhecerPagina(n, botao) {
+    var meu = L;
+    botao.disabled = true; botao.textContent = 'Reconhecendo… pode levar um minuto';
+    meu.doc.getPage(n).then(function (pg) {
+      var base = vpDe(pg, 1), vp = vpDe(pg, Math.min(2.5, Math.sqrt((modesto() ? 3e6 : 6e6) / (base.width * base.height))));
+      var c = h('canvas', { width: Math.floor(vp.width), height: Math.floor(vp.height) }), x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      return pg.render({ canvasContext: x, canvas: c, viewport: vp }).promise.then(leitorOcr).then(function (w) { return w.recognize(c); })
+        .then(function (r) { c.width = c.height = 0; return String((r.data && r.data.text) || '').trim().slice(0, 20000); });
+    }).then(function (t) {
+      if (L !== meu) return;
+      if (!t) { botao.textContent = 'Nenhum texto encontrado nesta página'; return; }
+      (meu.b.ocr = meu.b.ocr || {})[n] = t;
+      delete meu.textos[n]; delete meu.textosCap[n - 1];
+      if (meu.texto) { soltarCap(meu.caps[n - 1]); if (meu.cap === n - 1) montarCapitulo(n - 1, { off: 0 }); }
+      salvarJa();
+    }).catch(function () {
+      if (L !== meu) return;
+      botao.disabled = false; botao.textContent = 'Tentar o OCR de novo';
+      aviso('Não consegui usar o OCR. Abra uma vez com internet para baixar o leitor de imagem.', 7000);
+    });
+  }
+
+  // Até a 0.135.0 o grifo feito na página do PDF era guardado sem o número da página: acha a página pelo texto.
+  function recuperarGrifos(doc) {
+    var meu = L; if (!meu || meu.doc !== doc) return;
+    var soltos = (meu.b.grifos || []).filter(function (g) { return g.pag === 0 && g.texto; }), n = 1;
+    if (!soltos.length) return;
+    (function proxima() {
+      if (L !== meu || n > doc.numPages || !soltos.length) return;
+      var p = n++;
+      textoDaPagina(p).then(function (t) {
+        if (L !== meu) return;
+        var antes = soltos.length;
+        soltos = soltos.filter(function (g) { if (!N.acharTrecho(t, g.texto)) return true; g.pag = p; return false; });
+        if (soltos.length < antes) { salvar(); if (paginasVisiveis().indexOf(p) >= 0) repintarGrifos(); }
+        ocioso(proxima);
+      }, function () { ocioso(proxima); });
+    })();
+  }
+
+  // grifo guardado pelo texto (feito no texto ajustável): aparece na página original por cima da camada de texto
+  function marcarGrifosNaCamada(el) {
+    var camada = el.querySelector('.textLayer'); if (!camada || !L) return;
+    desfazerMarcas(camada, 'mark.lv-grifo');
+    var n = +el.getAttribute('data-p');
+    (L.b.grifos || []).forEach(function (g) {
+      if (g.pag === n && !(g.rects && g.rects.length)) marcarNaCamada(camada, g.texto, 'lv-grifo ' + g.cor, g.id, true);
+    });
+  }
+  function desfazerMarcas(onde, seletor) {
+    Array.prototype.forEach.call(onde.querySelectorAll(seletor), function (m) { var p = m.parentNode; while (m.firstChild) p.insertBefore(m.firstChild, m); p.removeChild(m); p.normalize(); });
   }
 
   // ---------- links dentro do PDF ----------
@@ -1500,6 +1656,8 @@
   function escolherVoz(lingua) {
     var vs = window.speechSynthesis.getVoices(), pre = (lingua || 'pt').slice(0, 2).toLowerCase();
     var doIdioma = vs.filter(function (v) { return v.lang.toLowerCase().indexOf(pre) === 0; });
+    var escolhida = doIdioma.filter(function (v) { return v.name === pref.voz; })[0];
+    if (escolhida) return escolhida;
     // voz do próprio aparelho primeiro: as "online" mandam o texto para fora
     return doIdioma.filter(function (v) { return v.localService && /br/i.test(v.lang); })[0] || doIdioma.filter(function (v) { return v.localService; })[0] || doIdioma[0] || null;
   }
@@ -1508,8 +1666,13 @@
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return aviso('Este navegador não tem leitura em voz alta.');
     pararVoz();
     V = { i: 0, frases: [], tocando: true, vez: 0 };
-    U.vozVel.value = String(pref.vel || 1); U.vozBarra.hidden = false; U.retorno.hidden = true;
+    U.vozVel.value = String(pref.vel || 1); U.vozBarra.hidden = false; U.retorno.hidden = true; armarSono();
     prepararVoz(typeof desde === 'number' ? desde : null);
+  }
+  var sonoT = 0;
+  function armarSono() {
+    clearTimeout(sonoT);
+    if (V && pref.dormir) sonoT = setTimeout(function () { if (V && V.tocando) alternarVoz(); aviso('Leitura pausada pelo temporizador.', 6000); }, pref.dormir * 60000);
   }
   function prepararVoz(desde, doFim) {
     var meu = L, v = V;
@@ -1518,7 +1681,7 @@
       v.frases = frases; v.i = doFim ? Math.max(0, frases.length - 1) : inicio;
       if (v.tocando) falar(); else destacarFala();
     }
-    if (L.b.tipo === 'pdf') {
+    if (ehPdf()) {
       v.pag = v.pag || L.pag;
       textoDaPagina(v.pag).then(function (t) {
         var f = N.frases(N.textoCorrido(t));
@@ -1530,6 +1693,12 @@
     }
     var f = N.frases(L.fluxo.firstChild.textContent), off = desde === null || desde === undefined ? (L.b.pos ? L.b.pos.off : 0) : desde, i = 0;
     while (i < f.length - 1 && f[i].fim <= off) i++;
+    // parte sem nada para ler (capa, página só com imagem): segue adiante
+    if ((!f.length || L.fluxo.firstChild.querySelector('.lv-semtexto')) && L.cap < L.caps.length - 1 && (v.vazias = (v.vazias || 0) + 1) < 5) {
+      return void montarCapitulo(L.cap + 1, { off: 0 }).then(function () { if (V === v) prepararVoz(0); });
+    }
+    if (!f.length || L.fluxo.firstChild.querySelector('.lv-semtexto')) { pararVoz(); return aviso('Não há texto para ler aqui. Em página escaneada, use o OCR.'); }
+    v.vazias = 0;
     comecar(f, i);
   }
   function limparFala() {
@@ -1539,7 +1708,7 @@
     limparFala();
     if (!V || !L) return;
     var f = V.frases[V.i]; if (!f) return;
-    if (L.b.tipo === 'pdf') {
+    if (ehPdf()) {
       var camada = U.palco.querySelector('.lv-folha[data-p="' + V.pag + '"] .textLayer'), m = camada && marcarNaCamada(camada, f.texto, 'lv-fala');
       if (m) m.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       return;
@@ -1576,7 +1745,7 @@
     var i = V.i + d;
     if (i >= 0 && i < V.frases.length) { V.i = i; if (V.tocando) falar(); else destacarFala(); return; }
     V.vez++; window.speechSynthesis.cancel();
-    if (L.b.tipo === 'pdf') {
+    if (ehPdf()) {
       var p = V.pag + d;
       if (p < 1 || p > L.doc.numPages) return fimDaVoz(d);
       V.pag = p; V.frases = []; return prepararVoz(null, d < 0);
@@ -1594,7 +1763,7 @@
   }
   function pararVoz() {
     if (!V) return;
-    V = null; window.speechSynthesis.cancel(); manterAcesa(false);
+    V = null; clearTimeout(sonoT); window.speechSynthesis.cancel(); manterAcesa(false);
     U.vozBarra.hidden = true; if (L) limparFala();
     pintarBotaoVoz();
   }

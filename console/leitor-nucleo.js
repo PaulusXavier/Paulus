@@ -197,6 +197,67 @@
     return String(t || '').replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean);
   }
 
+  // ---------- texto ajustável do PDF: os pedaços que o pdf.js entrega viram linhas e as linhas, parágrafos ----------
+  // A ordem do próprio PDF é mantida (é o que preserva as colunas). Devolve [{ t, titulo }].
+  function paragrafosDoPdf(itens) {
+    var linhas = [], l = null;
+    (itens || []).forEach(function (i) {
+      var s = i.str || '', m = i.transform;
+      if (m && s.trim()) {
+        var x = m[4], y = m[5], alt = Math.abs(i.height || m[3]) || 10;
+        // mesma linha: quase a mesma altura (sobrescrito conta) e sem voltar para antes do começo
+        if (l && Math.abs(y - l.y) <= Math.max(l.alt, alt) * 0.6 && x >= l.x - 1) {
+          if (x - l.fim > Math.min(l.alt, alt) * 0.2 && !/\s$/.test(l.t) && !/^\s/.test(s)) l.t += ' ';
+          l.t += s;
+          if (alt > l.alt && s.trim().length > 2) { l.alt = alt; l.y = y; }
+        } else { l = { t: s, x: x, y: y, alt: alt, fim: x }; linhas.push(l); }
+        l.fim = Math.max(l.fim, x + (i.width || 0));
+      } else if (l && s && !/\s$/.test(l.t)) l.t += ' ';
+      if (i.hasEOL && l && !m) l = null;
+    });
+    linhas.forEach(function (x) { x.t = x.t.replace(/\s+/g, ' ').trim(); });
+    // número de página sozinho no alto ou no pé
+    var numeroSo = /^(\d{1,4}|[ivxl]{1,6})$/i;
+    if (linhas.length > 1 && numeroSo.test(linhas[linhas.length - 1].t)) linhas.pop();
+    if (linhas.length > 1 && numeroSo.test(linhas[0].t)) linhas.shift();
+    if (!linhas.length) return [];
+    function mediana(v) { v = v.slice().sort(function (a, b) { return a - b; }); return v.length ? v[Math.floor(v.length / 2)] : 0; }
+    var corpo = mediana(linhas.map(function (x) { return x.alt; }));
+    var passos = []; for (var k = 1; k < linhas.length; k++) { var d = linhas[k - 1].y - linhas[k].y; if (d > 0 && d < corpo * 3) passos.push(d); }
+    var passo = mediana(passos) || corpo * 1.2;
+    var largura = mediana(linhas.map(function (x) { return x.fim - x.x; }));
+    var saida = [], p = null, ant = null;
+    linhas.forEach(function (x) {
+      var titulo = x.alt > corpo * 1.18, novo = !p;
+      if (!novo) {
+        var dy = ant.y - x.y, fechou = /[.!?…:]["'”»)\]]*$/.test(ant.t);
+        novo = titulo !== p.titulo || Math.abs(x.alt - ant.alt) > corpo * 0.18 || dy > passo * 1.45 ||
+          (dy < 0 && fechou) || /^([•▪‣●–—]|\d{1,2}[.)]\s|[a-z]\)\s)/.test(x.t) ||
+          (fechou && (x.x - ant.x > corpo * 0.9 || ant.fim - ant.x < largura * 0.8));
+      }
+      if (novo) { p = { t: x.t, titulo: titulo }; saida.push(p); }
+      else if (/\p{L}[-\u00ad]$/u.test(p.t) && /^\p{Ll}/u.test(x.t)) {
+        // "torna-/se" mantém o hífen; "cuida-/dosa" volta a ser uma palavra só
+        p.t = (/^(se|lhes?|los?|las?|me|nos)(?![\p{L}])/u.test(x.t) && /-$/.test(p.t) ? p.t : p.t.slice(0, -1)) + x.t;
+      } else p.t += ' ' + x.t;
+      ant = x;
+    });
+    return saida;
+  }
+  // texto reconhecido por OCR: linha em branco separa parágrafos
+  function paragrafosDoOcr(t) {
+    return paragrafos(t).map(function (p) { return { t: textoCorrido(p).replace(/\s+/g, ' ').trim(), titulo: false }; });
+  }
+  // onde um grifo (guardado pelo texto) está dentro de um texto; com repetição, vale o mais perto de onde foi feito
+  function acharTrecho(textoTodo, trecho, perto) {
+    var t = String(trecho || '').replace(/(\p{L})- (?=\p{Ll})/gu, '$1');
+    var o = ocorrencias(textoTodo, t, 50);
+    if (!o.length && t !== trecho) o = ocorrencias(textoTodo, trecho, 50);
+    if (!o.length) return null;
+    var alvo = perto || 0;
+    return o.reduce(function (a, b) { return Math.abs(b.ini - alvo) < Math.abs(a.ini - alvo) ? b : a; });
+  }
+
   // ---------- busca ----------
   function semAcento(s) {   // mantém o comprimento: cada caractere vira um caractere, para as posições baterem
     return Array.prototype.map.call(String(s).split(''), function (c) { return (c.normalize('NFD').charAt(0) || c).toLowerCase().charAt(0); }).join('');
@@ -309,7 +370,7 @@
   function lista(v) { return Array.isArray(v) ? v.filter(function (x) { return x && typeof x === 'object'; }) : []; }
   function livroSeguro(o) {
     if (!o || typeof o !== 'object' || !/^[a-z0-9]{6,64}$/i.test(o.id || '') || ['epub', 'pdf', 'txt'].indexOf(o.tipo) < 0) return null;
-    var pos = o.pos && typeof o.pos === 'object' ? (o.pos.pag ? Object.assign({ pag: Math.floor(numero(o.pos.pag, 1)) || 1 }, +o.pos.f ? { f: Math.max(-1, Math.min(1, +o.pos.f)) } : {}) : { cap: Math.floor(numero(o.pos.cap)), off: Math.floor(numero(o.pos.off)) }) : null;
+    var pos = o.pos && typeof o.pos === 'object' ? (o.pos.pag ? Object.assign({ pag: Math.floor(numero(o.pos.pag, 1)) || 1 }, +o.pos.f ? { f: Math.max(-1, Math.min(1, +o.pos.f)) } : {}, numero(o.pos.off) ? { off: Math.floor(o.pos.off) } : {}) : { cap: Math.floor(numero(o.pos.cap)), off: Math.floor(numero(o.pos.off)) }) : null;
     var saida = {
       id: o.id, tipo: o.tipo, arquivo: cadeia(o.arquivo, 200) || 'livro.' + o.tipo, titulo: cadeia(o.titulo, 300) || 'Sem título', autor: cadeia(o.autor, 300),
       capa: /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(o.capa || '') ? o.capa : '', adicionado: numero(o.adicionado), aberto: numero(o.aberto), prog: Math.min(1, numero(o.prog)),
@@ -319,12 +380,16 @@
       }),
       grifos: lista(o.grifos).filter(function (g) { return /^g[a-z0-9]{4,40}$/i.test(g.id || '') && CORES.indexOf(g.cor) >= 0; }).map(function (g) {
         var r = { id: g.id, cor: g.cor, nota: cadeia(g.nota, 20000), texto: cadeia(g.texto, 20000), quando: numero(g.quando) };
-        if (g.pag) { r.pag = Math.floor(numero(g.pag, 1)); r.rects = (Array.isArray(g.rects) ? g.rects : []).filter(function (c) { return Array.isArray(c) && c.length === 4 && c.every(function (v) { return typeof v === 'number' && v >= -0.05 && v <= 1.05; }); }); }
+        if (g.pag || (g.pag === 0 && Array.isArray(g.rects))) { r.pag = Math.floor(numero(g.pag, 1)); r.rects = (Array.isArray(g.rects) ? g.rects : []).filter(function (c) { return Array.isArray(c) && c.length === 4 && c.every(function (v) { return typeof v === 'number' && v >= -0.05 && v <= 1.05; }); }); if (numero(g.ini)) r.ini = Math.floor(g.ini); }
         else { r.cap = Math.floor(numero(g.cap)); r.ini = Math.floor(numero(g.ini)); r.fim = Math.floor(numero(g.fim)); r.cap_titulo = cadeia(g.cap_titulo, 300); }
         return r;
       })
     };
     if ([90, 180, 270].indexOf(o.giro) >= 0) saida.giro = o.giro;
+    if (o.texto === true) saida.texto = true;
+    if (o.ocr && typeof o.ocr === 'object') {
+      Object.keys(o.ocr).slice(0, 2000).forEach(function (k) { if (/^\d{1,5}$/.test(k) && typeof o.ocr[k] === 'string') (saida.ocr = saida.ocr || {})[k] = o.ocr[k].slice(0, 20000); });
+    }
     return saida;
   }
   // junta a cópia com o que já está no aparelho: nada se perde; posição vale a da leitura mais recente
@@ -332,6 +397,7 @@
     if (!atual) return copia;
     var r = Object.assign({}, atual);
     if ((copia.aberto || 0) > (atual.aberto || 0)) { r.pos = copia.pos; r.prog = copia.prog; r.aberto = copia.aberto; r.estado = copia.estado || atual.estado; }
+    if (atual.ocr || copia.ocr) r.ocr = Object.assign({}, copia.ocr, atual.ocr);
     var ids = {}; (atual.grifos || []).forEach(function (g) { ids[g.id] = 1; });
     r.grifos = (atual.grifos || []).concat((copia.grifos || []).filter(function (g) { return !ids[g.id]; }));
     function onde(m) { return m.pag ? 'p' + m.pag : m.cap + ':' + m.off; }
@@ -432,7 +498,7 @@
     return n < 104857 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',') + ' MB';
   }
 
-  var API = { abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
+  var API = { paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
   raiz.PaulusLeitorNucleo = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
