@@ -45,6 +45,10 @@ FIREBASE_PROJECT_ID = "paulusia-de285"
 # Modelos (opcionais; os padrões já são estes):
 # O Paulus usa o modelo grande, que raciocina e segue bem as regras. Ele gasta mais da cota gratuita diária da
 # Cloudflare; quando a cota acaba (ou o modelo falha), o Worker passa sozinho para o modelo pequeno.
+# Resposta final do chat (v0.132.0): @cf/openai/gpt-oss-120b, com esforço de raciocínio conforme a pergunta e o Llama 70B de reserva.
+# MODELO_CHAT = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"   # volta a resposta final ao modelo anterior
+# ESFORCO = "medium"   # teto do esforço (low | medium | high; padrão high). Baixe se a cota do dia acabar cedo.
+# Atenção: se MODELO estiver definido (aqui ou no painel da Cloudflare), ele também redige a resposta final.
 # MODELO = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 # MODELO_RESERVA = "@cf/meta/llama-3.1-8b-instruct"
 # Passo que reescreve a pergunta antes de responder (padrão: o mesmo MODELO):
