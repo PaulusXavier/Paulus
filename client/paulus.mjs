@@ -1551,7 +1551,7 @@ async function tratarPdf(t, o) {
     try {
       const r = await pdfCentralExecutar(chatMenu.id, chatMenu.valores, arquivos, null, null);
       if (r && r.erro) return pdfChatResposta(t, o, false, r.erro, []);
-      if (r && (r.senha || r.senhaAbrir)) return pdfChatResposta(t, o, true, 'Senha nunca vai no chat. Digite **central de pdf** e use o campo local da ferramenta.', []);
+      if (r && (r.senha || r.senhaAbrir || r.zipSenha)) return pdfChatResposta(t, o, true, 'Senha nunca vai no chat. Digite **central de pdf** e use o campo local da ferramenta.', []);
       if (r) return r;
     } catch (e) { /* segue para os leitores antigos */ }
   }
@@ -1715,6 +1715,7 @@ async function pdfCentralExecutar(id, valores, arquivos, info, progresso) {
   const m = montarPedidoCentral(id, valores, { total: inf.paginas, nArquivos: inf.nArquivos, nPdfs: inf.nPdfs, nWords: inf.nWords });
   if (m.erro) return { erro: m.erro };
   if (m.via === 'senha') return { senha: true, rotulo: m.rotulo };
+  if (m.via === 'zip-senha') return { zipSenha: true, rotulo: m.rotulo };
   if (m.via === 'senha-abrir') return { senhaAbrir: true, rotulo: m.rotulo };
   let lidos = await pdfLerArquivos(arquivos);
   // Ferramenta de um PDF só (preencher): se vierem vários, usa o primeiro, como diz a descrição.
@@ -2597,7 +2598,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.132.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.135.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
