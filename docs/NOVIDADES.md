@@ -2,6 +2,10 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.132.0
+
+**Chat com mais raciocínio.** A resposta final passa a ser escrita pelo `@cf/openai/gpt-oss-120b` (o Llama 70B fica de reserva), com esforço de pensamento conforme a dificuldade (`low`, `medium`, `high`). O esqueleto de análise e a resolução de contas e lógica pensam em `high`. A pergunta aceita até 4.000 caracteres (antes 1.200) e o navegador espera o modelo pensar. Desenho e tema de suicídio seguem no modelo de antes. Ajustes no `wrangler.toml`: `ESFORCO="medium"` gasta menos cota; `MODELO_CHAT="@cf/meta/llama-3.3-70b-instruct-fp8-fast"` volta ao anterior.
+
 ## 0.131.0
 
 **Menos repetição ao marcar.** Se faltar o dia ou o texto, basta responder só com o que falta ("sexta às 9h"). O chat também marca compromisso que se repete: toda semana, a cada 15 dias ou todo mês. Desfazer remove a série inteira.
