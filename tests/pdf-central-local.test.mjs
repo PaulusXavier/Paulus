@@ -67,7 +67,7 @@ test('central local: catálogo coerente (ids únicos, grupos, vias, montador, ca
   const grupos = CENTRAL_PDF_GRUPOS.map(function (g) { return g.id; });
   CENTRAL_PDF_FERRAMENTAS.forEach(function (f) {
     assert.ok(grupos.includes(f.grupo), f.id + ': grupo inexistente');
-    assert.ok(['mais', 'editar', 'senha', 'senha-abrir'].includes(f.via), f.id + ': via');
+    assert.ok(['mais', 'editar', 'senha', 'senha-abrir', 'zip-senha'].includes(f.via), f.id + ': via');
     assert.ok(['um', 'varios', 'dois', 'um-ou-mais', 'nenhum'].includes(f.precisa), f.id + ': precisa');
     assert.ok(f.rotulo && f.descricao, f.id + ': sem texto');
     assert.equal(ferramentaDaCentral(f.id), f);
@@ -135,7 +135,7 @@ test('central local: cada ferramenta monta um pedido que a oficina executa', asy
     const m = montarPedidoCentral(f.id, VALORES[f.id] || {}, { total: 4, nArquivos: f.id === 'fotos' ? 2 : lista.length + (f.id === 'imagem' ? 1 : 0), nPdfs: f.id === 'fotos' || f.id === 'wordPdf' ? 0 : lista.length, nWords: f.id === 'wordPdf' ? 1 : 0 });
     assert.ok(!m.erro, f.id + ': ' + m.erro);
     assert.equal(m.via, f.via, f.id);
-    if (m.via === 'senha' || m.via === 'senha-abrir' || SO_MONTA.has(f.id) || PRECISA_DESENHAR.has(f.id)) continue;
+    if (m.via === 'senha' || m.via === 'senha-abrir' || m.via === 'zip-senha' || SO_MONTA.has(f.id) || PRECISA_DESENHAR.has(f.id)) continue;
     const r = m.via === 'editar'
       ? await editarPdf(m.operacoes, lista.map(function (a) { return { nome: a.nome, bytes: a.bytes.slice() }; }), { PDFLib })
       : await executarPdfMais(m.pedido, lista, deps);
