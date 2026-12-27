@@ -111,7 +111,7 @@ test('marcar pelo chat: pede o que falta e não toma o lugar de outros comandos'
   const p = (q) => AC.pedido(q, '2026-12-26');
   assert.match(p('marque reunião com a escola').erro, /Para quando/);
   assert.match(p('agende visita 31/02').erro, /não existe/);
-  assert.match(p('marque reunião toda sexta às 9h').erro, /repete/);
+  assert.equal(p('marque reunião toda sexta às 9h').rec.type, 'weekly');
   for (const q of ['marque a tarefa como concluída', 'agende um lembrete amanhã 8h', 'anote comprar café', 'marca de celular boa em 2027', 'como agendar visita amanhã?', 'quando marquei a reunião?', 'marque como feita a visita', 'paguei a água hoje'])
     assert.equal(p(q), null, q);
 });
@@ -119,4 +119,35 @@ test('marcar pelo chat: pede o que falta e não toma o lugar de outros comandos'
 test('confirmação avisa o que já há no dia e o mesmo horário', () => {
   const t = AC.confirmacao({ k: '2026-12-28', hora: '09:00', cat: 'reuniao', texto: 'Reunião geral' }, ctx);
   assert.match(t, /Reunião geral[\s\S]*28\/12\/2026 às 09:00[\s\S]*mesmo horário[\s\S]*Reunião com a escola/);
+});
+
+test('escrever na agenda pelo chat: sem dia vai para hoje, e só com "na agenda"', () => {
+  const p = (q) => AC.pedido(q, '2026-12-26');
+  assert.deepEqual(p('escreva na agenda: ligar para a escola'), { k: '2026-12-26', hora: '', cat: '', texto: 'Ligar para a escola', semData: true });
+  assert.deepEqual(p('quero escrever na agenda que a visita foi remarcada para sexta'), { k: '2027-01-01', hora: '', cat: 'visita', texto: 'A visita foi remarcada' });
+  assert.equal(p('registre uma anotação na agenda amanhã: entregar lista de presença').texto, 'Entregar lista de presença');
+  assert.match(p('escreva na agenda').erro, /O que devo escrever/);
+  assert.match(p('escreva na agenda dia 31/02 teste').erro, /não existe/);
+  for (const q of ['escreva um ofício sobre a agenda', 'como escrever na agenda?', 'anote comprar café']) assert.equal(p(q), null, q);
+});
+
+test('marcar pelo chat: repetição semanal, quinzenal e mensal', () => {
+  const p = (q) => AC.pedido(q, '2026-12-26');
+  assert.deepEqual(p('marque reunião toda sexta às 9h'), { k: '2027-01-01', hora: '09:00', cat: 'reuniao', texto: 'Reunião', rec: { type: 'weekly', step: 7 } });
+  assert.deepEqual(p('escreva na agenda todo dia 10: enviar relatório').rec, { type: 'monthly', day: 10 });
+  assert.equal(p('escreva na agenda todo dia 10: enviar relatório').k, '2027-01-10');
+  assert.deepEqual(p('agende grupo a cada 15 dias amanhã 8h').rec, { type: 'weekly', step: 14 });
+  assert.match(p('escreva na agenda todos os dias tomar nota').erro, /diária/);
+});
+
+test('marcar pelo chat: a resposta curta completa o pedido, outro assunto não', () => {
+  const p = (q) => AC.pedido(q, '2026-12-26');
+  const a = p('marque reunião com a escola');
+  assert.equal(a.falta, 'data');
+  assert.equal(p(AC.completar('marque reunião com a escola', a.falta, 'sexta às 9h')).k, '2027-01-01');
+  const b = p('escreva na agenda amanhã');
+  assert.equal(b.falta, 'texto');
+  assert.deepEqual(p(AC.completar('escreva na agenda amanhã', b.falta, 'ligar para a escola')), { k: '2026-12-27', hora: '', cat: '', texto: 'Ligar para a escola' });
+  for (const q of ['o que é o PAIF', 'qual o valor do benefício?', 'obrigado']) assert.equal(AC.completar('marque reunião', 'data', q), null, q);
+  for (const q of ['abrir agenda', 'como preencher o PAF', 'cancela', 'obrigado']) assert.equal(AC.completar('escreva na agenda', 'texto', q), null, q);
 });
