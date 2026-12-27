@@ -39,6 +39,7 @@ import { respostaDeContagem, respostaDeUnidade, respostaDeFatoBoaVista, resposta
 import { respostaDeBoaVista, bvResumoDoQueSei } from '../shared/boa-vista-saber.mjs';
 import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
 import { mexResponder } from '../shared/matematica-exata.mjs';
+import { problemasClassicosResponder } from '../shared/problemas-classicos.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
 import { lgnResponder } from '../shared/logica-natural.mjs';
 import { ntcPedido, ntcResposta, ntcCartoes } from '../shared/noticias.mjs';
@@ -2016,6 +2017,12 @@ async function perguntarFluxo(texto, opcoes) {
     try { const dc = flmFiltrar(await (await pedidoAuxiliar('/cinema', { fonte: 'cinemas' }, { signal: o.signal })).json(), flm.filtro); texto = flmResposta(dc); cartoes = flmCartoes(dc); estado.ultimoAux = { tipo: 'flm', pedido: flm, titulos: cartoes ? cartoes.filmes.map(function (f) { return f.titulo; }) : (lista && lista.titulos) || [] }; }
     catch (e) { return { tipo: 'erro', texto: 'Não consegui buscar os filmes agora: ' + e.message }; }
     return { tipo: 'busca', texto: texto, filmes: cartoes, formatado: true, fontes: [], avisos: [], pergunta: '', docs: [] };
+  }
+
+  // Problemas clássicos (média com nota faltante, combinações, pombos, relógio, misturas...): antes da conta genérica, no aparelho.
+  if (!o.semLogica && !o.semCalculo && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    let pc = null; try { pc = problemasClassicosResponder(t); } catch (e) { pc = null; }
+    if (pc) return { tipo: 'logica', texto: pc.texto, analise: pc.analise, sensivel: true, fontes: [], avisos: pc.avisos, pergunta: '', docs: [] };
   }
 
   // Raciocínio no aparelho (shared/raciocinio-local.mjs): desvio padrão/variância/moda de uma lista, silogismo com letras, idades, encontro de móveis, etiquetas trocadas, hora e dia de hoje
