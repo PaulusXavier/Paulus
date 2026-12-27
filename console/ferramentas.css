@@ -187,3 +187,10 @@ body.claro .ft-tipos button .ft-mot{color:#9a3d00}
 .bu-resumo ul{margin:2px 0 0;padding-left:16px}
 
 .bu-ops{gap:6px 16px;margin:2px 0 8px}.bu-op{display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:12.5px;color:var(--mut);cursor:pointer}.bu-op input{width:16px;height:16px;accent-color:var(--c)}
+
+/* Central de PDF: favoritas e ordem dos arquivos */
+.ft-item{position:relative;display:grid}
+.ft-ferr .ft-item>button[data-id]{width:100%;padding-right:40px}
+.ft-ferr .ft-item>button.ft-fav{position:absolute;top:4px;right:4px;width:32px;height:32px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;box-shadow:none;color:var(--mut);font-size:17px;text-align:center}
+.ft-ferr .ft-item>button.ft-fav[aria-pressed="true"]{color:var(--c)}
+.ft-chip button:disabled{opacity:.3;cursor:default}

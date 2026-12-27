@@ -179,9 +179,15 @@
     if (fer && (fer.dinamico || (fer.campos || []).some(function (c) { return c.tipo === 'paginas'; }))) pdfFechaForm();
     if (!pdf.arquivos.length) u.lista.appendChild(h('p', { class: 'ft-vazio', text: 'Nenhum arquivo ainda. Escolha ou arraste um PDF, um Word (.docx) ou várias fotos (para virar PDF).' }));
     pdf.arquivos.forEach(function (f, i) {
-      u.lista.appendChild(h('div', { class: 'ft-chip' }, [h('span', { text: f.name + ' · ' + fmtBytes(f.size || 0), title: f.name }),
+      var varios = pdf.arquivos.length > 1;
+      u.lista.appendChild(h('div', { class: 'ft-chip' }, [h('span', { text: (varios ? (i + 1) + '. ' : '') + f.name + ' · ' + fmtBytes(f.size || 0), title: f.name }),
+        varios ? h('button', { type: 'button', text: '↑', disabled: i === 0, title: 'Mover para antes', 'aria-label': 'Mover ' + f.name + ' para antes', on: { click: function () { pdfMoverArquivo(i, -1); } } }) : null,
+        varios ? h('button', { type: 'button', text: '↓', disabled: i === pdf.arquivos.length - 1, title: 'Mover para depois', 'aria-label': 'Mover ' + f.name + ' para depois', on: { click: function () { pdfMoverArquivo(i, 1); } } }) : null,
         h('button', { type: 'button', text: '✕', 'aria-label': 'Tirar ' + f.name, on: { click: function () { pdf.arquivos.splice(i, 1); pdfAtualizarArquivos(); } } })]));
     });
+    if (pdf.arquivos.length > 2) u.lista.appendChild(h('button', { type: 'button', class: 'ft-btn peq', text: 'Ordenar pelo nome', on: { click: function () {
+      pdf.arquivos.sort(function (a, b) { return a.name.localeCompare(b.name, 'pt-BR', { numeric: true }); }); pdfAtualizarArquivos();
+    } } }));
     u.info.textContent = ''; u.sug.textContent = ''; u.sugSec.hidden = true; pdf.info = null;
     var api = pdfApi(), tk = ++pdf.token; if (!api || !pdf.arquivos.length) return;
     u.info.textContent = 'Lendo o arquivo…';
@@ -208,17 +214,50 @@
   function pdfDesenharFerramentas(filtro) {
     var api = pdfApi(), u = pdf.ui; u.grupos.textContent = '';
     if (!api) { u.grupos.appendChild(h('p', { class: 'ft-vazio', text: 'O editor de PDF não carregou. Recarregue o Paulus.' })); return; }
-    var f = norm(filtro), algum = false;
-    api.grupos.forEach(function (g) {
-      var itens = api.ferramentas.filter(function (t) { return t.grupo === g.id && (!f || norm(t.rotulo + ' ' + t.descricao).indexOf(f) !== -1); });
-      if (!itens.length) return; algum = true;
+    var f = norm(filtro);
+    var favoritas = pdfLista(CHAVE_PDF_FAV);
+    function caixa(itens) {
       var box = h('div', { class: 'ft-ferr' });
       itens.forEach(function (t) {
-        box.appendChild(h('button', { type: 'button', 'data-id': t.id, on: { click: function () { pdfEscolher(t.id); } } }, [t.rotulo, h('small', { text: t.descricao })]));
+        var fav = favoritas.indexOf(t.id) !== -1;
+        box.appendChild(h('div', { class: 'ft-item' }, [
+          h('button', { type: 'button', 'data-id': t.id, on: { click: function () { pdfEscolher(t.id); } } }, [t.rotulo, h('small', { text: t.descricao })]),
+          h('button', { type: 'button', class: 'ft-fav', text: fav ? '★' : '☆', title: fav ? 'Tirar das favoritas' : 'Marcar como favorita', 'aria-label': (fav ? 'Tirar das favoritas: ' : 'Marcar como favorita: ') + t.rotulo, 'aria-pressed': fav ? 'true' : 'false', on: { click: function () {
+            var l = pdfLista(CHAVE_PDF_FAV).filter(function (x) { return x !== t.id; });
+            if (!fav) l.unshift(t.id);
+            pdfGuardar(CHAVE_PDF_FAV, l.slice(0, 12)); pdfDesenharFerramentas(u.busca.value);
+          } } })
+        ]));
       });
-      u.grupos.appendChild(h('details', { class: 'ft-grupo', open: !!f || g.id === 'organizar' }, [h('summary', {}, [g.rotulo, h('small', { text: itens.length + (itens.length === 1 ? ' ferramenta' : ' ferramentas') })]), box]));
+      return box;
+    }
+    function grupo(rotulo, itens, aberto) {
+      u.grupos.appendChild(h('details', { class: 'ft-grupo', open: aberto }, [h('summary', {}, [rotulo, h('small', { text: itens.length + (itens.length === 1 ? ' ferramenta' : ' ferramentas') })]), caixa(itens)]));
+    }
+    function porIds(ids) { return ids.map(function (id) { return api.ferramenta(id); }).filter(Boolean); }
+    if (f) {
+      var achadas = porIds(api.buscar(filtro));
+      if (achadas.length) grupo('Resultado da busca', achadas, true);
+      else u.grupos.appendChild(h('p', { class: 'ft-vazio', text: 'Nenhuma ferramenta com esse nome. Tente "unir", "página", "senha" ou "texto".' }));
+      return;
+    }
+    var favs = porIds(favoritas), recentes = porIds(pdfLista(CHAVE_PDF_REC).filter(function (id) { return favoritas.indexOf(id) === -1; }));
+    if (favs.length) grupo('★ Favoritas', favs, true);
+    if (recentes.length) grupo('Usadas há pouco', recentes, !favs.length);
+    api.grupos.forEach(function (g) {
+      var itens = api.ferramentas.filter(function (t) { return t.grupo === g.id; });
+      if (itens.length) grupo(g.rotulo, itens, g.id === 'organizar' && !favs.length && !recentes.length);
     });
-    if (!algum) u.grupos.appendChild(h('p', { class: 'ft-vazio', text: 'Nenhuma ferramenta com esse nome. Tente "unir", "página", "senha" ou "texto".' }));
+  }
+
+  // Favoritas e usadas há pouco: só os códigos das ferramentas, só neste aparelho (nunca nome de arquivo).
+  var CHAVE_PDF_FAV = 'paulus_pdf_favoritas_v1', CHAVE_PDF_REC = 'paulus_pdf_recentes_v1';
+  function pdfLista(chave) { try { var v = JSON.parse(window.localStorage.getItem(chave) || '[]'); return Array.isArray(v) ? v.filter(function (x) { return typeof x === 'string'; }) : []; } catch (e) { return []; } }
+  function pdfGuardar(chave, l) { try { window.localStorage.setItem(chave, JSON.stringify(l)); } catch (e) { /* sem armazenamento: vale só agora */ } }
+  function pdfMoverArquivo(i, passo) {
+    var j = i + passo; if (j < 0 || j >= pdf.arquivos.length) return;
+    var f = pdf.arquivos[i]; pdf.arquivos[i] = pdf.arquivos[j]; pdf.arquivos[j] = f;
+    pdfAtualizarArquivos();
   }
 
   function pdfFechaForm() { pdfMiniFechar(); pdf.id = ''; pdf.ui.formSec.hidden = true; pdf.ui.formSec.textContent = ''; }
@@ -540,6 +579,7 @@
       var valores = {}; Object.keys(leitores).forEach(function (k) { valores[k] = leitores[k](); });
       ir.disabled = true; estado.textContent = 'Trabalhando neste aparelho…'; estado.className = 'ft-estado'; res.textContent = ''; barra.hidden = true; barra.value = 0;
       var arq = pdf.arquivos.slice();
+      pdfGuardar(CHAVE_PDF_REC, [id].concat(pdfLista(CHAVE_PDF_REC).filter(function (x) { return x !== id; })).slice(0, 4));
       // Andamento: o motor avisa (texto, feito, total); com total, a barra mostra quantas tentativas já foram.
       var andamento = function (texto, feito, total) {
         if (texto) estado.textContent = String(texto);
