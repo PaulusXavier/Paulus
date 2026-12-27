@@ -345,20 +345,55 @@
     for (i = 0; i < 12; i++) { k = dataValida(h.getFullYear(), h.getMonth() + i, d); if (i + h.getMonth() > 11) k = dataValida(h.getFullYear() + 1, (h.getMonth() + i) % 12, d); if (k && k >= hoje) return k; }
     return '';
   }
+  function diaDoMes(hoje, n) {   // próximo "dia n" do mês (mês curto: o último dia)
+    var h = data(hoje), i, k;
+    for (i = 0; i < 2; i++) { k = chave(new Date(h.getFullYear(), h.getMonth() + i, Math.min(n, new Date(h.getFullYear(), h.getMonth() + i + 1, 0).getDate()), 12)); if (k >= hoje) return k; }
+    return k;
+  }
+  // Resposta curta a "Para quando?" ou "O que devo escrever?": devolve a frase completa, ou null se a mensagem é outro assunto.
+  var SO_DATA = /^(?:(?:para|pra|no|na|em|as|a|o|e|de|da|que vem|proxim[oa]|dia|hoje|amanha|depois|segunda|terca|quarta|quinta|sexta|sabado|domingo|feira|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|meio|meia|manha|tarde|noite|horas?|toda|todo|todas|todos|os|semana|semanas|mes|cada|quinzenal|\d{1,2}(?:h\d{0,2}|:\d{2})?|\d{4}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)(?:[ ,\-]+|[.!]*$))+$/;
+  function completar(anterior, falta, resposta) {
+    var r = String(resposta || '').trim(), s = norm(r);
+    if (!r || /\?\s*$/.test(r)) return null;
+    if (falta === 'data') return SO_DATA.test(s) ? anterior + ' ' + r : null;
+    if (/^(?:\/|abr|fech|mostr|list|ver |o que|quais|qual|quando|como|quem|onde|quanto|por que|pesquis|busc|apag|remov|cancel|deixa|nao\b|sim\b|ok\b|obrigad|oi\b|ola\b|bom dia|boa (?:tarde|noite)|marqu|marca|agend|anot|escrev|registr|lembr|paguei)/.test(s)) return null;
+    return anterior.replace(/[\s:,.\-]+$/, '') + ': ' + r;
+  }
+  function textoRepeticao(p) {
+    var r = p.rec, q = r.type === 'monthly' ? 'todo mês' + (r.day ? ', no dia ' + r.day : '') : r.step === 14 ? 'a cada 15 dias' : 'toda semana (' + SEM[data(p.k).getDay()] + ')';
+    var d = p.datas || [];
+    return 'Repete ' + q + (d.length ? ': ' + d.length + ' datas, até ' + br(d[d.length - 1]).slice(4) : '') + '.';
+  }
   function pedido(frase, hoje) {
     var orig = String(frase || '').normalize('NFC').replace(/\s+/g, ' ').trim(), s = '', i, m;
     for (i = 0; i < orig.length; i++) s += norm(orig.charAt(i)).charAt(0) || ' ';   // mesmo tamanho do original: os recortes valem nos dois
-    if (!s || s.length > 200 || /\?\s*$/.test(s)) return null;
-    var ini = /^(?:(?:paulus|por favor|pode|voce pode)[ ,]+)*(?:(agende|agendar|marque|marcar|marca)|(?:anot[ae]r?|coloqu?[ae]r?|adicion[ae]r?|inclu[ai]r?|bot[ae])(?= .*\bna (?:minha )?agenda\b))\b/.exec(s);
+    if (!s || s.length > 2200 || /\?\s*$/.test(s)) return null;
+    var pre = '^(?:(?:paulus|por favor|eu|quero|queria|preciso|gostaria de|pode|voce pode)[ ,]+)*';
+    // "escreva/anote/registre … na agenda" (ou "na agenda, escreva …"): é anotação, então qualquer texto vale e, sem dia, vai para hoje
+    var escrever = new RegExp(pre + '(?:na (?:minha )?agenda[ ,:]+)?(?:escrev(?:a|er|e)|anot(?:a|e|ar)|registr(?:a|e|ar)|coloqu?(?:a|e|ar)|adicion(?:a|e|ar)|inclu(?:a|i|ir)|bot(?:a|e))\\b').exec(s);
     var naAgenda = /\bna (?:minha )?agenda\b/.test(s);
-    if (!ini) return null;
-    if (/^\S+ (?:como |o |a )?(?:concluid|feit|pag)|\b(?:tarefa|lembrete|compras?|lista)\b|\bcomo (?:agendar|marcar|anotar)\b/.test(s)) return null;
+    if (escrever && !naAgenda) escrever = null;
+    var ini = escrever || new RegExp(pre + '(agende|agendar|marque|marcar|marca)\\b').exec(s);
+    if (!ini || (!escrever && s.length > 200)) return null;
+    if (/\blista de compras\b|\bcomo (?:agendar|marcar|anotar|escrever|registrar)\b/.test(s)) return null;
+    if (!escrever && /^\S+ (?:como |o |a )?(?:concluid|feit|pag)|\b(?:tarefa|lembrete|compras?|lista)\b/.test(s)) return null;
     hoje = hoje || chave(new Date());
     var cortes = [[0, ini[0].length]], k = '', hora = '';
     function achar(re) { var x = re.exec(s); if (x) cortes.push([x.index, x.index + x[0].length]); return x; }
     achar(/\b(?:na|a) (?:minha )?agenda\b/);
-    if (/\b(?:tod[oa]s?|cada|quinzenal|semanalmente|mensalmente)\b.*\b(?:semana|mes|dia|segunda|terca|quarta|quinta|sexta|sabado|domingo)/.test(s)) return { erro: 'Compromisso que se repete ainda não dá para marcar por aqui: use a caixa da Agenda ("toda sexta 9h …").' };
-    // data
+    // repetição (mesmas formas da caixa da Agenda): semanal, a cada 15 dias ou mensal
+    var rec = null;
+    if ((m = achar(/\b(?:toda|todas as|todo|todos os) (segunda|terca|quarta|quinta|sexta|sabado|domingo)s?(?:[- ]feiras?)?\b/))) { rec = { type: 'weekly', step: 7 }; k = somaDias(hoje, (DIAS_SEM[m[1]] - data(hoje).getDay() + 7) % 7); }
+    else if (achar(/\b(?:quinzenal(?:mente)?|a cada (?:2|duas) semanas|a cada (?:15|quinze) dias)\b/)) rec = { type: 'weekly', step: 14 };
+    else if (achar(/\b(?:toda semana|todas as semanas|semanalmente)\b/)) rec = { type: 'weekly', step: 7 };
+    else if ((m = achar(/\b(?:(?:todo|cada) mes(?: no)? dia|todo dia|todos os dias) (\d{1,2})\b/))) {
+      if (+m[1] < 1 || +m[1] > 31) return { erro: 'Essa data não existe. Confira o dia do mês.' };
+      rec = { type: 'monthly', day: +m[1] }; k = diaDoMes(hoje, +m[1]);
+    } else if (achar(/\b(?:todo mes|todos os meses|mensalmente)\b/)) rec = { type: 'monthly', day: 0 };
+    else if (/\b(?:todo dia|todos os dias|diariamente)\b/.test(s)) return { erro: 'Repetição diária não existe na Agenda. Dá para marcar toda semana, a cada 15 dias ou todo mês.' };
+    // data (se a repetição já fixou o dia, não procura outro)
+    if (k) { /* já definido */ }
+    else
     if ((m = achar(/\b(?:(?:para|pra|no|em) )?(?:o )?(?:dia )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b/))) k = proximoDia(hoje, +m[1], +m[2] - 1, m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : 0);
     else if ((m = achar(/\b(?:(?:para|pra|no|em) )?(?:o )?(?:dia )?(\d{1,2}) de (janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?: de (\d{4}))?\b/))) k = proximoDia(hoje, +m[1], MESES.indexOf(m[2]), m[3] ? +m[3] : 0);
     else if ((m = achar(/\b(?:(?:para|pra|no|em) )?(?:o )?dia (\d{1,2})\b/))) k = proximoDia(hoje, +m[1], -1, 0);
@@ -375,20 +410,29 @@
     }
     var cat = (/\b(visita|reuniao|atendimento|grupo|prazo)\b/.exec(s) || [])[1] || '';
     // sem dizer "agenda", "marca" e "marque" só valem com cara de compromisso
-    if (!naAgenda && !/^agend/.test(ini[1] || '') && !(cat || hora || /\b(?:consulta|audiencia|entrevista|palestra|capacitacao|encontro|visitar)\b/.test(s))) return null;
-    if (!k) return /\bdia \d|\d\/\d/.test(s) ? { erro: 'Essa data não existe. Confira o dia e o mês.' } : { erro: 'Para quando? Repita o pedido com o dia, por exemplo: "marque reunião sexta às 9h".' };
+    if (!naAgenda && !rec && !/^agend/.test(ini[1] || '') && !(cat || hora || /\b(?:consulta|audiencia|entrevista|palestra|capacitacao|encontro|visitar)\b/.test(s))) return null;
+    var semData = false;
+    if (!k && escrever && !/\bdia \d|\d\/\d/.test(s)) { k = hoje; semData = true; }
+    if (!k) return /\bdia \d|\d\/\d/.test(s) ? { erro: 'Essa data não existe. Confira o dia e o mês.' } : { erro: 'Para quando? Responda só com o dia, por exemplo: "sexta às 9h".', falta: 'data' };
     var usado = new Array(orig.length), texto = '';
     cortes.forEach(function (c) { for (var j = c[0]; j < c[1]; j++) usado[j] = 1; });
     for (i = 0; i < orig.length; i++) texto += usado[i] ? ' ' : orig.charAt(i);
     texto = texto.replace(/\s+/g, ' ').replace(/^[\s,;:.\-]+|[\s,;:.\-!]+$/g, '')
-      .replace(/^(?:(?:um|uma|o|a|para|pra|que|de)\s+)+/i, '').replace(/(?:\s+(?:no|na|em|para|pra|às|as|a|de|e))+$/i, '').replace(/^[\s,;:.\-]+|[\s,;:.\-]+$/g, '');
-    if (!texto) return { erro: 'O que devo marcar? Por exemplo: "marque visita ' + br(k).slice(4, 9) + ' às 14h".' };
-    return { k: k, hora: hora, cat: cat, texto: texto.charAt(0).toUpperCase() + texto.slice(1) };
+      .replace(escrever ? /^que\s+/i : /^(?:(?:um|uma|o|a|para|pra|que|de)\s+)+/i, '').replace(/(?:\s+(?:no|na|em|para|pra|às|as|a|de|e))+$/i, '').replace(/^[\s,;:.\-]+|[\s,;:.\-]+$/g, '');
+    if (escrever) texto = texto.replace(/^(?:(?:uma|a)\s+)?(?:seguintes?\s+)?(?:anota(?:ção|ções|cao|coes)|notas?)(?![\p{L}])(?:\s*[:,\-]\s*|\s+que\s+|\s+)?/iu, '').replace(/^que\s+/i, '');
+    if (!texto && escrever) return { erro: 'O que devo escrever? Responda só com o texto.', falta: 'texto' };
+    if (!texto) return { erro: 'O que devo marcar? Responda só com o texto.', falta: 'texto' };
+    var p = { k: k, hora: hora, cat: cat, texto: texto.charAt(0).toUpperCase() + texto.slice(1) };
+    if (semData) p.semData = true;
+    if (rec) p.rec = rec;
+    return p;
   }
   // Texto da confirmação, com o que já existe no dia e os avisos (feriado, data passada, mesmo horário).
   function confirmacao(p, ctx) {
     var c = ctx || coletar(), l = ['Marcar na Agenda?', '', '**' + p.texto + '**', br(p.k) + (p.hora ? ' às ' + p.hora : ' (sem hora)') + (p.cat ? ' · ' + NOME_TIPO[p.cat] : '')];
+    if (p.rec) l.push(textoRepeticao(p));
     var doDiaDele = ((c.dias && c.dias[p.k]) || []).filter(function (e) { return !e.done; });
+    if (p.semData) l.push('', 'Você não disse o dia, então vai para hoje. Para outro dia, toque em Cancelar e repita com a data.');
     if (p.k < c.hoje) l.push('', '⚠ Essa data já passou.');
     folgas(c).forEach(function (f) { if (f.k === p.k) l.push('', '⚠ Nesse dia: ' + (f.tipo === 'facultativo' ? 'ponto facultativo' : 'feriado (' + f.nome + ')') + '.'); });
     if (data(p.k).getDay() % 6 === 0) l.push('', '⚠ É fim de semana.');
@@ -398,7 +442,7 @@
   }
 
   // Pedido para anotar, marcar, apagar ou pagar não é pergunta: segue para quem grava.
-  var COMANDO = /^(?:anot[ae]|agende|marque|marca|lembre|me lembr[ae]|adicion[ae]|coloqu?[ae]|inclu[ai]|cri[ae]|apagu?[ea]|remov[ae]|exclu[ai]|conclu[ai]|adi[ae]|reagende|risqu?[ae]|paguei|desfaz\w*)\b/;
+  var COMANDO = /^(?:escrev[ae]|registr[ae]|anot[ae]|agende|marque|marca|lembre|me lembr[ae]|adicion[ae]|coloqu?[ae]|inclu[ai]|cri[ae]|apagu?[ea]|remov[ae]|exclu[ai]|conclu[ai]|adi[ae]|reagende|risqu?[ae]|paguei|desfaz\w*)\b/;
   var seguindo = 0;   // hora da última resposta daqui: "e amanhã?" só vale logo depois dela
   function decidir(s, c) {
     var t;
@@ -419,5 +463,5 @@
     return r;
   }
 
-  root.PaulusAgendaChat = { responder: responder, doDia: doDia, pedido: pedido, confirmacao: confirmacao };
+  root.PaulusAgendaChat = { responder: responder, doDia: doDia, pedido: pedido, completar: completar, confirmacao: confirmacao };
 })(typeof window !== 'undefined' ? window : globalThis);

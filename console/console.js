@@ -1487,10 +1487,17 @@
     return true;
   }
   // Agenda pelo chat (pagamento e 13º, datas do MDS, mês inteiro, seus compromissos): responde no aparelho, sem IA.
+  var agendaPendente = null;
   function agendaEnviar(texto) {
     var AC = window.PaulusAgendaChat, r = null, p = null;
-    try { p = AC && window.PaulusAgenda && window.PaulusAgenda.marcar ? AC.pedido(texto) : null; } catch (e) { p = null; }
-    if (p) { marcarPeloChat(p); return true; }
+    var pend = agendaPendente; agendaPendente = null;   // "Para quando?" / "O que devo escrever?" vale só para a mensagem seguinte
+    try {
+      if (AC && window.PaulusAgenda && window.PaulusAgenda.marcar) {
+        p = AC.pedido(texto);
+        if (!p && pend && Date.now() - pend.em < 180000) { var junto = AC.completar(pend.frase, pend.falta, texto); if (junto) { p = AC.pedido(junto); texto = junto; } }
+      }
+    } catch (e) { p = null; }
+    if (p) { if (p.falta) agendaPendente = { frase: texto, falta: p.falta, em: Date.now() }; marcarPeloChat(p); return true; }
     try { r = AC ? AC.responder(texto) : null; } catch (e) { r = null; }
     if (!r) return false;
     vozPendente = false; modoNota = false;
@@ -1507,13 +1514,14 @@
     estadoUI('idle');
     if (p.erro) { dizer(p.erro); return; }
     if (A.dias() === null) { dizer('A agenda está bloqueada: abra a Agenda, informe a senha e peça de novo.'); return; }
+    if (p.rec) p.datas = A.datasRepeticao(p);
     dizer(AC.confirmacao(p));
     var box = h('div', { class: 'ac' });
     box.appendChild(btn('Marcar', function () {
       box.remove();
       A.marcar(p).then(function (r) {
         if (!r.ok) { dizer(r.msg); return; }
-        dizer('Marcado na Agenda: **' + p.texto + '**, ' + p.k.split('-').reverse().join('/') + (p.hora ? ' às ' + p.hora : '') + '.');
+        dizer('Marcado na Agenda: **' + p.texto + '**, ' + p.k.split('-').reverse().join('/') + (p.hora ? ' às ' + p.hora : '') + (p.rec ? ', com ' + r.total + ' datas' : '') + '.');
         var des = h('div', { class: 'ac' }); des.appendChild(btn('Desfazer', function () { des.remove(); A.desmarcar(p.k, r.id).then(function (ok) { dizer(ok ? 'Desfeito: o compromisso saiu da Agenda.' : 'Não consegui desfazer. Apague pela Agenda.'); }); })); x.corpo.appendChild(des); rolar(true);
       }, function () { dizer('Não consegui salvar na Agenda.'); });
     }));

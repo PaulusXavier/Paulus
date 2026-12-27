@@ -2187,18 +2187,25 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     if (!p || !/^\d{4}-\d{2}-\d{2}$/.test(p.k) || !String(p.texto || '').trim()) return Promise.resolve({ ok: false, msg: 'Faltou a data ou o texto do compromisso.' });
     if (state.sync === 'connecting') return Promise.resolve({ ok: false, msg: 'A agenda ainda está sincronizando. Tente de novo em alguns segundos.' });
     var id = Date.now(), e = { text: String(p.texto).trim().slice(0, MAX_TEXTO), time: cleanTime(p.hora || ''), cat: cleanCat(p.cat || ''), done: false, createdAt: id };
-    return commit([{ k: p.k, entries: rows(p.k).concat([e]) }], 'Anotação salva.').then(function (ok) {
+    if (p.rec) e.series = 's' + id.toString(36);
+    var dias = p.rec ? datasRepeticao(p) : [p.k];
+    var ups = dias.filter(function (k) { return !state.locked[k]; }).map(function (k) { return { k: k, entries: rows(k).concat([Object.assign({}, e)]) }; });
+    if (!ups.length) return Promise.resolve({ ok: false, msg: 'Não consegui salvar: esse dia tem anotações cifradas com outra senha.' });
+    return commit(ups, 'Anotação salva.').then(function (ok) {
       updateBadge();
-      return ok ? { ok: true, id: id } : { ok: false, msg: 'Não consegui salvar: esse dia tem anotações cifradas com outra senha.' };
+      return ok ? { ok: true, id: id, total: ups.length } : { ok: false, msg: 'Não consegui salvar: esse dia tem anotações cifradas com outra senha.' };
     });
   }
+  function datasRepeticao(p) { return recurDates(p.rec, day(p.k)).map(key); }
+  // Desfaz o que o chat gravou: todas as anotações com o mesmo identificador (uma, ou a repetição inteira).
   function desmarcar(k, id) {
-    var l = rows(k), resto = l.filter(function (e) { return e.createdAt !== id; });
-    if (!state.key || resto.length === l.length) return Promise.resolve(false);
-    return commit([{ k: k, entries: resto }], 'Anotação removida.').then(function (ok) { updateBadge(); return ok; });
+    var ups = Object.keys(state.days).map(function (d) { return { k: d, entries: rows(d).filter(function (e) { return e.createdAt !== id; }) }; })
+      .filter(function (u) { return u.entries.length !== rows(u.k).length; });
+    if (!state.key || !ups.length) return Promise.resolve(false);
+    return commit(ups, 'Anotação removida.').then(function (ok) { updateBadge(); return ok; });
   }
   window.PaulusAgenda = {
-    marcar: marcar, desmarcar: desmarcar,
+    marcar: marcar, desmarcar: desmarcar, datasRepeticao: datasRepeticao,
     sync: function () { var ok = state.sync === 'ok'; return { estado: state.sync, quando: state.lastSync, texto: ok ? 'sincronizada' + (state.lastSync ? ' às ' + pad(state.lastSync.getHours()) + ':' + pad(state.lastSync.getMinutes()) : '') : state.sync === 'connecting' ? 'conectando' : state.sync === 'error' ? 'com erro' : state.code ? 'desconectada' : 'só neste aparelho' }; },
     abrir: open, init: init, avisosMudaram: pushSync, saudacao: greeting, avisos: openAvisos, dias: allDays, irPara: goTo,
     // Ganchos para teste e para o resto do Paulus (somente leitura).
