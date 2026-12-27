@@ -309,7 +309,7 @@ test('modelo padrão: o grande como principal e o pequeno como reserva', async (
     AI: { async run(modelo) { usados.push(modelo); if (usados.length === 1) throw new Error('cota'); return { response: 'ok' }; } }
   };
   assert.equal((await m(pedido({ pergunta: 'como funciona o CRAS?' }), env)).status, 200);
-  assert.deepEqual(usados, ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct']);
+  assert.deepEqual(usados, ['@cf/openai/gpt-oss-120b', '@cf/meta/llama-3.3-70b-instruct-fp8-fast']);
 });
 
 test('prompt: traz o bloco de raciocínio antes de responder', async () => {

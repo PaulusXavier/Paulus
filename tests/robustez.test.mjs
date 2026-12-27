@@ -31,7 +31,7 @@ function ambiente(principal) {
       AI: {
         async run(modelo, params) {
           chamadas.push({ modelo, stream: params.stream });
-          if (modelo.includes('70b')) return principal(params);
+          if (modelo.includes('gpt-oss')) return principal(params);
           return params.stream ? fluxo('Resposta da reserva.') : { response: 'Resposta da reserva.' };
         }
       }
@@ -49,7 +49,7 @@ test('stream: se o modelo grande vier vazio, o pequeno responde e a pessoa não 
   const ev = await textoDoSSE(await m(pedido({ app: 'argo', pergunta: 'Como funciona o CRAS?', stream: true }), env));
   assert.ok(ev.some(function (e) { return e.t === 'Resposta da reserva.'; }));
   assert.ok(!ev.some(function (e) { return e.erro; }));
-  assert.ok(chamadas.some(function (c) { return !c.modelo.includes('70b') && c.stream === false; }));
+  assert.ok(chamadas.some(function (c) { return !c.modelo.includes('gpt-oss') && c.stream === false; }));
 });
 
 test('stream: se o fluxo do modelo grande cair antes de sair texto, a reserva responde', async () => {

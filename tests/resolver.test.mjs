@@ -180,7 +180,7 @@ function pedido(corpo) {
 const ehResolucao = (params) => /módulo de RESOLUÇÃO/.test(params.messages[0].content);
 const manipulador = () => criarManipulador({ base, apps: APPS });
 
-test('Worker, matemática: dois cadernos em modelos de raciocínio e a resposta final no 70B com <resolucao>', async () => {
+test('Worker, matemática: dois cadernos em modelos de raciocínio e a resposta final no modelo de raciocínio com <resolucao>', async () => {
   const { env, chamadas } = ambiente((m, p) => ehResolucao(p) ? caderno('B') : 'Resposta final redigida.');
   const j = await (await manipulador()(pedido({ pergunta: MAT }), env)).json();
   assert.equal(j.resposta, 'Resposta final redigida.');
@@ -189,7 +189,8 @@ test('Worker, matemática: dois cadernos em modelos de raciocínio e a resposta 
   assert.deepEqual(res.map((c) => c.modelo).sort(), [GPT, GPT_PEQUENO].sort());
   assert.ok(res.every((c) => c.params.max_tokens >= 5000), 'teto com folga de pensamento');
   const final = chamadas[chamadas.length - 1];
-  assert.equal(final.modelo, LLAMA);
+  assert.equal(final.modelo, GPT);
+  assert.equal(final.params.reasoning_effort, 'low', 'só redige o caderno conferido');
   assert.match(final.params.messages.at(-1).content, /<resolucao>[\s\S]*ESTADO: concordam/);
   assert.match(final.params.messages[0].content, /RESOLUÇÃO CONFERIDA/);
 });
@@ -255,7 +256,7 @@ test('Worker, análise do SUAS: o esqueleto roda no modelo de raciocínio com fo
   const { env, chamadas } = ambiente(() => 'texto', { RACIOCINIO: undefined, REVISAO_RACIOCINIO: 'desligado' });
   await manipulador()(pedido({ pergunta: 'Posso incluir uma família no PAIF quando ela não aceita o acompanhamento? O que fazer nesse caso?' }), env);
   assert.equal(chamadas[0].modelo, GPT);
-  assert.equal(chamadas[0].params.max_tokens, 3500);
+  assert.equal(chamadas[0].params.max_tokens, 6500);
 });
 
 test('Worker, análise do SUAS: MODELO_RACIOCINIO volta o esqueleto ao Llama, sem folga extra', async () => {

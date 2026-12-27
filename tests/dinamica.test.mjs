@@ -131,7 +131,7 @@ test('Worker: "mais curto" reescreve a última resposta inteira, com o assunto a
   const c = chamadas[0];
   assert.match(sistemaDe(c), /AJUSTE DA RESPOSTA ANTERIOR/);
   assert.ok(!/AÇÕES NO APP \(viram botões/.test(sistemaDe(c)));
-  assert.equal(c.params.max_tokens, 1400, 'o roteiro de ofício (texto pronto) continua valendo no ajuste');
+  assert.equal(c.params.max_tokens, 1400 + 1000, 'o roteiro de ofício (texto pronto) continua valendo no ajuste');
   const anterior = c.params.messages.filter(x => x.role === 'assistant')[0].content;
   assert.ok(anterior.length > 1900, 'a resposta anterior vai inteira, não cortada em 1200');
   assert.ok(sistemaDe(c).includes('Ofício, encaminhamento e contrarreferência'), 'a habilidade do turno anterior continua');
@@ -141,7 +141,7 @@ test('Worker: ajuste sem texto pronto usa 1200 tokens e temperatura intermediár
   const { env, chamadas } = ambiente();
   const m = criarManipulador({ base, apps: APPS });
   await m(pedido({ app: 'argo', pergunta: 'de outro jeito', historico: [{ papel: 'usuario', texto: 'como funciona o CRAS?' }, { papel: 'paulus', texto: 'É a porta de entrada.' }] }), env);
-  assert.equal(chamadas[0].params.max_tokens, 1200);
+  assert.equal(chamadas[0].params.max_tokens, 1200 + 1000);
   assert.equal(chamadas[0].params.temperature, 0.45);
   assert.match(chamadas[0].params.messages.at(-1).content, /<normas>\n1\./, 'buscou pelo assunto anterior (o que é o CRAS), não por "de outro jeito"');
 });

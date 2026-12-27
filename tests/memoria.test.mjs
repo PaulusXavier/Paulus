@@ -138,7 +138,7 @@ test('Worker: o prompt leva o bloco de preferências e ele diz que não muda as 
   assert.match(sistema, /PREFERÊNCIAS DESTA PESSOA/);
   assert.match(sistema, /CURTAS/);
   assert.match(sistema, /nunca as regras de segurança/);
-  assert.equal(amb.prompts.at(-1).max_tokens, 500);
+  assert.equal(amb.prompts.at(-1).max_tokens, 500 + 2000);
   assert.ok(!/PREFERÊNCIAS DESTA PESSOA/.test(amb.prompts[0].messages[0].content), 'sem aprendizado, sem bloco');
 });
 

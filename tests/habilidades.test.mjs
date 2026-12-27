@@ -477,7 +477,7 @@ test('Worker: habilidade entra no prompt, aumenta o espaço do texto pronto e ve
   const j = await r.json();
   assert.deepEqual(j.habilidades, ['Ofício, encaminhamento e contrarreferência']);
   assert.ok(chamadas[0].params.messages[0].content.includes('Ofício, encaminhamento e contrarreferência'));
-  assert.equal(chamadas[0].params.max_tokens, 1400);
+  assert.equal(chamadas[0].params.max_tokens, 1400 + 2000);
 });
 
 test('Worker: pergunta comum não carrega habilidade nem muda o limite', async () => {
@@ -486,7 +486,7 @@ test('Worker: pergunta comum não carrega habilidade nem muda o limite', async (
   const j = await (await m(pedido({ app: 'argo', pergunta: 'qual o horário do CRAS?' }, '9.0.0.2'), env)).json();
   assert.deepEqual(j.habilidades, []);
   assert.ok(!chamadas[0].params.messages[0].content.includes('HABILIDADES (roteiros'));
-  assert.equal(chamadas[0].params.max_tokens, 900);
+  assert.equal(chamadas[0].params.max_tokens, 900 + 2000);
 });
 
 test('Worker: sem lista de habilidades funciona como antes', async () => {

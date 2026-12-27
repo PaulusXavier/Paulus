@@ -194,7 +194,7 @@ test('Worker: questão 2 chega à IA com o logaritmo já calculado, o roteiro de
   assert.equal(r.status, 200);
   const ia = chamadas[chamadas.length - 1], sistema = ia.params.messages[0].content, tudo = ia.params.messages.map(function (m) { return m.content; }).join('\n');
   assert.match(tudo, /<calculos>[\s\S]*log45 7 = 0,5112/); assert.match(sistema, /MODELO \(logaritmos\)/); assert.match(sistema, /MATEMÁTICA \(QUESTÕES DE PROVA/);
-  assert.equal(ia.params.max_tokens, 4096); assert.equal(ia.params.temperature, 0.1);
+  assert.equal(ia.params.max_tokens, 4096 + 5000); assert.equal(ia.params.temperature, 0.1);
 });
 
 test('Worker: questão 4 (complexos) chega com o roteiro de complexos e sem as contas do SUAS', async () => {
@@ -202,7 +202,7 @@ test('Worker: questão 4 (complexos) chega com o roteiro de complexos e sem as c
   assert.equal(r.status, 200);
   const ia = chamadas[chamadas.length - 1], sistema = ia.params.messages[0].content;
   assert.match(sistema, /MODELO \(complexos B\)/); assert.doesNotMatch(sistema, /MODELO \(logaritmos\)/);
-  assert.equal(ia.params.max_tokens, 4096);
+  assert.equal(ia.params.max_tokens, 4096 + 5000);
 });
 
 // ---- assuntos acrescentados a partir das provas do ITA (1ª fase 2008, 2013 a 2018 e 2ª fase): conjuntos e lógica, cônicas, recorrência e indução ----
