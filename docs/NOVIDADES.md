@@ -2,6 +2,14 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.131.0
+
+**Menos repetição ao marcar.** Se faltar o dia ou o texto, basta responder só com o que falta ("sexta às 9h"). O chat também marca compromisso que se repete: toda semana, a cada 15 dias ou todo mês. Desfazer remove a série inteira.
+
+## 0.130.0
+
+**Escrever na agenda pelo chat.** "escreva na agenda: ligar para a escola" ou "registre na agenda amanhã às 14h reunião" agora funcionam. Sem dia na frase, vai para hoje. Como antes, só grava depois de tocar em Marcar, com Desfazer.
+
 ## 0.129.0
 
 **Anotar no dia, como no Argo, e agenda mais fácil de ler.** Tocar num dia abre a janela dele: anotações do dia, texto com várias linhas, horário, tipo, repetição e botão Adicionar (Ctrl+Enter); o ✎ edita ali mesmo, sem perder as quebras de linha. Texto em fonte limpa e maior no lugar da manuscrita, lista usando a largura toda e painel mais largo no computador. No celular, o botão **Lista** da barra inferior abre busca e pendências (Sincronizar continua no topo).
