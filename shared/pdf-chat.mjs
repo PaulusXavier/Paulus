@@ -76,6 +76,15 @@ export function pdfChatLer(texto, ctx) {
   if (iw < 0 && ip < 0 && verboConv && /\b(?:para|em|pra)\s+word\b/.test(n) && temPdf) return { id: 'pdfWord', valores: {} };
   if (iw < 0 && verboConv && /\b(?:para|em|pra)\s+(?:o\s+)?pdf\b/.test(n) && temWord && !(c.nPdfs > 0)) return { id: 'wordPdf', valores: {} };
 
+  // ---- ferramentas extras
+  if (/\b(?:montar|monte|fazer|faca|gerar|gere|transform\w+)\b.*\blivreto\b|^(?:paulus )?livreto\b/.test(n)) return { id: 'livreto', valores: {} };
+  if (/\b(?:limp\w+|clare\w+|melhor\w+)\b.*\b(?:digitalizacao|escaneado|escaneamento|scan)\b/.test(n)) return { id: 'limparScan', valores: {} };
+  if (/\b(?:dividir|divida|separar|separe)\b.*\bmarcadores\b/.test(n)) return { id: 'dividirMarcadores', valores: {} };
+  if (/\b(?:unir|una|junt\w+)\b.*\bcom (?:um )?(?:indice|sumario)\b/.test(n)) return { id: 'unirIndice', valores: {} };
+  if (/\b(?:coloc\w+|aplic\w+|por|ponha|insir\w+|adicion\w+)\b.*\bcarimbo\b|^(?:paulus )?carimbar\b/.test(n) && !/\b(?:imagem|foto|escaneado|jpe?g|png)\b/.test(n) && c.temImagem !== true) return { id: 'carimbo', abrir: true };
+  if (/\b(?:coloc\w+|aplic\w+|por|ponha|insir\w+|adicion\w+)\b.*\b(?:cabecalho e rodape|cabecalho|rodape)\b/.test(n) && !/["“]|\bnumer|\btexto\b|\bescrev/.test(bruto + ' ' + n) && !/\bpaginas?\b/.test(n)) return { id: 'cabecalho', abrir: true };
+  if (/\bmargem\b.*\b(?:fur\w+|encadern\w+|espiral|grampo)\b/.test(n)) return { id: 'margem', abrir: true };
+
   // ---- ferramentas com tela própria
   if (/\b(?:organiz\w+|reorden\w+|reorganiz\w+|arrast\w+)\b.*\b(?:paginas?|miniaturas?)\b|\bminiaturas?\b/.test(n)) return { id: 'organizar', abrir: true };
   if (/\btarj\w+\b.*\b(?:desenh\w+|manual\w*|area|mao|dedo)\b|\b(?:desenh\w+|manual\w*)\b.*\btarj\w+\b/.test(n)) return { id: 'tarjarManual', abrir: true };

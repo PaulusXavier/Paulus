@@ -20,6 +20,7 @@
 
 import { montarDocx, docxParaPdf, DOCX_TIPO } from './pdf-word.mjs';
 import { pdfCaixa, pdfParaCru } from './pdf.mjs';
+import { carimbarPdf, cabecalhoRodape, margemEncadernacao, montarLivreto, unirComIndice, dividirPorMarcadores, limparDigitalizacao } from './pdf-extra.mjs';
 
 var MAIS_MAX_PAGINAS = 3000;
 
@@ -1458,8 +1459,15 @@ async function maisDespachar(pedido, arquivos, deps, nome) {
       return await wordParaPdf(deps, arquivos[0].bytes, arquivos[0].nome || nome);
     }
     if (!arquivos || !arquivos.length) return { ok: false, texto: 'Anexe o PDF para eu trabalhar nele.' };
+    if (pedido.op === 'unirIndice') return await unirComIndice(deps, arquivos, pedido);
     var b = arquivos[0].bytes;
     switch (pedido.op) {
+      case 'carimbo': return await carimbarPdf(deps, b, pedido, nome);
+      case 'cabecalho': return await cabecalhoRodape(deps, b, pedido, nome);
+      case 'margem': return await margemEncadernacao(deps, b, pedido, nome);
+      case 'livreto': return await montarLivreto(deps, b, nome);
+      case 'dividirMarcadores': return await dividirPorMarcadores(deps, b, nome);
+      case 'limparScan': return await limparDigitalizacao(deps, b, pedido, nome);
       case 'ocr': return await ocrPdf(deps, b, nome);
       case 'pdfParaWord': return await pdfParaWord(deps, b, nome);
       case 'conferir': return await conferirAntesDeEnviar(deps, b);

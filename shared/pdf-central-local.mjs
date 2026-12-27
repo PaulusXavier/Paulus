@@ -141,7 +141,31 @@ export const CENTRAL_PDF_FERRAMENTAS = [
     { nome: 'termos', rotulo: 'Palavra ou frase', tipo: 'termos', ajuda: 'Separe várias com vírgula', padrao: '' },
     { nome: 'modo', rotulo: 'O que fazer', tipo: 'opcao', padrao: 'extrair', opcoes: [['extrair', 'Extrair essas páginas'], ['remover', 'Remover essas páginas']] }] },
 
+  { id: 'dividirMarcadores', grupo: 'organizar', rotulo: 'Dividir pelos marcadores', via: 'mais', precisa: 'um', descricao: 'Um arquivo para cada título principal do índice do PDF.', campos: [] },
+  { id: 'unirIndice', grupo: 'organizar', rotulo: 'Unir com índice', via: 'mais', precisa: 'varios', descricao: 'Junta os PDFs com uma folha de índice clicável e marcadores, pelo nome de cada arquivo. Para anexos de processo e prestação de contas.', campos: [
+    { nome: 'titulo', rotulo: 'Título da folha de índice', tipo: 'texto', padrao: 'Índice' },
+    { nome: 'numerar', rotulo: 'Numerar as páginas', tipo: 'opcao', padrao: 'sim', opcoes: [['sim', 'Sim'], ['nao', 'Não']] }] },
+
   // ---- Numerar e marcar
+  { id: 'carimbo', grupo: 'marcar', rotulo: 'Carimbo', via: 'mais', precisa: 'um', descricao: 'Cópia, confidencial, sigiloso, recebido, confere com o original… com nome, cargo, data e linha de assinatura.', campos: [
+    { nome: 'modelo', rotulo: 'Carimbo', tipo: 'opcao', padrao: 'CONFIDENCIAL', opcoes: [['CÓPIA', 'Cópia'], ['CONFIDENCIAL', 'Confidencial'], ['SIGILOSO', 'Sigiloso'], ['URGENTE', 'Urgente'], ['RASCUNHO', 'Rascunho'], ['RECEBIDO', 'Recebido'], ['CONFERE COM O ORIGINAL', 'Confere com o original'], ['outro', 'Outro texto (abaixo)']] },
+    { nome: 'outro', rotulo: 'Outro texto', tipo: 'texto', padrao: '' },
+    { nome: 'nome', rotulo: 'Nome (opcional)', tipo: 'texto', padrao: '' },
+    { nome: 'cargo', rotulo: 'Cargo ou registro (opcional)', tipo: 'texto', padrao: '' },
+    { nome: 'extras', rotulo: 'Incluir', tipo: 'marcas', padrao: ['data'], opcoes: [['data', 'Data de hoje'], ['assinatura', 'Linha de assinatura']] },
+    { nome: 'cor', rotulo: 'Cor', tipo: 'opcao', padrao: 'vermelho', opcoes: [['vermelho', 'Vermelho'], ['azul', 'Azul'], ['preto', 'Preto']] },
+    { nome: 'pos', rotulo: 'Posição', tipo: 'opcao', padrao: 'sup-dir', opcoes: [['sup-dir', 'Topo, direita'], ['sup-esq', 'Topo, esquerda'], ['sup-centro', 'Topo, centro'], ['inf-dir', 'Rodapé, direita'], ['inf-esq', 'Rodapé, esquerda'], ['inf-centro', 'Rodapé, centro'], ['meio-centro', 'Meio da página']] },
+    { nome: 'onde', rotulo: 'Em quais páginas', tipo: 'opcao', padrao: 'todas', opcoes: [['todas', 'Todas'], ['primeira', 'Só na primeira'], ['ultima', 'Só na última']] }] },
+  { id: 'cabecalho', grupo: 'marcar', rotulo: 'Cabeçalho e rodapé', via: 'mais', precisa: 'um', descricao: 'Nome do órgão, setor, endereço ou numeração no alto e embaixo de cada página.', campos: [
+    { nome: 'cabecalho', rotulo: 'Cabeçalho', tipo: 'texto', ajuda: 'Separe as linhas com ; (ponto e vírgula)', padrao: '' },
+    { nome: 'rodape', rotulo: 'Rodapé', tipo: 'texto', ajuda: 'Vale {n}, {total} e {data}. Ex.: Página {n} de {total}', padrao: '' },
+    { nome: 'alinhar', rotulo: 'Alinhamento', tipo: 'opcao', padrao: 'centro', opcoes: [['centro', 'Centro'], ['esq', 'Esquerda'], ['dir', 'Direita']] },
+    { nome: 'extras', rotulo: 'Opções', tipo: 'marcas', padrao: ['espaco'], opcoes: [['espaco', 'Encolher a página para abrir espaço'], ['pular', 'Não colocar na primeira página']] }] },
+  { id: 'margem', grupo: 'tamanho', rotulo: 'Margem para furar ou encadernar', via: 'mais', precisa: 'um', descricao: 'Abre espaço de um lado para pasta, espiral ou grampo, sem cortar o texto.', campos: [
+    { nome: 'mm', rotulo: 'Margem extra (mm)', tipo: 'numero', padrao: '15' },
+    { nome: 'lado', rotulo: 'Lado', tipo: 'opcao', padrao: 'esquerda', opcoes: [['esquerda', 'Esquerda'], ['topo', 'Alto']] },
+    { nome: 'fv', rotulo: 'Impressão', tipo: 'opcao', padrao: 'simples', opcoes: [['simples', 'Só frente'], ['fv', 'Frente e verso (alterna o lado)']] }] },
+  { id: 'livreto', grupo: 'tamanho', rotulo: 'Montar livreto', via: 'mais', precisa: 'um', descricao: 'Reordena as páginas, duas por folha A4, para imprimir frente e verso, dobrar e grampear (cartilhas e folders).', campos: [] },
   { id: 'numerar', grupo: 'marcar', rotulo: 'Numerar páginas', via: 'editar', precisa: 'um-ou-mais', descricao: 'Escreve o número da página.', campos: [PAG_TODAS, POS,
     { nome: 'formato', rotulo: 'Formato', tipo: 'opcao', padrao: 'Página {n} de {total}', opcoes: [['Página {n} de {total}', 'Página 1 de 10'], ['{n}', '1'], ['{n}/{total}', '1/10']] }] },
   { id: 'marca', grupo: 'marcar', rotulo: "Marca d'água", via: 'editar', precisa: 'um-ou-mais', descricao: 'Texto claro na diagonal (CÓPIA, RASCUNHO...).', campos: [PAG_TODAS,
@@ -211,6 +235,8 @@ export const CENTRAL_PDF_FERRAMENTAS = [
 
   // ---- Converter e OCR
   { id: 'ocr', grupo: 'converter', rotulo: 'OCR (tornar pesquisável)', via: 'mais', precisa: 'um', descricao: 'Reconhece o texto de páginas escaneadas no aparelho. Confira letras e números.', campos: [] },
+  { id: 'limparScan', grupo: 'converter', rotulo: 'Limpar digitalização', via: 'mais', precisa: 'um', descricao: 'Tira o fundo acinzentado ou amarelado de páginas escaneadas ou fotografadas e reforça o texto.', campos: [
+    { nome: 'modo', rotulo: 'Resultado', tipo: 'opcao', padrao: 'cinza', opcoes: [['cinza', 'Tons de cinza (indicado)'], ['pb', 'Preto e branco (mais leve)'], ['clarear', 'Manter as cores']] }] },
   { id: 'imagens', grupo: 'converter', rotulo: 'PDF → imagens', via: 'mais', precisa: 'um', descricao: 'Cada página vira uma imagem.', campos: [
     { nome: 'formato', rotulo: 'Formato', tipo: 'opcao', padrao: 'jpeg', opcoes: [['jpeg', 'JPG (menor)'], ['png', 'PNG (mais nítido)']] }] },
   { id: 'fotos', grupo: 'converter', rotulo: 'Fotos → PDF', via: 'editar', precisa: 'um-ou-mais', descricao: 'Transforma as fotos anexadas (JPG ou PNG) em um único PDF, uma foto por página, na ordem em que foram anexadas.', campos: [
@@ -243,6 +269,7 @@ export function ferramentaDaCentral(id) { return CP_POR_ID[id] || null; }
 
 // ---------------------------------------------------------------- montagem do pedido
 function cpTexto(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+function cpHoje() { var d = new Date(); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }
 function cpInteiro(v, min, max) {
   var s = cpTexto(v).replace(',', '.');
   if (!/^\d+(?:\.\d+)?$/.test(s)) return null;
@@ -374,6 +401,32 @@ var CP_MONTAR = {
     }
     return { via: 'mais', pedido: ped };
   },
+  dividirMarcadores: function () { return { via: 'mais', pedido: { op: 'dividirMarcadores' } }; },
+  unirIndice: function (v) { return { via: 'mais', pedido: { op: 'unirIndice', titulo: cpTexto(v.titulo), numerar: v.numerar !== 'nao' } }; },
+  carimbo: function (v, ctx, f) {
+    var modelo = cpEscolhas(f, 'modelo').indexOf(v.modelo) !== -1 ? v.modelo : 'CONFIDENCIAL';
+    var titulo = modelo === 'outro' ? cpTexto(v.outro).toUpperCase() : modelo;
+    if (!titulo) return { erro: 'Escreva o texto do carimbo.' };
+    if (titulo.length > 40) return { erro: 'O texto do carimbo pode ter até 40 letras.' };
+    var extras = v.extras == null ? ['data'] : cpMarcas(v.extras, cpEscolhas(f, 'extras'));
+    var pos = cpEscolhas(f, 'pos').indexOf(v.pos) !== -1 ? v.pos : 'sup-dir';
+    return { via: 'mais', pedido: { op: 'carimbo', titulo: titulo, nome: cpTexto(v.nome), cargo: cpTexto(v.cargo), data: extras.indexOf('data') !== -1 ? cpHoje() : '', assinatura: extras.indexOf('assinatura') !== -1,
+      cor: v.cor === 'azul' || v.cor === 'preto' ? v.cor : 'vermelho', pos: cpPosicao(pos), onde: v.onde === 'primeira' || v.onde === 'ultima' ? v.onde : 'todas' } };
+  },
+  cabecalho: function (v, ctx, f) {
+    var cab = cpTexto(v.cabecalho), rod = cpTexto(v.rodape);
+    if (!cab && !rod) return { erro: 'Escreva o cabeçalho, o rodapé ou os dois.' };
+    if (cab.length > 400 || rod.length > 400) return { erro: 'Cabeçalho e rodapé podem ter até 400 letras cada.' };
+    var extras = v.extras == null ? ['espaco'] : cpMarcas(v.extras, cpEscolhas(f, 'extras'));
+    return { via: 'mais', pedido: { op: 'cabecalho', cabecalho: cab, rodape: rod, data: cpHoje(), alinhar: v.alinhar === 'esq' || v.alinhar === 'dir' ? v.alinhar : 'centro', abrirEspaco: extras.indexOf('espaco') !== -1, pularPrimeira: extras.indexOf('pular') !== -1 } };
+  },
+  margem: function (v) {
+    var s = cpTexto(v.mm).replace(',', '.') || '15', n = Number(s);
+    if (!/^\d+(?:\.\d+)?$/.test(s) || !(n >= 5 && n <= 40)) return { erro: 'Diga a margem em mm (de 5 a 40).' };
+    return { via: 'mais', pedido: { op: 'margem', mm: n, lado: v.lado === 'topo' ? 'topo' : 'esquerda', frenteVerso: v.fv === 'fv' } };
+  },
+  livreto: function () { return { via: 'mais', pedido: { op: 'livreto' } }; },
+  limparScan: function (v) { return { via: 'mais', pedido: { op: 'limparScan', modo: v.modo === 'pb' || v.modo === 'clarear' ? v.modo : 'cinza' } }; },
   duplicadas: function () { return { via: 'mais', pedido: { op: 'duplicadas' } }; },
   brancas: function () { return { via: 'mais', pedido: { op: 'brancas' } }; },
   dividirBrancas: function () { return { via: 'mais', pedido: { op: 'dividirBrancas' } }; },
@@ -539,6 +592,7 @@ function cpArquivosServem(f, ctx) {
   if (f.id === 'wordPdf') { if (!n) return 'Anexe o arquivo Word (.docx) primeiro.'; return (ctx && ctx.nWords) ? '' : 'Anexe um arquivo Word (.docx). Para .doc antigo, abra no Word e use "Salvar como" .docx.'; }
   if (!n) return 'Anexe o PDF primeiro (botão 📎).';
   if (f.precisa === 'varios' && n < 2) return 'Para unir, anexe dois ou mais arquivos (PDF ou foto).';
+  if (f.id === 'unirIndice' && pdfs < 2) return 'Para unir com índice, anexe dois ou mais PDFs.';
   if (f.precisa === 'dois' && pdfs !== 2) return 'Esta ferramenta usa exatamente dois PDFs (anexados na ordem certa). Anexados agora: ' + pdfs + '.';
   if (f.id === 'fotos') { if (n - pdfs < 1) return 'Anexe pelo menos uma foto (JPG ou PNG).'; return ''; }
   if (f.precisa !== 'varios' && f.id !== 'juntar' && f.id !== 'zipSenha' && pdfs < 1) return 'Esta ferramenta trabalha com PDF. Anexe um arquivo .pdf.';
@@ -595,11 +649,12 @@ export function sugestoesDaCentral(info) {
   if (pdfs >= 1 && i.protegido) dar('semsenha', 'Este PDF pede senha para abrir: se você a sabe, dá para gerar uma cópia sem senha.');
   if (i.nArquivos >= 2 && pdfs === 2) { dar('comparar', 'Dois PDFs anexados: dá para ver o que mudou.'); }
   if (i.nArquivos >= 2) dar('juntar', i.nArquivos + ' arquivos anexados: dá para unir em um só.');
+  if (pdfs >= 2) dar('unirIndice', 'Ou unir com uma folha de índice e marcadores.');
   if (i.nArquivos > pdfs) dar('fotos', 'Fotos anexadas: dá para transformá-las em um PDF.');
   if (pdfs >= 1 && i.nArquivos > pdfs) dar('imagem', 'Há uma foto anexada com o PDF: dá para colocá-la como assinatura, carimbo ou logo.');
   if (!pdfs) return s;
   if (i.danificado) dar('reparar', 'Este PDF não abriu direito no leitor: dá para tentar recuperar as páginas numa cópia nova.');
-  if (i.paginas > 0 && i.comTexto === 0) dar('ocr', 'Parece escaneado (sem texto selecionável): o OCR torna o texto pesquisável.');
+  if (i.paginas > 0 && i.comTexto === 0) { dar('ocr', 'Parece escaneado (sem texto selecionável): o OCR torna o texto pesquisável.'); dar('limparScan', 'Fundo escuro ou amarelado? Limpe a digitalização antes.'); }
   else if (i.paginas > 0 && i.comTexto < i.paginas) dar('ocr', 'Algumas páginas não têm texto selecionável: o OCR resolve.');
   if (i.campos > 0) { dar('preencher', 'Tem ' + i.campos + ' campo(s) de formulário: preencha direto aqui.'); dar('campos', 'Tem ' + i.campos + ' campo(s) de formulário.'); dar('achatar', 'Depois de preencher, travar o formulário evita mudanças.'); }
   if (i.bytes > 5 * 1048576) { dar('comprimir', 'Arquivo grande (' + (i.bytes / 1048576).toFixed(1).replace('.', ',') + ' MB): reduzir ajuda a enviar.'); dar('dividirTamanho', 'Ou dividir em partes menores.'); }
@@ -608,4 +663,27 @@ export function sugestoesDaCentral(info) {
   if (i.comTexto > 0) { dar('conferir', 'Confira dado sensível antes de enviar.'); dar('texto-extrair', 'Tem texto copiável.'); }
   if (i.paginas > 1) dar('numerar', 'Numerar as páginas.');
   return s;
+}
+
+// ---------------------------------------------------------------- busca de ferramenta
+// Palavras do dia a dia que não estão no nome nem na descrição.
+var CP_SINONIMOS = {
+  juntar: 'juntar mesclar combinar agrupar anexar', unirIndice: 'juntar sumario capa processo anexos', dividir: 'separar quebrar cortar partir',
+  extrair: 'separar tirar copiar pagina', remover: 'apagar excluir deletar', girar: 'rodar virar deitado ponta cabeca', organizar: 'reordenar ordem arrastar',
+  comprimir: 'compactar diminuir menor leve pesado email', carimbo: 'sigilo confidencial copia autenticar recebido protocolo selo', cabecalho: 'rodape timbre orgao endereco',
+  margem: 'furo pasta espiral encadernacao grampo', livreto: 'cartilha folder folheto dobrar imprimir', limparScan: 'escaneado foto escuro amarelado preto branco cinza nitidez melhorar scanner',
+  ocr: 'reconhecer texto escaneado pesquisavel', pdfWord: 'docx editar', wordPdf: 'docx', imagens: 'jpg png foto', fotos: 'jpg png imagem', tarjar: 'censurar esconder ocultar cpf sigilo lgpd anonimizar',
+  tarjarManual: 'censurar esconder riscar', senha: 'proteger criptografar trancar', semsenha: 'destravar desbloquear', numerar: 'paginacao folha', imagem: 'assinar assinatura logo',
+  marca: 'rascunho copia', metadados: 'propriedades', limparmeta: 'autor anonimo', preencher: 'ficha formulario', contar: 'quantas palavras', buscar: 'procurar localizar achar', comparar: 'diferenca versao mudou'
+};
+// Ids das ferramentas que casam com TODAS as palavras digitadas (sem acento), as que casam pelo nome primeiro.
+export function buscarNaCentral(texto) {
+  var palavras = cpNorm(texto).split(' ').filter(function (p) { return p && !/^(?:de|do|da|o|a|um|uma|em|no|na|para|pra|pdf)$/.test(p); });
+  if (!palavras.length) return CENTRAL_PDF_FERRAMENTAS.map(function (f) { return f.id; });
+  var achadas = [];
+  CENTRAL_PDF_FERRAMENTAS.forEach(function (f) {
+    var nome = cpNorm(f.rotulo), tudo = nome + ' ' + cpNorm(f.descricao) + ' ' + (CP_SINONIMOS[f.id] || '');
+    if (palavras.every(function (p) { return tudo.indexOf(p) !== -1; })) achadas.push({ id: f.id, peso: palavras.filter(function (p) { return nome.indexOf(p) !== -1; }).length });
+  });
+  return achadas.sort(function (a, b) { return b.peso - a.peso; }).map(function (a) { return a.id; });
 }
