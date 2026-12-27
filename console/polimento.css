@@ -95,6 +95,21 @@ body:not(.claro) #mapaRotas .mp-resultados button:focus-visible,
 body:not(.claro) #mapaRotas .mp-select:focus-visible{outline-color:#4fcf8e99}
 body:not(.claro) #mapaRotas .access-input:focus{box-shadow:0 0 0 3px #4fcf8e40}
 
+/* texto escuro sobre o verde claro e nada de cartão bege no escuro (lido ao sol, na rua) */
+body:not(.claro) #mapaRotas .mp-btn:not(.mp-btn-sec),
+body:not(.claro) #mapaRotas .mp-modos button[aria-pressed="true"],
+body:not(.claro) #mapaRotas .mp-focos button[aria-pressed="true"],
+body:not(.claro) #mapaRotas .mp-alt[aria-pressed="true"],
+body:not(.claro) #mapaRotas .mp-proximo{color:#06231a}
+body:not(.claro) #mapaRotas #mapaSeguir[aria-pressed="true"]{color:#2a0a06}
+body:not(.claro) #mapaRotas .mp-status:not(.is-erro):not(.is-ok),
+body:not(.claro) #mapaRotas .mp-off[data-estado="baixando"]{background:#2b2210;color:#f6e2b3}
+body:not(.claro) #mapaRotas .mp-off[data-estado="pronto"]{background:#102a1d}
+body:not(.claro) #mapaRotas .mp-camada:not([aria-pressed="true"]),
+body:not(.claro) #mapaRotas .mp-localizar,
+body:not(.claro) #mapaRotas .mp-toque-abrir span{background:#0f1f19}
+body:not(.claro) #mapaRotas .mp-folga.is-alerta{color:#ffd58a}
+
 /* ---------- 7. toque e foco ---------- */
 @media(pointer:coarse){
   .hb,#at,#cam,#mic{min-width:44px;min-height:44px}

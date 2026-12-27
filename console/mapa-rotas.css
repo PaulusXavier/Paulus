@@ -823,3 +823,81 @@ html.mp-aberto, html.mp-aberto body{ overscroll-behavior-y:none; }
   #mapaRotas.is-tela-cheia.is-seguindo .mp-proximo[data-seta]{ display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:.9rem; }
   #mapaRotas.is-tela-cheia.is-seguindo .mp-proximo[data-depois]::after{ grid-column:1/-1; flex:none; }
 }
+
+/* ===== Mapa e rotas: celular Android (v12) ===== */
+/* lista de paradas: o endereço ocupa a linha inteira; visita, subir, descer e remover vão para a linha de baixo */
+@media (max-width:1023px){
+  #mapaRotas .mp-paradas-lista:not(.mp-feitas) li{ row-gap:.35rem; padding:.45rem 0; border-top:1px solid var(--bd); }
+  #mapaRotas .mp-paradas-lista:not(.mp-feitas) .mp-parada-t{ flex:1 1 calc(100% - 2.4rem); }
+  #mapaRotas .mp-paradas-lista:not(.mp-feitas) .mp-visita-sel{ flex:1 1 0; max-width:none; margin-left:2.1rem; }
+  #mapaRotas .mp-paradas-lista:not(.mp-feitas) li > *{ flex-shrink:0; }
+
+  /* tela cheia: o painel de cima nunca passa por cima do de baixo (--mp-base-h é a altura medida dele) */
+  #mapaRotas.is-tela-cheia:not(.is-digitando) .mp-topo{ max-height:max(7rem, calc(100% - var(--mp-base-h, 0px) - 1.3rem - env(safe-area-inset-top, 0px))); overflow-y:auto; }
+  #mapaRotas.is-tela-cheia .mp-topo > *{ flex-shrink:0; }
+
+  /* lista de paradas aberta: o resto sai da frente */
+  #mapaRotas.is-tela-cheia:has(.mp-paradas.is-aberta) .mp-topo > .mp-modos,
+  #mapaRotas.is-tela-cheia:has(.mp-paradas.is-aberta) .mp-par-acoes,
+  #mapaRotas.is-tela-cheia:has(.mp-paradas.is-aberta) #mapaVozNav,
+  #mapaRotas.is-tela-cheia:has(.mp-paradas.is-aberta) .mp-envio{ display:none; }
+
+  /* painel de rota fechado: Acompanhar e Passo a passo na mesma linha */
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-resumo.is-passos-fechados #mapaSeguir{ grid-column:1; order:-3; }
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-resumo.is-passos-fechados #mapaPassosBtn{ grid-column:2; order:-2; }
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-resumo.is-passos-fechados .mp-par-acoes{ order:-1; }
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-resumo.is-passos-fechados #mapaVozNav{ display:none; }
+
+  /* passo a passo aberto: as curvas vêm primeiro (antes a lista era espremida até sumir) */
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-resumo:not(.is-passos-fechados) .mp-passos{ order:1; flex:0 0 auto; min-height:8rem; max-height:30dvh; overflow:auto; }
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-resumo:not(.is-passos-fechados) .mp-acoes-prim{ order:2; }
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-resumo:not(.is-passos-fechados) .mp-envio{ order:3; }
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-resumo:not(.is-passos-fechados) .mp-plano{ order:4; }
+  #mapaRotas.is-tela-cheia .mp-resumo > *{ flex-shrink:0; }
+
+  /* "Outros resultados" recolhidos: o mapa e a rota ficam à vista */
+  #mapaRotas .mp-resultados.is-recolhida li:not(.mp-res-titulo){ display:none; }
+  #mapaRotas .mp-resultados .mp-res-titulo button{ min-height:2.75rem; padding:0 .75rem; border:0; background:transparent; font-size:.82rem; font-weight:800; text-transform:none; letter-spacing:0; color:var(--c); }
+  #mapaRotas .mp-resultados li.mp-res-titulo:has(button){ padding:0; }
+}
+
+/* celular deitado: uma coluna à esquerda, mapa livre à direita */
+@media (max-width:1023px) and (max-height:500px) and (orientation:landscape){
+  #mapaRotas.is-tela-cheia .mp-topo, #mapaRotas.is-tela-cheia .mp-base{ right:auto; width:min(22rem,48%); }
+  #mapaRotas.is-tela-cheia:has(#mapaResumo:not(.hidden)):not(.is-digitando) .mp-topo > .mp-modos,
+  #mapaRotas.is-tela-cheia:has(#mapaResumo:not(.hidden)):not(.is-digitando) .mp-topo > .mp-focos,
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-chegada{ display:none; }
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-resumo{ max-height:52dvh; }
+  #mapaRotas.is-tela-cheia .leaflet-bottom{ bottom:0; }
+  #mapaRotas.is-tela-cheia .mp-camada{ bottom:2.4rem; }
+  #mapaRotas.is-tela-cheia .mp-localizar{ bottom:5.6rem; }
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-proximo{ right:auto; width:min(22rem,48%); box-sizing:border-box; font-size:1.15rem; padding:.7rem .8rem; }
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-prox-parada{ display:none; }
+  #mapaRotas.is-tela-cheia.is-seguindo.is-solto .mp-localizar{ bottom:1rem; }
+}
+
+/* ===== Mapa e rotas: fluxo de app de corrida no celular (v13) ===== */
+@media (max-width:1023px) and (orientation:portrait){
+  /* início: "Para onde?" numa folha embaixo */
+  #mapaRotas.is-tela-cheia:not(.is-digitando):not(.is-seguindo):has(#mapaDestinoBox.hidden) .mp-topo{ top:auto; bottom:0; left:0; right:0; border-radius:1.4rem 1.4rem 0 0; padding:1rem 1rem max(1rem,env(safe-area-inset-bottom)); }
+  #mapaRotas.is-tela-cheia:has(#mapaDestinoBox.hidden):not(.is-digitando) .mp-localizar{ bottom:19rem; }
+  #mapaRotas.is-tela-cheia:has(#mapaDestinoBox.hidden):not(.is-digitando) .mp-camada{ bottom:15.5rem; }
+  /* digitando: tela de busca inteira */
+  #mapaRotas.is-tela-cheia.is-digitando .mp-topo{ top:0; left:0; right:0; border-radius:0; border:0; height:var(--mp-vvh,100dvh); max-height:var(--mp-vvh,100dvh); padding-top:max(.6rem,env(safe-area-inset-top)); }
+  /* rota: folha inferior de borda a borda */
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-base{ left:0; right:0; bottom:0; }
+  #mapaRotas.is-tela-cheia:not(.is-seguindo) .mp-resumo{ border:0; border-radius:1.4rem 1.4rem 0 0; max-height:62dvh; padding:.5rem .9rem max(.8rem,env(safe-area-inset-bottom)); }
+}
+@media (max-width:1023px){
+  #mapaRotas.is-tela-cheia #mapaForm .access-input{ font-size:1.1rem; font-weight:700; }
+  #mapaRotas.is-tela-cheia .mp-resumo .mp-modos{ flex-shrink:0; }
+  #mapaRotas.is-tela-cheia .mp-resumo .mp-modos button{ flex-direction:column; min-height:3.4rem; font-size:.78rem; border:2px solid transparent; }
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-resumo .mp-modos{ display:none; }
+  /* botão principal preto (branco no escuro), grande */
+  #mapaRotas.is-tela-cheia #mapaSeguir[aria-pressed="false"]{ background:var(--ink); border-color:var(--ink); color:var(--card); border-radius:.8rem; min-height:3.4rem; font-size:1.05rem; }
+  #mapaRotas.is-tela-cheia.is-seguindo .mp-proximo{ background:#111; color:#fff; }
+  #mapaRotas .mp-pino-dest span{ background:#111; border:4px solid #fff; border-radius:3px; }
+  #mapaRotas .leaflet-tooltip.mp-balao{ background:#111; color:#fff; border:0; border-radius:.5rem; font:800 .85rem var(--hud); padding:.35rem .6rem; }
+}
+/* início: escala e créditos do mapa ficam acima da folha "Para onde?" */
+@media (max-width:1023px) and (orientation:portrait){ #mapaRotas.is-tela-cheia:has(#mapaDestinoBox.hidden):not(.is-digitando) .leaflet-bottom{ bottom:13rem; } }

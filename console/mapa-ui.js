@@ -6,6 +6,8 @@
   function mostrar() {
     if (!dlg.open) { try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } }
     document.documentElement.classList.add('mp-aberto');   // sem "puxar para atualizar" do Android enquanto o mapa está aberto
+    // celular: abre direto no mapa em tela inteira
+    setTimeout(function () { try { var s = document.getElementById('mapaRotas'); if (window.matchMedia('(max-width: 1023px)').matches && !s.classList.contains('is-tela-cheia')) document.getElementById('mapaTelaCheia').click(); } catch (e) { /* fica a tela normal */ } }, 60);
     // o mapa só mede o tamanho com a tela já visível
     setTimeout(function () { try { window.dispatchEvent(new Event('resize')); } catch (e) { /* ok */ } }, 120);
     // computador: o cursor já cai na busca (no celular não, para o teclado não cobrir o mapa)

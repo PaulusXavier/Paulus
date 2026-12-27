@@ -376,6 +376,16 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     });
     const t = document.createElement('li'); t.className = 'mp-res-titulo'; t.textContent = opc.titulo || 'Outros resultados'; ul.insertBefore(t, ul.firstChild);
     ul.classList.remove('hidden');
+    recolherOutros(ul, t, !opc.todos && MOBILE(), lista.length);
+  }
+  // celular: o primeiro resultado já virou a rota; os outros ficam atrás de um botão para não cobrir o mapa
+  function recolherOutros(ul, t, sim, n) {
+    ul.classList.toggle('is-recolhida', sim);
+    if (!sim) return;
+    const b = document.createElement('button'); b.type = 'button';
+    const rotular = () => { const fechada = ul.classList.contains('is-recolhida'); b.textContent = 'Não é este? ' + (fechada ? 'Ver ' : 'Ocultar ') + (n === 1 ? 'outro resultado ▾' : 'outros ' + n + ' resultados ▾'); b.setAttribute('aria-expanded', fechada ? 'false' : 'true'); };
+    b.addEventListener('click', (e) => { e.stopPropagation(); ul.classList.toggle('is-recolhida'); rotular(); });
+    rotular(); t.textContent = ''; t.appendChild(b);
   }
 
   async function buscar(ev) {
@@ -536,12 +546,20 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     });
     const pts = coordsDe(rotas[rotaSel]);
     camadaRota.addLayer(L.polyline(pts, estilo('#ffffff', 9, 0.9)));
-    camadaRota.addLayer(L.polyline(pts, estilo('#146B47', 5, 0.95)));
+    camadaRota.addLayer(L.polyline(pts, estilo(noCelular() ? '#111111' : '#146B47', 5, 0.95)));
+    balaoDestino();
     const cum = U.acumulado(pts), steps = passosDe(rotas[rotaSel]);
     trilha = { pontos: pts, cum, steps, passos: U.localizarPassos(steps, pts, cum), atual: -1 };
     if (origemAtual && origemAtual.rotulo !== 'Minha posição') mOrigem = L.marker([origemAtual.lat, origemAtual.lng], { icon: icone('mp-pino-orig', 16), title: origemAtual.rotulo, keyboard: false }).addTo(mapa);
   }
 
+  const noCelular = () => { try { return !!window.matchMedia('(max-width: 1023px)').matches; } catch (e) { return false; } };
+  // balão com o tempo em cima do destino
+  function balaoDestino() {
+    if (!mDestino || !mDestino.bindTooltip || !rotas[rotaSel] || !noCelular()) return;
+    if (mDestino.unbindTooltip) mDestino.unbindTooltip();
+    mDestino.bindTooltip(fmtTempo(rotas[rotaSel].duration), { permanent: true, direction: 'top', offset: [0, -14], className: 'mp-balao' });
+  }
   function linksGoogle(o) { return U.linksGoogle({ origem: o, paradas, destino, modo: PERFIS[modo].google }); }
   // todos os trechos do Google Maps em texto (o Google aceita só 9 paradas por link: acima disso, vários links)
   function textoLinksGoogle() {
@@ -775,7 +793,14 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   // estilo Uber: acompanhando no celular, a posição fica no terço de baixo da tela (sobra mais mapa à frente)
   function centrarSeguindo(lat, lng, z) {
     if (!(seguindo && cheia && MOBILE() && mapa && mapa.project && mapa.unproject)) return false;
-    try { const zz = z || mapa.getZoom(), pt = mapa.project([lat, lng], zz).subtract([0, mapa.getSize().y * 0.17]); mapa.setView(mapa.unproject(pt, zz), zz, { animate: true }); return true; } catch (e) { return false; }
+    try { const zz = z || mapa.getZoom(), d = desvioSeguindo(), pt = mapa.project([lat, lng], zz).subtract(d); mapa.setView(mapa.unproject(pt, zz), zz, { animate: true }); return true; } catch (e) { return false; }
+  }
+  // quanto a posição fica afastada do centro da tela: entre a faixa da manobra e a barra de baixo (ou à direita delas, deitado)
+  function desvioSeguindo() {
+    const t = mapa.getSize(), base = sec.querySelector('.mp-base');
+    if (t.x > t.y) return [((base && base.offsetWidth) || 0) / 2, t.y * 0.17];
+    const faixa = $('mapaProximo'), alto = (faixa && faixa.offsetHeight) || 0, baixo = t.y - ((base && base.offsetHeight) || 0) - 16;
+    return [0, Math.max(0, alto + (baixo - alto) * 0.7 - t.y / 2)];
   }
   // seta da manobra na faixa verde do alto
   function setaDaManobra(s) {
@@ -818,6 +843,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       else if (!centrarSeguindo(posicao.lat, posicao.lng)) mapa.panTo([posicao.lat, posicao.lng], { animate: true });
     }
   }
+  const MSG_GPS_FRACO = 'Sinal de GPS fraco. Vá para um local aberto.';
   function seguir(sim) {
     sim = !!sim;
     if (sim === seguindo) return;
@@ -827,7 +853,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       seguindo = true;
       if (MOBILE() && !cheia) entrarCheia();   // no celular acompanhar é em tela cheia: o mapa grande e o próximo passo à vista
       vigia = navigator.geolocation.watchPosition(aoMoverPosicao,
-        (e) => { if (e && e.code === 1) { status(msgGeo(e), 'erro'); seguir(false); } else status('Sinal de GPS fraco. Vá para um local aberto.'); },
+        (e) => { if (e && e.code === 1) { status(msgGeo(e), 'erro'); seguir(false); } else { status(MSG_GPS_FRACO); avisoNaBarra(MSG_GPS_FRACO); } },
         { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 });
       pedirTelaLigada();
       if (posicao && mapa) { const z0 = Math.max(mapa.getZoom(), 17); if (!centrarSeguindo(posicao.lat, posicao.lng, z0)) mapa.setView([posicao.lat, posicao.lng], z0); }
@@ -838,6 +864,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
       if (vigia !== null && navigator.geolocation) navigator.geolocation.clearWatch(vigia);
       vigia = null; soltarTela(); $('mapaProximo').classList.add('hidden'); $('mapaFaltam').classList.add('hidden'); calar();
       sec.querySelectorAll('#mapaPassos li.is-atual').forEach(li => li.classList.remove('is-atual')); if (trilha) trilha.atual = -1;
+      if ($('mapaStatus') && $('mapaStatus').textContent === MSG_GPS_FRACO) status('');
     }
     sec.classList.remove('is-solto'); sec.classList.toggle('is-seguindo', seguindo);   // o CSS enxuga os painéis enquanto acompanha
     btn.setAttribute('aria-pressed', seguindo ? 'true' : 'false');
@@ -1324,7 +1351,8 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
     catch (e) { status('Não consegui copiar automaticamente. Use \"Compartilhar\" ou \"Abrir no Google Maps\".', 'erro'); }
   }
 
-  function mostrarErro(e) { status(((e && e.message) || 'Algo deu errado.') + (e && e.rede && !motor && AMO ? DICA_OFFLINE : ''), 'erro'); ocupado(false); }
+  const avisoNaBarra = (txt) => { const el = $('mapaFaltam'); if (seguindo && el) { el.textContent = txt; el.classList.remove('hidden'); } };
+  function mostrarErro(e) { avisoNaBarra((e && e.message) || 'Algo deu errado.'); status(((e && e.message) || 'Algo deu errado.') + (e && e.rede && !motor && AMO ? DICA_OFFLINE : ''), 'erro'); ocupado(false); }
 
   function limparTudo() {
     senha++;
@@ -1552,11 +1580,18 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   function margens() {
     if (!cheia) return { padding: [30, 30] };
     const topo = sec.querySelector('.mp-topo').offsetHeight, base = sec.querySelector('.mp-base').offsetHeight;
-    if (MOBILE()) return { paddingTopLeft: [24, topo + 16], paddingBottomRight: [24, base + 16] };
+    const deitado = window.matchMedia('(max-height: 500px) and (orientation: landscape)').matches;
+    if (MOBILE() && !deitado) return { paddingTopLeft: [24, topo + 16], paddingBottomRight: [24, base + 16] };
     return { paddingTopLeft: [sec.querySelector('.mp-topo').offsetWidth + 40, 30], paddingBottomRight: [30, 30] };
+  }
+  function moverModos(paraBaixo) {
+    const m = sec.querySelector('.mp-modos'), r = $('mapaResumo'), mais = sec.querySelector('.mp-mais'), antes = $('mapaSeguir');
+    if (!m || !r || !mais || !antes || !antes.parentNode || !mais.parentNode) return;
+    if (paraBaixo) r.insertBefore(m, antes.parentNode); else mais.parentNode.insertBefore(m, mais);
   }
   function entrarCheia() {
     if (cheia) return;
+    if (noCelular()) { moverModos(true); $('mapaBusca').placeholder = 'Para onde?'; }
     cheia = true;
     sec.classList.add('is-tela-cheia'); document.documentElement.classList.add('mp-sem-rolagem');
     $('mapaTelaCheia').setAttribute('aria-pressed', 'true'); $('mapaSairCheia').classList.remove('hidden');
@@ -1569,7 +1604,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   }
   function fecharCheia() {
     if (!cheia) return;
-    cheia = false; saindo = false;
+    cheia = false; saindo = false; moverModos(false);
     sec.classList.remove('is-tela-cheia', 'is-digitando'); document.documentElement.classList.remove('mp-sem-rolagem');
     $('mapaTelaCheia').setAttribute('aria-pressed', 'false'); $('mapaSairCheia').classList.add('hidden'); $('mapaMais').classList.add('hidden');
     sec.querySelector('.mp-mais').classList.remove('is-recolhido');
@@ -1594,12 +1629,12 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   // "digitando": só um campo de TEXTO do painel de cima com foco (e não qualquer botão, como fazia :focus-within) encolhe o painel de rota e esconde os botões do mapa
   const campoDeTexto = (t) => !!t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && /^(text|search|url|tel|email|number)$/i.test(t.type || 'text'))) && !!(t.closest && t.closest('.mp-topo'));
   sec.addEventListener('focusin', (e) => { if (cheia && campoDeTexto(e.target)) sec.classList.add('is-digitando'); });
-  sec.addEventListener('focusout', () => setTimeout(() => { if (!campoDeTexto(document.activeElement)) sec.classList.remove('is-digitando'); }, 60));   // pequena pausa: ao passar de um campo a outro o painel não pisca
+  sec.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!campoDeTexto(a) && !(a && a.closest && a.closest('.mp-resultados'))) sec.classList.remove('is-digitando'); }, 60));   // pequena pausa: ao passar de um campo a outro o painel não pisca
   // fechar a janela (X, Esc, Voltar) com o mapa em tela cheia ou em Acompanhar: desliga GPS, voz e tela acesa e devolve a rolagem do console
   const dlg = document.getElementById('mp-dialog');
   function aoFecharJanela() {
     seguir(false); calar();
-    if (cheia) { cheia = false; saindo = false; sec.classList.remove('is-tela-cheia'); $('mapaTelaCheia').setAttribute('aria-pressed', 'false'); $('mapaSairCheia').classList.add('hidden'); $('mapaMais').classList.add('hidden'); sec.querySelector('.mp-mais').classList.remove('is-recolhido'); }
+    if (cheia) { moverModos(false); cheia = false; saindo = false; sec.classList.remove('is-tela-cheia'); $('mapaTelaCheia').setAttribute('aria-pressed', 'false'); $('mapaSairCheia').classList.add('hidden'); $('mapaMais').classList.add('hidden'); sec.querySelector('.mp-mais').classList.remove('is-recolhido'); }
     sec.classList.remove('is-digitando'); document.documentElement.classList.remove('mp-sem-rolagem');
     if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) { /* já saiu */ } }
     viaApi = false;
