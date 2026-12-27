@@ -2,6 +2,15 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.137.0
+
+**Central de PDF maior e mais prática** (tudo no aparelho).
+
+- **Sete ferramentas novas:** Carimbo (cópia, confidencial, sigiloso, recebido, confere com o original, com nome, cargo, data e linha de assinatura), Cabeçalho e rodapé, Margem para furar ou encadernar, Montar livreto, Unir com índice (folha clicável e marcadores), Dividir pelos marcadores e Limpar digitalização (cinza, preto e branco ou cor).
+- **Favoritas** (☆) e **usadas há pouco** no topo da lista.
+- **Ordem dos arquivos:** botões ↑ ↓ e "Ordenar pelo nome".
+- **Busca** por palavras do dia a dia ("furar", "sigilo", "cartilha"), em qualquer ordem.
+
 ## 0.136.0
 
 **Livros: PDF como texto ajustável e outras melhorias de leitura.**
