@@ -46667,7 +46667,7 @@ const MAX_ACOES_ENVIADAS = 40;
 const PADRAO = {
   app: '',
   endpoint: '',            // endereço do Worker; vazio = IA desligada
-  maxPergunta: 1200,
+  maxPergunta: 4000,
   modelosUrl: '',          // pasta dos modelos 3D didáticos (padrão: modelos/, ao lado da página); o arquivo só é baixado quando a pessoa clica
   centralPdf: false,       // true no app que TEM a Central de PDF (Argo SUAS): o texto diz "faço pela Central"; nos outros, "no Argo SUAS peça..."
   pdfJsUrl: '',            // onde está o pdf.min.mjs (padrão: na mesma pasta do paulus.v1.js); usado só nas ferramentas "mais" de PDF (ler texto, buscar, tarja real...)
@@ -46680,8 +46680,8 @@ const PADRAO = {
   maxHistorico: 10,        // últimas mensagens (5 trocas) que vão inteiras à IA; as perguntas mais antigas vão num resumo curto (shared/conversa.mjs)
   porMinuto: 8,            // limite local (o Worker também limita)
   minIntervaloMs: 1200,
-  primeiroByteMs: 20000,
-  silencioMs: 15000,
+  primeiroByteMs: 90000,   // o Worker só começa a mandar depois dos passos de raciocínio (Esc/Parar cancela antes)
+  silencioMs: 45000,
   memoria: true,           // aprende com o uso, só no aparelho (veja client/memoria.mjs); false = desligada
   aoNegar: null,           // chamada quando o Worker responde 401 (sessão vencida ou sem login): o app volta à tela de login
   token: null,             // sessão do login (texto ou função que devolve o texto); vai no cabeçalho Authorization
@@ -49146,7 +49146,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.131.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.132.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,

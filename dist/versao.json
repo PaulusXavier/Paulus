@@ -1,11 +1,11 @@
 {
- "versao": "0.131.0",
- "build": "66d06f9a0ad0",
+ "versao": "0.132.0",
+ "build": "ff54908765dc",
  "commit": null,
  "arquivos": {
   "paulus.v1.js": {
-   "sha256": "9ecb64e9ee54f95e",
-   "bytes": 4099485
+   "sha256": "71a73f59a87f28c4",
+   "bytes": 4099579
   },
   "conhecimento.json": {
    "sha256": "2ad7587fce1cdf11",
@@ -140,8 +140,8 @@
    "bytes": 61902
   },
   "agenda.js": {
-   "sha256": "e1a33b93889eedac",
-   "bytes": 233566
+   "sha256": "8d29b327cf03b71f",
+   "bytes": 239644
   },
   "lora-400-normal.woff2": {
    "sha256": "5aaa941328e6c9b4",
