@@ -253,3 +253,14 @@ test('cartão de abertura: lembretes do chat que ainda vão tocar hoje aparecem,
   assert.ok(!h.includes('Outro dia') && !h.includes('Já passou'));
   delete win.PaulusLembretes;
 });
+
+test('agenda: chave dupla grava enc2, lê enc1 antigo e detecta adulteração', async () => {
+  const antiga = await T.derive('senha-teste');
+  const dupla = new Uint8Array(64); dupla.set(antiga); dupla.set(crypto.getRandomValues(new Uint8Array(32)), 32);
+  const e = T.enc('Visita 14h ç', dupla);
+  assert.match(e, /^enc2:/);
+  assert.equal(T.dec(e, dupla), 'Visita 14h ç');
+  assert.equal(T.dec(e, antiga), null);
+  assert.equal(T.dec(DO_ARGO, dupla), 'Visita à família — ação 14h');
+  assert.equal(T.dec(e.slice(0, -6) + (e.at(-6) === 'A' ? 'B' : 'A') + e.slice(-5), dupla), null);
+});
