@@ -1740,6 +1740,19 @@
     var x = msgPaulus(); x.m.setAttribute('data-k', 'acao'); pintar(x.corpo, t);
     return true;
   }
+  // "faça uma lista de presença": PDF do CAS Vila Jardim, montado no aparelho (lista-presenca.js)
+  var ultimaLista = null;
+  function listaPresencaEnviar(texto) {
+    var LP = window.PaulusListaPresenca, p = LP && LP.pedido(texto, ultimaLista);
+    if (!p) return false;
+    ultimaLista = p; vozPendente = false; modoNota = false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'acao'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = 'LISTA DE PRESENÇA';
+    var t = 'Lista de presença do CAS Vila Jardim com ' + p.linhas + ' linhas, em PDF.\nAtividade: ' + (p.atividade || 'em branco') + '\nData: ' + (p.data || 'em branco') + '\nPara mudar, digite "atividade: …" ou "data: …".';
+    pintar(x.corpo, t); transcricao.push({ papel: 'Paulus', texto: t }); estadoUI('idle');
+    function baixar() { LP.baixar(p).catch(function () { aviso('Não consegui gerar o PDF.'); }); }
+    x.corpo.appendChild(h('div', { class: 'ac' }, [btn('⤓ PDF', baixar, 'Baixar a lista de presença')]));
+    baixar(); rolar(true); return true;
+  }
   function enviar(texto) {
     texto = String(texto == null ? q.value : texto).trim();
     if (ocupado || (!texto && !anexos.length)) return;
@@ -1751,6 +1764,7 @@
     anexos = []; renderAnexos(); q.value = ''; autoAltura(); sl.hidden = true; if (pv) pv.textContent = '';
     if (vozPendente) legenda(texto, false); else legenda('');
     msgUsuario(texto, nomes);
+    if (!arqs.length && listaPresencaEnviar(texto)) return;
     if (!arqs.length && sobreMimEnviar(texto)) return;
     if (!arqs.length && webEnviar(texto)) return;
     if (!arqs.length && mapaOrdemEnviar(texto)) return;
