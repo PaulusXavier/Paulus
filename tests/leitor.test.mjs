@@ -118,3 +118,53 @@ test('leitor: a cópia montada por referência é um ZIP válido (CRC conferido)
   assert.equal((await lido.blob('arquivos/abc123')).size, dados.length);
   assert.equal(N.tamanhoLegivel(85 * 1048576), '85 MB');
 });
+
+// pedaço de texto como o pdf.js entrega
+const it = (str, x, y, h = 10, width = str.length * 5) => ({ str, transform: [h, 0, 0, h, x, y], width, height: h });
+
+test('leitor: texto ajustável junta linhas em parágrafos, tira hífen e número de página', () => {
+  const ps = N.paragrafosDoPdf([
+    it('Capítulo um', 72, 700, 18),
+    it('O acompanhamento exige escuta e registro cuida-', 90, 670, 10, 300),
+    it('dosos de cada família, para que torna-', 72, 656, 10, 300),
+    it('se possível agir.', 72, 642, 10, 80),
+    it('Outro parágrafo começa aqui.', 90, 628, 10, 150),
+    it('7', 300, 40)
+  ]);
+  assert.deepEqual(ps.map((p) => p.titulo), [true, false, false]);
+  assert.equal(ps[1].t, 'O acompanhamento exige escuta e registro cuidadosos de cada família, para que torna-se possível agir.');
+  assert.equal(ps[2].t, 'Outro parágrafo começa aqui.');
+  assert.deepEqual(N.paragrafosDoPdf([]), []);
+});
+
+test('leitor: texto ajustável separa palavras em pedaços da mesma linha e respeita colunas', () => {
+  const ps = N.paragrafosDoPdf([it('coluna', 72, 500, 10, 30), it('um segue', 106, 500, 10, 40), it('até o fim', 72, 486), it('da coluna dois', 320, 700)]);
+  assert.equal(ps.map((p) => p.t).join(' '), 'coluna um segue até o fim da coluna dois');
+});
+
+test('leitor: grifo guardado pelo texto é reencontrado, o mais perto de onde foi feito', () => {
+  const t = 'a família. Depois, a família de novo; registro cuidadoso.';
+  assert.equal(N.acharTrecho(t, 'a família', 20).ini, t.lastIndexOf('a família'));
+  assert.equal(N.acharTrecho(t, 'a família').ini, 0);
+  const o = N.acharTrecho(t, 'registro cuida- doso');
+  assert.equal(t.slice(o.ini, o.fim), 'registro cuidadoso');
+  assert.equal(N.acharTrecho(t, 'nada disso'), null);
+});
+
+test('leitor: cópia de segurança guarda o modo texto, o OCR e a posição', () => {
+  const b = N.livroSeguro({ id: 'abcdef123456', tipo: 'pdf', texto: true, pos: { pag: 3, off: 40 }, ocr: { 3: 'lido', x: 'não', 4: 5 }, grifos: [{ id: 'gabcd1', cor: 'azul', pag: 3, ini: 12, texto: 'x', rects: [] }] });
+  assert.equal(b.texto, true);
+  assert.deepEqual(b.pos, { pag: 3, off: 40 });
+  assert.deepEqual(b.ocr, { 3: 'lido' });
+  assert.equal(b.grifos[0].ini, 12);
+});
+
+test('leitor: grifo de PDF salvo sem página (versões antigas) continua sendo de PDF na cópia', () => {
+  const b = N.livroSeguro({ id: 'abcdef123456', tipo: 'pdf', grifos: [{ id: 'gabcd1', cor: 'azul', pag: 0, texto: 'x', rects: [[0.1, 0.1, 0.1, 0.01]] }] });
+  assert.equal(b.grifos[0].pag, 0);
+  assert.equal(b.grifos[0].rects.length, 1);
+});
+
+test('leitor: OCR vira parágrafos', () => {
+  assert.deepEqual(N.paragrafosDoOcr('um cuida-\ndo\n\ndois').map((p) => p.t), ['um cuidado', 'dois']);
+});
