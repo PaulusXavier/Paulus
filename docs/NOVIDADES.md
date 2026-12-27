@@ -2,6 +2,16 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.136.0
+
+**Livros: PDF como texto ajustável e outras melhorias de leitura.**
+
+- Botão **Txt** no PDF: o texto é remontado em parágrafos, com o tamanho de letra, a fonte e os temas do EPUB. Grifos, notas, busca, marcadores e voz funcionam; o grifo feito no texto aparece também na página original. Figuras e tabelas ficam só na página original.
+- Página escaneada: **OCR no aparelho** dentro do leitor; o texto reconhecido fica guardado com o livro (e na cópia de segurança).
+- Voz: escolha da voz e **temporizador** para parar.
+- Tema **Automático** (segue o claro/escuro do aparelho; vale ao abrir), tempo que falta para terminar o EPUB (toque na posição) e tabelas que não se partem entre colunas.
+- **Corrigido:** grifo feito na página do PDF era salvo sem o número da página e sumia ao redesenhar. Os antigos são recuperados pelo texto ao abrir o livro.
+
 ## 0.135.0
 
 **ZIP com senha na Central de PDF** (Privacidade): PDFs, fotos e Word num ZIP com AES-256, com botão para gerar a senha.
