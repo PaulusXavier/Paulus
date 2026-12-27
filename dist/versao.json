@@ -1,11 +1,11 @@
 {
  "versao": "0.131.0",
- "build": "ce79a7a849be",
+ "build": "66d06f9a0ad0",
  "commit": null,
  "arquivos": {
   "paulus.v1.js": {
-   "sha256": "fe1424c26186f723",
-   "bytes": 4084499
+   "sha256": "9ecb64e9ee54f95e",
+   "bytes": 4099485
   },
   "conhecimento.json": {
    "sha256": "2ad7587fce1cdf11",
