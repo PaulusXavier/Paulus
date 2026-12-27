@@ -4,7 +4,7 @@ Copiloto de IA compartilhado pelos apps de **Paulo Xavier** (Argo SUAS, Anona, T
 
 > **USO INDIVIDUAL, SEM FINS COMERCIAIS.** O Paulus é um projeto pessoal e **só Paulo Xavier o usa**: não é serviço oferecido ao público, não é vendido, não tem clientes nem outros usuários. O repositório é público apenas por conveniência de publicação (GitHub Pages e Worker). Sem licença de uso por terceiros (`UNLICENSED`). Detalhes em [USO-INDIVIDUAL.md](USO-INDIVIDUAL.md).
 
-**Versão atual:** 0.132.0 · **Testes:** 2588 · **Base de normas:** 134 documentos · **Habilidades:** 934 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
+**Versão atual:** 0.135.0 · **Testes:** 2601 · **Base de normas:** 134 documentos · **Habilidades:** 934 roteiros · **Dependências a instalar:** nenhuma (Node 20+)
 
 ## Sumário
 
@@ -29,7 +29,7 @@ O princípio é **fazer no aparelho tudo o que dá para fazer sem IA** (poupa a 
 | **Cálculo, lógica e matemática** | Aritmética exata, estatística e testes (com conferência contra scipy/statsmodels), tabela-verdade, validade de argumento, questões de vestibular/ITA | Aparelho |
 | **Tabelas e gráficos** | Anexe CSV/TSV/XLSX/ODS: tabela dinâmica, consulta de dados, central de gráficos com dezenas de tipos, mapas de Boa Vista e Roraima, **estilo SPSS** (P-P, resíduos, dendrograma, Kaplan-Meier, Cook, testes de normalidade...) | Aparelho |
 | **Mini-apps** | "Crie um app de checklist / contador / sorteio / cronômetro / presença / ficha / renda per capita": gera um `.html` único que funciona offline, sem IA | Aparelho |
-| **PDF e imagens** | Central de PDF que busca e agrupa as 61 ferramentas (juntar, dividir, girar, numerar, marca d'água, tarjar, OCR em português, PDF↔Word, comprimir com tamanho-alvo, remover senha, formulários...); leitura de foto/print pela IA de visão, com botão de câmera no console | Aparelho (+ visão) |
+| **PDF e imagens** | Central de PDF que busca e agrupa as 62 ferramentas (juntar, dividir, girar, numerar, marca d'água, tarjar, OCR em português, PDF↔Word, comprimir com tamanho-alvo, remover senha, formulários...); leitura de foto/print pela IA de visão, com botão de câmera no console | Aparelho (+ visão) |
 | **Mapas e rotas** | Traça rota entre unidades, mapa com paradas, geografia (coordenadas, distância, bairro), mapas 3D (Sistema Solar, Roraima) | Aparelho |
 | **Idiomas e escrita** | Entende e responde em espanhol e inglês, aulas básicas de idioma, corretor ortográfico com dicionário pt-BR, desenhos vetoriais (SVG), QR Code | Aparelho (+ IA) |
 | **Meu dia a dia (console)** | Agenda com avisos (inclusive com o app fechado), anotações e compras, despesas, apartamento, clima, música, vídeos, abertura de 120+ sites por nome | Aparelho + Firebase |
