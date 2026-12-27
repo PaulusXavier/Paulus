@@ -1,10 +1,10 @@
 {
- "versao": "0.128.0",
- "build": "a2cdd05acedd",
+ "versao": "0.131.0",
+ "build": "ce79a7a849be",
  "commit": null,
  "arquivos": {
   "paulus.v1.js": {
-   "sha256": "4948a7938bcb2d83",
+   "sha256": "fe1424c26186f723",
    "bytes": 4084499
   },
   "conhecimento.json": {
@@ -56,8 +56,8 @@
    "bytes": 48572
   },
   "console.js": {
-   "sha256": "d85b0e4068e59edc",
-   "bytes": 313821
+   "sha256": "b3841ccc1be08759",
+   "bytes": 314350
   },
   "advanced.js": {
    "sha256": "7c5c9b174b43dc9b",
@@ -140,8 +140,8 @@
    "bytes": 61902
   },
   "agenda.js": {
-   "sha256": "e35e562040144aeb",
-   "bytes": 218986
+   "sha256": "e1a33b93889eedac",
+   "bytes": 233566
   },
   "lora-400-normal.woff2": {
    "sha256": "5aaa941328e6c9b4",
@@ -172,8 +172,8 @@
    "bytes": 13808
   },
   "agenda-chat.js": {
-   "sha256": "ce5abda6cfe81964",
-   "bytes": 37237
+   "sha256": "9c2953c8c77728b5",
+   "bytes": 41242
   },
   "dias-uteis.js": {
    "sha256": "e969c9d06d5ab54d",
