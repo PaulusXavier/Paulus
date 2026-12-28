@@ -2,6 +2,17 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.138.0
+
+**Lógica e matemática no aparelho (sem IA e sem cota)**
+
+- Novo `shared/raciocinio-mais.mjs`: problemas em palavras ("a metade de um número somada com 8 é 20"), consecutivos, soma e produto, cabeças e patas, idades, média com valor faltando, porcentagem, rachar conta, preço por unidade, combustível, razão, primos, frações, raízes, dia da semana de qualquer data, ano bissexto, mesa redonda, comissões, urna, baralho, meias, ângulo do relógio, caixas com uma frase verdadeira, verdadeiros e mentirosos, condicional em português (modus ponens, modus tollens e falácias) e sequências de letras.
+- Corrigido: "quadrado de área 49, qual o perímetro?" dava 196; "média de 5 números... qual o quinto?" dava 9,71; "próximo primo depois de 100" respondia outra pergunta; "simplifique a fração" e "simplifique raiz de 72" iam para a lógica proposicional.
+- Corrigido: grade lógica com "têm profissões diferentes:" não lia a primeira dica; "um deles quebrou o vaso" era lido como fala; "A irmã do meu pai é o que minha?" não era entendida.
+- Corrigido: multiplicação de números grandes era barrada como se fosse telefone.
+- Segunda rodada: contas faladas e unidades compostas, duração e soma de horas, troco, sobras, parcelado, idades, número de dois algarismos, trens, torneiras, senha, número que falta ou sobra, conceitos de lógica e charadas.
+- Corrigido: "cubo de 4 menos 10" dava −6; "3x + 2 quando x = 5" dava 5; "2 km e 300 m" dava 2.000 m; "3 horas e 45 minutos" dava 180 min; "o que é uma tautologia?" virava fórmula; "que fração sobrou?" abria os gráficos.
+
 ## 0.137.0
 
 **Central de PDF maior e mais prática** (tudo no aparelho).
