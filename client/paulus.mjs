@@ -40,6 +40,7 @@ import { respostaDeBoaVista, bvResumoDoQueSei } from '../shared/boa-vista-saber.
 import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
 import { mexResponder } from '../shared/matematica-exata.mjs';
 import { problemasClassicosResponder } from '../shared/problemas-classicos.mjs';
+import { rmxResponder } from '../shared/raciocinio-mais.mjs';
 import { lgcResponder } from '../shared/logica.mjs';
 import { lgnResponder } from '../shared/logica-natural.mjs';
 import { ntcPedido, ntcResposta, ntcCartoes } from '../shared/noticias.mjs';
@@ -2022,6 +2023,12 @@ async function perguntarFluxo(texto, opcoes) {
     return { tipo: 'busca', texto: texto, filmes: cartoes, formatado: true, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
 
+  // Matemática e lógica em palavras (shared/raciocinio-mais.mjs): só responde quando lê a pergunta inteira; vem antes dos atalhos genéricos, que erravam parte delas.
+  if (!o.semLogica && !o.semCalculo && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    const rm = rmxResponder(t);
+    if (rm) return { tipo: 'logica', texto: rm.texto, analise: rm.analise, sensivel: true, fontes: [], avisos: rm.avisos, pergunta: '', docs: [] };
+  }
+
   // Problemas clássicos (média com nota faltante, combinações, pombos, relógio, misturas...): antes da conta genérica, no aparelho.
   if (!o.semLogica && !o.semCalculo && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
     let pc = null; try { pc = problemasClassicosResponder(t); } catch (e) { pc = null; }
@@ -2600,7 +2607,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.137.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.138.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
