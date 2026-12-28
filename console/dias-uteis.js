@@ -78,7 +78,7 @@
     var t = tabela(+k.slice(0, 4), opc && opc.tabela), r = t.mapa[k];
     if (!r || (r[1] !== 'feriado' && r[1] !== 'facultativo')) return null;
     if (r[1] === 'facultativo' && opc && opc.facultativo === false) return null;
-    return { k: k, nome: NOMES[r[0]] || r[0], tipo: r[1], esfera: ESFERA[r[0]] || (r[1] === 'facultativo' ? 'facultativo' : 'nacional'), estimado: t.estimado };
+    return { k: k, nome: NOMES[r[0]] || r[0], tipo: r[1], esfera: r[0] === 'CAR.' && r[1] === 'feriado' ? 'Boa Vista' : ESFERA[r[0]] || (r[1] === 'facultativo' ? 'facultativo' : 'nacional'), estimado: t.estimado };
   }
   function ehUtil(k, opc) {
     if (!valida(k)) return false;
