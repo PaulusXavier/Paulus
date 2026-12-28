@@ -2182,7 +2182,7 @@
       { id: 'sis-sipweb', t: 'SIPWeb (trabalhador)', r: ['sipweb', 'sip web', 'sip'], u: 'http://sipweb.boavista.rr.gov.br:8080/sipweb/trabalhador/login/login.xhtml' },
       { id: 'sis-smt', t: 'SMT (chamados)', r: ['smt', 'chamados', 'chamado', 'suporte da prefeitura'], u: 'https://bt.pmbv.rr.gov.br/SMT73/open.do?sys=SMT' },
       { id: 'sis-cedulac', t: 'Cedulac', r: ['cedulac', 'cedula c'], u: 'http://servicos.boavista.rr.gov.br/cedulac/' },
-      { id: 'sis-sibec', t: 'SIBEC (Caixa)', r: ['sibec', 'sibec caixa', 'beneficios sociais caixa', 'caixa'], u: 'https://beneficiossociais.caixa.gov.br/sibec2/sisgrSibec' },
+      { id: 'sis-sibec', t: 'SIBEC (Caixa)', r: ['sibec', 'sibec caixa', 'beneficios sociais caixa', 'caixa'], u: 'https://login.caixa.gov.br/auth/realms/internet/protocol/openid-connect/auth?response_type=code&client_id=cli-web-bec&redirect_uri=https%3A%2F%2Fwww.beneficiossociais.caixa.gov.br%2Fsibec2%2FsisgrSibec&state=0d580600-cbe4-46a8-8839-bc3ff22e0628&login=true&scope=openid' },
       { id: 'sis-sigpbf', t: 'SIGPBF (MDS)', r: ['sigpbf', 'sigpbf mds', 'sistema do bolsa familia'], u: 'https://www.mds.gov.br/mds-sigpbf-web/carregarTelaLogin.jsf' },
       { id: 'sis-govbr', t: 'Acesso gov.br', r: ['gov br', 'acesso gov br', 'govbr', 'login gov'], u: 'https://sso.acesso.gov.br/login?client_id=portal-logado.estaleiro.serpro.gov.br&authorization_id=1a20df2fed9' },
       { id: 'sis-carteira-idosa', t: 'Carteira da Pessoa Idosa (Rede SUAS)', r: ['carteira da pessoa idosa', 'carteira do idoso', 'carteira idosa', 'carteira', 'rede suas', 'redesuas'], u: 'https://redesuas.mds.gov.br/carteiradapessoaidosa/' },
