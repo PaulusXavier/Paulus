@@ -1,11 +1,11 @@
 {
- "versao": "0.132.0",
- "build": "ff54908765dc",
+ "versao": "0.139.0",
+ "build": "21559135b9e4",
  "commit": null,
  "arquivos": {
   "paulus.v1.js": {
-   "sha256": "71a73f59a87f28c4",
-   "bytes": 4099579
+   "sha256": "93255f43b7bf4f47",
+   "bytes": 4201227
   },
   "conhecimento.json": {
    "sha256": "2ad7587fce1cdf11",
@@ -35,6 +35,10 @@
    "sha256": "acc7e41455a80765",
    "bytes": 97630
   },
+  "zip-native.min.js": {
+   "sha256": "ca33e86326b900af",
+   "bytes": 175724
+  },
   "three.module.min.js": {
    "sha256": "08fd7545d13d2c7f",
    "bytes": 691648
@@ -56,8 +60,12 @@
    "bytes": 48572
   },
   "console.js": {
-   "sha256": "b3841ccc1be08759",
-   "bytes": 314350
+   "sha256": "d5110df394c70d77",
+   "bytes": 316620
+  },
+  "documentos-cas.js": {
+   "sha256": "a4d1317fcb7e7c55",
+   "bytes": 13581
   },
   "advanced.js": {
    "sha256": "7c5c9b174b43dc9b",
@@ -175,6 +183,10 @@
    "sha256": "9c2953c8c77728b5",
    "bytes": 41242
   },
+  "lista-presenca.js": {
+   "sha256": "e33407eac60a9c97",
+   "bytes": 34463
+  },
   "dias-uteis.js": {
    "sha256": "e969c9d06d5ab54d",
    "bytes": 15537
@@ -200,16 +212,16 @@
    "bytes": 7057
   },
   "leitor.css": {
-   "sha256": "7c44402482a63d3b",
-   "bytes": 17581
+   "sha256": "753132a476b37404",
+   "bytes": 18288
   },
   "leitor-nucleo.js": {
-   "sha256": "1a64bca884cd4213",
-   "bytes": 26648
+   "sha256": "0269397fca4fc8a9",
+   "bytes": 30882
   },
   "leitor.js": {
-   "sha256": "cd58ecfadb74aea9",
-   "bytes": 106401
+   "sha256": "727fbb21c9493724",
+   "bytes": 117481
   },
   "artigos.js": {
    "sha256": "4ae4549307b86cbe",
@@ -220,24 +232,24 @@
    "bytes": 8213
   },
   "ferramentas.js": {
-   "sha256": "c00696d034c07203",
-   "bytes": 191281
+   "sha256": "bfa5840fc3dc2f7e",
+   "bytes": 196583
   },
   "ferramentas.css": {
-   "sha256": "cfdbdb04da882d04",
-   "bytes": 16709
+   "sha256": "43614fc9f44b2f0d",
+   "bytes": 17221
   },
   "jarvis.css": {
    "sha256": "1e8345f961fd3e37",
    "bytes": 24846
   },
   "polimento.css": {
-   "sha256": "817af9c3e14c0a04",
-   "bytes": 28389
+   "sha256": "6f31d8636d40f226",
+   "bytes": 29341
   },
   "mapa-rotas.css": {
-   "sha256": "13df86c9b4d0d918",
-   "bytes": 73833
+   "sha256": "7ea4e35b25c59d8f",
+   "bytes": 80198
   },
   "tema-v5.css": {
    "sha256": "7caf601fac9ecc0f",
@@ -264,12 +276,12 @@
    "bytes": 8669
   },
   "mapa-rotas.js": {
-   "sha256": "0c0f23ce63ae97ad",
-   "bytes": 153325
+   "sha256": "51d5aaaa6ad92eb1",
+   "bytes": 156193
   },
   "mapa-ui.js": {
-   "sha256": "4c1f575b6c04f2bd",
-   "bytes": 1622
+   "sha256": "de4ab2a08be58975",
+   "bytes": 1950
   },
   "relatorios-nav.js": {
    "sha256": "128ed46331355db6",
@@ -308,12 +320,12 @@
    "bytes": 18695
   },
   "planilhas-mds.mjs": {
-   "sha256": "bd24ca8ad95f30d9",
-   "bytes": 22011
+   "sha256": "ba62c0af43931008",
+   "bytes": 23882
   },
   "planilhas-mds-ui.mjs": {
-   "sha256": "c3ba24a601622d46",
-   "bytes": 18908
+   "sha256": "c479f1f549562162",
+   "bytes": 21517
   },
   "agenda-pdf.mjs": {
    "sha256": "8ef3a04e0617ac59",
@@ -324,8 +336,8 @@
    "bytes": 425020
   },
   "index.html": {
-   "sha256": "f5c2a2c67ae20949",
-   "bytes": 218013
+   "sha256": "9e1c773167f1d15a",
+   "bytes": 218707
   }
  }
 }

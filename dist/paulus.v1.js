@@ -1075,7 +1075,10 @@ const SO_PERIODO_DATAS = /^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\s*[-–]\s*\d{1,2}[
 // Conta escrita com operador entre espaços ("quanto é 1518 - 218 - 164 - 58"): somando tudo passa de 9 dígitos, mas cada número é curto.
 // Só vale com palavra ou símbolo de conta na mensagem e operador COM espaços ("95-3623-1234" e "123.456.789-01" continuam barrados).
 const RE_SINAL_DE_CONTA = /[+*×÷=%]|\b(?:calcul|quanto|soma\b|some\b|subtra|resultado|vezes|menos\b|dividid|media|média|percent|per capita)/i;
+const RE_SO_CONTA = /^\s*(?:(?:quanto\s+(?:é|e|dá|da)|calcule|calcula)\s+)?\d{1,10}(?:,\d+)?(?:\s*[x×*]\s*\d{1,10}(?:,\d+)?)+\s*[?=.]?\s*$/i;
 function ehContaComOperador(sequencia, texto) {
+  // A mensagem INTEIRA é "quanto é 123456789 x 987654321": só multiplicação, com operandos de até 10 algarismos (CPF e NIS têm 11 e continuam barrados).
+  if (RE_SO_CONTA.test(texto)) return true;
   if (!RE_SINAL_DE_CONTA.test(texto)) return false;
   const partes = sequencia.trim().split(/\s+[-\/]\s+/);
   return partes.length >= 2 && partes.every(function (p) { return p.replace(/\D/g, '').length <= 8; });
@@ -15560,7 +15563,7 @@ function lgqCulpado(orig, n) {
   for (let i = 0; i < sentencas.length; i++) {
     const s = sentencas[i].replace(/^[-*•\d.)\s]+(?=[A-ZÀ-Ý])/, '');
     let m = reFala.exec(s) || reFala2.exec(s);
-    if (m && !/^(?:apenas|somente|exatamente|todos|ninguem)$/i.test(lgcSA(m[1]))) falas.push({ nome: m[1], txt: m[2] }); else resto.push(sentencas[i]);
+    if (m && !/\bum d(?:eles|elas)\b/.test(lgcSA(s)) && !/^(?:apenas|somente|exatamente|todos|ninguem)$/i.test(lgcSA(m[1]))) falas.push({ nome: m[1], txt: m[2] }); else resto.push(sentencas[i]);
   }
   if (falas.length < 2 || falas.length > 7) return null;
   const nomes = falas.map(function (f) { return f.nome; });
@@ -15710,7 +15713,7 @@ function lgqNomeParentesco(u, d, sexo) {
 }
 
 function lgqParentesco(orig, n) {
-  if (!/\b(?:parentesco|relacao|que (?:e|seria|sera) (?:de|para) mim|o que (?:e|sera|seria) (?:de|para) mim|quem (?:e|seria|sera)|e meu|e minha|para mim|de mim|comigo)\b/.test(n) || !/\b(?:meu|minha)\b/.test(n)) return null;
+  if (!/\b(?:parentesco|relacao|que (?:e|seria|sera) (?:de|para) mim|o que (?:e|sera|seria) (?:de|para) mim|quem (?:e|seria|sera)|e meu|e minha|o que (?:meu|minha)|para mim|de mim|comigo)\b/.test(n) || !/\b(?:meu|minha)\b/.test(n)) return null;
   const rel = '(pai|mae|filho|filha|irmao|irma|avo|neto|neta|bisavo|bisneto|bisneta|tio|tia|sobrinho|sobrinha|primo|prima)';
   const re = new RegExp('(?:^|[^a-z])(?:o|a)?\\s*(' + rel + '(?:\\s+(?:do|da|de)\\s+(?:o\\s+|a\\s+)?' + rel + ')*)\\s+(?:do|da|de)\\s+(?:meu|minha)\\s+' + rel + '(?![a-z])');
   const m = re.exec(n.replace(/[?!,;]/g, ' '));
@@ -16901,7 +16904,9 @@ function lgaAjudaTexto() {
 function lgaResponder(texto) {
   const orig = String(texto == null ? '' : texto).trim();
   if (orig.length < 30 || orig.length > 1500) return null;
-  try { return lgaMontar(orig); } catch (e) { return null; }
+  // "Maria, João e Pedro têm profissões diferentes: médico, advogado e professor" = "… são médico, advogado e professor" (senão "profissões diferentes" virava parte do 1º valor)
+  const limpo = orig.replace(/(?:^|(?<=\s))(?:t[êe]m|exercem|possuem)\s+(?:[\p{L}]+\s+){0,2}?(?:diferentes|distintas|distintos)\s*:\s*/giu, 'são ');
+  try { return lgaMontar(limpo); } catch (e) { return null; }
 }
 
 function lgaMontar(orig) {
@@ -28807,6 +28812,767 @@ function problemasClassicosResponder(texto) {
   return null;
 }
 
+// ---- shared/raciocinio-mais.mjs ----
+// Matemática e lógica EM PALAVRAS, no aparelho, sem IA e sem rede (v0.138.0).
+// Cobre o que caía em "não encontrei" ou era respondido errado pelos atalhos genéricos: problema do "um número", consecutivos, soma e produto,
+// cabeças e patas, idades no passado/futuro, média com valor faltando, porcentagem em frase, rachar conta, preço por unidade, combustível,
+// primos, comparar e ordenar frações, dia da semana de qualquer data, ano bissexto, combinatória e probabilidade comuns, ângulo do relógio,
+// condicional escrita em português (modus ponens/tollens e as duas falácias), caixas com uma frase verdadeira e sequências de letras.
+// REGRA: o padrão tem de cobrir a pergunta INTEIRA. Sobrou texto que não foi lido, devolve null (melhor passar adiante que responder errado).
+//   rmxResponder(texto) -> { texto, analise, avisos } ou null
+// Nomes com prefixo "rmx" (no navegador os módulos viram um arquivo só). Sem lookbehind e sem BigInt (Safari/iOS antigos).
+
+
+
+
+const RMX_AVISO = 'Resposta feita neste aparelho, sem IA e sem gastar cota. Confira se o enunciado foi lido do jeito que você quis dizer.';
+const rmxR = function (analise, titulo, linhas) { return { texto: '### ' + titulo + '\n\n' + linhas.join('\n\n'), analise: 'mais-' + analise, avisos: [RMX_AVISO] }; };
+const rmxF = function (x) { return formatarNumero(Math.abs(x) < 1e-12 ? 0 : x, { casas: 4 }).replace(/^([+−-]?)≈ /, '$1'); };
+const rmxDin = function (x) { return 'R$ ' + formatarNumero(x, { casas: 2, fixas: true }); };
+
+// minúsculas, sem acento, sem pontuação final; número com ponto de milhar vira número corrido e vírgula decimal vira ponto
+function rmxNorm(t) {
+  return String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/r\$\s*/g, '')
+    .replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1').replace(/(\d),(?=\d)/g, '$1.').replace(/\s+/g, ' ').trim()
+    .replace(/^(?:por favor,? |paulus,? )+/, '').replace(/[\s?.!]+$/, '');
+}
+const RMX_PAL = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12 };
+const rmxNum = function (s) { if (s === undefined || s === null) return NaN; return Object.prototype.hasOwnProperty.call(RMX_PAL, s) ? RMX_PAL[s] : Number(s); };
+const RMX_N = '(-?\\d+(?:\\.\\d+)?)';
+const RMX_Q = '(\\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze)';
+const rmxRe = function (s) { return new RegExp('^(?:' + s.replace(/§N/g, RMX_N).replace(/§Q/g, RMX_Q) + ')$'); };
+const rmxMdc = function (a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { const t = a % b; a = b; b = t; } return a || 1; };
+const rmxFrac = function (n, d) { const g = rmxMdc(n, d); n /= g; d /= g; if (d < 0) { n = -n; d = -d; } return d === 1 ? String(n) : n + '/' + d; };
+
+// ------------------------------------------------------------------ "um número ..."
+
+const RMX_MULT = { dobro: 2, triplo: 3, quadruplo: 4, quintuplo: 5 };
+const RMX_PARTE = { metade: 2, 'terca parte': 3, 'um terco': 3, 'quarta parte': 4, 'um quarto': 4, 'quinta parte': 5, 'um quinto': 5 };
+const RMX_TERMO = /^(?:o |a )?(?:(dobro|triplo|quadruplo|quintuplo) (?:de um|do) numero|(metade|terca parte|um terco|quarta parte|um quarto|quinta parte|um quinto) (?:de um|do) numero|(?:um|qual|que|o) numero)\b/;
+
+// devolve { a, b } de a·x + b, ou null se sobrar qualquer coisa sem leitura
+function rmxExpr(s) {
+  let m = RMX_TERMO.exec(s);
+  if (!m) return null;
+  let a = m[1] ? RMX_MULT[m[1]] : m[2] ? 1 / RMX_PARTE[m[2]] : 1, b = 0, resto = s.slice(m[0].length);
+  const passos = [
+    [/^,? (?:somad[oa]|adicionad[oa]|junt[oa]) (?:com |a |ao )?(?:o seu |a sua |seu |sua )?(dobro|triplo|quadruplo|quintuplo|metade|terca parte|quarta parte)\b/, function (k) { a += RMX_MULT[k] || 1 / RMX_PARTE[k]; }],
+    [/^,? (?:mais|com|\+) (?:o |a )?(?:seu |sua )(dobro|triplo|quadruplo|quintuplo|metade|terca parte|quarta parte)\b/, function (k) { a += RMX_MULT[k] || 1 / RMX_PARTE[k]; }],
+    [/^,? (?:(?:somad[oa]|adicionad[oa]) (?:com |a |ao )?|mais |\+ ?|aumentad[oa] (?:de |em )|acrescid[oa] (?:de |em ))(\d+(?:\.\d+)?)\b/, function (k) { b += Number(k); }],
+    [/^,? (?:menos |- ?|diminuid[oa] (?:de |em )|subtraid[oa] (?:de |em )|reduzid[oa] (?:de |em ))(\d+(?:\.\d+)?)\b/, function (k) { b -= Number(k); }],
+    [/^,? (?:multiplicad[oa] por|vezes) (\d+(?:\.\d+)?)\b/, function (k) { a *= Number(k); b *= Number(k); }],
+    [/^,? dividid[oa] por (\d+(?:\.\d+)?)\b/, function (k) { a /= Number(k); b /= Number(k); }]
+  ];
+  while (resto) {
+    let achou = false;
+    for (let i = 0; i < passos.length && !achou; i++) { const p = passos[i][0].exec(resto); if (p) { passos[i][1](p[1]); resto = resto.slice(p[0].length); achou = true; } }
+    if (!achou) return null;
+  }
+  return { a: a, b: b };
+}
+
+function rmxUmNumero(n) {
+  let s = n.replace(/,? (?:que numero (?:e )?(?:esse|este)|qual (?:e )?(?:o )?numero|qual e ele|que numero e|descubra o numero)$/, '');
+  s = s.replace(/^(?:a soma (?:de|entre) um numero (?:e|com) )(o seu |seu |a sua |sua )?(dobro|triplo|quadruplo|quintuplo|metade|terca parte)\b/, 'um numero somado com seu $2')
+    .replace(/^a soma (?:de|entre) um numero (?:e|com) (\d+(?:\.\d+)?)\b/, 'um numero somado a $1')
+    .replace(/\b(?:somado|adicionado) (?:ao|a) seu\b/, 'somado com seu');
+  const m = /^(.+?),? (?:e igual a|igual a|=|e|da|resulta em|resulta|fica) (-?\d+(?:\.\d+)?)$/.exec(s);
+  if (!m) return null;
+  const e = rmxExpr(m[1]);
+  if (!e || !e.a) return null;
+  const c = Number(m[2]), x = (c - e.b) / e.a;
+  const coef = e.a === 1 ? 'x' : (Math.abs(e.a - Math.round(e.a)) < 1e-9 ? rmxF(e.a) + 'x' : Math.abs(1 / e.a - Math.round(1 / e.a)) < 1e-9 ? 'x/' + rmxF(1 / e.a) : rmxF(e.a) + 'x');
+  const eq = coef + (e.b ? (e.b > 0 ? ' + ' : ' − ') + rmxF(Math.abs(e.b)) : '') + ' = ' + rmxF(c);
+  return rmxR('numero', 'O número é ' + rmxF(x), ['Chamando o número de x: **' + eq + '**', 'Daí x = **' + rmxF(x) + '**.', 'Conferência: ' + (e.a === 1 ? rmxF(x) : rmxF(e.a) + ' × ' + rmxF(x)) + (e.b ? (e.b > 0 ? ' + ' : ' − ') + rmxF(Math.abs(e.b)) : '') + ' = ' + rmxF(e.a * x + e.b) + '.']);
+}
+
+function rmxConsecutivos(n) {
+  const m = rmxRe('(?:a )?soma de §Q numeros(?: inteiros| naturais)?( pares| impares)? consecutivos(?: inteiros)? (?:e|da|e igual a) §N(?:,? (?:quais|que) (?:sao|numeros)(?: eles| sao (?:esses|eles))?| (?:quais sao|determine) (?:os numeros|eles))?').exec(n);
+  if (!m) return null;
+  const q = rmxNum(m[1]), passo = m[2] ? 2 : 1, s = Number(m[3]);
+  if (q < 2 || q > 20) return null;
+  const a = (s - passo * q * (q - 1) / 2) / q;
+  const ok = Number.isInteger(a) && (!m[2] || Math.abs(a % 2) === (m[2].indexOf('impar') >= 0 ? 1 : 0));
+  if (!ok) return rmxR('consecutivos', 'Não existe', ['Não há ' + q + ' números' + (m[2] || '') + ' consecutivos inteiros com soma ' + rmxF(s) + ' (o primeiro daria ' + rmxF(a) + ').']);
+  const L = []; for (let i = 0; i < q; i++) L.push(a + passo * i);
+  return rmxR('consecutivos', 'Os números são ' + L.join(', '), ['Chamando o primeiro de x: ' + q + 'x + ' + (passo * q * (q - 1) / 2) + ' = ' + rmxF(s) + ', então x = ' + a + '.', 'Conferência: ' + L.join(' + ') + ' = ' + rmxF(s) + '.']);
+}
+
+function rmxParDeNumeros(n) {
+  let m = rmxRe('(?:a )?soma de dois numeros e §N e (?:o )?(?:seu )?produto e §N(?:,? (?:quais|que) (?:sao|numeros)(?: eles| sao)?)?').exec(n), s, p, d;
+  if (m) {
+    s = Number(m[1]); p = Number(m[2]); d = s * s - 4 * p;
+    if (d < 0) return rmxR('soma-produto', 'Não há números reais', ['x² − ' + rmxF(s) + 'x + ' + rmxF(p) + ' = 0 tem Δ = ' + rmxF(d) + ' < 0.']);
+    const x = (s + Math.sqrt(d)) / 2, y = s - x;
+    return rmxR('soma-produto', 'Os números são ' + rmxF(x) + ' e ' + rmxF(y), ['São as raízes de x² − Sx + P = 0: x² − ' + rmxF(s) + 'x + ' + rmxF(p) + ' = 0.', 'Conferência: soma ' + rmxF(x + y) + ', produto ' + rmxF(x * y) + '.']);
+  }
+  m = rmxRe('(?:a )?diferenca (?:de|entre) dois numeros e §N e (?:o )?(?:seu )?produto e §N(?:,? (?:quais|que) (?:sao|numeros)(?: eles| sao)?)?').exec(n);
+  if (!m) return null;
+  d = Number(m[1]); p = Number(m[2]);
+  const delta = d * d + 4 * p;
+  if (delta < 0) return rmxR('diferenca-produto', 'Não há números reais', ['y² + ' + rmxF(d) + 'y − ' + rmxF(p) + ' = 0 não tem raiz real.']);
+  const y1 = (-d + Math.sqrt(delta)) / 2, y2 = (-d - Math.sqrt(delta)) / 2;
+  return rmxR('diferenca-produto', rmxF(y1 + d) + ' e ' + rmxF(y1) + (delta ? ' (ou ' + rmxF(y2 + d) + ' e ' + rmxF(y2) + ')' : ''), ['y(y + ' + rmxF(d) + ') = ' + rmxF(p) + ' → y² + ' + rmxF(d) + 'y − ' + rmxF(p) + ' = 0.', 'Conferência: (' + rmxF(y1 + d) + ') × (' + rmxF(y1) + ') = ' + rmxF((y1 + d) * y1) + '.']);
+}
+
+const RMX_PATAS = { galinha: 2, pato: 2, ganso: 2, ave: 2, passaro: 2, coelho: 4, porco: 4, vaca: 4, boi: 4, cavalo: 4, ovelha: 4, cabra: 4, cachorro: 4, gato: 4, moto: 2, motos: 2, bicicleta: 2, carro: 4, triciclo: 3 };
+function rmxCabecas(n) {
+  const bicho = '(galinha|pato|ganso|ave|passaro|coelho|porco|vaca|boi|cavalo|ovelha|cabra|cachorro|gato|moto|bicicleta|carro|triciclo)s?';
+  const m = new RegExp('^(?:em )?(?:uma? |um )?(?:[a-z]+ )?(?:ha |tem |existem |com )?' + bicho + ' e ' + bicho + '(?:,| sao| num total de| com um total de|, num total de| somando)* (\\d+) (?:cabecas|animais|veiculos) e (\\d+) (?:patas|pes|pernas|rodas)[.,;]? (?:quant(?:os|as) (?:sao (?:os |as )?)?' + bicho + '(?: e quant(?:os|as) ' + bicho + ')?(?: ha| sao| existem| tem)?|quantos de cada)$').exec(n);
+  if (!m) return null;
+  const a = m[1], b = m[2], c = Number(m[3]), p = Number(m[4]), pa = RMX_PATAS[a], pb = RMX_PATAS[b];
+  if (pa === pb) return null;
+  const y = (p - pa * c) / (pb - pa), x = c - y;
+  const unid = /moto|bicicleta|carro|triciclo/.test(a + b) ? 'rodas' : 'patas';
+  if (!Number.isInteger(y) || x < 0 || y < 0) return rmxR('cabecas', 'Não há solução', ['Com ' + c + ' e ' + p + ' ' + unid + ' não dá número inteiro e positivo de ' + a + 's e ' + b + 's.']);
+  return rmxR('cabecas', a + 's: ' + x + ' · ' + b + 's: ' + y, ['x + y = ' + c + ' e ' + pa + 'x + ' + pb + 'y = ' + p + '.', 'Conferência: ' + pa + ' × ' + x + ' + ' + pb + ' × ' + y + ' = ' + p + ' ' + unid + '.']);
+}
+
+function rmxIdadeTempo(n) {
+  const m = rmxRe('daqui a §Q anos,? (?:terei|eu terei|vou ter) (?:o )?(dobro|triplo) da idade que (?:eu )?tinha ha §Q anos(?: atras)?[,.;]? (?:quantos anos (?:eu )?tenho(?: hoje| agora)?|qual (?:e )?(?:a )?minha idade)').exec(n);
+  if (!m) return null;
+  const a = rmxNum(m[1]), k = RMX_MULT[m[2]], b = rmxNum(m[3]), x = (a + k * b) / (k - 1);
+  return rmxR('idade-tempo', 'Você tem ' + rmxF(x) + ' anos', ['x + ' + a + ' = ' + k + ' × (x − ' + b + '), então x = ' + rmxF(x) + '.', 'Conferência: daqui a ' + a + ' anos, ' + rmxF(x + a) + ' = ' + k + ' × ' + rmxF(x - b) + '.']);
+}
+
+// ------------------------------------------------------------------ geometria inversa, média, porcentagem, dinheiro
+
+function rmxGeometriaInversa(n) {
+  let m = rmxRe('(?:um |o )?quadrado (?:tem|de|com) (area|perimetro) (?:de |igual a )?§N(?: (?:cm|m|km)2?)?,? (?:qual (?:e )?(?:o |a )?(?:seu |sua )?|calcule (?:o |a )?)(perimetro|area|lado)(?: dele)?').exec(n);
+  if (m && m[1] !== m[3]) {
+    const v = Number(m[2]), l = m[1] === 'area' ? Math.sqrt(v) : v / 4;
+    const r = m[3] === 'area' ? l * l : m[3] === 'perimetro' ? 4 * l : l;
+    return rmxR('quadrado', (m[3] === 'area' ? 'Área' : m[3] === 'lado' ? 'Lado' : 'Perímetro') + ' = ' + rmxF(r), ['Lado = ' + (m[1] === 'area' ? '√' + rmxF(v) : rmxF(v) + ' ÷ 4') + ' = ' + rmxF(l) + '.', 'Perímetro = 4 × lado = ' + rmxF(4 * l) + '; área = lado² = ' + rmxF(l * l) + '.']);
+  }
+  m = rmxRe('(?:o )?perimetro de um retangulo e §N(?: (?:cm|m))? e (?:o )?(?:comprimento|a base|base) e (?:o )?(dobro|triplo|quadruplo) (?:da |de )?(?:largura|altura)[,.;]? (?:qual (?:e )?(?:a )?(?:sua )?|calcule a )(area|largura|comprimento)(?: dele)?').exec(n);
+  if (!m) return null;
+  const p = Number(m[1]), k = RMX_MULT[m[2]], l = p / (2 * (k + 1)), c = k * l;
+  const q = m[3] === 'area' ? 'Área = ' + rmxF(c * l) : m[3] === 'largura' ? 'Largura = ' + rmxF(l) : 'Comprimento = ' + rmxF(c);
+  return rmxR('retangulo', q, ['2 × (' + k + 'x + x) = ' + rmxF(p) + ', então a largura é ' + rmxF(l) + ' e o comprimento ' + rmxF(c) + '.', 'Área = ' + rmxF(c * l) + '.']);
+}
+
+function rmxMediaFalta(n) {
+  const m = rmxRe('(?:a )?media (?:de|entre) §Q (?:numeros|notas|valores) e §N[.,;]? (?:(?:quatro|tres|dois|cinco|seis) deles|(?:as |os )?outr[oa]s?(?: \\w+)?|§Q deles) sao ((?:\\d+(?:\\.\\d+)?(?:, | e )?)+)[.,;]? (?:qual (?:e )?(?:o |a )?(?:[a-z]+)(?: numero| nota| valor)?(?: que falta)?)').exec(n);
+  if (!m) return null;
+  const q = rmxNum(m[1]), media = Number(m[2]), l = m[m.length - 1].split(/, | e /).filter(Boolean).map(Number);
+  if (l.length !== q - 1) return null;
+  const soma = l.reduce(function (a, b) { return a + b; }, 0), x = q * media - soma;
+  return rmxR('media-falta', 'O que falta é ' + rmxF(x), ['Soma total = média × quantidade = ' + rmxF(media) + ' × ' + q + ' = ' + rmxF(q * media) + '.', 'Soma dos conhecidos = ' + rmxF(soma) + '; diferença = **' + rmxF(x) + '**.']);
+}
+
+function rmxPorcentagem(n) {
+  let m = rmxRe('(?:quanto (?:e|fica) )?(?:um )?(?:(desconto|aumento|acrescimo|reajuste) de §N ?% (?:em|sobre|de)(?: um(?:a)? (?:valor|preco|produto|compra) de)? §N|§N ?% de (desconto|aumento|acrescimo) (?:em|sobre)(?: um(?:a)? (?:valor|preco|produto|compra) de)? §N)(?: reais)?').exec(n);
+  let tipo, p, v;
+  if (m) { tipo = m[1] || m[5]; p = Number(m[2] || m[4]); v = Number(m[3] || m[6]); }
+  else {
+    m = rmxRe('(?:um |o |meu )?(?:salario|preco|valor|produto|aluguel|conta)(?: de)? §N(?: reais)? (?:teve|recebeu|ganhou|sofreu|com)(?: um)? (desconto|aumento|acrescimo|reajuste) de §N ?%,? (?:qual (?:e )?(?:o )?(?:novo )?(?:valor|salario|preco)(?: final)?|quanto (?:fica|passa a ser|vai ficar))').exec(n);
+    if (m) { v = Number(m[1]); tipo = m[2]; p = Number(m[3]); }
+  }
+  if (m) {
+    const d = v * p / 100, f = tipo === 'desconto' ? v - d : v + d;
+    return rmxR('porcentagem', 'Fica ' + rmxDin(f), [rmxF(p) + '% de ' + rmxDin(v) + ' = ' + rmxDin(d) + ' de ' + (tipo === 'desconto' ? 'desconto' : 'aumento') + '.', rmxDin(v) + (tipo === 'desconto' ? ' − ' : ' + ') + rmxDin(d) + ' = **' + rmxDin(f) + '**.']);
+  }
+  m = rmxRe('(?:qual (?:e )?(?:a )?porcentagem (?:que )?§N (?:e|representa) (?:de|em relacao a) §N|§N (?:e|representa) quantos por ?cento de §N|quantos por ?cento §N (?:e|representa) de §N)').exec(n);
+  if (m) {
+    const a = Number(m[1] || m[3] || m[5]), b = Number(m[2] || m[4] || m[6]);
+    if (!b) return null;
+    return rmxR('quantos-por-cento', rmxF(a / b * 100) + '%', [rmxF(a) + ' ÷ ' + rmxF(b) + ' × 100 = **' + rmxF(a / b * 100) + '%**.']);
+  }
+  m = rmxRe('§Q (aumentos|descontos) (?:sucessivos|seguidos) de §N ?% (?:equivale|equivalem|correspondem|corresponde|dao) a (?:quanto|que (?:porcentagem|percentual)|qual (?:percentual|porcentagem))(?: de (?:aumento|desconto))?').exec(n);
+  if (!m) return null;
+  const k = rmxNum(m[1]), s = m[2] === 'aumentos' ? 1 : -1, f = Math.pow(1 + s * Number(m[3]) / 100, k);
+  return rmxR('sucessivos', (s > 0 ? 'Aumento' : 'Desconto') + ' total de ' + rmxF(Math.abs(f - 1) * 100) + '%', ['Os percentuais se multiplicam, não se somam: (1 ' + (s > 0 ? '+' : '−') + ' ' + rmxF(Number(m[3])) + '%)^' + k + ' = ' + rmxF(f) + '.']);
+}
+
+function rmxDinheiro(n) {
+  let m = rmxRe('§Q (?:amigos|pessoas|colegas) (?:dividem|racham|vao dividir|vao rachar) (?:igualmente )?(?:uma |a )?conta de §N(?: reais)?(?: (?:com|mais) §N ?% de (?:gorjeta|taxa(?: de servico)?|servico))?,? (?:quanto (?:cada um(?: deles)? paga|paga cada(?: um)?|fica para cada(?: um)?))').exec(n);
+  if (m) {
+    const q = rmxNum(m[1]), v = Number(m[2]), g = Number(m[3] || 0), t = v * (1 + g / 100);
+    if (!q) return null;
+    return rmxR('rachar', 'Cada um paga ' + rmxDin(t / q), ['Total' + (g ? ' com ' + rmxF(g) + '%' : '') + ': ' + rmxDin(t) + '.', rmxDin(t) + ' ÷ ' + q + ' = **' + rmxDin(t / q) + '**.']);
+  }
+  m = rmxRe('(?:se )?§Q ([a-z]+) custam §N(?: reais)?,? (?:entao )?quanto (?:custam|custarao|vao custar|custa) §Q(?: \\2| deles| delas| [a-z]+)?').exec(n);
+  if (m && !/^(?:dias|horas|anos|meses)$/.test(m[2])) {
+    const a = rmxNum(m[1]), v = Number(m[3]), b = rmxNum(m[4]);
+    if (!a) return null;
+    return rmxR('preco-unidade', b + ' custam ' + rmxDin(v / a * b), ['Cada um custa ' + rmxDin(v) + ' ÷ ' + a + ' = ' + rmxDin(v / a) + '.', rmxDin(v / a) + ' × ' + b + ' = **' + rmxDin(v / a * b) + '**.']);
+  }
+  m = rmxRe('(?:um |o |meu )?(?:carro|moto|veiculo) faz §N (?:km|quilometros) (?:com (?:um|1) litro|por litro|/l)[,.;]? (?:(?:e )?(?:a |o )?(?:gasolina|etanol|alcool|diesel|litro|combustivel)(?: (?:custa|a|esta|e))* §N(?: reais)?(?: o litro| por litro)?)[,.;]? quanto (?:custa|gasto|vou gastar|se gasta)(?: (?:uma |a )?viagem)?(?: de| para (?:rodar|andar|percorrer)| em)? §N (?:km|quilometros)').exec(n);
+  if (m) {
+    const km = Number(m[1]), preco = Number(m[2]), d = Number(m[3]);
+    if (!km) return null;
+    return rmxR('combustivel', 'Custa ' + rmxDin(d / km * preco), ['Litros: ' + rmxF(d) + ' ÷ ' + rmxF(km) + ' = ' + rmxF(d / km) + ' L.', 'Custo: ' + rmxF(d / km) + ' × ' + rmxDin(preco) + ' = **' + rmxDin(d / km * preco) + '**.']);
+  }
+  m = rmxRe('(?:um |o |uma |a )?(?:reservatorio|tanque|caixa d\'?agua|caixa) (?:de|com) §N litros (?:perde|gasta|esvazia|consome|vaza) §N litros (?:por|a cada) (hora|minuto|dia)[.,;]? (?:em )?quanto tempo (?:ele |ela )?(?:esvazia|fica vazi[oa]|acaba|vai esvaziar)').exec(n);
+  if (!m) return null;
+  const v = Number(m[1]), r = Number(m[2]);
+  if (!r) return null;
+  return rmxR('esvaziar', 'Esvazia em ' + rmxF(v / r) + ' ' + m[3] + (v / r === 1 ? '' : 's'), [rmxF(v) + ' ÷ ' + rmxF(r) + ' = **' + rmxF(v / r) + '**.']);
+}
+
+function rmxRazao(n) {
+  const m = rmxRe('(?:a )?razao entre (?:o numero de )?([a-z]+) e (?:o numero de )?([a-z]+) e (?:de )?(\\d+) ?(?::|/|para) ?(\\d+) e (?:ha|sao|existem|tem) (?:ao todo )?(\\d+) ([a-z]+)(?: ao todo| no total)?[,.;]? quant[oa]s (?:sao (?:os |as )?)?([a-z]+)(?: ha| sao| existem| tem)?').exec(n);
+  if (!m) return null;
+  const a = Number(m[3]), b = Number(m[4]), t = Number(m[5]), qual = m[7] === m[1] ? a : m[7] === m[2] ? b : null;
+  if (qual === null) return null;
+  const x = t * qual / (a + b);
+  return rmxR('razao', m[7] + ': ' + rmxF(x), ['São ' + (a + b) + ' partes iguais; cada parte = ' + t + ' ÷ ' + (a + b) + ' = ' + rmxF(t / (a + b)) + '.', m[7] + ' = ' + qual + ' partes = **' + rmxF(x) + '**.' + (Number.isInteger(x) ? '' : ' Não deu número inteiro: confira os dados.')]);
+}
+
+// ------------------------------------------------------------------ números
+
+function rmxPrimo(x) { if (x < 2 || !Number.isInteger(x)) return false; if (x < 4) return true; if (x % 2 === 0) return false; for (let d = 3; d * d <= x; d += 2) if (x % d === 0) return false; return true; }
+const RMX_DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+function rmxData(d, m, a) { const x = new Date(Date.UTC(2000, m - 1, d)); x.setUTCFullYear(a); return x.getUTCDate() === d && x.getUTCMonth() === m - 1 ? x : null; }
+function rmxValor(s) { const f = /^(-?\d+) ?\/ ?(\d+)$/.exec(s); if (f) return Number(f[2]) ? Number(f[1]) / Number(f[2]) : NaN; return /^-?\d+(?:\.\d+)?%?$/.test(s) ? (s.slice(-1) === '%' ? Number(s.slice(0, -1)) / 100 : Number(s)) : NaN; }
+
+function rmxNumeros(n) {
+  let m = /^(?:quais (?:sao )?(?:os )?|liste (?:os )?)?(?:numeros )?primos (?:existem )?(?:entre|de) (\d+) (?:e|a|ate) (\d+)$/.exec(n);
+  if (m) {
+    const a = Number(m[1]), b = Number(m[2]);
+    if (b - a > 5000 || b < a || b > 1e9) return null;
+    const L = []; for (let i = a; i <= b; i++) if (rmxPrimo(i)) L.push(i);
+    return rmxR('primos', L.length + ' primos entre ' + a + ' e ' + b, [L.join(', ') || 'Nenhum.']);
+  }
+  m = /^(?:qual (?:e )?)?(?:o )?(?:(proximo|primeiro|menor) (?:numero )?primo (?:depois de|apos|maior (?:que|do que))|(maior|ultimo) (?:numero )?primo (?:antes de|menor (?:que|do que))|(anterior) (?:numero )?primo (?:a|de)) (\d+)$/.exec(n);
+  if (m) {
+    const x = Number(m[4]); if (x > 1e12) return null;
+    const passo = m[1] ? 1 : -1; let p = x + passo;
+    while (p > 1 && !rmxPrimo(p)) p += passo;
+    if (p < 2) return rmxR('primo', 'Não há primo menor que ' + x, ['O menor primo é 2.']);
+    return rmxR('primo', (passo > 0 ? 'Próximo' : 'Anterior') + ' primo: ' + p, ['Testei a divisibilidade até a raiz quadrada de cada candidato ' + (passo > 0 ? 'depois' : 'antes') + ' de ' + x + '.']);
+  }
+  m = /^(?:simplifi(?:que|car) |reduza )(?:a fracao )?(\d+) ?\/ ?(\d+)$/.exec(n);
+  if (m && Number(m[2])) {
+    const a = Number(m[1]), b = Number(m[2]), g = rmxMdc(a, b);
+    return rmxR('fracao', a + '/' + b + ' = ' + rmxFrac(a, b), ['mdc(' + a + ', ' + b + ') = ' + g + '; dividi numerador e denominador por ' + g + '.']);
+  }
+  m = /^(?:simplifi(?:que|car) )(?:a )?(?:raiz(?: quadrada)? de |√ ?)(\d+)$/.exec(n);
+  if (m) {
+    const x = Number(m[1]); if (x > 1e12 || x < 1) return null;
+    let k = 1; for (let d = 2; d * d <= x; d++) while (x % (d * d * k * k) === 0) k *= d;
+    const r = x / (k * k);
+    return rmxR('raiz', '√' + x + ' = ' + (r === 1 ? k : (k === 1 ? '' : k) + '√' + r), [k === 1 ? 'Não há quadrado perfeito para tirar de dentro da raiz.' : x + ' = ' + (k * k) + ' × ' + r + ', e √' + (k * k) + ' = ' + k + '.', '≈ ' + rmxF(Math.sqrt(x))]);
+  }
+  const v = '(-?\\d+(?:\\.\\d+)?%?|-?\\d+ ?/ ?\\d+)';
+  m = new RegExp('^(?:qual (?:e )?(?:o |a )?)?(maior|menor)(?: fracao| numero)?(?: entre)?:? ' + v + ' (?:ou|e) ' + v + '$').exec(n);
+  if (m) {
+    const a = rmxValor(m[2]), b = rmxValor(m[3]);
+    if (!isFinite(a) || !isFinite(b)) return null;
+    if (a === b) return rmxR('comparar', 'São iguais', [m[2] + ' = ' + m[3] + ' = ' + rmxF(a) + '.']);
+    const r = (m[1] === 'maior') === (a > b) ? m[2] : m[3];
+    return rmxR('comparar', 'O ' + m[1] + ' é ' + r.replace('.', ','), [m[2].replace('.', ',') + ' ≈ ' + rmxF(a) + '; ' + m[3].replace('.', ',') + ' ≈ ' + rmxF(b) + '.']);
+  }
+  m = /^(?:ordene|coloque em ordem|ordenar)(?: (crescente|decrescente))?:?(?: os numeros| as fracoes)?:? (.+?)(?: em ordem (crescente|decrescente))?$/.exec(n);
+  if (m) {
+    const itens = m[2].split(/ ?; ?|, | e /).filter(Boolean), vals = itens.map(rmxValor);
+    if (itens.length < 2 || vals.some(function (x) { return !isFinite(x); })) return null;
+    const desc = (m[1] || m[3]) === 'decrescente';
+    const o = itens.map(function (t, i) { return [t.replace('.', ','), vals[i]]; }).sort(function (a, b) { return desc ? b[1] - a[1] : a[1] - b[1]; });
+    return rmxR('ordenar', o.map(function (x) { return x[0]; }).join(desc ? ' > ' : ' < '), ['Em decimal: ' + o.map(function (x) { return x[0] + ' = ' + rmxF(x[1]); }).join(' · ') + '.']);
+  }
+  m = /^(?:em )?(?:que|qual) (?:foi (?:o )?)?dia (?:da|de) semana (?:(?:foi|e|sera|cai|caiu|caira|era) )?(?:o dia |em |no dia |a data )?(\d{1,2})\/(\d{1,2})\/(\d{4})(?: (?:foi|e|sera|cai|caiu|caira))?$/.exec(n);
+  if (m) {
+    const d = rmxData(Number(m[1]), Number(m[2]), Number(m[3]));
+    if (!d) return rmxR('dia-semana', 'Essa data não existe', ['Confira o dia e o mês.']);
+    return rmxR('dia-semana', m[1].padStart(2, '0') + '/' + m[2].padStart(2, '0') + '/' + m[3] + ': ' + RMX_DIAS[d.getUTCDay()], ['Calendário gregoriano' + (Number(m[3]) < 1583 ? ' (antes de 1582 usava-se o juliano, então o dia histórico pode ser outro)' : '') + '.']);
+  }
+  m = /^(?:o ano (?:de )?)?(\d{4}) (?:e|foi|sera) (?:um )?(?:ano )?bissexto$/.exec(n) || /^(?:o ano (?:de )?)?(\d{4}) (?:e|foi|sera) (?:um )?ano bissexto$/.exec(n);
+  if (m) {
+    const a = Number(m[1]), sim = (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
+    return rmxR('bissexto', sim ? 'Sim, ' + a + ' é bissexto' : 'Não, ' + a + ' não é bissexto', ['Regra: divisível por 4, menos os de fim de século que não dividem por 400.']);
+  }
+  m = /^(?:qual (?:e )?(?:a )?)?soma (?:de todos )?(?:os |dos )(?:(\d+) primeiros (?:numeros )?(naturais|inteiros positivos|pares|impares)|(?:numeros )?(?:naturais |inteiros )?(?:de )?(\d+) (?:a|ate) (\d+))$/.exec(n);
+  if (m) {
+    if (m[1]) {
+      const k = Number(m[1]), r = m[2] === 'pares' ? k * (k + 1) : m[2] === 'impares' ? k * k : k * (k + 1) / 2;
+      if (k > 1e6) return null;
+      return rmxR('soma-serie', 'Soma = ' + rmxF(r), [(m[2] === 'pares' ? 'n(n + 1)' : m[2] === 'impares' ? 'n²' : 'n(n + 1)/2') + ' com n = ' + k + '.']);
+    }
+    const a = Number(m[3]), b = Number(m[4]); if (b < a || b > 1e7) return null;
+    return rmxR('soma-serie', 'Soma = ' + rmxF((a + b) * (b - a + 1) / 2), ['(primeiro + último) × quantidade ÷ 2 = (' + a + ' + ' + b + ') × ' + (b - a + 1) + ' ÷ 2.']);
+  }
+  m = /^(?:escreva |converta |como se escreve )?(?:o numero )?(\d{1,4}) (?:em|para) (?:algarismos |numeros |numerais )?romanos?$/.exec(n);
+  if (m && Number(m[1]) >= 1 && Number(m[1]) <= 3999) {
+    let x = Number(m[1]), r = '';
+    [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].forEach(function (p) { while (x >= p[0]) { r += p[1]; x -= p[0]; } });
+    return rmxR('romanos', m[1] + ' = ' + r, ['Em algarismos romanos.']);
+  }
+  m = /^(?:quanto (?:e|da) )?(\d+(?:\.\d+)?) ?(?:\/|÷|dividido por) ?0$/.exec(n);
+  if (m) return rmxR('div-zero', 'Divisão por zero não existe', ['Nenhum número multiplicado por 0 dá ' + rmxF(Number(m[1])) + (Number(m[1]) ? '' : ' de forma única') + ', então a conta não tem resultado.']);
+  m = /^(?:um )?relogio (?:marca |marcando )?(\d{1,2})(?::|h)(\d{2})[,.;]? (?:qual (?:e )?)?(?:o )?angulo (?:formado )?(?:entre )?(?:os )?ponteiros$/.exec(n) || /^(?:qual (?:e )?)?(?:o )?angulo (?:formado )?entre os ponteiros (?:de um relogio )?(?:as|quando sao) (\d{1,2})(?::|h)(\d{2})$/.exec(n);
+  if (m && Number(m[1]) < 24 && Number(m[2]) < 60) {
+    const h = Number(m[1]) % 12, mi = Number(m[2]), d = Math.abs(30 * h + mi / 2 - 6 * mi), r = Math.min(d, 360 - d);
+    return rmxR('relogio', 'Ângulo de ' + rmxF(r) + '°', ['Ponteiro das horas: 30 × ' + h + ' + ' + mi + '/2 = ' + rmxF(30 * h + mi / 2) + '°.', 'Ponteiro dos minutos: 6 × ' + mi + ' = ' + (6 * mi) + '°.', 'Diferença menor: **' + rmxF(r) + '°**.']);
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ combinatória e probabilidade
+
+function rmxComb(n, k) { if (k < 0 || k > n) return 0; let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return Math.round(r); }
+const rmxProb = function (f, t) { return '**' + rmxFrac(f, t) + '** (' + rmxF(f / t * 100) + '%)'; };
+const rmxCor = function (c) { return c.replace(/s$/, '').replace(/(vermelh|pret|branc|amarel)o$/, '$1a').replace(/azui$/, 'azul'); };
+
+function rmxContagem(n) {
+  let m = rmxRe('(?:de )?quant[ao]s (?:maneiras|formas|modos)(?: diferentes)? (?:podem )?§Q (?:pessoas|amigos|criancas|convidados) (?:podem )?(?:se )?(?:sentam|sentar|sentar-se|ficar|sentados)(?: em| ao redor de| em torno de) (?:uma )?(?:mesa redonda|roda|circulo)').exec(n);
+  if (m) {
+    const k = rmxNum(m[1]); if (k < 2 || k > 18) return null;
+    let f = 1; for (let i = 2; i < k; i++) f *= i;
+    return rmxR('mesa-redonda', rmxF(f) + ' maneiras', ['Permutação circular: (n − 1)! = ' + (k - 1) + '!, porque girar a mesa não muda a arrumação.']);
+  }
+  m = rmxRe('quantas (?:comissoes|equipes|grupos) (?:diferentes )?(?:de|com) §Q (homens|meninos) e §Q (mulheres|meninas) (?:se (?:formam|podem formar)|podem ser formad[ao]s|posso formar|e possivel formar) (?:com|a partir de|de um grupo (?:de|com)) §Q \\2 e §Q \\4').exec(n);
+  if (m) {
+    const a = rmxNum(m[1]), b = rmxNum(m[3]), A = rmxNum(m[5]), B = rmxNum(m[6]);
+    if (a > A || b > B || A > 60 || B > 60) return null;
+    const x = rmxComb(A, a), y = rmxComb(B, b);
+    return rmxR('comissoes', rmxF(x * y) + ' comissões', ['C(' + A + ',' + a + ') × C(' + B + ',' + b + ') = ' + x + ' × ' + y + ' = **' + (x * y) + '**.']);
+  }
+  m = rmxRe('(?:em )?(?:uma )?(?:urna|caixa|sacola|saco) (?:tem |com |ha |contem )?§Q bolas? (vermelhas?|azuis|azul|verdes?|pretas?|brancas?|amarelas?) e §Q(?: bolas?)? (vermelhas?|azuis|azul|verdes?|pretas?|brancas?|amarelas?)[.,;]? (?:qual (?:e )?(?:a )?)?probabilidade de (?:se )?(?:tirar|sair(?:em)?|retirar|sortear) (?:(§Q) (?:bolas? )?(vermelhas?|azuis|azul|verdes?|pretas?|brancas?|amarelas?)|uma (?:bola )?de cada cor)(?: (sem|com) reposicao)?').exec(n.replace(/§/g, ''));
+  if (m) {
+    const c1 = rmxCor(m[2]), c2 = rmxCor(m[4]), n1 = rmxNum(m[1]), n2 = rmxNum(m[3]), T = n1 + n2, com = m[m.length - 1] === 'com';
+    const cores = m.slice(5, -1).filter(function (x) { return x && /^[a-z]+$/.test(x) && isNaN(rmxNum(x)); });
+    const q = m.slice(5, -1).map(rmxNum).filter(function (x) { return !isNaN(x); })[0];
+    if (c1 === c2) return null;
+    if (!cores.length) {
+      const f = 2 * n1 * n2, t = com ? T * T : T * (T - 1);
+      return rmxR('urna', 'Uma de cada cor: ' + rmxFrac(f, t), ['2 × (' + n1 + '/' + T + ') × (' + n2 + '/' + (com ? T : T - 1) + ') = ' + rmxProb(f, t) + (com ? ' (com reposição).' : ' (sem reposição).')]);
+    }
+    const cor = rmxCor(cores[0]), tem = cor === c1 ? n1 : cor === c2 ? n2 : null;
+    if (tem === null || !q || q > 6 || q > T) return null;
+    let f = 1, t = 1; const passos = [];
+    for (let i = 0; i < q; i++) { const a = com ? tem : tem - i, b = com ? T : T - i; f *= Math.max(0, a); t *= b; passos.push('(' + Math.max(0, a) + '/' + b + ')'); }
+    return rmxR('urna', 'Probabilidade ' + rmxFrac(f, t), [passos.join(' × ') + ' = ' + rmxProb(f, t) + (q > 1 ? (com ? ' (com reposição).' : ' (sem reposição; é o usual quando não se diz).') : '.')]);
+  }
+  m = /^(?:qual (?:e )?(?:a )?)?probabilidade de (?:se )?(?:tirar|sair|retirar) (?:um |uma )?(as|rei|dama|valete|figura|carta de (?:copas|espadas|ouros|paus)|carta (?:vermelha|preta)|copas|espadas|ouros|paus) (?:de|em|num|de um) (?:um )?baralho(?: comum| de 52 cartas)?$/.exec(n);
+  if (m) {
+    const x = m[1], f = /^(?:as|rei|dama|valete)$/.test(x) ? 4 : x === 'figura' ? 12 : /vermelha|preta/.test(x) ? 26 : 13;
+    return rmxR('baralho', 'Probabilidade ' + rmxFrac(f, 52), ['Baralho de 52 cartas, sem coringas: ' + f + ' favoráveis em 52 = ' + rmxProb(f, 52) + '.' + (x === 'figura' ? ' Figura = valete, dama ou rei.' : '')]);
+  }
+  m = rmxRe('(?:numa|em uma|uma) gaveta (?:ha|tem|com) §Q meias ([a-z]+) e §Q ([a-z]+)[.,;]? quantas (?:meias )?(?:(?:devo|preciso) )?(?:tirar|retirar|pegar)(?: (?:no escuro|sem olhar))? para (?:garantir|ter certeza de (?:ter|formar)) (?:um )?par( (?:da mesma cor|de meias [a-z]+|[a-z]+))?').exec(n);
+  if (m) {
+    const c1 = rmxCor(m[2]), c2 = rmxCor(m[4]), q = m[5] ? rmxCor(m[5].trim().replace(/^de meias /, '')) : '';
+    if (q === c1 || q === c2) {
+      const outras = q === c1 ? rmxNum(m[3]) : rmxNum(m[1]);
+      return rmxR('meias', (outras + 2) + ' meias', ['No pior caso saem primeiro todas as ' + outras + ' da outra cor; só então mais 2 garantem o par ' + q + '.']);
+    }
+    if (q && q !== 'da mesma cor') return null;
+    return rmxR('meias', '3 meias', ['Há 2 cores: as duas primeiras podem sair diferentes, a terceira repete uma delas (casa dos pombos).']);
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ lógica em português
+
+const RMX_VAZIAS = { a: 1, o: 1, as: 1, os: 1, um: 1, uma: 1, esta: 1, estao: 1, fica: 1, ficou: 1, e: 1, foi: 1, ele: 1, ela: 1, entao: 1, logo: 1, portanto: 1, se: 1, nao: 1, nem: 1, nunca: 1, hoje: 1, de: 1, da: 1, do: 1, eu: 1 };
+function rmxRaizes(s) { return s.split(/[^a-z0-9]+/).filter(function (w) { return w && !RMX_VAZIAS[w]; }).map(function (w) { return w.slice(0, 4); }); }
+const rmxNegada = function (s) { return /\b(?:nao|nem|nunca)\b/.test(s); };
+function rmxMesma(a, b) { const x = rmxRaizes(a), y = rmxRaizes(b); if (!x.length || !y.length) return false; const menor = x.length <= y.length ? x : y, maior = menor === x ? y : x; return maior.length - menor.length <= 1 && menor.every(function (r) { return maior.indexOf(r) >= 0; }); }
+
+function rmxCondicional(texto) {
+  const bruto = String(texto).replace(/\s+/g, ' ').trim().replace(/^(?:p\s*:\s*)/i, '').replace(/[,;.?]?\s*(?:o argumento\s+)?(?:isso\s+)?(?:é|e)\s+(?:um\s+argumento\s+)?v[áa]lido\s*\??$/i, '');
+  const partes = bruto.split(/\s*[.;]\s+|\s*[.;]$/).filter(Boolean);
+  if (partes.length !== 3 || !/^(?:logo|portanto|ent[ãa]o|assim|conclui-se que)\b/i.test(partes[2])) return null;
+  const p1 = rmxNorm(partes[0]), p2 = rmxNorm(partes[1]), c = rmxNorm(partes[2]).replace(/^(?:logo|portanto|entao|assim|conclui-se que),? /, '');
+  if (!/^se /.test(p1)) return null;
+  const corpo = p1.slice(3), cortes = [];
+  const sep = /^(.+?)(?:, ?entao |, ?| entao )(.+)$/.exec(corpo);
+  if (sep) cortes.push([sep[1], sep[2]]);
+  else { const w = corpo.split(' '); for (let i = 1; i < w.length; i++) cortes.push([w.slice(0, i).join(' '), w.slice(i).join(' ')]); }
+  const achados = [];
+  cortes.forEach(function (ct) {
+    const P = ct[0], Q = ct[1];
+    [[P, Q, 'p', 'q'], [Q, P, 'q', 'p']].forEach(function (o) {
+      if (rmxMesma(p2, o[0]) && rmxMesma(c, o[1]) && !rmxMesma(p2, o[1])) achados.push({ P: P, Q: Q, de: o[2], para: o[3], n2: rmxNegada(p2) !== rmxNegada(o[0]), nc: rmxNegada(c) !== rmxNegada(o[1]), peso: rmxRaizes(P).length && rmxRaizes(Q).length });
+    });
+  });
+  if (!achados.length) return null;
+  const a = achados[0];
+  if (achados.some(function (x) { return x.de !== a.de || x.n2 !== a.n2 || x.nc !== a.nc; })) return null;
+  const F = [
+    ['p', false, 'q', false, true, 'Modus ponens', 'Quando p é verdadeira, a condicional obriga q.'],
+    ['q', true, 'p', true, true, 'Modus tollens', 'Se p fosse verdadeira, q também seria; como q é falsa, p é falsa.'],
+    ['q', false, 'p', false, false, 'Falácia da afirmação do consequente', 'q pode acontecer por outro motivo: com p falsa e q verdadeira, as duas premissas valem e a conclusão falha.'],
+    ['p', true, 'q', true, false, 'Falácia da negação do antecedente', 'Sem p, a condicional não diz nada sobre q: com p falsa e q verdadeira, as premissas valem e a conclusão falha.']
+  ];
+  const f = F.filter(function (x) { return x[0] === a.de && x[1] === a.n2 && x[2] === a.para && x[3] === a.nc; })[0];
+  if (!f) return null;
+  const s = function (l, neg) { return (neg ? '¬' : '') + l; };
+  return rmxR('condicional', 'Argumento ' + (f[4] ? 'VÁLIDO' : 'INVÁLIDO') + ': ' + f[5], ['p: ' + a.P + '\nq: ' + a.Q, 'p → q; ' + s(a.de, a.n2) + '; logo ' + s(a.para, a.nc) + '.', f[6]]);
+}
+
+// "qual a contrapositiva de 'se estudo, passo'": põe o "então" que o leitor de fórmulas espera
+function rmxVirgulaSe(texto) {
+  const m = /^(.*?\b(?:nega[çc][ãa]o|negue|contrapositiva|rec[íi]proca|inversa|equivalente)\b.*?\bse\s+[^,"“”]+),\s*(?!ent[ãa]o\b)([^,]+?)([\s"“”'?.!]*)$/i.exec(String(texto).replace(/\s+/g, ' ').trim());
+  if (!m) return null;
+  return lgcResponder(m[1] + ' então ' + m[2] + m[3]);
+}
+
+function rmxCaixas(n) {
+  const coisa = '(?:o |a )?(ouro|premio|tesouro|anel|carro|presente)';
+  const re = new RegExp('caixa (\\d) (?:diz|afirma):? ["\']?' + coisa + ' (nao )?esta (aqui|nesta caixa|na caixa (\\d))["\']?', 'g');
+  if (!/^(?:ha |existem )?(?:tres|duas|quatro|3|2|4) caixas\b/.test(n)) return null;
+  const falas = []; let m;
+  while ((m = re.exec(n))) falas.push({ dona: Number(m[1]), neg: !!m[3], alvo: m[5] ? Number(m[5]) : Number(m[1]), txt: m[0], coisa: m[2] });
+  const total = rmxNum(n.match(/(tres|duas|quatro|3|2|4) caixas/)[1]);
+  const regra = /(?:so|apenas|somente|exatamente) (uma|um|duas|dois) (?:das )?(?:frases?|inscric\w+|placas?|afirmac\w+|caixas?)? ?(?:e |sao |diz |dizem )?(?:a )?(verdadeir\w|fals\w|verdade|mentira)/.exec(n);
+  const todas = (n.match(/caixa \d (?:diz|afirma)/g) || []).length;
+  if (!regra || falas.length !== total || todas !== total) return null;
+  const k = rmxNum(regra[1]), falsa = /^(?:fals|mentira)/.test(regra[2]), verd = falsa ? total - k : k;
+  const sols = [];
+  for (let c = 1; c <= total; c++) if (falas.filter(function (f) { return (f.alvo === c) !== f.neg; }).length === verd) sols.push(c);
+  const tab = []; for (let c = 1; c <= total; c++) tab.push('- ' + falas[0].coisa + ' na caixa ' + c + ': ' + falas.map(function (f) { return 'frase ' + f.dona + ' ' + ((f.alvo === c) !== f.neg ? 'V' : 'F'); }).join(', '));
+  const titulo = sols.length === 1 ? 'Está na caixa ' + sols[0] : sols.length ? 'O enunciado não decide: pode ser ' + sols.join(' ou ') : 'O enunciado se contradiz';
+  return rmxR('caixas', titulo, ['Regra: exatamente ' + verd + ' frase(s) verdadeira(s). Testei cada caixa:\n' + tab.join('\n')]);
+}
+
+const RMX_SEQ_NOMES = [['meses', 'janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'], ['dias da semana', 'domingo segunda terca quarta quinta sexta sabado'], ['números por extenso', 'um dois tres quatro cinco seis sete oito nove dez onze doze treze quatorze quinze']];
+function rmxLetras(n) {
+  const m = /^(?:qual (?:e )?(?:o |a )?(?:proxim[oa])(?: (?:letra|termo|par))?(?: da sequencia)?|complete(?: a sequencia)?|continue(?: a sequencia)?):? ([a-z]{1,2}(?:[ ,]+[a-z]{1,2}){1,11})(?:[ ,]*(?:\.\.\.|_+|\?))?$/.exec(n);
+  if (!m) return null;
+  const t = m[1].split(/[ ,]+/);
+  if (t.every(function (x) { return x.length === 1; }) && t.length >= 4) {
+    for (let i = 0; i < RMX_SEQ_NOMES.length; i++) {
+      const nomes = RMX_SEQ_NOMES[i][1].split(' '), ini = nomes.map(function (x) { return x[0]; }).join('');
+      const pos = ini.indexOf(t.join(''));
+      if (pos >= 0 && pos + t.length < nomes.length) { const prox = nomes[pos + t.length]; return rmxR('iniciais', 'Próxima letra: ' + prox[0].toUpperCase(), ['São as iniciais de ' + RMX_SEQ_NOMES[i][0] + ': a seguinte é a de **' + prox + '**.']); }
+    }
+    return null;
+  }
+  if (t.length >= 3 && t.every(function (x) { return x.length === 2; })) {
+    const col = [0, 1].map(function (j) {
+      const c = t.map(function (x) { return x.charCodeAt(j) - 97; }), d = c[1] - c[0];
+      if (!c.every(function (v, i) { return !i || v - c[i - 1] === d; })) return null;
+      const p = c[c.length - 1] + d; return p >= 0 && p < 26 ? { l: String.fromCharCode(65 + p), d: d } : null;
+    });
+    if (!col[0] || !col[1]) return null;
+    const passo = function (d) { return d === 0 ? 'repete' : (d > 0 ? 'avança ' : 'volta ') + Math.abs(d); };
+    return rmxR('pares-letras', 'Próximo: ' + col[0].l + col[1].l, ['A 1ª letra ' + passo(col[0].d) + ' e a 2ª ' + passo(col[1].d) + ' a cada termo.']);
+  }
+  return null;
+}
+
+// Ilha dos que só dizem a verdade ou só mentem, com "são do mesmo tipo" (o leitor de cavaleiros e patifes não lê essa frase): testa todas as combinações.
+function rmxTipos(texto) {
+  const n = rmxNorm(texto);
+  if (!/\b(?:do mesmo tipo|de tipos? diferentes?)\b/.test(n)) return null;
+  const re = /\b([a-e]) (?:diz|afirma|disse):? ["']?([^"'.;]+)["']?/g, falas = []; let m;
+  while ((m = re.exec(n))) falas.push({ quem: m[1], txt: m[2].trim() });
+  if (falas.length < 2) return null;
+  const nomes = [];
+  falas.forEach(function (f) { [f.quem].concat((f.txt.match(/\b[b-d]\b|\ba(?= (?:e|mente|diz|fala|eh?) )/g) || [])).forEach(function (x) { if (nomes.indexOf(x) < 0) nomes.push(x); }); });
+  if (nomes.length > 5) return null;
+  nomes.sort();
+  const V = '(?:verdadeir[oa]|cavaleir[oa]|honest[oa]|sincer[oa])', M = '(?:mentiros[oa]|patife)';
+  const conds = falas.map(function (f) {
+    let x;
+    if ((x = /^([a-e]) e ([a-e]) (?:sao|somos) (do mesmo tipo|de tipos? diferentes?)$/.exec(f.txt))) return function (w) { return (w[x[1]] === w[x[2]]) === (x[3] === 'do mesmo tipo'); };
+    if ((x = new RegExp('^(eu|[a-e]) (?:sou|e) (?:um |uma )?(?:(' + V + ')|' + M + ')$').exec(f.txt))) { const a = x[1] === 'eu' ? f.quem : x[1], v = !!x[2]; return function (w) { return w[a] === v; }; }
+    if ((x = /^([a-e]) (?:(mente)|(?:diz|fala) a verdade)$/.exec(f.txt))) return function (w) { return w[x[1]] === !x[2]; };
+    return null;
+  });
+  if (conds.some(function (c) { return !c; })) return null;
+  const sols = [];
+  for (let b = 0; b < (1 << nomes.length); b++) {
+    const w = {}; nomes.forEach(function (x, i) { w[x] = !!(b & (1 << i)); });
+    if (falas.every(function (f, i) { return conds[i](w) === w[f.quem]; })) sols.push(w);
+  }
+  if (!sols.length) return rmxR('tipos', 'O enunciado se contradiz', ['Nenhuma combinação de verdadeiros e mentirosos respeita todas as falas.']);
+  const nome = function (x) { return x.toUpperCase(); };
+  const linhas = sols.map(function (w) { return '- ' + nomes.map(function (x) { return nome(x) + ': ' + (w[x] ? 'diz a verdade' : 'mente'); }).join(' · '); });
+  const fixos = nomes.filter(function (x) { return sols.every(function (w) { return w[x] === sols[0][x]; }); });
+  return rmxR('tipos', sols.length === 1 ? 'Solução única' : 'Há ' + sols.length + ' soluções possíveis', [linhas.join('\n'), sols.length > 1 ? (fixos.length ? 'Certo em todas: ' + fixos.map(function (x) { return nome(x) + (sols[0][x] ? ' diz a verdade' : ' mente'); }).join(', ') + '. O resto o enunciado não decide.' : 'O enunciado não decide ninguém.') : 'Testei as ' + (1 << nomes.length) + ' combinações.']);
+}
+
+// Multiplicação exata de inteiros grandes (além de 2^53 a conta comum arredonda)
+function rmxGrande(n) {
+  const m = /^(?:(?:quanto (?:e|da)|calcule) )?(\d{1,40}) ?(?:x|\*|×|vezes) ?(\d{1,40})$/.exec(n);
+  if (!m || Number(m[1]) * Number(m[2]) <= 9007199254740991) return null;
+  const a = m[1].split('').reverse(), b = m[2].split('').reverse(), r = [];
+  for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) r[i + j] = (r[i + j] || 0) + Number(a[i]) * Number(b[j]);
+  for (let i = 0, v = 0; i < r.length || v; i++) { const x = (r[i] || 0) + v; r[i] = x % 10; v = Math.floor(x / 10); }
+  const s = r.reverse().join('').replace(/^0+(?=\d)/, '');
+  return rmxR('grande', s.replace(/\B(?=(\d{3})+$)/g, '.'), [m[1] + ' × ' + m[2] + ' = **' + s + '** (valor exato, ' + s.length + ' algarismos).']);
+}
+
+// ------------------------------------------------------------------ cotidiano: contas, unidades e horas
+
+const rmxHora = function (min) { const t = ((min % 1440) + 1440) % 1440; return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+const rmxDur = function (min) { const h = Math.floor(min / 60), m = min % 60; return (h ? h + ' h' : '') + (h && m ? ' ' : '') + (m || !h ? m + ' min' : ''); };
+
+function rmxExpressaoFalada(n) {
+  // "o cubo de 4 menos 10": o "cubo de" vale só para o 4; sem isto a conta virava 4 − 10
+  const m = rmxRe('(?:(?:quanto (?:e|da)|calcule|qual (?:e )?) )?(?:o )?(quadrado|cubo|dobro|triplo) de §N(?: (mais|menos|vezes|dividido por) §N)?').exec(n);
+  if (m) {
+    const x = Number(m[2]), base = m[1] === 'quadrado' ? x * x : m[1] === 'cubo' ? x * x * x : RMX_MULT[m[1]] * x;
+    const y = Number(m[4]), r = !m[3] ? base : m[3] === 'mais' ? base + y : m[3] === 'menos' ? base - y : m[3] === 'vezes' ? base * y : y ? base / y : NaN;
+    if (!isFinite(r)) return null;
+    return rmxR('falada', rmxF(r), ['O ' + m[1] + ' de ' + rmxF(x) + ' é ' + rmxF(base) + (m[3] ? '; depois ' + m[3] + ' ' + rmxF(y) + ' = **' + rmxF(r) + '**.' : '.')]);
+  }
+  const v = /^(?:qual (?:e )?(?:o )?valor (?:numerico )?de|quanto (?:e|vale)|calcule) (-?\d*)x ?(?:([+-]) ?(\d+(?:\.\d+)?))? (?:quando|se|para) x ?(?:=|e|for|vale) ?(-?\d+(?:\.\d+)?)$/.exec(n);
+  if (v) {
+    const a = v[1] === '' ? 1 : v[1] === '-' ? -1 : Number(v[1]), b = v[3] ? Number(v[3]) * (v[2] === '-' ? -1 : 1) : 0, x = Number(v[4]);
+    return rmxR('valor-numerico', rmxF(a * x + b), ['Trocando x por ' + rmxF(x) + ': ' + rmxF(a) + ' × ' + rmxF(x) + (b ? (b > 0 ? ' + ' : ' − ') + rmxF(Math.abs(b)) : '') + ' = **' + rmxF(a * x + b) + '**.']);
+  }
+  const w = /^se (\d*)x ?([+-]) ?(\d+) ?= ?(-?\d+),? (?:quanto (?:e|vale)|qual (?:e )?(?:o )?valor de) (\d*)x$/.exec(n);
+  if (!w) return null;
+  const a = Number(w[1] || 1), x = (Number(w[4]) - (w[2] === '-' ? -1 : 1) * Number(w[3])) / a, k = Number(w[5] || 1);
+  return rmxR('valor-numerico', (w[5] || '') + 'x = ' + rmxF(k * x), ['Primeiro x = ' + rmxF(x) + '; então ' + (w[5] || '') + 'x = **' + rmxF(k * x) + '**.']);
+}
+
+function rmxUnidadesCompostas(n) {
+  let m = rmxRe('quantos metros (?:tem|sao|ha em)?(?: em)? ?§N ?km e §N ?(?:m|metros)').exec(n);
+  if (m) { const r = Number(m[1]) * 1000 + Number(m[2]); return rmxR('composta', rmxF(r) + ' m', [rmxF(Number(m[1])) + ' km = ' + rmxF(Number(m[1]) * 1000) + ' m, mais ' + rmxF(Number(m[2])) + ' m.']); }
+  m = rmxRe('quantos minutos (?:sao|tem|ha em)?(?: em)? ?§N ?(?:h|horas?) e §N ?(?:min|minutos?)').exec(n);
+  if (m) { const r = Number(m[1]) * 60 + Number(m[2]); return rmxR('composta', rmxF(r) + ' minutos', [m[1] + ' × 60 + ' + m[2] + ' = **' + rmxF(r) + '**.']); }
+  if (/^quantas semanas (?:tem|ha em) (?:um |1 )?ano$/.test(n)) return rmxR('semanas', '52 semanas e 1 dia', ['365 = 52 × 7 + 1 (no ano bissexto, 52 semanas e 2 dias).']);
+  m = rmxRe('(?:um |o )?terreno (?:de|com|mede) §N ?(?:m|metros)? (?:por|x) §N ?(?:m|metros)? (?:tem )?(?:quantos (?:metros quadrados|m2)|qual (?:e )?(?:a )?(?:sua )?area)').exec(n);
+  if (m) { const r = Number(m[1]) * Number(m[2]); return rmxR('terreno', rmxF(r) + ' m²', [m[1] + ' × ' + m[2] + ' = **' + rmxF(r) + ' m²**.']); }
+  m = rmxRe('quantos litros (?:cabem|tem|vao) (?:em |numa |na |em uma )?(?:uma )?(?:caixa|piscina|tanque|reservatorio)(?: de)? §N ?m? ?(?:x|por) ?§N ?m? ?(?:x|por) ?§N ?(?:m|metros)').exec(n);
+  if (m) { const r = Number(m[1]) * Number(m[2]) * Number(m[3]); return rmxR('litros', rmxF(r * 1000) + ' litros', ['Volume = ' + rmxF(Number(m[1])) + ' × ' + rmxF(Number(m[2])) + ' × ' + rmxF(Number(m[3])) + ' = ' + rmxF(r) + ' m³; 1 m³ = 1.000 L.']); }
+  return null;
+}
+
+function rmxHoras(n) {
+  const H = '(\\d{1,2})(?::(\\d{2})|h(\\d{2})?)';
+  const min = function (h, a, b) { return Number(h) * 60 + Number(a || b || 0); };
+  let m = new RegExp('^(?:sai|comecei|entrei|inicio)(?: (?:as|de))? ' + H + ' e (?:cheguei|terminei|sai|voltei|fim)(?: (?:as|de))? ' + H + '[,.;]? (?:quanto tempo (?:levou|levei|passou|durou|foi|fiquei)|qual (?:foi )?(?:a )?duracao)$').exec(n)
+    || new RegExp('^quanto tempo (?:ha |tem |passou )?(?:das|de) ' + H + ' (?:as|ate(?: as)?|a) ' + H + '$').exec(n);
+  if (m) {
+    const a = min(m[1], m[2], m[3]), b = min(m[4], m[5], m[6]);
+    if (a >= 1440 || b >= 1440) return null;
+    const d = (b - a + 1440) % 1440;
+    return rmxR('duracao', rmxDur(d), ['De ' + rmxHora(a) + ' até ' + rmxHora(b) + (b < a ? ' do dia seguinte' : '') + ': **' + rmxDur(d) + '** (' + d + ' minutos).']);
+  }
+  m = new RegExp('^(?:se )?(?:agora )?(?:sao|for) ' + H + ' e (?:se )?passa(?:m|rem) (\\d+) (horas?|minutos?)[,.;]? que horas (?:sao|serao)$').exec(n);
+  let base, q, un;
+  if (m) { base = min(m[1], m[2], m[3]); q = Number(m[4]); un = m[5]; }
+  else {
+    m = new RegExp('^que horas (?:sao|serao) daqui a (\\d+) (horas?|minutos?) se agora (?:sao|for) ' + H + '$').exec(n);
+    if (!m) return null;
+    q = Number(m[1]); un = m[2]; base = min(m[3], m[4], m[5]);
+  }
+  const fim = base + (un[0] === 'h' ? q * 60 : q), dias = Math.floor(fim / 1440);
+  return rmxR('que-horas', rmxHora(fim) + (dias ? ' (' + dias + ' dia' + (dias > 1 ? 's' : '') + ' depois)' : ''), [rmxHora(base) + ' + ' + q + ' ' + un + ' = **' + rmxHora(fim) + '**.']);
+}
+
+function rmxTrocos(n) {
+  let m = rmxRe('(?:paguei|comprei algo de|uma compra de) §N(?: reais)? (?:com|paguei com) (?:uma nota de )?§N(?: reais)?[,.;]? (?:qual (?:e )?(?:o )?troco|quanto (?:e )?(?:o |de )?troco)').exec(n);
+  if (m) { const d = Number(m[2]) - Number(m[1]); return d < 0 ? rmxR('troco', 'Faltam ' + rmxDin(-d), ['O valor pago é menor que a compra.']) : rmxR('troco', 'Troco: ' + rmxDin(d), [rmxDin(Number(m[2])) + ' − ' + rmxDin(Number(m[1])) + '.']); }
+  m = rmxRe('(?:dividi|dividir|repartir|reparti) §N ([a-z]+) entre §Q ([a-z]+)[,.;]? (?:quant[ao]s (?:sobram|restam|sobraram)|quant[ao]s (?:cada (?:um|uma)(?: [a-z]+)? (?:recebe|ganha)) e quant[ao]s sobram)').exec(n);
+  if (m) {
+    const a = Number(m[1]), b = rmxNum(m[3]);
+    if (!b || !Number.isInteger(a)) return null;
+    return rmxR('resto', 'Sobram ' + (a % b), [a + ' = ' + b + ' × ' + Math.floor(a / b) + ' + ' + (a % b) + ': cada um recebe ' + Math.floor(a / b) + '.']);
+  }
+  m = rmxRe('quant[ao]s (caixas|pacotes|onibus|carros|viagens|sacos|duzias) (?:de|com) §N ([a-z]+) (?:eu )?(?:preciso|sao necessari[ao]s) para (?:levar |guardar |colocar )?§N \\3').exec(n);
+  if (m) {
+    const c = Number(m[2]), t = Number(m[4]); if (!c) return null;
+    const k = Math.ceil(t / c);
+    return rmxR('quantas-caixas', k + ' ' + m[1], [rmxF(t) + ' ÷ ' + rmxF(c) + ' = ' + rmxF(t / c) + '; arredonda para cima: **' + k + '** (sobram ' + rmxF(k * c - t) + ' lugares).']);
+  }
+  m = rmxRe('(?:um |o )?(?:produto|item|aparelho|movel) custa §N(?: reais)? a vista ou (?:em )?§Q (?:parcelas|vezes|prestacoes) de §N(?: reais)?[,.;]? quanto (?:eu )?(?:pago|se paga|fica) a mais (?:parcelado|a prazo|nas parcelas)').exec(n);
+  if (m) {
+    const v = Number(m[1]), k = rmxNum(m[2]), p = Number(m[3]), t = k * p;
+    return rmxR('parcelado', rmxDin(t - v) + ' a mais', ['Parcelado: ' + k + ' × ' + rmxDin(p) + ' = ' + rmxDin(t) + '.', 'Diferença: ' + rmxDin(t - v) + ' (' + rmxF((t - v) / v * 100) + '% sobre o preço à vista; não é a taxa de juros mensal).']);
+  }
+  m = rmxRe('(?:uma |a )?(?:pizza|bolo|torta|barra) (?:foi )?(?:cortad[oa]|dividid[oa]) em §Q (?:fatias|pedacos|partes)(?: iguais)? e (?:eu )?comi §Q[,.;]? (?:que|qual) fracao (sobrou|restou|comi)').exec(n);
+  if (m) {
+    const t = rmxNum(m[1]), c = rmxNum(m[2]); if (!t || c > t) return null;
+    const k = m[3] === 'comi' ? c : t - c;
+    return rmxR('fatias', (m[3] === 'comi' ? 'Você comeu ' : 'Sobrou ') + rmxFrac(k, t), [k + ' de ' + t + ' partes = **' + rmxFrac(k, t) + '**.']);
+  }
+  return null;
+}
+
+function rmxIdadesMais(n) {
+  let m = rmxRe('(?:a )?idade de ([a-z]+) e (?:o )?(dobro|triplo|quadruplo) da (?:idade )?de ([a-z]+)[,.;]? (?:e )?daqui a §Q anos (?:sera|vai ser) (?:o )?(dobro|triplo)[,.;]? (?:quais (?:sao )?(?:as )?(?:suas )?idades(?: atuais)?|qual (?:e )?(?:a )?idade de cada(?: um)?|quantos anos tem cada(?: um)?)').exec(n);
+  if (m) {
+    const k = RMX_MULT[m[2]], t = rmxNum(m[4]), j = RMX_MULT[m[5]];
+    if (k <= j) return null;
+    const x = t * (j - 1) / (k - j), N = function (w) { return w.charAt(0).toUpperCase() + w.slice(1); };
+    return rmxR('idades-futuras', N(m[1]) + ': ' + rmxF(k * x) + ' anos; ' + N(m[3]) + ': ' + rmxF(x) + ' anos', [k + 'x + ' + t + ' = ' + j + ' × (x + ' + t + '), então x = ' + rmxF(x) + '.', 'Conferência: daqui a ' + t + ' anos, ' + rmxF(k * x + t) + ' = ' + j + ' × ' + rmxF(x + t) + '.']);
+  }
+  m = rmxRe('(?:a )?soma das idades de (?:um )?([a-z]+) e (?:um |seu |sua )?([a-z]+) e §N(?: anos)? e (?:o |a )?\\1 e §N anos mais velh[oa](?: que (?:o |a )?\\2)?[,.;]? (?:qual (?:e )?(?:a )?idade (?:de cada(?: um)?|d[oe] (?:\\1|\\2))|quais (?:sao )?(?:as )?idades)').exec(n);
+  if (!m) return null;
+  const s = Number(m[3]), d = Number(m[4]);
+  return rmxR('idades-soma', m[1] + ': ' + rmxF((s + d) / 2) + ' anos; ' + m[2] + ': ' + rmxF((s - d) / 2) + ' anos', ['(' + s + ' − ' + d + ') ÷ 2 = ' + rmxF((s - d) / 2) + ' é o mais novo; somando ' + d + ', ' + rmxF((s + d) / 2) + '.']);
+}
+
+function rmxAlgarismos(n) {
+  const m = rmxRe('(?:um )?numero de (?:dois|2) algarismos (?:cuja|tem a) soma (?:dos algarismos )?(?:e )?§N e (?:ao |quando se )?(?:inverter|invertido|trocar a ordem)(?: os algarismos)?,? (?:ele )?(aumenta|diminui) §N(?: unidades)?[,.;]? (?:qual(?: e)?(?: o numero| ele)?|que numero e(?: esse)?)').exec(n);
+  if (!m) return null;
+  const sinal = m[2] === 'aumenta' ? 1 : -1, sols = [];
+  for (let x = 10; x <= 99; x++) { const d = Math.floor(x / 10), u = x % 10; if (d + u === Number(m[1]) && (10 * u + d) - x === sinal * Number(m[3])) sols.push(x); }
+  return rmxR('algarismos', sols.length ? 'O número é ' + sols.join(' ou ') : 'Não existe', ['Testei todos os números de 10 a 99 com soma ' + m[1] + ' cujo inverso ' + m[2] + ' ' + m[3] + '.']);
+}
+
+function rmxTrensETorneiras(n) {
+  let m = rmxRe('(?:dois|2) trens de §N ?m(?:etros)?(?: cada)?,? um a §N ?km/h e (?:o )?outro a §N ?km/h,? (?:em )?(sentidos opostos|sentidos contrarios|mesmo sentido)[,.;]? (?:em )?quanto tempo (?:para |levam para |demoram para |leva para )?(?:se cruzarem|se cruzam|cruzar(?:em)?|se ultrapassarem|ultrapassar)').exec(n);
+  if (m) {
+    const L = Number(m[1]), a = Number(m[2]), b = Number(m[3]), rel = /mesmo/.test(m[4]) ? Math.abs(a - b) : a + b;
+    if (!rel) return null;
+    const t = 2 * L / (rel / 3.6);
+    return rmxR('trens', rmxF(t) + ' segundos', ['Distância a vencer = soma dos comprimentos = ' + rmxF(2 * L) + ' m.', 'Velocidade relativa = ' + rmxF(rel) + ' km/h = ' + rmxF(rel / 3.6) + ' m/s; tempo = **' + rmxF(t) + ' s**.']);
+  }
+  m = rmxRe('(?:tres|quatro|duas|3|4|2) torneiras enchem (?:um tanque )?em ((?:§N(?:, | e )?)+) horas?[,.;]? (?:e )?(?:juntas|as (?:tres|duas|quatro) juntas)(?:,? (?:em )?quanto tempo(?: levam| demoram)?)?').exec(n);
+  if (m) {
+    const l = m[1].split(/, | e /).filter(Boolean).map(Number);
+    if (l.length < 2 || l.some(function (x) { return !x; })) return null;
+    const taxa = l.reduce(function (a, x) { return a + 1 / x; }, 0);
+    return rmxR('torneiras', rmxF(1 / taxa) + ' h' + (Number.isInteger(Math.round(1e6 / taxa) / 1e6) ? '' : ' (' + rmxDur(Math.round(60 / taxa)) + ')'), ['Por hora enchem ' + l.map(function (x) { return '1/' + x; }).join(' + ') + ' = ' + rmxF(taxa) + ' do tanque.', 'Tempo = 1 ÷ ' + rmxF(taxa) + '.']);
+  }
+  m = rmxRe('(?:uma )?torneira enche (?:um |o )?(?:tanque )?em §N horas? e (?:um |o )?ralo (?:o )?esvazia em §N(?: horas?)?[,.;]? (?:com )?(?:os (?:dois )?abertos,? )?(?:em )?quanto tempo(?: (?:enche|fica cheio|leva para encher))?').exec(n);
+  if (!m) return null;
+  const e = Number(m[1]), v = Number(m[2]), t = 1 / (1 / e - 1 / v);
+  if (!(t > 0) || !isFinite(t)) return rmxR('torneira-ralo', 'O tanque nunca enche', ['O ralo esvazia tão ou mais depressa do que a torneira enche.']);
+  return rmxR('torneira-ralo', rmxF(t) + ' horas', ['Saldo por hora: 1/' + e + ' − 1/' + v + ' = ' + rmxF(1 / e - 1 / v) + ' do tanque.', 'Tempo = **' + rmxF(t) + ' h**.']);
+}
+
+function rmxContagemMais(n) {
+  let m = rmxRe('(?:de )?quantas (?:formas|maneiras) (?:posso formar|se pode formar|podemos formar|formar) (?:uma )?senhas? com §Q letras e §Q (?:numeros|algarismos|digitos)').exec(n);
+  if (m) {
+    const l = rmxNum(m[1]), d = rmxNum(m[2]); if (l + d > 12) return null;
+    const r = Math.pow(26, l) * Math.pow(10, d);
+    return rmxR('senha', rmxF(r) + ' senhas', ['26^' + l + ' × 10^' + d + ' = **' + rmxF(r) + '**.', 'Considerei letras primeiro e números depois, 26 letras, podendo repetir. Se a ordem entre letras e números for livre, multiplique por C(' + (l + d) + ',' + l + ') = ' + rmxComb(l + d, l) + '.']);
+  }
+  m = /^qual (?:e )?(?:o )?poligono (?:que )?tem (\d+) diagonais$/.exec(n);
+  if (m) {
+    const d = Number(m[1]), k = (3 + Math.sqrt(9 + 8 * d)) / 2;
+    return Number.isInteger(k) && k >= 3 ? rmxR('poligono', 'Polígono de ' + k + ' lados', ['n(n − 3)/2 = ' + d + ' → n = ' + k + '.']) : rmxR('poligono', 'Nenhum', ['Não há polígono com ' + d + ' diagonais: n(n − 3)/2 não dá esse valor com n inteiro.']);
+  }
+  m = rmxRe('(?:qual (?:e )?(?:a )?)?probabilidade de (?:sair |tirar |obter )?(?:pelo menos|ao menos) (?:uma|1) (cara|coroa) em §Q (?:lancamentos|jogadas)(?: de (?:uma )?moeda)?').exec(n);
+  if (!m) return null;
+  const k = rmxNum(m[2]); if (k > 30) return null;
+  const t = Math.pow(2, k);
+  return rmxR('pelo-menos', 'Probabilidade ' + rmxFrac(t - 1, t), ['Pelo complemento: 1 − (1/2)^' + k + ' = ' + rmxProb(t - 1, t) + '.']);
+}
+
+function rmxSequenciaFalta(n) {
+  let m = /^(?:qual (?:e )?(?:o )?)?(?:numero|termo) (?:que )?(?:falta|esta faltando)(?: na sequencia)?:? ((?:(?:-?\d+(?:\.\d+)?|_+|\?|x)(?:, | ?; ?| )?){4,12})$/.exec(n);
+  if (m) {
+    const t = m[1].trim().split(/, | ?; ?| /).filter(Boolean), i = t.findIndex(function (x) { return !/^-?\d/.test(x); });
+    if (i < 0 || t.filter(function (x) { return !/^-?\d/.test(x); }).length !== 1) return null;
+    const v = t.map(Number), pos = []; for (let k = 0; k < t.length; k++) if (k !== i) pos.push(k);
+    const d = (v[pos[1]] - v[pos[0]]) / (pos[1] - pos[0]), a0 = v[pos[0]] - d * pos[0];
+    if (pos.every(function (k) { return Math.abs(a0 + d * k - v[k]) < 1e-9; })) return rmxR('falta', 'Falta ' + rmxF(a0 + d * i), ['Progressão aritmética de razão ' + rmxF(d) + '.']);
+    const q = Math.pow(v[pos[1]] / v[pos[0]], 1 / (pos[1] - pos[0])), g0 = v[pos[0]] / Math.pow(q, pos[0]);
+    if (pos.every(function (k) { return Math.abs(g0 * Math.pow(q, k) - v[k]) < 1e-6; })) return rmxR('falta', 'Falta ' + rmxF(g0 * Math.pow(q, i)), ['Progressão geométrica de razão ' + rmxF(q) + '.']);
+    return null;
+  }
+  m = /^qual (?:e )?(?:o )?(?:numero )?(?:que )?(?:nao pertence|esta sobrando|e o intruso|o intruso)(?: (?:ao grupo|a sequencia|na sequencia))?:? (\d+(?:(?:, | e | )\d+){3,11})$/.exec(n);
+  if (m) {
+    const v = m[1].split(/, | e | /).filter(Boolean).map(Number);
+    const testes = [['ser par', function (x) { return x % 2 === 0; }], ['ser ímpar', function (x) { return x % 2 === 1; }], ['ser primo', rmxPrimo], ['ser quadrado perfeito', function (x) { return Number.isInteger(Math.sqrt(x)); }]];
+    for (let i = 0; i < testes.length; i++) {
+      const fora = v.filter(function (x) { return !testes[i][1](x); });
+      if (fora.length === 1) return rmxR('intruso', 'O intruso é ' + fora[0], ['É o único que não satisfaz “' + testes[i][0] + '”. Outra regra poderia apontar outro número.']);
+    }
+    return null;
+  }
+  m = rmxRe('§N esta para §N assim como §N esta para(?: quanto| que numero)?').exec(n);
+  if (!m || !Number(m[1])) return null;
+  const a = Number(m[1]), b = Number(m[2]), c = Number(m[3]);
+  return rmxR('analogia', rmxF(c * b / a), ['Pela proporção (mesma razão): ' + rmxF(b) + ' ÷ ' + rmxF(a) + ' = ' + rmxF(b / a) + ', e ' + rmxF(c) + ' × ' + rmxF(b / a) + ' = **' + rmxF(c * b / a) + '**.', 'Se a ideia for a mesma diferença, seria ' + rmxF(c + b - a) + '.']);
+}
+
+// ------------------------------------------------------------------ conceitos de lógica e charadas
+
+const RMX_CONCEITOS = {
+  proposicao: ['Proposição', 'Frase declarativa que é verdadeira ou falsa (nunca as duas). Perguntas e ordens não são proposições.'],
+  tautologia: ['Tautologia', 'Fórmula verdadeira em todas as linhas da tabela-verdade. Exemplo: p ∨ ¬p (“chove ou não chove”).'],
+  contradicao: ['Contradição', 'Fórmula falsa em todas as linhas. Exemplo: p ∧ ¬p.'],
+  contingencia: ['Contingência', 'Fórmula que é verdadeira em algumas linhas e falsa em outras. Exemplo: p → q.'],
+  silogismo: ['Silogismo', 'Argumento com duas premissas e uma conclusão. Exemplo: todo A é B; todo B é C; logo todo A é C.'],
+  premissa: ['Premissa', 'Afirmação dada como ponto de partida de um argumento; a conclusão é o que se tira das premissas.'],
+  falacia: ['Falácia', 'Raciocínio que parece válido mas não é. Exemplo: “se chove, a rua molha; a rua está molhada; logo choveu”.'],
+  contrapositiva: ['Contrapositiva', 'De p → q é ¬q → ¬p. Tem sempre o mesmo valor lógico da original.'],
+  reciproca: ['Recíproca', 'De p → q é q → p. Não é equivalente à original.'],
+  'modus ponens': ['Modus ponens', 'p → q; p; logo q.'],
+  'modus tollens': ['Modus tollens', 'p → q; ¬q; logo ¬p.'],
+  argumento: ['Argumento válido', 'É válido quando não há como as premissas serem verdadeiras e a conclusão falsa. Validade não garante que as premissas sejam verdadeiras.']
+};
+function rmxConceito(n) {
+  const m = /^(?:o que (?:e|significa)|defina|definicao de|explique o que e) (?:uma |um |a |o )?(proposicao|tautologia|contradicao|contingencia|silogismo|premissa|falacia|contrapositiva|reciproca|modus ponens|modus tollens|argumento valido|argumento)(?: (?:em|na) logica)?$/.exec(n);
+  if (m) { const c = RMX_CONCEITOS[m[1].replace(' valido', '')]; return rmxR('conceito', c[0], [c[1]]); }
+  const q = /^quando (?:e que )?["']?(p (e|ou) q|se p(?:,)? entao q|p se e somente se q)["']? (?:e|fica) (falso|falsa|verdadeiro|verdadeira)$/.exec(n);
+  if (!q) return null;
+  const op = q[2] || (/^se p/.test(q[1]) ? 'se' : 'sse'), v = /^verd/.test(q[3]);
+  const T = { e: ['p e q (p ∧ q)', 'só quando p e q são verdadeiras', 'quando pelo menos uma das duas é falsa'], ou: ['p ou q (p ∨ q)', 'quando pelo menos uma das duas é verdadeira', 'só quando p e q são falsas'], se: ['se p então q (p → q)', 'quando p é falsa ou q é verdadeira', 'só quando p é verdadeira e q é falsa'], sse: ['p se e somente se q (p ↔ q)', 'quando p e q têm o mesmo valor', 'quando p e q têm valores diferentes'] }[op];
+  return rmxR('conectivo', T[0] + ' é ' + (v ? 'verdadeira' : 'falsa') + ' ' + (v ? T[1] : T[2]), ['Verdadeira ' + T[1] + '; falsa ' + T[2] + '.']);
+}
+
+const RMX_CHARADAS = [
+  [/^uma mae tem (\d+|quatro|tres|cinco|seis|duas) filhas e cada (?:filha|uma) tem um irmao[,.;]? quantos filhos (?:ela )?tem(?: ao todo| a mae)?$/, function (m) { const k = rmxNum(m[1]); return [(k + 1) + ' filhos', 'As ' + k + ' filhas dividem o mesmo irmão.']; }],
+  [/^o que pesa mais,? (?:um |1 )?(?:kg|quilo) de (?:algodao|penas?) ou (?:um |1 )?(?:kg|quilo) de (?:ferro|chumbo)$/, function () { return ['Pesam o mesmo', 'Os dois têm 1 kg; o algodão só ocupa mais espaço.']; }],
+  [/^um aviao cai (?:bem )?na fronteira[^.]*[,.;] onde (?:se )?(?:enterram|sao enterrados) os sobreviventes$/, function () { return ['Não se enterram sobreviventes', 'Sobrevivente está vivo.']; }],
+  [/^quantas vezes (?:se )?(?:posso|e possivel|da para|podemos) subtrair (\d+) de (\d+)$/, function (m) { return ['Na charada, uma vez só', 'Depois da primeira, já não é mais de ' + m[2] + '. Na conta comum: ' + m[2] + ' ÷ ' + m[1] + ' = ' + rmxF(Number(m[2]) / Number(m[1])) + ' vezes.']; }],
+  [/^(?:se )?(?:eu )?(?:divido|dividir) (\d+) por (?:meio|1\/2) e (?:somo|somar) (\d+)[,.;]? quanto (?:da|e|fica)$/, function (m) { const r = 2 * Number(m[1]) + Number(m[2]); return [rmxF(r), 'Dividir por 1/2 é multiplicar por 2: ' + m[1] + ' × 2 + ' + m[2] + ' = ' + r + '.']; }],
+  [/^um (?:pastor|fazendeiro) tem (\d+) (ovelhas|vacas|galinhas) e todas,? menos (\d+),? (?:morrem|morreram|fogem|fugiram)[,.;]? quant[ao]s (?:sobram|restam|ficam|sobraram)$/, function (m) { return ['Sobram ' + m[3], '“Todas menos ' + m[3] + '” quer dizer que ' + m[3] + ' ficaram.']; }],
+  [/^(?:se )?(?:alguem|a) (?:diz|afirma):? ["']?eu (?:sou mentiroso|estou mentindo|sempre minto)["']?[,.;]? isso e possivel$/, function () { return ['É o paradoxo do mentiroso', 'Quem SEMPRE mente não pode dizer “eu sempre minto”: se fosse verdade, teria dito a verdade. Quem às vezes fala a verdade pode dizer a frase, que então é falsa. “Esta frase é falsa” não admite valor lógico nenhum.']; }],
+  [/^(?:numa|em uma) familia (?:ha|tem) (?:2|dois) pais e (?:2|dois) filhos,? mas (?:so|apenas) (?:3|tres) pessoas[,.;]? como(?: e possivel)?$/, function () { return ['São avô, pai e filho', 'O do meio é pai de um e filho do outro, por isso é contado duas vezes.']; }]
+];
+function rmxCharada(n) {
+  for (let i = 0; i < RMX_CHARADAS.length; i++) { const m = RMX_CHARADAS[i][0].exec(n); if (m) { const r = RMX_CHARADAS[i][1](m); return rmxR('charada', r[0], [r[1]]); } }
+  return null;
+}
+
+function rmxDiasRelativos(n) {
+  const m = /^(?:se )?daqui a (\d+) dias (?:sera|vai ser|e) (domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?[,.;]? que dia (?:da semana )?(foi ontem|e hoje|sera amanha|foi anteontem)$/.exec(n);
+  if (!m) return null;
+  const alvo = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'].indexOf(m[2]), hoje = ((alvo - Number(m[1])) % 7 + 7) % 7;
+  const k = /anteontem/.test(m[3]) ? -2 : /ontem/.test(m[3]) ? -1 : /amanha/.test(m[3]) ? 1 : 0, r = ((hoje + k) % 7 + 7) % 7;
+  return rmxR('dia-relativo', RMX_DIAS[r], ['Hoje é ' + RMX_DIAS[hoje] + ' (' + m[1] + ' dias antes de ' + RMX_DIAS[alvo] + ').']);
+}
+
+// "todos os gatos são felinos e Tom é um gato": instância de um "todo"
+function rmxInstancia(n) {
+  const m = /^(?:se )?tod[oa]s? (?:os |as )?([a-z]+) sao ([a-z]+) e ([a-z]+) e (?:um |uma )?([a-z]+)[,.;]? o que (?:se )?(?:conclui|posso concluir|da para concluir)$/.exec(n);
+  if (!m) return null;
+  const raiz = function (w) { return w.replace(/s$/, ''); };
+  if (raiz(m[1]) !== raiz(m[4])) return rmxR('instancia', 'Nada se conclui', ['A regra fala de ' + m[1] + ', e ' + m[3] + ' foi dito ser ' + m[4] + '.']);
+  const nome = m[3].charAt(0).toUpperCase() + m[3].slice(1);
+  return rmxR('instancia', nome + ' é ' + raiz(m[2]), ['Todo ' + raiz(m[1]) + ' é ' + raiz(m[2]) + '; ' + nome + ' é ' + m[4] + '; logo ' + nome + ' é ' + raiz(m[2]) + '.']);
+}
+
+// "pelo menos um aluno faltou" nega-se com "nenhum"; "é verdade que se a então b... logo se c então a?" vira fórmula
+function rmxFrasesDeLogica(texto) {
+  const t = String(texto).replace(/\s+/g, ' ').trim();
+  let m = /^(?:qual (?:é |e )?(?:a )?)?(?:nega[çc][ãa]o (?:de|da frase)|negue)\s*:?\s*["“']?(?:pelo menos um|ao menos um|existe um)\s+([\p{L}-]+)(?:\s+que)?\s+([^"”'?.]+)["”'?.\s]*$/iu.exec(t);
+  if (m) return rmxR('nega-existe', 'Nenhum ' + m[1] + ' ' + m[2].trim(), ['Negar “pelo menos um” é dizer “nenhum” (ou: “todo ' + m[1] + ' não ' + m[2].trim() + '”).']);
+  m = /^(?:é |e )?(?:verdade|v[áa]lido) que se (\p{L}) ent[ãa]o (\p{L})[,;] se (\p{L}) ent[ãa]o (\p{L})[,;] logo se (\p{L}) ent[ãa]o (\p{L})\s*\??$/iu.exec(t);
+  if (!m) return null;
+  const L = m.slice(1).map(function (x) { return x.toLowerCase(); }), v = {};
+  const nomes = L.filter(function (x, i) { return L.indexOf(x) === i; });
+  if (nomes.length > 6) return null;
+  let contra = null;
+  for (let b = 0; b < (1 << nomes.length) && !contra; b++) {
+    nomes.forEach(function (x, i) { v[x] = !!(b & (1 << i)); });
+    if ((!v[L[0]] || v[L[1]]) && (!v[L[2]] || v[L[3]]) && !(!v[L[4]] || v[L[5]])) contra = nomes.map(function (x) { return x + ' = ' + (v[x] ? 'V' : 'F'); }).join(', ');
+  }
+  return rmxR('cadeia', contra ? 'Não é válido' : 'É válido', [contra ? 'Contraexemplo (premissas verdadeiras, conclusão falsa): ' + contra + '.' : 'Não há combinação com premissas verdadeiras e conclusão falsa.']);
+}
+
+// ------------------------------------------------------------------ entrada
+
+const RMX_REGRAS = [rmxConsecutivos, rmxParDeNumeros, rmxUmNumero, rmxCabecas, rmxIdadeTempo, rmxGeometriaInversa, rmxMediaFalta, rmxPorcentagem, rmxDinheiro, rmxRazao, rmxNumeros, rmxContagem, rmxCaixas, rmxLetras, rmxGrande, rmxExpressaoFalada, rmxUnidadesCompostas, rmxHoras, rmxTrocos, rmxIdadesMais, rmxAlgarismos,
+  rmxTrensETorneiras, rmxContagemMais, rmxSequenciaFalta, rmxConceito, rmxCharada, rmxDiasRelativos, rmxInstancia];
+
+function rmxResponder(texto) {
+  const orig = String(texto == null ? '' : texto).trim();
+  if (orig.length < 6 || orig.length > 600) return null;
+  try {
+    let n = rmxNorm(orig);
+    for (let i = 0; i < RMX_REGRAS.length; i++) {
+      // "quanto é ..." só sai quando a regra não o usa
+      const r = RMX_REGRAS[i](n) || RMX_REGRAS[i](n.replace(/^(?:calcule|resolva|descubra|determine):? /, ''));
+      if (r) return r;
+    }
+    const c = rmxTipos(orig) || rmxFrasesDeLogica(orig) || rmxCondicional(orig) || rmxVirgulaSe(orig);
+    return c || null;
+  } catch (e) { return null; }
+}
+
 // ---- shared/raciocinio-local.mjs ----
 // Raciocínio no aparelho (v0.104.0): sem IA, sem rede, sem gravar nada. FONTE ÚNICA: navegador (via build) e testes. Prefixo "rcl"/"RCL".
 //
@@ -40136,7 +40902,7 @@ function textoDeCentral(central, o) {
 //   ehComandoCentralPdf(texto)            -> true se a pessoa só pediu para abrir a Central ("central de pdf", "/central")
 //   CENTRAL_PDF_GRUPOS, CENTRAL_PDF_FERRAMENTAS -> o catálogo (o painel desenha os botões a partir dele)
 //   ferramentaDaCentral(id)               -> ferramenta do catálogo ou null
-//   montarPedidoCentral(id, valores, ctx) -> { via:'mais', pedido } | { via:'editar', operacoes } | { via:'senha' } | { via:'senha-abrir' } | { erro }
+//   montarPedidoCentral(id, valores, ctx) -> { via:'mais', pedido } | { via:'editar', operacoes } | { via:'senha' } | { via:'senha-abrir' } | { via:'zip-senha' } | { erro }
 //        ctx = { total (páginas do 1º PDF), nArquivos, nPdfs, nWords (arquivos Word .docx anexados; só Word → PDF usa) }
 //   lerPaginasDaCentral(texto, total)     -> { spec, todas } | { erro }   ("2, 5, 7-9", "2 a 4", "última", "pares")
 //   sugestoesDaCentral(info)              -> [{ id, motivo }]  o que vale a pena fazer neste arquivo
@@ -40265,7 +41031,31 @@ const CENTRAL_PDF_FERRAMENTAS = [
     { nome: 'termos', rotulo: 'Palavra ou frase', tipo: 'termos', ajuda: 'Separe várias com vírgula', padrao: '' },
     { nome: 'modo', rotulo: 'O que fazer', tipo: 'opcao', padrao: 'extrair', opcoes: [['extrair', 'Extrair essas páginas'], ['remover', 'Remover essas páginas']] }] },
 
+  { id: 'dividirMarcadores', grupo: 'organizar', rotulo: 'Dividir pelos marcadores', via: 'mais', precisa: 'um', descricao: 'Um arquivo para cada título principal do índice do PDF.', campos: [] },
+  { id: 'unirIndice', grupo: 'organizar', rotulo: 'Unir com índice', via: 'mais', precisa: 'varios', descricao: 'Junta os PDFs com uma folha de índice clicável e marcadores, pelo nome de cada arquivo. Para anexos de processo e prestação de contas.', campos: [
+    { nome: 'titulo', rotulo: 'Título da folha de índice', tipo: 'texto', padrao: 'Índice' },
+    { nome: 'numerar', rotulo: 'Numerar as páginas', tipo: 'opcao', padrao: 'sim', opcoes: [['sim', 'Sim'], ['nao', 'Não']] }] },
+
   // ---- Numerar e marcar
+  { id: 'carimbo', grupo: 'marcar', rotulo: 'Carimbo', via: 'mais', precisa: 'um', descricao: 'Cópia, confidencial, sigiloso, recebido, confere com o original… com nome, cargo, data e linha de assinatura.', campos: [
+    { nome: 'modelo', rotulo: 'Carimbo', tipo: 'opcao', padrao: 'CONFIDENCIAL', opcoes: [['CÓPIA', 'Cópia'], ['CONFIDENCIAL', 'Confidencial'], ['SIGILOSO', 'Sigiloso'], ['URGENTE', 'Urgente'], ['RASCUNHO', 'Rascunho'], ['RECEBIDO', 'Recebido'], ['CONFERE COM O ORIGINAL', 'Confere com o original'], ['outro', 'Outro texto (abaixo)']] },
+    { nome: 'outro', rotulo: 'Outro texto', tipo: 'texto', padrao: '' },
+    { nome: 'nome', rotulo: 'Nome (opcional)', tipo: 'texto', padrao: '' },
+    { nome: 'cargo', rotulo: 'Cargo ou registro (opcional)', tipo: 'texto', padrao: '' },
+    { nome: 'extras', rotulo: 'Incluir', tipo: 'marcas', padrao: ['data'], opcoes: [['data', 'Data de hoje'], ['assinatura', 'Linha de assinatura']] },
+    { nome: 'cor', rotulo: 'Cor', tipo: 'opcao', padrao: 'vermelho', opcoes: [['vermelho', 'Vermelho'], ['azul', 'Azul'], ['preto', 'Preto']] },
+    { nome: 'pos', rotulo: 'Posição', tipo: 'opcao', padrao: 'sup-dir', opcoes: [['sup-dir', 'Topo, direita'], ['sup-esq', 'Topo, esquerda'], ['sup-centro', 'Topo, centro'], ['inf-dir', 'Rodapé, direita'], ['inf-esq', 'Rodapé, esquerda'], ['inf-centro', 'Rodapé, centro'], ['meio-centro', 'Meio da página']] },
+    { nome: 'onde', rotulo: 'Em quais páginas', tipo: 'opcao', padrao: 'todas', opcoes: [['todas', 'Todas'], ['primeira', 'Só na primeira'], ['ultima', 'Só na última']] }] },
+  { id: 'cabecalho', grupo: 'marcar', rotulo: 'Cabeçalho e rodapé', via: 'mais', precisa: 'um', descricao: 'Nome do órgão, setor, endereço ou numeração no alto e embaixo de cada página.', campos: [
+    { nome: 'cabecalho', rotulo: 'Cabeçalho', tipo: 'texto', ajuda: 'Separe as linhas com ; (ponto e vírgula)', padrao: '' },
+    { nome: 'rodape', rotulo: 'Rodapé', tipo: 'texto', ajuda: 'Vale {n}, {total} e {data}. Ex.: Página {n} de {total}', padrao: '' },
+    { nome: 'alinhar', rotulo: 'Alinhamento', tipo: 'opcao', padrao: 'centro', opcoes: [['centro', 'Centro'], ['esq', 'Esquerda'], ['dir', 'Direita']] },
+    { nome: 'extras', rotulo: 'Opções', tipo: 'marcas', padrao: ['espaco'], opcoes: [['espaco', 'Encolher a página para abrir espaço'], ['pular', 'Não colocar na primeira página']] }] },
+  { id: 'margem', grupo: 'tamanho', rotulo: 'Margem para furar ou encadernar', via: 'mais', precisa: 'um', descricao: 'Abre espaço de um lado para pasta, espiral ou grampo, sem cortar o texto.', campos: [
+    { nome: 'mm', rotulo: 'Margem extra (mm)', tipo: 'numero', padrao: '15' },
+    { nome: 'lado', rotulo: 'Lado', tipo: 'opcao', padrao: 'esquerda', opcoes: [['esquerda', 'Esquerda'], ['topo', 'Alto']] },
+    { nome: 'fv', rotulo: 'Impressão', tipo: 'opcao', padrao: 'simples', opcoes: [['simples', 'Só frente'], ['fv', 'Frente e verso (alterna o lado)']] }] },
+  { id: 'livreto', grupo: 'tamanho', rotulo: 'Montar livreto', via: 'mais', precisa: 'um', descricao: 'Reordena as páginas, duas por folha A4, para imprimir frente e verso, dobrar e grampear (cartilhas e folders).', campos: [] },
   { id: 'numerar', grupo: 'marcar', rotulo: 'Numerar páginas', via: 'editar', precisa: 'um-ou-mais', descricao: 'Escreve o número da página.', campos: [PAG_TODAS, POS,
     { nome: 'formato', rotulo: 'Formato', tipo: 'opcao', padrao: 'Página {n} de {total}', opcoes: [['Página {n} de {total}', 'Página 1 de 10'], ['{n}', '1'], ['{n}/{total}', '1/10']] }] },
   { id: 'marca', grupo: 'marcar', rotulo: "Marca d'água", via: 'editar', precisa: 'um-ou-mais', descricao: 'Texto claro na diagonal (CÓPIA, RASCUNHO...).', campos: [PAG_TODAS,
@@ -40323,6 +41113,7 @@ const CENTRAL_PDF_FERRAMENTAS = [
 
   // ---- Privacidade
   { id: 'senha', grupo: 'privacidade', rotulo: 'Proteger com senha', via: 'senha', precisa: 'um-ou-mais', descricao: 'AES-256 neste aparelho. A senha é digitada em campo local e não pode ser recuperada.', campos: [] },
+  { id: 'zipSenha', grupo: 'privacidade', rotulo: 'ZIP com senha', via: 'zip-senha', precisa: 'um-ou-mais', descricao: 'Junta os arquivos escolhidos (PDF, fotos ou Word) num ZIP com senha AES-256. Para abrir, use 7-Zip, WinRAR ou ZArchiver. Os nomes dos arquivos aparecem sem a senha.', campos: [] },
   { id: 'semsenha', grupo: 'privacidade', rotulo: 'Remover senha', via: 'senha-abrir', precisa: 'um-ou-mais', descricao: 'Gera uma cópia que abre sem senha. Você precisa saber a senha de abrir, digitada em campo local. Cada página vira imagem com texto invisível; perde formulários e links.', campos: [] },
   { id: 'tarjar', grupo: 'privacidade', rotulo: 'Tarjar dados', via: 'mais', precisa: 'um', descricao: 'Cobre de preto e apaga o texto de baixo (a página vira imagem). Confira o resultado.', campos: [
     { nome: 'padroes', rotulo: 'O que tarjar', tipo: 'marcas', padrao: ['cpf', 'telefone'], opcoes: [['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['nis', 'NIS/NIT'], ['email', 'E-mail'], ['telefone', 'Telefone'], ['nascimento', 'Datas']] },
@@ -40334,6 +41125,8 @@ const CENTRAL_PDF_FERRAMENTAS = [
 
   // ---- Converter e OCR
   { id: 'ocr', grupo: 'converter', rotulo: 'OCR (tornar pesquisável)', via: 'mais', precisa: 'um', descricao: 'Reconhece o texto de páginas escaneadas no aparelho. Confira letras e números.', campos: [] },
+  { id: 'limparScan', grupo: 'converter', rotulo: 'Limpar digitalização', via: 'mais', precisa: 'um', descricao: 'Tira o fundo acinzentado ou amarelado de páginas escaneadas ou fotografadas e reforça o texto.', campos: [
+    { nome: 'modo', rotulo: 'Resultado', tipo: 'opcao', padrao: 'cinza', opcoes: [['cinza', 'Tons de cinza (indicado)'], ['pb', 'Preto e branco (mais leve)'], ['clarear', 'Manter as cores']] }] },
   { id: 'imagens', grupo: 'converter', rotulo: 'PDF → imagens', via: 'mais', precisa: 'um', descricao: 'Cada página vira uma imagem.', campos: [
     { nome: 'formato', rotulo: 'Formato', tipo: 'opcao', padrao: 'jpeg', opcoes: [['jpeg', 'JPG (menor)'], ['png', 'PNG (mais nítido)']] }] },
   { id: 'fotos', grupo: 'converter', rotulo: 'Fotos → PDF', via: 'editar', precisa: 'um-ou-mais', descricao: 'Transforma as fotos anexadas (JPG ou PNG) em um único PDF, uma foto por página, na ordem em que foram anexadas.', campos: [
@@ -40366,6 +41159,7 @@ function ferramentaDaCentral(id) { return CP_POR_ID[id] || null; }
 
 // ---------------------------------------------------------------- montagem do pedido
 function cpTexto(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
+function cpHoje() { var d = new Date(); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }
 function cpInteiro(v, min, max) {
   var s = cpTexto(v).replace(',', '.');
   if (!/^\d+(?:\.\d+)?$/.test(s)) return null;
@@ -40497,6 +41291,32 @@ var CP_MONTAR = {
     }
     return { via: 'mais', pedido: ped };
   },
+  dividirMarcadores: function () { return { via: 'mais', pedido: { op: 'dividirMarcadores' } }; },
+  unirIndice: function (v) { return { via: 'mais', pedido: { op: 'unirIndice', titulo: cpTexto(v.titulo), numerar: v.numerar !== 'nao' } }; },
+  carimbo: function (v, ctx, f) {
+    var modelo = cpEscolhas(f, 'modelo').indexOf(v.modelo) !== -1 ? v.modelo : 'CONFIDENCIAL';
+    var titulo = modelo === 'outro' ? cpTexto(v.outro).toUpperCase() : modelo;
+    if (!titulo) return { erro: 'Escreva o texto do carimbo.' };
+    if (titulo.length > 40) return { erro: 'O texto do carimbo pode ter até 40 letras.' };
+    var extras = v.extras == null ? ['data'] : cpMarcas(v.extras, cpEscolhas(f, 'extras'));
+    var pos = cpEscolhas(f, 'pos').indexOf(v.pos) !== -1 ? v.pos : 'sup-dir';
+    return { via: 'mais', pedido: { op: 'carimbo', titulo: titulo, nome: cpTexto(v.nome), cargo: cpTexto(v.cargo), data: extras.indexOf('data') !== -1 ? cpHoje() : '', assinatura: extras.indexOf('assinatura') !== -1,
+      cor: v.cor === 'azul' || v.cor === 'preto' ? v.cor : 'vermelho', pos: cpPosicao(pos), onde: v.onde === 'primeira' || v.onde === 'ultima' ? v.onde : 'todas' } };
+  },
+  cabecalho: function (v, ctx, f) {
+    var cab = cpTexto(v.cabecalho), rod = cpTexto(v.rodape);
+    if (!cab && !rod) return { erro: 'Escreva o cabeçalho, o rodapé ou os dois.' };
+    if (cab.length > 400 || rod.length > 400) return { erro: 'Cabeçalho e rodapé podem ter até 400 letras cada.' };
+    var extras = v.extras == null ? ['espaco'] : cpMarcas(v.extras, cpEscolhas(f, 'extras'));
+    return { via: 'mais', pedido: { op: 'cabecalho', cabecalho: cab, rodape: rod, data: cpHoje(), alinhar: v.alinhar === 'esq' || v.alinhar === 'dir' ? v.alinhar : 'centro', abrirEspaco: extras.indexOf('espaco') !== -1, pularPrimeira: extras.indexOf('pular') !== -1 } };
+  },
+  margem: function (v) {
+    var s = cpTexto(v.mm).replace(',', '.') || '15', n = Number(s);
+    if (!/^\d+(?:\.\d+)?$/.test(s) || !(n >= 5 && n <= 40)) return { erro: 'Diga a margem em mm (de 5 a 40).' };
+    return { via: 'mais', pedido: { op: 'margem', mm: n, lado: v.lado === 'topo' ? 'topo' : 'esquerda', frenteVerso: v.fv === 'fv' } };
+  },
+  livreto: function () { return { via: 'mais', pedido: { op: 'livreto' } }; },
+  limparScan: function (v) { return { via: 'mais', pedido: { op: 'limparScan', modo: v.modo === 'pb' || v.modo === 'clarear' ? v.modo : 'cinza' } }; },
   duplicadas: function () { return { via: 'mais', pedido: { op: 'duplicadas' } }; },
   brancas: function () { return { via: 'mais', pedido: { op: 'brancas' } }; },
   dividirBrancas: function () { return { via: 'mais', pedido: { op: 'dividirBrancas' } }; },
@@ -40632,6 +41452,7 @@ var CP_MONTAR = {
   conferir: function () { return { via: 'mais', pedido: { op: 'conferir' } }; },
   acessibilidade: function () { return { via: 'mais', pedido: { op: 'acessibilidade' } }; },
   senha: function () { return { via: 'senha' }; },
+  zipSenha: function () { return { via: 'zip-senha' }; },
   semsenha: function () { return { via: 'senha-abrir' }; },
   tarjar: function (v, ctx, f) {
     var pad = cpMarcas(v.padroes, cpEscolhas(f, 'padroes')), t = cpTermos(v.termos);
@@ -40661,9 +41482,10 @@ function cpArquivosServem(f, ctx) {
   if (f.id === 'wordPdf') { if (!n) return 'Anexe o arquivo Word (.docx) primeiro.'; return (ctx && ctx.nWords) ? '' : 'Anexe um arquivo Word (.docx). Para .doc antigo, abra no Word e use "Salvar como" .docx.'; }
   if (!n) return 'Anexe o PDF primeiro (botão 📎).';
   if (f.precisa === 'varios' && n < 2) return 'Para unir, anexe dois ou mais arquivos (PDF ou foto).';
+  if (f.id === 'unirIndice' && pdfs < 2) return 'Para unir com índice, anexe dois ou mais PDFs.';
   if (f.precisa === 'dois' && pdfs !== 2) return 'Esta ferramenta usa exatamente dois PDFs (anexados na ordem certa). Anexados agora: ' + pdfs + '.';
   if (f.id === 'fotos') { if (n - pdfs < 1) return 'Anexe pelo menos uma foto (JPG ou PNG).'; return ''; }
-  if (f.precisa !== 'varios' && f.id !== 'juntar' && pdfs < 1) return 'Esta ferramenta trabalha com PDF. Anexe um arquivo .pdf.';
+  if (f.precisa !== 'varios' && f.id !== 'juntar' && f.id !== 'zipSenha' && pdfs < 1) return 'Esta ferramenta trabalha com PDF. Anexe um arquivo .pdf.';
   return '';
 }
 
@@ -40717,11 +41539,12 @@ function sugestoesDaCentral(info) {
   if (pdfs >= 1 && i.protegido) dar('semsenha', 'Este PDF pede senha para abrir: se você a sabe, dá para gerar uma cópia sem senha.');
   if (i.nArquivos >= 2 && pdfs === 2) { dar('comparar', 'Dois PDFs anexados: dá para ver o que mudou.'); }
   if (i.nArquivos >= 2) dar('juntar', i.nArquivos + ' arquivos anexados: dá para unir em um só.');
+  if (pdfs >= 2) dar('unirIndice', 'Ou unir com uma folha de índice e marcadores.');
   if (i.nArquivos > pdfs) dar('fotos', 'Fotos anexadas: dá para transformá-las em um PDF.');
   if (pdfs >= 1 && i.nArquivos > pdfs) dar('imagem', 'Há uma foto anexada com o PDF: dá para colocá-la como assinatura, carimbo ou logo.');
   if (!pdfs) return s;
   if (i.danificado) dar('reparar', 'Este PDF não abriu direito no leitor: dá para tentar recuperar as páginas numa cópia nova.');
-  if (i.paginas > 0 && i.comTexto === 0) dar('ocr', 'Parece escaneado (sem texto selecionável): o OCR torna o texto pesquisável.');
+  if (i.paginas > 0 && i.comTexto === 0) { dar('ocr', 'Parece escaneado (sem texto selecionável): o OCR torna o texto pesquisável.'); dar('limparScan', 'Fundo escuro ou amarelado? Limpe a digitalização antes.'); }
   else if (i.paginas > 0 && i.comTexto < i.paginas) dar('ocr', 'Algumas páginas não têm texto selecionável: o OCR resolve.');
   if (i.campos > 0) { dar('preencher', 'Tem ' + i.campos + ' campo(s) de formulário: preencha direto aqui.'); dar('campos', 'Tem ' + i.campos + ' campo(s) de formulário.'); dar('achatar', 'Depois de preencher, travar o formulário evita mudanças.'); }
   if (i.bytes > 5 * 1048576) { dar('comprimir', 'Arquivo grande (' + (i.bytes / 1048576).toFixed(1).replace('.', ',') + ' MB): reduzir ajuda a enviar.'); dar('dividirTamanho', 'Ou dividir em partes menores.'); }
@@ -40730,6 +41553,29 @@ function sugestoesDaCentral(info) {
   if (i.comTexto > 0) { dar('conferir', 'Confira dado sensível antes de enviar.'); dar('texto-extrair', 'Tem texto copiável.'); }
   if (i.paginas > 1) dar('numerar', 'Numerar as páginas.');
   return s;
+}
+
+// ---------------------------------------------------------------- busca de ferramenta
+// Palavras do dia a dia que não estão no nome nem na descrição.
+var CP_SINONIMOS = {
+  juntar: 'juntar mesclar combinar agrupar anexar', unirIndice: 'juntar sumario capa processo anexos', dividir: 'separar quebrar cortar partir',
+  extrair: 'separar tirar copiar pagina', remover: 'apagar excluir deletar', girar: 'rodar virar deitado ponta cabeca', organizar: 'reordenar ordem arrastar',
+  comprimir: 'compactar diminuir menor leve pesado email', carimbo: 'sigilo confidencial copia autenticar recebido protocolo selo', cabecalho: 'rodape timbre orgao endereco',
+  margem: 'furo pasta espiral encadernacao grampo', livreto: 'cartilha folder folheto dobrar imprimir', limparScan: 'escaneado foto escuro amarelado preto branco cinza nitidez melhorar scanner',
+  ocr: 'reconhecer texto escaneado pesquisavel', pdfWord: 'docx editar', wordPdf: 'docx', imagens: 'jpg png foto', fotos: 'jpg png imagem', tarjar: 'censurar esconder ocultar cpf sigilo lgpd anonimizar',
+  tarjarManual: 'censurar esconder riscar', senha: 'proteger criptografar trancar', semsenha: 'destravar desbloquear', numerar: 'paginacao folha', imagem: 'assinar assinatura logo',
+  marca: 'rascunho copia', metadados: 'propriedades', limparmeta: 'autor anonimo', preencher: 'ficha formulario', contar: 'quantas palavras', buscar: 'procurar localizar achar', comparar: 'diferenca versao mudou'
+};
+// Ids das ferramentas que casam com TODAS as palavras digitadas (sem acento), as que casam pelo nome primeiro.
+function buscarNaCentral(texto) {
+  var palavras = cpNorm(texto).split(' ').filter(function (p) { return p && !/^(?:de|do|da|o|a|um|uma|em|no|na|para|pra|pdf)$/.test(p); });
+  if (!palavras.length) return CENTRAL_PDF_FERRAMENTAS.map(function (f) { return f.id; });
+  var achadas = [];
+  CENTRAL_PDF_FERRAMENTAS.forEach(function (f) {
+    var nome = cpNorm(f.rotulo), tudo = nome + ' ' + cpNorm(f.descricao) + ' ' + (CP_SINONIMOS[f.id] || '');
+    if (palavras.every(function (p) { return tudo.indexOf(p) !== -1; })) achadas.push({ id: f.id, peso: palavras.filter(function (p) { return nome.indexOf(p) !== -1; }).length });
+  });
+  return achadas.sort(function (a, b) { return b.peso - a.peso; }).map(function (a) { return a.id; });
 }
 
 // ---- shared/pdf-chat.mjs ----
@@ -40810,6 +41656,15 @@ function pdfChatLer(texto, ctx) {
   if (iw < 0 && ip >= 0 && /\b(?:deixe?|deixar|tornar?|torne|fazer|faca)\b.*\b(?:editavel|editaveis)\b/.test(n)) return { id: 'pdfWord', valores: {} };
   if (iw < 0 && ip < 0 && verboConv && /\b(?:para|em|pra)\s+word\b/.test(n) && temPdf) return { id: 'pdfWord', valores: {} };
   if (iw < 0 && verboConv && /\b(?:para|em|pra)\s+(?:o\s+)?pdf\b/.test(n) && temWord && !(c.nPdfs > 0)) return { id: 'wordPdf', valores: {} };
+
+  // ---- ferramentas extras
+  if (/\b(?:montar|monte|fazer|faca|gerar|gere|transform\w+)\b.*\blivreto\b|^(?:paulus )?livreto\b/.test(n)) return { id: 'livreto', valores: {} };
+  if (/\b(?:limp\w+|clare\w+|melhor\w+)\b.*\b(?:digitalizacao|escaneado|escaneamento|scan)\b/.test(n)) return { id: 'limparScan', valores: {} };
+  if (/\b(?:dividir|divida|separar|separe)\b.*\bmarcadores\b/.test(n)) return { id: 'dividirMarcadores', valores: {} };
+  if (/\b(?:unir|una|junt\w+)\b.*\bcom (?:um )?(?:indice|sumario)\b/.test(n)) return { id: 'unirIndice', valores: {} };
+  if (/\b(?:coloc\w+|aplic\w+|por|ponha|insir\w+|adicion\w+)\b.*\bcarimbo\b|^(?:paulus )?carimbar\b/.test(n) && !/\b(?:imagem|foto|escaneado|jpe?g|png)\b/.test(n) && c.temImagem !== true) return { id: 'carimbo', abrir: true };
+  if (/\b(?:coloc\w+|aplic\w+|por|ponha|insir\w+|adicion\w+)\b.*\b(?:cabecalho e rodape|cabecalho|rodape)\b/.test(n) && !/["“]|\bnumer|\btexto\b|\bescrev/.test(bruto + ' ' + n) && !/\bpaginas?\b/.test(n)) return { id: 'cabecalho', abrir: true };
+  if (/\bmargem\b.*\b(?:fur\w+|encadern\w+|espiral|grampo)\b/.test(n)) return { id: 'margem', abrir: true };
 
   // ---- ferramentas com tela própria
   if (/\b(?:organiz\w+|reorden\w+|reorganiz\w+|arrast\w+)\b.*\b(?:paginas?|miniaturas?)\b|\bminiaturas?\b/.test(n)) return { id: 'organizar', abrir: true };
@@ -41295,6 +42150,305 @@ async function docxParaPdf(deps, bytes) {
   return { bytes: saida, paginas: doc.getPageCount(), avisos: avisos };
 }
 
+// ---- shared/pdf-extra.mjs ----
+// Central de PDF: ferramentas extras (carimbo, cabeçalho e rodapé, margem para furar, livreto, unir com índice,
+// limpar digitalização, dividir pelos marcadores). Tudo NO APARELHO. Mesmas dependências de shared/pdf-mais.mjs ({ PDFLib, pdfjs, renderizar }).
+
+
+var PEX_A4 = [595.28, 841.89];
+var PEX_MM = 72 / 25.4;
+var PEX_MAX_IMAGEM = 80;
+
+function pexNomeBase(nome) { return String(nome || 'documento').replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[^\wÀ-ÿ.\- ]+/g, '_').slice(0, 80) || 'documento'; }
+function pexSaida(nome, bytes) { return { nome: nome + '.pdf', bytes: bytes, tipo: 'application/pdf' }; }
+function pexFalha(t) { return { ok: false, texto: t, arquivos: [] }; }
+// A Helvetica do PDF só escreve o alfabeto latino (WinAnsi): o resto vira "?".
+function pexLimpo(s, max) { return String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' ').replace(/[^\x20-\x7e\u00a0-\u00ff\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u2022\u20ac\u2122]/g, '?').trim().slice(0, max || 120); }
+async function pexAbrir(deps, bytes) {
+  try { return await deps.PDFLib.PDFDocument.load(new Uint8Array(bytes), { ignoreEncryption: false, updateMetadata: false }); }
+  catch (e) { var er = new Error('Não consegui abrir este PDF para editar (com senha ou danificado).'); er.pdf = true; throw er; }
+}
+function pexCortar(texto, fonte, tam, larg) {
+  var t = texto;
+  if (fonte.widthOfTextAtSize(t, tam) <= larg) return t;
+  while (t.length > 1 && fonte.widthOfTextAtSize(t + '…', tam) > larg) t = t.slice(0, -1);
+  return t + '…';
+}
+// Copia a página (como a pessoa a vê) para o retângulo que começa em (x, y), na escala dada.
+async function pexEmbutir(novo, pagina) {
+  var tem = true;
+  try { tem = !!(pagina.node.Contents && pagina.node.Contents()); } catch (e) { tem = false; }
+  if (!tem) return null;
+  var c = pdfCaixa(pagina);
+  return (await novo.embedPages([pagina], [{ left: c.x0, bottom: c.y0, right: c.x0 + c.w, top: c.y0 + c.h }]))[0];
+}
+function pexDesenhar(L, destino, emb, pagina, x, y, esc) {
+  var c = pdfCaixa(pagina), W = c.vw * esc, H = c.vh * esc, o = { x: x, y: y, width: c.w * esc, height: c.h * esc };
+  if (c.rot) { o.rotate = L.degrees(-c.rot); if (c.rot === 90) o.y = y + H; else if (c.rot === 180) { o.x = x + W; o.y = y + H; } else o.x = x + W; }
+  destino.drawPage(emb, o);
+}
+// Texto em coordenadas visuais (origem embaixo à esquerda da página como aparece).
+function pexTexto(L, pagina, txt, vx, vy, tam, fonte, cor) {
+  var c = pdfCaixa(pagina), p = pdfParaCru(c, vx, vy);
+  pagina.drawText(txt, { x: p.x, y: p.y, size: tam, font: fonte, color: cor || L.rgb(0, 0, 0), rotate: L.degrees(c.rot) });
+}
+function pexAlvos(n, onde) { if (onde === 'primeira') return [0]; if (onde === 'ultima') return [n - 1]; var r = []; for (var i = 0; i < n; i++) r.push(i); return r; }
+
+// ------------------------------------------------------------------ carimbo
+const PEX_CARIMBOS = ['CÓPIA', 'CONFIDENCIAL', 'SIGILOSO', 'URGENTE', 'RASCUNHO', 'RECEBIDO', 'CONFERE COM O ORIGINAL'];
+async function carimbarPdf(deps, bytes, opc, nome) {
+  var L = deps.PDFLib, o = opc || {}, titulo = pexLimpo(o.titulo, 40);
+  if (!titulo) return pexFalha('Escolha ou escreva o texto do carimbo.');
+  var doc = await pexAbrir(deps, bytes), forte = await doc.embedFont(L.StandardFonts.HelveticaBold), fina = await doc.embedFont(L.StandardFonts.Helvetica);
+  var linhas = [];
+  if (pexLimpo(o.nome, 60)) linhas.push(pexLimpo(o.nome, 60));
+  if (pexLimpo(o.cargo, 60)) linhas.push(pexLimpo(o.cargo, 60));
+  if (o.data) linhas.push(pexLimpo(o.data, 30));
+  if (o.assinatura) linhas.push('', 'Assinatura: ______________________');
+  var cor = o.cor === 'azul' ? L.rgb(0.05, 0.2, 0.62) : o.cor === 'preto' ? L.rgb(0, 0, 0) : L.rgb(0.75, 0.06, 0.06);
+  var tt = 13, tl = 9, pad = 8, larg = forte.widthOfTextAtSize(titulo, tt);
+  linhas.forEach(function (l) { larg = Math.max(larg, fina.widthOfTextAtSize(l, tl)); });
+  larg += pad * 2;
+  var alt = pad * 2 + tt + linhas.length * (tl + 3), pos = o.pos && o.pos.v ? o.pos : { v: 'sup', h: 'dir' };
+  var alvos = pexAlvos(doc.getPageCount(), o.onde);
+  alvos.forEach(function (i) {
+    var pg = doc.getPage(i), c = pdfCaixa(pg), m = 24, k = Math.min(1, (c.vw - m * 2) / larg);
+    var w = larg * k, h = alt * k;
+    var x = pos.h === 'esq' ? m : pos.h === 'centro' ? (c.vw - w) / 2 : c.vw - m - w;
+    var y = pos.v === 'inf' ? m : pos.v === 'meio' ? (c.vh - h) / 2 : c.vh - m - h;
+    var r = pdfParaCru(c, x, y);
+    pg.drawRectangle({ x: r.x, y: r.y, width: w, height: h, rotate: L.degrees(c.rot), borderColor: cor, borderWidth: 1.6, color: L.rgb(1, 1, 1), opacity: 0.85, borderOpacity: 1 });
+    var yy = y + h - (pad + tt - 2) * k;
+    pexTexto(L, pg, titulo, x + (w - forte.widthOfTextAtSize(titulo, tt * k)) / 2, yy, tt * k, forte, cor);
+    linhas.forEach(function (l) { yy -= (tl + 3) * k; if (l) pexTexto(L, pg, l, x + pad * k, yy, tl * k, fina, cor); });
+  });
+  return { ok: true, texto: 'Carimbei "' + titulo + '" em ' + alvos.length + ' página(s). Confira se o carimbo não cobriu texto. É um carimbo desenhado: não tem o valor de assinatura digital.',
+    arquivos: [pexSaida(pexNomeBase(nome) + '-carimbado', new Uint8Array(await doc.save()))] };
+}
+
+// ------------------------------------------------------------------ cabeçalho e rodapé
+function pexModelo(texto, n, total, data) {
+  return String(texto || '').replace(/\{n\}/gi, String(n)).replace(/\{total\}/gi, String(total)).replace(/\{data\}/gi, data || '');
+}
+async function cabecalhoRodape(deps, bytes, opc, nome) {
+  var L = deps.PDFLib, o = opc || {};
+  function partes(s) { return String(s || '').split(';').map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 4); }
+  var cab = partes(o.cabecalho), rod = partes(o.rodape);
+  if (!cab.length && !rod.length) return pexFalha('Escreva o cabeçalho, o rodapé ou os dois.');
+  var origem = await pexAbrir(deps, bytes), n = origem.getPageCount(), tam = 9, lh = 12, m = 22;
+  var altCab = cab.length ? m + cab.length * lh : 0, altRod = rod.length ? m + rod.length * lh : 0;
+  var doc = origem;
+  if (o.abrirEspaco) {
+    doc = await L.PDFDocument.create();
+    for (var i = 0; i < n; i++) {
+      var pg0 = origem.getPage(i), c0 = pdfCaixa(pg0), pg = doc.addPage([c0.vw, c0.vh]), emb = await pexEmbutir(doc, pg0);
+      var esc = Math.min(1, (c0.vh - altCab - altRod) / c0.vh);
+      if (emb) pexDesenhar(L, pg, emb, pg0, (c0.vw - c0.vw * esc) / 2, altRod + (c0.vh - altCab - altRod - c0.vh * esc) / 2, esc);
+    }
+  }
+  var fonte = await doc.embedFont(L.StandardFonts.Helvetica);
+  var primeira = o.pularPrimeira ? 1 : 0, feitas = 0;
+  for (var k = primeira; k < n; k++) {
+    var p = doc.getPage(k), c = pdfCaixa(p);
+    var escrever = function (lista, yTopo) {
+      lista.forEach(function (l, j) {
+        var t = pexCortar(pexLimpo(pexModelo(l, k + 1, n, o.data), 160), fonte, tam, c.vw - 60);
+        var w = fonte.widthOfTextAtSize(t, tam), x = o.alinhar === 'esq' ? 30 : o.alinhar === 'dir' ? c.vw - 30 - w : (c.vw - w) / 2;
+        pexTexto(L, p, t, x, yTopo - j * lh, tam, fonte, L.rgb(0.2, 0.2, 0.2));
+      });
+    };
+    escrever(cab, c.vh - m); escrever(rod, m + (rod.length - 1) * lh - 4); feitas++;
+  }
+  var partesTxt = cab.length && rod.length ? 'cabeçalho e rodapé' : cab.length ? 'cabeçalho' : 'rodapé';
+  return { ok: true, texto: 'Coloquei ' + partesTxt + ' em ' + feitas + ' página(s).' + (o.abrirEspaco ? ' Encolhi um pouco cada página para o texto não ficar por cima; links e campos de formulário não são mantidos nesta cópia.' : ' Se ficou por cima do conteúdo, repita marcando "Encolher a página para abrir espaço".'),
+    arquivos: [pexSaida(pexNomeBase(nome) + '-com-cabecalho', new Uint8Array(await doc.save()))] };
+}
+
+// ------------------------------------------------------------------ margem para furar / encadernar
+async function margemEncadernacao(deps, bytes, opc, nome) {
+  var L = deps.PDFLib, o = opc || {}, mm = Number(o.mm);
+  if (!(mm >= 5 && mm <= 40)) return pexFalha('Diga a margem em mm (de 5 a 40).');
+  var origem = await pexAbrir(deps, bytes), novo = await L.PDFDocument.create(), n = origem.getPageCount(), extra = mm * PEX_MM;
+  for (var i = 0; i < n; i++) {
+    var pg0 = origem.getPage(i), c = pdfCaixa(pg0), pg = novo.addPage([c.vw, c.vh]), emb = await pexEmbutir(novo, pg0);
+    if (!emb) continue;
+    var topo = o.lado === 'topo';
+    var esc = topo ? (c.vh - extra) / c.vh : (c.vw - extra) / c.vw;
+    var verso = !!o.frenteVerso && i % 2 === 1;
+    var x = topo ? (c.vw - c.vw * esc) / 2 : verso ? 0 : extra;
+    var y = topo ? (verso ? extra : 0) : (c.vh - c.vh * esc) / 2;
+    pexDesenhar(L, pg, emb, pg0, x, y, esc);
+  }
+  return { ok: true, texto: 'Abri ' + String(mm).replace('.', ',') + ' mm de margem ' + (o.lado === 'topo' ? 'no alto' : 'à esquerda') + (o.frenteVerso ? ' (alternando no verso, para imprimir frente e verso)' : '') + ' em ' + n + ' página(s). O conteúdo foi reduzido o suficiente para nada ser cortado; links e campos de formulário não são mantidos nesta cópia.',
+    arquivos: [pexSaida(pexNomeBase(nome) + '-para-furar', new Uint8Array(await novo.save()))] };
+}
+
+// ------------------------------------------------------------------ livreto
+// Ordem das páginas para grampo no meio. Devolve uma lista de faces [esquerda, direita]; null = face em branco.
+function ordemLivreto(n) {
+  var t = Math.ceil(n / 4) * 4, faces = [];
+  function v(k) { return k < n ? k : null; }
+  for (var i = 0; i < t / 4; i++) {
+    faces.push([v(t - 1 - 2 * i), v(2 * i)]);
+    faces.push([v(2 * i + 1), v(t - 2 - 2 * i)]);
+  }
+  return faces;
+}
+async function montarLivreto(deps, bytes, nome) {
+  var L = deps.PDFLib, origem = await pexAbrir(deps, bytes), n = origem.getPageCount();
+  if (n < 2) return pexFalha('Um livreto precisa de pelo menos 2 páginas.');
+  if (n > 200) return pexFalha('Para livreto, use até 200 páginas.');
+  var novo = await L.PDFDocument.create(), W = PEX_A4[1], H = PEX_A4[0], faces = ordemLivreto(n), meia = W / 2;
+  for (var f = 0; f < faces.length; f++) {
+    var pg = novo.addPage([W, H]);
+    for (var lado = 0; lado < 2; lado++) {
+      var idx = faces[f][lado];
+      if (idx === null) continue;
+      var pg0 = origem.getPage(idx), c = pdfCaixa(pg0), emb = await pexEmbutir(novo, pg0);
+      var esc = Math.min((meia - 16) / c.vw, (H - 16) / c.vh);
+      if (emb) pexDesenhar(L, pg, emb, pg0, lado * meia + (meia - c.vw * esc) / 2, (H - c.vh * esc) / 2, esc);
+    }
+  }
+  return { ok: true, texto: 'Montei o livreto: ' + n + ' página(s) em ' + (faces.length / 2) + ' folha(s) A4. Imprima frente e verso escolhendo "virar na borda curta", em tamanho real, dobre ao meio e grampeie na dobra.',
+    arquivos: [pexSaida(pexNomeBase(nome) + '-livreto', new Uint8Array(await novo.save()))] };
+}
+
+// ------------------------------------------------------------------ marcadores (um nível)
+function pexMarcadores(L, doc, itens) {
+  if (!itens.length) return;
+  var ctx = doc.context, pages = doc.getPages(), raiz = ctx.nextRef(), refs = itens.map(function () { return ctx.nextRef(); });
+  itens.forEach(function (it, i) {
+    var d = { Title: L.PDFHexString.fromText(it.titulo), Parent: raiz, Dest: [pages[it.pagina - 1].ref, L.PDFName.of('XYZ'), L.PDFNull, L.PDFNull, L.PDFNull] };
+    if (i > 0) d.Prev = refs[i - 1];
+    if (i < itens.length - 1) d.Next = refs[i + 1];
+    ctx.assign(refs[i], ctx.obj(d));
+  });
+  ctx.assign(raiz, ctx.obj({ Type: 'Outlines', First: refs[0], Last: refs[refs.length - 1], Count: itens.length }));
+  doc.catalog.set(L.PDFName.of('Outlines'), raiz);
+}
+
+// ------------------------------------------------------------------ unir com índice
+async function unirComIndice(deps, arquivos, opc) {
+  var L = deps.PDFLib, o = opc || {};
+  if (!arquivos || arquivos.length < 2) return pexFalha('Para unir com índice, anexe dois ou mais PDFs.');
+  var fontes = [];
+  for (var i = 0; i < arquivos.length; i++) fontes.push({ doc: await pexAbrir(deps, arquivos[i].bytes), titulo: pexLimpo(String(arquivos[i].nome || 'arquivo').replace(/\.pdf$/i, ''), 110) });
+  var doc = await L.PDFDocument.create(), fonte = await doc.embedFont(L.StandardFonts.Helvetica), forte = await doc.embedFont(L.StandardFonts.HelveticaBold);
+  var W = PEX_A4[0], H = PEX_A4[1], M = 56, porPagina = 30, nIndice = Math.ceil(fontes.length / porPagina), indices = [];
+  for (var k = 0; k < nIndice; k++) indices.push(doc.addPage([W, H]));
+  var inicio = [];
+  for (var f = 0; f < fontes.length; f++) {
+    inicio.push(doc.getPageCount() + 1);
+    (await doc.copyPages(fontes[f].doc, fontes[f].doc.getPageIndices())).forEach(function (p) { doc.addPage(p); });
+  }
+  indices.forEach(function (pg, k2) { pg.drawText(pexCortar(pexLimpo(o.titulo, 80) || 'Índice', forte, 16, W - M * 2), { x: M, y: H - M, size: 16, font: forte }); });
+  fontes.forEach(function (fo, j) {
+    var pg = indices[Math.floor(j / porPagina)], y = H - M - 34 - (j % porPagina) * 23, num = String(inicio[j]);
+    var lw = fonte.widthOfTextAtSize(num, 11), t = pexCortar((j + 1) + '. ' + fo.titulo, fonte, 11, W - M * 2 - lw - 40);
+    pg.drawText(t, { x: M, y: y, size: 11, font: fonte });
+    var x = M + fonte.widthOfTextAtSize(t, 11) + 4, fim = W - M - lw - 6;
+    var pontos = ''; while (fonte.widthOfTextAtSize(pontos + '. ', 11) < fim - x) pontos += '. ';
+    pg.drawText(pontos, { x: x, y: y, size: 11, font: fonte, color: L.rgb(0.55, 0.55, 0.55) });
+    pg.drawText(num, { x: W - M - lw, y: y, size: 11, font: fonte });
+    var ref = doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [M, y - 4, W - M, y + 14], Border: [0, 0, 0], Dest: [doc.getPage(inicio[j] - 1).ref, L.PDFName.of('XYZ'), L.PDFNull, L.PDFNull, L.PDFNull] }));
+    pg.node.addAnnot(ref);
+  });
+  pexMarcadores(L, doc, [{ titulo: 'Índice', pagina: 1 }].concat(fontes.map(function (fo, j) { return { titulo: fo.titulo, pagina: inicio[j] }; })));
+  if (o.numerar) {
+    var total = doc.getPageCount();
+    doc.getPages().forEach(function (pg, j) { var t = (j + 1) + ' / ' + total; pexTexto(L, pg, t, pdfCaixa(pg).vw - 30 - fonte.widthOfTextAtSize(t, 9), 16, 9, fonte); });
+  }
+  return { ok: true, texto: 'Uni ' + fontes.length + ' arquivos com uma folha de índice (clicável) e marcadores: ' + doc.getPageCount() + ' página(s) no total. Os títulos do índice são os nomes dos arquivos.',
+    arquivos: [pexSaida('unido-com-indice', new Uint8Array(await doc.save()))] };
+}
+
+// ------------------------------------------------------------------ dividir pelos marcadores
+async function dividirPorMarcadores(deps, bytes, nome) {
+  if (!deps.pdfjs) return pexFalha('O leitor de PDF não está disponível neste aparelho.');
+  var doc = await pexAbrir(deps, bytes), js = await deps.pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+  var itens = (await js.getOutline()) || [], cortes = [];
+  for (var i = 0; i < itens.length; i++) {
+    try {
+      var d = itens[i].dest; if (typeof d === 'string') d = await js.getDestination(d);
+      if (!Array.isArray(d)) continue;
+      var p = typeof d[0] === 'number' ? d[0] : await js.getPageIndex(d[0]);
+      cortes.push({ i: p, titulo: String(itens[i].title || '').trim() });
+    } catch (e) { /* marcador sem página */ }
+  }
+  cortes.sort(function (a, b) { return a.i - b.i; });
+  cortes = cortes.filter(function (c, k) { return !k || c.i !== cortes[k - 1].i; });
+  if (cortes.length && cortes[0].i > 0) cortes.unshift({ i: 0, titulo: 'início' });
+  if (cortes.length < 2) return pexFalha('Este PDF não tem marcadores suficientes para dividir. Use "Criar marcadores" antes, ou "Dividir" por faixas.');
+  if (cortes.length > 100) return pexFalha('Há ' + cortes.length + ' marcadores; o limite é 100 partes. Use "Dividir" por faixas.');
+  var L = deps.PDFLib, n = doc.getPageCount(), arquivos = [], linhas = [];
+  for (var k = 0; k < cortes.length; k++) {
+    var de = cortes[k].i, ate = k + 1 < cortes.length ? cortes[k + 1].i : n, idx = [];
+    for (var q = de; q < ate; q++) idx.push(q);
+    var novo = await L.PDFDocument.create();
+    (await novo.copyPages(doc, idx)).forEach(function (pg) { novo.addPage(pg); });
+    var rotulo = (cortes[k].titulo || 'parte').replace(/[^\wÀ-ÿ.\- ]+/g, '_').slice(0, 60);
+    var nomeParte = ('0' + (k + 1)).slice(-2) + ' - ' + rotulo;
+    arquivos.push(pexSaida(nomeParte, new Uint8Array(await novo.save())));
+    linhas.push('- ' + nomeParte + ' (pág. ' + (de + 1) + (ate - de > 1 ? ' a ' + ate : '') + ')');
+  }
+  return { ok: true, texto: 'Dividi em ' + arquivos.length + ' arquivos, um por marcador principal:\n' + linhas.join('\n'), arquivos: arquivos };
+}
+
+// ------------------------------------------------------------------ limpar digitalização
+// Trata os pixels RGBA no próprio vetor (largura em pixels, usada no preto e branco). modo: 'cinza' | 'pb' (preto e branco) | 'clarear' (mantém a cor).
+// Preto e branco por comparação com a vizinhança (soma acumulada): sombra, papel amarelado e margem branca não viram bloco preto.
+function pexPretoBranco(data, w, lum) {
+  var h = Math.max(1, data.length / 4 / w | 0), L1 = w + 1, soma = new Float64Array(L1 * (h + 1)), cinza = new Uint8Array(w * h), x, y;
+  for (y = 0; y < h; y++) {
+    var linha = 0;
+    for (x = 0; x < w; x++) { var v = lum((y * w + x) * 4); cinza[y * w + x] = v; linha += v; soma[(y + 1) * L1 + x + 1] = soma[y * L1 + x + 1] + linha; }
+  }
+  var r = Math.max(8, w / 16 | 0);
+  for (y = 0; y < h; y++) {
+    var y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+    for (x = 0; x < w; x++) {
+      var x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+      var media = (soma[y1 * L1 + x1] - soma[y0 * L1 + x1] - soma[y1 * L1 + x0] + soma[y0 * L1 + x0]) / ((x1 - x0) * (y1 - y0));
+      var g = cinza[y * w + x], b = g < 80 || g < media * 0.78 ? 0 : 255, k = (y * w + x) * 4;
+      data[k] = data[k + 1] = data[k + 2] = b;
+    }
+  }
+  return data;
+}
+function filtrarPixels(data, modo, largura) {
+  var hist = new Array(256), i, total = data.length / 4;
+  for (i = 0; i < 256; i++) hist[i] = 0;
+  function lum(k) { return (data[k] * 299 + data[k + 1] * 587 + data[k + 2] * 114) / 1000 | 0; }
+  for (i = 0; i < data.length; i += 4) hist[lum(i)]++;
+  function percentil(p) { var alvo = total * p, soma = 0; for (var v = 0; v < 256; v++) { soma += hist[v]; if (soma >= alvo) return v; } return 255; }
+  var baixo = Math.min(percentil(0.01), 100), alto = Math.max(percentil(0.7), 160);
+  if (modo === 'pb') return pexPretoBranco(data, largura || total, lum);
+  var f = 255 / (alto - baixo);
+  for (i = 0; i < data.length; i += 4) {
+    if (modo === 'cinza') { var g = (lum(i) - baixo) * f; data[i] = data[i + 1] = data[i + 2] = g < 0 ? 0 : g > 255 ? 255 : g; continue; }
+    for (var j = 0; j < 3; j++) { var x = (data[i + j] - baixo) * f; data[i + j] = x < 0 ? 0 : x > 255 ? 255 : x; }
+  }
+  return data;
+}
+async function limparDigitalizacao(deps, bytes, opc, nome) {
+  if (typeof deps.renderizar !== 'function') return pexFalha('Limpar digitalização só funciona no navegador do app.');
+  var modo = opc && (opc.modo === 'pb' || opc.modo === 'clarear') ? opc.modo : 'cinza';
+  var origem = await pexAbrir(deps, bytes), n = origem.getPageCount();
+  if (n > PEX_MAX_IMAGEM) return pexFalha('Limpo até ' + PEX_MAX_IMAGEM + ' páginas por vez. Divida o arquivo antes.');
+  var novo = await deps.PDFLib.PDFDocument.create(), png = modo === 'pb';
+  for (var i = 0; i < n; i++) {
+    if (typeof deps.progresso === 'function') deps.progresso('Limpando a página ' + (i + 1) + ' de ' + n + '…', i, n);
+    var c = pdfCaixa(origem.getPage(i));
+    var img = await deps.renderizar(i, { escala: 2, formato: png ? 'png' : 'jpeg', qualidade: 0.72, tarjas: [], filtro: modo });
+    var emb = png ? await novo.embedPng(img) : await novo.embedJpg(img);
+    novo.addPage([c.vw, c.vh]).drawImage(emb, { x: 0, y: 0, width: c.vw, height: c.vh });
+  }
+  var saida = new Uint8Array(await novo.save());
+  var mb = function (b) { return (b / 1048576).toFixed(2).replace('.', ',') + ' MB'; };
+  return { ok: true, texto: 'Limpei ' + n + ' página(s) (' + (modo === 'pb' ? 'preto e branco' : modo === 'clarear' ? 'fundo clareado, com cor' : 'tons de cinza') + '): de ' + mb(bytes.length) + ' para ' + mb(saida.length) + '. As páginas viraram imagem; para pesquisar o texto, passe o resultado no OCR. Confira se nada claro (carimbo, lápis) sumiu.',
+    arquivos: [pexSaida(pexNomeBase(nome) + '-limpo', saida)] };
+}
+
 // ---- shared/pdf-mais.mjs ----
 // Oficina de PDF do Paulus: ferramentas que o pdf.mjs não tinha (ler texto, buscar, tarja real, destacar, comprimir, PDF→imagens, páginas em branco,
 // recorte, A4, várias páginas por folha, comparar, links, tabela→CSV, texto→PDF). Tudo NO APARELHO: o arquivo nunca vai ao Worker, à IA ou à rede.
@@ -41315,6 +42469,7 @@ async function docxParaPdf(deps, bytes) {
 // Todas recebem bytes (Uint8Array) e devolvem { ok, texto, arquivos:[{nome,bytes,tipo}], ... }. Erros de uso viram { ok:false, texto }.
 // Tarja REAL: a página tarjada é rasterizada (vira imagem com as caixas pretas já pintadas), então o texto de baixo deixa de existir no arquivo.
 // Limite honesto: página tarjada perde o texto selecionável. Sem lookbehind e sem BigInt de propósito (Safari/iOS antigos).
+
 
 
 
@@ -42756,8 +43911,15 @@ async function maisDespachar(pedido, arquivos, deps, nome) {
       return await wordParaPdf(deps, arquivos[0].bytes, arquivos[0].nome || nome);
     }
     if (!arquivos || !arquivos.length) return { ok: false, texto: 'Anexe o PDF para eu trabalhar nele.' };
+    if (pedido.op === 'unirIndice') return await unirComIndice(deps, arquivos, pedido);
     var b = arquivos[0].bytes;
     switch (pedido.op) {
+      case 'carimbo': return await carimbarPdf(deps, b, pedido, nome);
+      case 'cabecalho': return await cabecalhoRodape(deps, b, pedido, nome);
+      case 'margem': return await margemEncadernacao(deps, b, pedido, nome);
+      case 'livreto': return await montarLivreto(deps, b, nome);
+      case 'dividirMarcadores': return await dividirPorMarcadores(deps, b, nome);
+      case 'limparScan': return await limparDigitalizacao(deps, b, pedido, nome);
       case 'ocr': return await ocrPdf(deps, b, nome);
       case 'pdfParaWord': return await pdfParaWord(deps, b, nome);
       case 'conferir': return await conferirAntesDeEnviar(deps, b);
@@ -46658,6 +47820,8 @@ function respostaDeMiniApp(texto) {
 
 
 
+
+
 const AVISO_PESSOAL = 'Para proteger as famílias, não consigo analisar mensagens com nome, documento, telefone ou endereço residencial. Reescreva a pergunta sem identificar ninguém.';
 
 // Igual ao limite do Worker (worker/prompt.mjs). Antes eram 5 aqui, e o Argo mandava até 10 (lista de bairros, "liste todos").
@@ -47915,6 +49079,7 @@ function pdfRenderizador(pdfjs, bytes) {
       ctx.fillRect(Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.abs(r[2] - r[0]), Math.abs(r[3] - r[1]));
     });
     (op.tarjasFracao || []).forEach(function (t) { ctx.fillRect(Math.floor(t.x * c.width), Math.floor(t.y * c.height), Math.ceil(t.w * c.width) + 1, Math.ceil(t.h * c.height) + 1); });   // tarja manual: fração da imagem (origem em cima à esquerda)
+    if (op.filtro) { const px = ctx.getImageData(0, 0, c.width, c.height); filtrarPixels(px.data, op.filtro, c.width); ctx.putImageData(px, 0, 0); }
     const png = op.formato === 'png';
     const blob = await new Promise(function (r) { c.toBlob(r, png ? 'image/png' : 'image/jpeg', op.qualidade || 0.9); });
     if (!blob) throw new Error('canvas vazio');
@@ -48100,7 +49265,7 @@ async function tratarPdf(t, o) {
     try {
       const r = await pdfCentralExecutar(chatMenu.id, chatMenu.valores, arquivos, null, null);
       if (r && r.erro) return pdfChatResposta(t, o, false, r.erro, []);
-      if (r && (r.senha || r.senhaAbrir)) return pdfChatResposta(t, o, true, 'Senha nunca vai no chat. Digite **central de pdf** e use o campo local da ferramenta.', []);
+      if (r && (r.senha || r.senhaAbrir || r.zipSenha)) return pdfChatResposta(t, o, true, 'Senha nunca vai no chat. Digite **central de pdf** e use o campo local da ferramenta.', []);
       if (r) return r;
     } catch (e) { /* segue para os leitores antigos */ }
   }
@@ -48264,6 +49429,7 @@ async function pdfCentralExecutar(id, valores, arquivos, info, progresso) {
   const m = montarPedidoCentral(id, valores, { total: inf.paginas, nArquivos: inf.nArquivos, nPdfs: inf.nPdfs, nWords: inf.nWords });
   if (m.erro) return { erro: m.erro };
   if (m.via === 'senha') return { senha: true, rotulo: m.rotulo };
+  if (m.via === 'zip-senha') return { zipSenha: true, rotulo: m.rotulo };
   if (m.via === 'senha-abrir') return { senhaAbrir: true, rotulo: m.rotulo };
   let lidos = await pdfLerArquivos(arquivos);
   // Ferramenta de um PDF só (preencher): se vierem vários, usa o primeiro, como diz a descrição.
@@ -48566,6 +49732,12 @@ async function perguntarFluxo(texto, opcoes) {
     try { const dc = flmFiltrar(await (await pedidoAuxiliar('/cinema', { fonte: 'cinemas' }, { signal: o.signal })).json(), flm.filtro); texto = flmResposta(dc); cartoes = flmCartoes(dc); estado.ultimoAux = { tipo: 'flm', pedido: flm, titulos: cartoes ? cartoes.filmes.map(function (f) { return f.titulo; }) : (lista && lista.titulos) || [] }; }
     catch (e) { return { tipo: 'erro', texto: 'Não consegui buscar os filmes agora: ' + e.message }; }
     return { tipo: 'busca', texto: texto, filmes: cartoes, formatado: true, fontes: [], avisos: [], pergunta: '', docs: [] };
+  }
+
+  // Matemática e lógica em palavras (shared/raciocinio-mais.mjs): só responde quando lê a pergunta inteira; vem antes dos atalhos genéricos, que erravam parte delas.
+  if (!o.semLogica && !o.semCalculo && !comImagem && !(o.documento && typeof o.documento.texto === 'string')) {
+    const rm = rmxResponder(t);
+    if (rm) return { tipo: 'logica', texto: rm.texto, analise: rm.analise, sensivel: true, fontes: [], avisos: rm.avisos, pergunta: '', docs: [] };
   }
 
   // Problemas clássicos (média com nota faltante, combinações, pombos, relógio, misturas...): antes da conta genérica, no aparelho.
@@ -49137,7 +50309,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   // PDF no aparelho (v0.14.0): ler(texto, { temArquivo }) -> pedido ou null; responder(texto, arquivos) -> resultado; editar(operacoes, arquivos); baixar(arquivo)
   pdf: { mais: { ler: lerPedidoPdfMais, executar: function (pedido, arquivos) { return pdfLerArquivos(arquivos).then(async function (l) { const PDFLib = await pdfCarregarLib(); let pdfjs = null; try { pdfjs = await pdfCarregarJs(); } catch (e) { pdfjs = null; } const deps = { PDFLib: PDFLib, pdfjs: pdfjs }; if (pdfjs && l[0] && typeof document !== 'undefined') deps.renderizar = pdfRenderizador(pdfjs, l[0].bytes); if (deps.renderizar) await pdfLigarOcr(deps, l[0].bytes, pedido); return executarPdfMais(pedido, l, deps); }); } }, removerSenha: pdfRemoverSenha, pedeRemoverSenha: function (texto, o) { try { const c = lerPedidoDeCentral(String(texto || ''), { temArquivo: !!(o && o.temArquivo) }); return !!(c && (c.etapas || []).some(function (e) { return e.ferramenta === 'Unlock'; })); } catch (e) { return false; } }, central: lerPedidoDeCentral, centralInstrucao: instrucaoDeCentral, centralTexto: textoDeCentral, ler: lerPedidoDePdf, responder: function (t, arquivos, opc) { return pdfLerArquivos(arquivos).then(function (l) { const pedido = lerPedidoDePdf(t, { temArquivo: l.length > 0 }); if (pedido && pedido.operacoes.some(function (op) { return op.op === 'proteger'; })) return respostaDePdf(t, l, Object.assign({ protegerLocal: cfg.pdfProtegerLocal }, opc || {})); return (l.length ? pdfCarregarLib() : Promise.resolve(null)).then(function (PDFLib) { return respostaDePdf(t, l, Object.assign({ PDFLib: PDFLib, converterImagem: pdfImagemParaPng }, opc || {})); }); }); }, editar: pdfEditarNoAparelho, proteger: pdfProteger, baixar: pdfBaixar, blob: pdfBlob, paginas: resolverPaginasPdf, lista: listaPaginasPdf,
     // Central de PDF do console (v0.50.0): ehComando(texto), grupos, ferramentas, ferramenta(id), sugestoes(info), info(arquivos), campos(arquivos) (campos do formulário do 1º PDF), miniaturas(arquivos) (v0.50.0), executar(id, valores, arquivos, info)
-    centralLocal: { tarjaTecla: tarjaPorTecla, ehComando: ehComandoCentralPdf, paginas: lerPaginasDaCentral, grupos: CENTRAL_PDF_GRUPOS, ferramentas: CENTRAL_PDF_FERRAMENTAS, ferramenta: ferramentaDaCentral, sugestoes: sugestoesDaCentral, campos: pdfCentralCampos, info: pdfCentralInfo, miniaturas: pdfCentralMiniaturas, executar: pdfCentralExecutar } }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, sobreMim: function (t) { return estado.sobreMim.responder(t); }, limpar, skin, iaLigada, voz: vozDoServidor,
+    centralLocal: { buscar: buscarNaCentral, tarjaTecla: tarjaPorTecla, ehComando: ehComandoCentralPdf, paginas: lerPaginasDaCentral, grupos: CENTRAL_PDF_GRUPOS, ferramentas: CENTRAL_PDF_FERRAMENTAS, ferramenta: ferramentaDaCentral, sugestoes: sugestoesDaCentral, campos: pdfCentralCampos, info: pdfCentralInfo, miniaturas: pdfCentralMiniaturas, executar: pdfCentralExecutar } }, visitas: { ordenar: ordenarVisitas, analisar: analisarEnderecoVisita, explicacao: EXPLICACAO_VISITAS, comSugestao: ordenarComSugestao, ruas: ruasDasVisitas, aprender: aprenderVizinhanca, vizinhancaVazia: vizinhancaVazia, resumoVizinhanca: resumoVizinhanca, explicar: explicacaoDaOrdem }, consultarNormas, registrarAcao, registrarSiteLivre, registrarBusca, avaliar, sugestoesPessoais, memoria, sobreMim: function (t) { return estado.sobreMim.responder(t); }, limpar, skin, iaLigada, voz: vozDoServidor,
   // Texto para a voz (v0.23.0): texto(bruto) limpa Markdown, fontes, links e símbolos; dividir(texto) -> trechos curtos; resumir(bruto) -> primeiras frases + "O restante está na tela."
   fala: { texto: falaTexto, dividir: falaDividir, resumir: falaResumir, trechos: falaTrechos, aprender: falaAprender, dicionario: falaDicionario },
   web: { pesquisar: pesquisarWeb, lerPagina: lerPaginaWeb, baixarPdf: baixarPdfPublico },
@@ -49146,7 +50318,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.132.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.139.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
