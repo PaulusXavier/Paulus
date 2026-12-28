@@ -262,3 +262,21 @@ test('apartamento: mapa tem 96 unidades, o A301 e a contagem dos alfinetes da fo
   assert.deepEqual({ ...A.contarPinos() }, { total: 96, v: 46, a: 14, sem: 35, oculto: 1 });
   assert.equal(A.contarPinos('E').total, 32);
 });
+
+test('apartamento: andamento por torre guarda só registros válidos, um por torre e data', () => {
+  const e = A.normalizar({ torres: [{ t: 'A', d: '2026-12-22', p: 8 }, { t: 'A', d: '2026-12-22', p: 10.04 }, { t: 'Z', d: '2026-12-22', p: 5 }, { t: 'B', d: 'x', p: 5 }, { t: 'B', d: '2026-12-01', p: 101 }, { t: 'C', d: '2026-12-01', p: '' }, null] });
+  assert.equal(JSON.stringify(e.torres.map((x) => [x.t, x.d, x.p])), JSON.stringify([['A', '2026-12-22', 10]]));
+  assert.equal(A.ultimoPorTorre([{ t: 'A', d: '2026-12-22', p: 10 }, { t: 'A', d: '2026-11-01', p: 5 }]).A.p, 10);
+});
+
+test('apartamento: atraso só conta depois da tolerância, com 2% de multa e 1% ao mês pro rata', () => {
+  const dentro = A.simularAtraso({}, dia(2026, 12, 28), '2028-10-27');
+  assert.equal(dentro.dias, 0);
+  assert.equal(dentro.total, 0);
+  const fora = A.simularAtraso({}, dia(2026, 12, 28), '2028-11-26');
+  assert.equal(fora.dias, 30);
+  assert.equal(fora.base, 83102.99);
+  assert.equal(fora.multa, 1662.06);
+  assert.equal(fora.juros, 831.03);
+  assert.equal(A.simularAtraso({}, dia(2026, 12, 28), ''), null);
+});
