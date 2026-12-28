@@ -165,7 +165,7 @@
     });
     var chk = {};
     Object.keys(e.chk && typeof e.chk === 'object' ? e.chk : {}).forEach(function (k) { if (CHECK_IDS[k] && e.chk[k] === true) chk[k] = true; });
-    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, orc: normalizarOrc(e.orc), chk: chk, obra: normalizarObra(e.obra), reg: normalizarReg(e.reg), bk: +e.bk > 0 ? Math.floor(+e.bk) : 0, mob: normalizarMob(e.mob), atualizado: +e.atualizado || 0 };
+    return { n: n, valor: arred(valor), dia: dia, inicio: inicio, pag: pag, orc: normalizarOrc(e.orc), chk: chk, obra: normalizarObra(e.obra), torres: normalizarTorres(e.torres), reg: normalizarReg(e.reg), bk: +e.bk > 0 ? Math.floor(+e.bk) : 0, mob: normalizarMob(e.mob), atualizado: +e.atualizado || 0 };
   }
 
   // Andamento da obra: o que a construtora informa (relatório, foto, boletim) vira um ponto {d: data, p: % concluído, o: nota}.
@@ -178,6 +178,32 @@
     });
     o.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.p - b.p; });
     return o;
+  }
+  // Andamento por torre (A a E): um registro por torre e data. Fica à parte de "obra", que é o empreendimento inteiro.
+  var TORRES = ['A', 'B', 'C', 'D', 'E'];
+  function normalizarTorres(l) {
+    var mapa = {};
+    (Array.isArray(l) ? l : []).slice(-300).forEach(function (x) {
+      if (!x || typeof x !== 'object' || TORRES.indexOf(x.t) < 0) return;
+      var p = x.p === '' || x.p === null ? NaN : +x.p;
+      if (!deIso(x.d) || !(p >= 0 && p <= 100)) return;
+      mapa[x.t + x.d] = { t: x.t, d: x.d, p: Math.round(p * 10) / 10, o: String(x.o || '').slice(0, 300) };
+    });
+    return Object.keys(mapa).sort().map(function (k) { return mapa[k]; });
+  }
+  function ultimoPorTorre(l) {
+    var u = {};
+    normalizarTorres(l).forEach(function (x) { u[x.t] = x; });   // já vem em ordem de torre e data
+    return u;
+  }
+  // Atraso só da vendedora, depois da tolerância: multa de 2% + 1% ao mês (proporcional aos dias) sobre o que foi pago a ela.
+  // A corretagem da entrada (paga à imobiliária) fica fora da base, por cautela.
+  function simularAtraso(estado, hoje, entregaIso) {
+    var r = calcular(estado, hoje), entrega = deIso(entregaIso);
+    if (!entrega) return null;
+    var base = arred(CONTRATO.entradaEmpresa + r.totalPago), d = Math.max(0, dias(r.limiteTolerancia, entrega));
+    var multa = d > 0 ? arred(base * 0.02) : 0, juros = arred(base * 0.01 * d / 30);
+    return { dias: d, base: base, multa: multa, juros: juros, total: arred(multa + juros), porMes: arred(base * 0.01) };
   }
   // Diário de contatos com a construtora (protocolos, combinados): prova de que você pediu e o que responderam.
   var CANAIS = [['whatsapp', 'WhatsApp'], ['telefone', 'Telefone'], ['email', 'E-mail'], ['portal', 'Portal'], ['presencial', 'Presencial'], ['outro', 'Outro']];
@@ -831,6 +857,40 @@
       h('p', { class: 'ap-nota', text: 'Pela bússola do mapa, o A301 fica no lado nascente (leste) da Torre A, o que combina com a posição "nascente" do contrato. Desenho sem escala.' })
     ]);
   }
+  // Pesquisa na internet de 28/12/2026. É um retrato daquele dia: não se atualiza sozinho.
+  function blocoPesquisa() {
+    function sub(t) { return h('h4', { text: t }); }
+    function nota(t) { return h('p', { class: 'ap-nota', text: t }); }
+    var torres = ['A', 'B', 'C', 'D', 'E'].map(function (t) {
+      var c = contarPinos(t);
+      return linha('Torre ' + t + ' · ' + c.total + ' unidades', (c.v + c.a) + ' vendidas ou com comprador · ' + c.sem + ' sem alfinete' + (c.oculto ? ' · ' + c.oculto + ' encoberta' : ''));
+    });
+    return h('section', { class: 'ap-bloco' }, [h('h3', { text: 'O que se sabe do empreendimento' }),
+      nota('Reunido em 28/12/2026 do memorial, do mapa da CNR, do anúncio e de buscas na internet.'),
+      sub('Projeto'),
+      linha('Tamanho', '5 torres de 4 pavimentos · 96 apartamentos · 11.728,63 m²'),
+      linha('Plantas', '62,05 m² e 64,25 m² (suíte + 1 quarto) · 73,99 m² (suíte + 2 quartos)'),
+      linha('Preço anunciado', 'a partir de R$ 408 mil (anúncio)'),
+      linha('Água quente', 'não haverá'),
+      sub('Incorporadora'),
+      linha('Empresa', 'CNR Incorporadora Ltda'), linha('CNPJ', '43.542.338/0001-88'),
+      linha('Cadastro', 'ativa desde 16/09/2021 · capital social R$ 300 mil · Av. Presidente Castelo Branco, 1240'),
+      nota('Cadastro visto em site agregador: confirme na Receita Federal.'),
+      sub('Vendas por torre')
+    ].concat(torres, [
+      sub('Justiça'),
+      nota('Corregedoria do TJRR (novembro de 2025): decisão favorável à CNR sobre a cobrança do cartório para registrar uma incorporação. Não é queixa de comprador, e o trecho lido não confirma que seja este empreendimento.'),
+      sub('Não encontrado nas buscas'),
+      nota('Reclamações de compradores, notícias da obra, alvará, habite-se e percentual oficial. Não achar não garante que não exista.'),
+      sub('A conferir'),
+      nota('Certidão da matrícula 43.749 no 1º Registro de Imóveis, para ver se há patrimônio de afetação.'),
+      nota('Alvará de construção e cronograma com o percentual de cada torre, pedidos por escrito à CNR.'),
+      h('div', { class: 'ap-links' }, [
+        atalho('Cadastro da CNR', 'https://www.econodata.com.br/consulta-empresa/43542338000188-cnr-incorporadora-ltda'),
+        atalho('Diário do TJRR', 'https://diario.tjrr.jus.br/dpj/dpj-20251110.pdf')
+      ])
+    ]));
+  }
   function abaCondominio(r) {
     var C = CONTRATO, hoje = hojeData(), t0 = deIso(C.assinatura), total = Math.max(1, dias(t0, r.obra)), passou = Math.min(total, Math.max(0, dias(t0, new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()))));
     var pct = Math.round(passou / total * 100), mesesF = Math.max(0, Math.round(r.diasObra / 30.4375));
@@ -854,6 +914,7 @@
         h('p', { class: 'ap-nota', text: 'Área real total é a privativa mais a parte das áreas comuns que cabe à unidade (118,60 m² no folder do Tipo 1).' })
       ]),
       h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Onde fica o A301' }), mapaUnidades()]),
+      blocoPesquisa(),
       h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Diferenciais do condomínio' }),
         h('div', { class: 'ap-dif' }, SITE.diferenciais.map(function (d) { return h('div', {}, [h('i', { 'aria-hidden': 'true', text: d[0] }), h('p', {}, [h('b', { text: d[1] }), h('span', { text: d[2] })])]); })),
         h('p', { class: 'ap-nota', text: 'Segundo o site do empreendimento (consultado em ' + SITE.consulta + '). Confira no memorial e no contrato o que está incluído na sua unidade.' })
@@ -1368,6 +1429,52 @@
     return h('div', {}, [h('div', { class: 'ap-linha' }, [yl, caixa, xl]), leg]);
   }
   var TXT_OBRA = { 'sem-dados': 'Sem registros', adiantada: 'Adiantada em relação à referência', 'no-ritmo': 'No ritmo da referência', atrasada: 'Abaixo da referência', concluida: 'Concluída' };
+  function blocoTorres() {
+    var ult = ultimoPorTorre(estado.torres);
+    var linhas = TORRES.map(function (t) {
+      var x = ult[t], nome = 'Torre ' + t + (t === CONTRATO.torre ? ' (a sua)' : '');
+      return h('div', { class: 'ap-prog' }, [h('div', { class: 'ap-prog-t' }, [h('span', { text: nome + (x ? ' · ' + br(x.d) : '') }), h('b', { text: x ? String(x.p).replace('.', ',') + '%' : 'sem registro' })]),
+        h('div', { class: 'ap-barra dois', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(x ? x.p : 0), 'aria-label': 'Andamento da ' + nome }, [h('i', { style: 'width:' + (x ? x.p : 0) + '%' })])]);
+    });
+    var sel = h('select', { 'aria-label': 'Torre' }, TORRES.map(function (t) { return h('option', { value: t, text: 'Torre ' + t }); }));
+    var inD = h('input', { type: 'date', value: dataIso(hojeData()), 'aria-label': 'Data do registro da torre' });
+    var inP = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'ex.: 10', 'aria-label': 'Percentual da torre' });
+    var inO = h('input', { type: 'text', maxlength: '300', placeholder: 'Fonte (ex.: foto, relatório)', 'aria-label': 'Fonte do registro da torre' });
+    var msg = h('p', { class: 'ap-nota', role: 'status' });
+    var hist = estado.torres.slice().sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; }).map(function (x) {
+      return h('div', { class: 'ap-l ap-r', style: 'grid-template-columns:1fr auto' }, [h('div', { class: 'ap-l-info' }, [h('b', { text: 'Torre ' + x.t + ' · ' + String(x.p).replace('.', ',') + '% · ' + br(x.d) }), x.o ? h('small', { text: x.o }) : null]),
+        h('button', { type: 'button', class: 'ap-det', 'aria-label': 'Excluir o registro da torre ' + x.t + ' de ' + br(x.d), text: '🗑', on: { click: function () { if (window.confirm('Excluir o registro da torre ' + x.t + ' de ' + br(x.d) + '?')) { estado.torres = estado.torres.filter(function (y) { return y !== x; }); salvar(); desenhar(); } } } })]);
+    });
+    return h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Obra por torre' })].concat(linhas, [
+      h('p', { class: 'ap-nota', text: 'Estimativa visual por fotos de 22/12/2026: cerca de 10% na 1ª torre em obra. Não é medição oficial, e a letra dessa torre não foi confirmada: registre abaixo na torre certa.' }),
+      h('div', { class: 'ap-form' }, [h('label', {}, [h('span', { text: 'Torre' }), sel]), h('label', {}, [h('span', { text: 'Data' }), inD]), h('label', {}, [h('span', { text: '% concluído' }), inP]), h('label', { class: 'larga' }, [h('span', { text: 'Fonte' }), inO])]),
+      h('div', { class: 'ap-edit-b' }, [h('button', { type: 'button', class: 'pri', text: 'Registrar torre', on: { click: function () {
+        var v = lerDec(inP.value);
+        if (!deIso(inD.value) || !(v >= 0 && v <= 100)) { msg.textContent = 'Informe uma data válida e um percentual entre 0 e 100.'; return; }
+        if (dias(hojeData(), deIso(inD.value)) > 0) { msg.textContent = 'A data do registro não pode ser no futuro.'; return; }
+        estado.torres = normalizarTorres(estado.torres.concat([{ t: sel.value, d: inD.value, p: v, o: inO.value.trim() }])); salvar(); desenhar();
+      } } })]), msg
+    ], hist.length ? [h('div', { class: 'ap-lista' }, hist)] : []));
+  }
+  function blocoAtraso() {
+    var r = calcular(estado, hojeData()), sug = new Date(r.limiteTolerancia.getTime()); sug.setMonth(sug.getMonth() + 3);
+    var inD = h('input', { type: 'date', value: dataIso(sug), 'aria-label': 'Data em que as chaves seriam entregues' });
+    var saida = h('div', { role: 'status' });
+    function mostrar() {
+      var a = simularAtraso(estado, hojeData(), inD.value);
+      saida.textContent = '';
+      if (!a) return;
+      if (!a.dias) { saida.appendChild(h('p', { class: 'ap-nota', text: 'Entrega até ' + br(r.limiteTolerancia) + ' está dentro da tolerância: não há multa.' })); return; }
+      [['Dias além da tolerância', String(a.dias)], ['Base: pago à vendedora até hoje', moeda(a.base)], ['Multa de 2%', moeda(a.multa)], ['1% ao mês, proporcional', moeda(a.juros)], ['Total estimado', moeda(a.total)]].forEach(function (x) { saida.appendChild(linha(x[0], x[1])); });
+    }
+    inD.addEventListener('input', mostrar); inD.addEventListener('change', mostrar); mostrar();
+    return h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Se a obra atrasar' }),
+      linha('Sem multa até', br(r.limiteTolerancia)),
+      h('div', { class: 'ap-form' }, [h('label', { class: 'larga' }, [h('span', { text: 'Se as chaves saírem em' }), inD])]),
+      saida,
+      h('p', { class: 'ap-nota', text: 'Pela cláusula do contrato resumida na aba Contrato, para atraso só da vendedora. Não inclui correção; a base cresce a cada parcela paga. A contagem e o valor podem ser discutidos: confirme com advogado ou Defensoria.' })
+    ]);
+  }
   function abaObra() {
     var ob = andamentoObra(estado, hojeData()), f = h('div', { class: 'ap-sec' }), u = ob.ultimo;
     var cls = ob.estado === 'atrasada' || (ob.projecao && ob.vsLimite > 0) ? 'aviso' : 'ok';
@@ -1375,6 +1482,8 @@
       h('small', { text: 'Andamento da obra' }), h('b', { text: u ? String(u.p).replace('.', ',') + '%' : 'Sem registros' }),
       h('span', { class: 'ap-hero-s', text: u ? TXT_OBRA[ob.estado] + ' · último registro em ' + br(u.d) + ' · referência da data: ' + String(ob.esperadoNoUltimo).replace('.', ',') + '%' : 'Anote o percentual que a construtora informar (relatório mensal, boletim, grupo de clientes) e o Paulus mostra o ritmo e a previsão.' })
     ]));
+    f.appendChild(blocoTorres());
+    f.appendChild(blocoAtraso());
     if (u) f.appendChild(h('div', { class: 'ap-resumo' }, [
       cartao('Referência hoje', String(ob.esperadoHoje).replace('.', ',') + '%', 'reta da assinatura até ' + br(ob.fim)),
       cartao('Ritmo recente', ob.ritmoMes > 0 ? String(ob.ritmoMes).replace('.', ',') + ' pontos/mês' : (ob.n > 1 ? 'parado' : 'precisa de 2 registros'), ob.n > 1 ? 'entre os últimos registros' : 'registre de novo no próximo mês'),
@@ -1799,7 +1908,7 @@
     sincronizar: function () { carregarNuvem(); },
     aoMudar: null
   };
-  window.PaulusApto = { unidades: UNIDADES, contarPinos: contarPinos, dados: function () { var h = hojeData(); return { contrato: CONTRATO, memorial: MEMORIAL, site: SITE, portal: PORTAL_BOLETOS, checklist: CHECKLIST, r: calcular(estado, h), orc: orcamento(estado, h), obra: andamentoObra(estado, h), passos: proximosPassos(estado, h) }; }, abrir: mostrar, parcelas: ponteDespesas.parcelas, definirPagamento: ponteDespesas.definirPagamento, restaurarPag: ponteDespesas.restaurarPag, sincronizar: ponteDespesas.sincronizar, aoMudar: null, checklist: CHECKLIST, lerCopia: lerCopia, memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, planosSaldo: planosSaldo, capacidadeFinanciar: capacidadeFinanciar, financiarComExtra: financiarComExtra, normalizar: normalizar, andamentoObra: andamentoObra, proximosPassos: proximosPassos, csvParcelas: csvParcelas, resumoZap: resumoZap, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
+  window.PaulusApto = { simularAtraso: simularAtraso, ultimoPorTorre: ultimoPorTorre, unidades: UNIDADES, contarPinos: contarPinos, dados: function () { var h = hojeData(); return { contrato: CONTRATO, memorial: MEMORIAL, site: SITE, portal: PORTAL_BOLETOS, checklist: CHECKLIST, r: calcular(estado, h), orc: orcamento(estado, h), obra: andamentoObra(estado, h), passos: proximosPassos(estado, h) }; }, abrir: mostrar, parcelas: ponteDespesas.parcelas, definirPagamento: ponteDespesas.definirPagamento, restaurarPag: ponteDespesas.restaurarPag, sincronizar: ponteDespesas.sincronizar, aoMudar: null, checklist: CHECKLIST, lerCopia: lerCopia, memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, planosSaldo: planosSaldo, capacidadeFinanciar: capacidadeFinanciar, financiarComExtra: financiarComExtra, normalizar: normalizar, andamentoObra: andamentoObra, proximosPassos: proximosPassos, csvParcelas: csvParcelas, resumoZap: resumoZap, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   }
