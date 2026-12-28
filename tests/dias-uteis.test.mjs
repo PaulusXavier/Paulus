@@ -32,13 +32,24 @@ test('contar, ehUtil e feriados', () => {
   assert.ok(D.feriados(2026).some((f) => f.k === '2026-12-25' && f.esfera === 'nacional'));
 });
 
+test('2027 segue o Decreto nº 116/E (feriados e pontos facultativos)', () => {
+  const f = D.feriados(2027);
+  assert.equal(f.length, 30);
+  assert.equal(f.filter((x) => x.tipo === 'feriado').length, 18);
+  assert.equal(f.find((x) => x.k === '2027-02-09').tipo, 'feriado');
+  assert.equal(f.find((x) => x.k === '2027-02-09').esfera, 'Boa Vista');
+  assert.equal(D.ehUtil('2027-03-25'), false);
+  assert.doesNotMatch(D.interpretar('feriados de boa vista 2027', H).texto, /não está no calendário cadastrado/);
+  assert.match(D.interpretar('15 dias úteis a partir de 10 de março de 2027', H).texto, /sexta-feira, 02\/04\/2027/);
+});
+
 test('ano fora do calendário usa fixos e Páscoa, e avisa', () => {
-  assert.equal(D._teste.pascoa(2027), D._teste.serie('2027-03-28'));
-  const r = D.interpretar('feriados de boa vista 2027', H);
+  assert.equal(D._teste.pascoa(2028), D._teste.serie('2028-04-16'));
+  const r = D.interpretar('feriados de boa vista 2028', H);
   assert.match(r.texto, /Sexta-feira da Paixão/);
   assert.match(r.texto, /não está no calendário cadastrado/);
-  const s = D.interpretar('15 dias úteis a partir de 10 de março de 2027', H);
-  assert.match(s.texto, /quinta-feira, 01\/04\/2027/);
+  const s = D.interpretar('15 dias úteis a partir de 10 de março de 2028', H);
+  assert.match(s.texto, /sexta-feira, 31\/03\/2028/);
 });
 
 test('interpretar: perguntas em português', () => {
