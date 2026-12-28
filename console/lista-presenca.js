@@ -54,16 +54,28 @@
     return ler(texto, hoje);
   }
 
+  // Cabeçalho e rodapé do CAS, na página atual. Também usados por documentos-cas.js.
+  function papel(doc) {
+    var E = 15, D = 195;
+    function t(s, x, yy, tam, neg, op) { doc.setFont('helvetica', neg ? 'bold' : 'normal'); doc.setFontSize(tam); doc.text(s, x, yy, op); }
+    t('Governo do Estado de Roraima', E, 17, 12, true);
+    t('Secretaria de Trabalho e Bem-Estar Social (SETRABES)', E, 22.5, 11);
+    t('Centro de Atendimento Social (CAS - Vila Jardim)', E, 28, 11, true);
+    doc.addImage(BRASAO, 'PNG', D - 22 * BW / BH, 9, 22 * BW / BH, 22, 'brasao', 'FAST');
+    doc.setLineWidth(0.25); doc.line(E, 270, D, 270);
+    t('SECRETARIA DE ESTADO DO TRABALHO E BEM-ESTAR SOCIAL', 105, 275, 9.5, true, { align: 'center' });
+    t('Avenida Mário Homem de Melo, nº 2310, Mecejana', 105, 279.5, 9, false, { align: 'center' });
+    t('Boa Vista - Roraima – Brasil - CEP: 69304-350', 105, 284, 9, false, { align: 'center' });
+    t('E-mail: gabinetesetrabes@gmail.com', 105, 288.5, 9, false, { align: 'center' });
+  }
+
   function montar(JsPDF, p) {
     var doc = new JsPDF({ unit: 'mm', format: 'a4' }), E = 15, D = 195, ALT = 8, FIM = 260, y;
     var X = [E, E + 13, D - 52, D];
     function t(s, x, yy, tam, neg, op) { doc.setFont('helvetica', neg ? 'bold' : 'normal'); doc.setFontSize(tam); doc.text(s, x, yy, op); }
     function linha(alt) { doc.rect(X[0], y, X[3] - X[0], alt); doc.line(X[1], y, X[1], y + alt); doc.line(X[2], y, X[2], y + alt); }
     function pagina() {
-      t('Governo do Estado de Roraima', E, 17, 12, true);
-      t('Secretaria de Trabalho e Bem-Estar Social (SETRABES)', E, 22.5, 11);
-      t('Centro de Atendimento Social (CAS - Vila Jardim)', E, 28, 11, true);
-      doc.addImage(BRASAO, 'PNG', D - 22 * BW / BH, 9, 22 * BW / BH, 22, 'brasao', 'FAST');
+      papel(doc);
       t('LISTA DE PRESENÇA', 105, 42, 14, true, { align: 'center' });
       t('Atividade: ' + (p.atividade || '__________________________________________'), E, 50, 11);
       t('Data: ' + (p.data || '____/____/______'), D, 50, 11, false, { align: 'right' });
@@ -73,11 +85,6 @@
       t('Faz atividade no', (X[2] + D) / 2, y + 4.5, 9, true, { align: 'center' });
       t('CAS Vila Jardim?', (X[2] + D) / 2, y + 8.8, 9, true, { align: 'center' });
       y += 11;
-      doc.line(E, 270, D, 270);
-      t('SECRETARIA DE ESTADO DO TRABALHO E BEM-ESTAR SOCIAL', 105, 275, 9.5, true, { align: 'center' });
-      t('Avenida Mário Homem de Melo, nº 2310, Mecejana', 105, 279.5, 9, false, { align: 'center' });
-      t('Boa Vista - Roraima – Brasil - CEP: 69304-350', 105, 284, 9, false, { align: 'center' });
-      t('E-mail: gabinetesetrabes@gmail.com', 105, 288.5, 9, false, { align: 'center' });
     }
     pagina();
     for (var i = 1; i <= p.linhas; i++) {
@@ -108,5 +115,5 @@
   }
   function baixar(p) { return carregar().then(function (J) { montar(J, p).save('lista-presenca-cas-vila-jardim.pdf'); }); }
 
-  root.PaulusListaPresenca = { pedido: pedido, montar: montar, baixar: baixar };
+  root.PaulusListaPresenca = { pedido: pedido, montar: montar, baixar: baixar, papel: papel, carregar: carregar };
 })(typeof window !== 'undefined' ? window : globalThis);
