@@ -125,7 +125,7 @@
     "tipo": "apoio",
     "revisao": "pendente",
     "trechos": 524,
-    "caracteres": 388768
+    "caracteres": 388774
   },
   {
     "doc": "boa-vista-diagnostico-socioterritorial-2026",
@@ -1330,6 +1330,28 @@
     "revisao": "pendente",
     "trechos": 5,
     "caracteres": 1539
+  },
+  {
+    "doc": "semads-boa-vista-2026",
+    "titulo": "SEMADS Boa Vista: serviços e programas municipais de assistência social",
+    "norma": "Diário Oficial e notícias da Prefeitura de Boa Vista e imprensa local (consulta em 28/12/2026)",
+    "ano": 2026,
+    "tipo": "apoio",
+    "url": "https://boavista.rr.gov.br/prefeitura/secretarias-e-orgaos-municipais/secretaria-municipal-de-assistencia-e-desenvolvimento-social",
+    "revisao": "pendente",
+    "trechos": 8,
+    "caracteres": 2510
+  },
+  {
+    "doc": "setrabes-roraima-2026",
+    "titulo": "SETRABES Roraima: estrutura, serviços e programas",
+    "norma": "SETRABES/RR, site oficial setrabes.rr.gov.br (consulta em 28/12/2026)",
+    "ano": 2026,
+    "tipo": "apoio",
+    "url": "https://setrabes.rr.gov.br/",
+    "revisao": "pendente",
+    "trechos": 22,
+    "caracteres": 7913
   },
   {
     "doc": "sicon-condicionalidades-gestao",
