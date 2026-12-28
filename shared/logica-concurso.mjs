@@ -53,7 +53,7 @@ function lgqCulpado(orig, n) {
   for (let i = 0; i < sentencas.length; i++) {
     const s = sentencas[i].replace(/^[-*•\d.)\s]+(?=[A-ZÀ-Ý])/, '');
     let m = reFala.exec(s) || reFala2.exec(s);
-    if (m && !/^(?:apenas|somente|exatamente|todos|ninguem)$/i.test(lgcSA(m[1]))) falas.push({ nome: m[1], txt: m[2] }); else resto.push(sentencas[i]);
+    if (m && !/\bum d(?:eles|elas)\b/.test(lgcSA(s)) && !/^(?:apenas|somente|exatamente|todos|ninguem)$/i.test(lgcSA(m[1]))) falas.push({ nome: m[1], txt: m[2] }); else resto.push(sentencas[i]);
   }
   if (falas.length < 2 || falas.length > 7) return null;
   const nomes = falas.map(function (f) { return f.nome; });
@@ -203,7 +203,7 @@ function lgqNomeParentesco(u, d, sexo) {
 }
 
 function lgqParentesco(orig, n) {
-  if (!/\b(?:parentesco|relacao|que (?:e|seria|sera) (?:de|para) mim|o que (?:e|sera|seria) (?:de|para) mim|quem (?:e|seria|sera)|e meu|e minha|para mim|de mim|comigo)\b/.test(n) || !/\b(?:meu|minha)\b/.test(n)) return null;
+  if (!/\b(?:parentesco|relacao|que (?:e|seria|sera) (?:de|para) mim|o que (?:e|sera|seria) (?:de|para) mim|quem (?:e|seria|sera)|e meu|e minha|o que (?:meu|minha)|para mim|de mim|comigo)\b/.test(n) || !/\b(?:meu|minha)\b/.test(n)) return null;
   const rel = '(pai|mae|filho|filha|irmao|irma|avo|neto|neta|bisavo|bisneto|bisneta|tio|tia|sobrinho|sobrinha|primo|prima)';
   const re = new RegExp('(?:^|[^a-z])(?:o|a)?\\s*(' + rel + '(?:\\s+(?:do|da|de)\\s+(?:o\\s+|a\\s+)?' + rel + ')*)\\s+(?:do|da|de)\\s+(?:meu|minha)\\s+' + rel + '(?![a-z])');
   const m = re.exec(n.replace(/[?!,;]/g, ' '));

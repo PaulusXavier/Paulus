@@ -74,7 +74,10 @@ const SO_PERIODO_DATAS = /^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\s*[-–]\s*\d{1,2}[
 // Conta escrita com operador entre espaços ("quanto é 1518 - 218 - 164 - 58"): somando tudo passa de 9 dígitos, mas cada número é curto.
 // Só vale com palavra ou símbolo de conta na mensagem e operador COM espaços ("95-3623-1234" e "123.456.789-01" continuam barrados).
 const RE_SINAL_DE_CONTA = /[+*×÷=%]|\b(?:calcul|quanto|soma\b|some\b|subtra|resultado|vezes|menos\b|dividid|media|média|percent|per capita)/i;
+const RE_SO_CONTA = /^\s*(?:(?:quanto\s+(?:é|e|dá|da)|calcule|calcula)\s+)?\d{1,10}(?:,\d+)?(?:\s*[x×*]\s*\d{1,10}(?:,\d+)?)+\s*[?=.]?\s*$/i;
 function ehContaComOperador(sequencia, texto) {
+  // A mensagem INTEIRA é "quanto é 123456789 x 987654321": só multiplicação, com operandos de até 10 algarismos (CPF e NIS têm 11 e continuam barrados).
+  if (RE_SO_CONTA.test(texto)) return true;
   if (!RE_SINAL_DE_CONTA.test(texto)) return false;
   const partes = sequencia.trim().split(/\s+[-\/]\s+/);
   return partes.length >= 2 && partes.every(function (p) { return p.replace(/\D/g, '').length <= 8; });

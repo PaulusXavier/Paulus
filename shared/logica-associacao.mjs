@@ -222,7 +222,9 @@ export function lgaAjudaTexto() {
 export function lgaResponder(texto) {
   const orig = String(texto == null ? '' : texto).trim();
   if (orig.length < 30 || orig.length > 1500) return null;
-  try { return lgaMontar(orig); } catch (e) { return null; }
+  // "Maria, João e Pedro têm profissões diferentes: médico, advogado e professor" = "… são médico, advogado e professor" (senão "profissões diferentes" virava parte do 1º valor)
+  const limpo = orig.replace(/(?:^|(?<=\s))(?:t[êe]m|exercem|possuem)\s+(?:[\p{L}]+\s+){0,2}?(?:diferentes|distintas|distintos)\s*:\s*/giu, 'são ');
+  try { return lgaMontar(limpo); } catch (e) { return null; }
 }
 
 function lgaMontar(orig) {
