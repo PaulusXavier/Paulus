@@ -2,6 +2,12 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.140.0
+
+- **Português no aparelho:** dúvidas comuns (`mas ou mais?`, `qual a diferença entre ratificar e retificar?`, `quando usar crase?`) são respondidas sem IA e sem gastar cota (cerca de 70 fichas, também com `me explica os porquês` ou `como usar a crase`).
+- A revisão no aparelho pega mais erros dentro da frase (`seje`, `meia cansada`, `haviam muitas`, `se eu ver`, redundâncias, `mas/mais`, `há`, crase e plural em casos seguros) e aceita `corrija: …` ou `essa frase está certa: …`.
+- 5 roteiros novos: classes de palavras, análise sintática, interpretação de texto, figuras de linguagem e vozes verbais.
+
 ## 0.139.0
 
 - Pelo chat: **declaração de comparecimento** e **encaminhamento** em **PDF editável** (com campos para corrigir no leitor de PDF), com o cabeçalho e o rodapé do CAS Vila Jardim. Montados no aparelho, sem IA; o pedido e a resposta não entram no histórico enviado à IA. Exemplos:
