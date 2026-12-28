@@ -785,35 +785,51 @@
     atualizar();
     return bloco;
   }
-  // Croqui das torres (esquema sem escala) feito a partir da foto do "Mapa de Disponibilidade" da CNR: 5 torres (A a E); cada torre
-  // tem 4 andares e, nas torres A a D, 4 apartamentos por andar (finais 01 a 04, uma "ala" por final; no mapa, uma cor por final).
-  // O A301 é o 3º andar, final 01. A posição das torres no terreno vem da foto e é aproximada.
-  function croquiTorres() {
+  // Mapa das unidades, copiado da foto do "Mapa de Disponibilidade" da CNR enviada em 28/12/2026: "unidade x y largura altura [alfinete]",
+  // em pixels da foto. Alfinete: v = vermelho (vendido), a = amarelo (já com comprador), ? = encoberto. A foto não tem legenda: o significado das cores foi informado pelo Paulo.
+  var FOTO_MAPA = '28/12/2026';
+  var UNIDADES = ('A101 550 134 46 48 v;A102 495 232 104 52 v;A103 704 236 68 49 v;A104 702 129 69 56 v;A201 596 128 69 56 v;A202 598 232 69 51 v;A203 772 236 102 49 v;A204 772 136 46 49 v;A301 494 184 104 48 v;A302 554 283 45 46 a;A303 705 286 68 54 v;A304 703 186 70 50 v;A401 598 184 68 49 a;A402 600 284 67 54 a;A403 772 286 46 47 a;A404 772 186 101 50 v;B101 116 71 46 48;B102 62 170 105 49 v;B103 272 170 68 49;B104 268 64 70 56;B201 162 64 68 56 v;B202 168 170 68 49 v;B203 340 170 104 49 v;B204 338 72 46 48 v;B301 60 120 104 49 v;B302 124 220 45 48 v;B303 275 220 68 54 v;B304 270 120 69 50 v;B401 164 120 68 49 v;B402 169 220 68 54 a;B403 343 220 45 48 a;B404 339 120 104 50 v;C101 92 603 45 43 v;C102 185 603 50 98;C103 176 432 48 68;C104 75 432 54 68;C201 82 536 53 66 v;C202 182 536 46 66;C203 173 329 50 104;C204 78 387 50 44;C301 138 603 48 98 v;C302 230 603 45 43;C303 224 432 51 68 a;C304 129 432 46 68 v;C401 135 536 47 66 v;C402 227 536 54 66;C403 222 387 47 45 a;C404 125 329 48 102 v;D101 365 891 43 45;D102 362 801 98 46;D103 186 799 76 45 v;D104 192 892 76 43;D201 300 891 64 50;D202 296 801 66 46;D203 98 799 88 45 v;D204 118 892 74 43;D301 364 848 98 43;D302 360 755 44 46;D303 185 750 75 49 a;D304 190 845 76 46 ?;D401 299 848 65 43 v;D402 296 751 65 50 a;D403 110 757 75 42 v;D404 101 845 88 46 v;E101 546 588 78 42 v;E102 466 572 79 47;E103 463 474 79 49;E104 621 473 78 42 v;E105 818 474 76 41;E106 971 483 76 43;E107 972 574 89 48;E108 818 590 74 41 v;E201 624 588 76 42 v;E202 372 572 93 47;E203 384 480 79 43;E204 543 473 78 42;E205 741 474 76 41;E206 895 481 76 45 v;E207 894 574 78 48;E208 741 590 77 41;E301 546 630 78 40;E302 389 621 78 42 a;E303 371 524 94 47 v;E304 543 515 78 41 v;E305 741 515 76 41;E306 895 526 76 47 v;E307 894 621 78 50 a;E308 741 630 77 40;E401 624 630 76 40;E402 466 620 79 49 v;E403 464 524 78 47 a;E404 621 515 78 41 v;E405 818 515 76 41 v;E406 971 526 89 47 v;E407 972 621 75 43 a;E408 818 630 74 40').split(';').map(function (t) {
+    var p = t.split(' '), n = p[0];
+    return { id: n, torre: n.charAt(0), andar: Number(n.charAt(1)), final: n.slice(2), x: Number(p[1]), y: Number(p[2]), w: Number(p[3]), h: Number(p[4]), pino: p[5] || '' };
+  });
+  var COR_FINAL = { '01': '#f4d63a', '02': '#3d76b5', '03': '#e89a55', '04': '#1f7077', '05': '#c9cfd2', '06': '#96727f', '07': '#c4567a', '08': '#9fba5c' };
+  var NOME_PINO = { v: 'vendido', a: 'com comprador', '?': 'alfinete encoberto na foto', '': 'sem alfinete' };
+  function descreverUnidade(u) { return u.id + ' · Torre ' + u.torre + ' · ' + u.andar + 'º andar · final ' + u.final + ' · ' + NOME_PINO[u.pino] + (u.id === 'A301' ? ' · é o seu' : ''); }
+  function contarPinos(torre) {
+    var c = { total: 0, v: 0, a: 0, sem: 0, oculto: 0 };
+    UNIDADES.forEach(function (u) { if (torre && u.torre !== torre) return; c.total++; c[u.pino === 'v' ? 'v' : u.pino === 'a' ? 'a' : u.pino === '?' ? 'oculto' : 'sem']++; });
+    return c;
+  }
+  function mapaUnidades() {
     var NS = 'http://www.w3.org/2000/svg';
     function e(tag, at, txt) { var n = document.createElementNS(NS, tag); Object.keys(at || {}).forEach(function (k) { n.setAttribute(k, at[k]); }); if (txt) n.textContent = txt; return n; }
-    var svg = e('svg', { viewBox: '0 0 100 100', role: 'img', 'aria-label': 'Croqui das cinco torres do condomínio. A Torre A, onde fica o apartamento A301, está destacada.', class: 'ap-croqui' });
-    svg.appendChild(e('rect', { x: 1, y: 1, width: 98, height: 98, rx: 3, class: 'ap-cq-terreno' }));
-    // torres A a D: cruz de quatro alas ao redor do núcleo; ala 01 = noroeste (como no mapa)
-    function torre(letra, cx, cy, destaque) {
-      var g = e('g', { class: 'ap-cq-torre' + (destaque ? ' eu' : '') }), L = 7.2, A = 6.4;
-      [['01', -1, -1], ['02', -1, 1], ['03', 1, 1], ['04', 1, -1]].forEach(function (a) {
-        var alvo = destaque && a[0] === '01';
-        g.appendChild(e('rect', { x: cx + (a[1] < 0 ? -L - 0.8 : 0.8), y: cy + (a[2] < 0 ? -A - 0.8 : 0.8), width: L, height: A, rx: 1, class: 'ap-cq-ala' + (alvo ? ' alvo' : '') }));
-      });
-      g.appendChild(e('text', { x: cx, y: cy + 1.4, 'text-anchor': 'middle', class: 'ap-cq-letra' }, letra));
-      return g;
-    }
-    svg.appendChild(torre('B', 21, 17));
-    svg.appendChild(torre('A', 48, 22, true));
-    svg.appendChild(torre('C', 12, 49));
-    svg.appendChild(torre('D', 21, 82));
-    // torre E: bloco comprido com 8 apartamentos por andar
-    var gE = e('g', { class: 'ap-cq-torre' });
-    gE.appendChild(e('rect', { x: 33, y: 49, width: 40, height: 14, rx: 1.4, class: 'ap-cq-ala' }));
-    gE.appendChild(e('text', { x: 53, y: 58.2, 'text-anchor': 'middle', class: 'ap-cq-letra' }, 'E'));
-    svg.appendChild(gE);
-    svg.appendChild(e('text', { x: 44.5, y: 11.8, 'text-anchor': 'middle', class: 'ap-cq-rot' }, 'A301'));
-    return svg;
+    var meu = UNIDADES.filter(function (u) { return u.id === 'A301'; })[0];
+    var info = h('p', { class: 'ap-mapa-info', role: 'status', text: descreverUnidade(meu) });
+    var svg = e('svg', { viewBox: '55 55 1015 885', role: 'group', 'aria-label': 'Mapa das unidades das torres A a E. O A301 está destacado.', class: 'ap-mapa' });
+    var marcado = null;
+    UNIDADES.forEach(function (u) {
+      var g = e('g', { class: 'ap-un' + (u.id === 'A301' ? ' eu' : ''), tabindex: '0', role: 'button', 'aria-label': descreverUnidade(u) });
+      g.appendChild(e('rect', { x: u.x, y: u.y, width: u.w, height: u.h, fill: COR_FINAL[u.final] }));
+      g.appendChild(e('text', { x: u.x + u.w / 2, y: u.y + u.h / 2 + 5, 'text-anchor': 'middle', class: /^(02|04|06|07)$/.test(u.final) ? 'claro' : '' }, u.id));
+      if (u.pino === 'v' || u.pino === 'a') g.appendChild(e('circle', { cx: u.x + u.w - 7, cy: u.y + 7, r: 5.5, class: 'ap-pino ' + u.pino }));
+      function escolher() { if (marcado) marcado.classList.remove('sel'); marcado = g; g.classList.add('sel'); info.textContent = descreverUnidade(u); }
+      g.addEventListener('click', escolher);
+      g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); escolher(); } });
+      svg.appendChild(g);
+    });
+    // contorno do A301 por cima dos vizinhos, e os nomes das torres
+    svg.appendChild(e('rect', { x: meu.x, y: meu.y, width: meu.w, height: meu.h, class: 'ap-meu' }));
+    [['A', 690, 368], ['B', 253, 302], ['C', 180, 520], ['D', 245, 735], ['E', 722, 573]].forEach(function (t) { svg.appendChild(e('text', { x: t[1], y: t[2], 'text-anchor': 'middle', class: 'ap-torre-n' }, 'TORRE ' + t[0])); });
+    // norte como na bússola da foto: aponta para a esquerda, um pouco para baixo (o nascente fica para cima)
+    svg.appendChild(e('path', { d: 'M930 196 L996 162 L980 184 L1000 208 Z', class: 'ap-norte' }));
+    svg.appendChild(e('text', { x: 1022, y: 188, 'text-anchor': 'middle', class: 'ap-torre-n' }, 'N'));
+    var c = contarPinos(), a = contarPinos('A');
+    return h('div', {}, [
+      h('div', { class: 'ap-mapa-w', tabindex: '0', 'aria-label': 'Mapa das unidades (role para os lados)' }, [svg]),
+      info,
+      h('p', { class: 'ap-nota', text: 'Foto de ' + FOTO_MAPA + ', ' + c.total + ' unidades: ' + c.v + ' vendidas (alfinete vermelho), ' + c.a + ' já com comprador (amarelo), ' + c.sem + ' sem alfinete e ' + c.oculto + ' encoberta. Na Torre A, ' + a.v + ' vendidas e ' + a.a + ' com comprador, de ' + a.total + '. A cor do bloco indica o final do apartamento. Toque num bloco para ver andar e final.' }),
+      h('p', { class: 'ap-nota', text: 'Pela bússola do mapa, o A301 fica no lado nascente (leste) da Torre A, o que combina com a posição "nascente" do contrato. Desenho sem escala.' })
+    ]);
   }
   function abaCondominio(r) {
     var C = CONTRATO, hoje = hojeData(), t0 = deIso(C.assinatura), total = Math.max(1, dias(t0, r.obra)), passou = Math.min(total, Math.max(0, dias(t0, new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()))));
@@ -837,10 +853,7 @@
         h('div', { class: 'ap-links' }, [atalho('📍 Ver no mapa', mapa), h('button', { type: 'button', class: 'ap-btn', text: '🧭 Ver a planta em 3D', on: { click: function () { irPara('3d'); } } })]),
         h('p', { class: 'ap-nota', text: 'Área real total é a privativa mais a parte das áreas comuns que cabe à unidade (118,60 m² no folder do Tipo 1).' })
       ]),
-      h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Onde fica o A301' }),
-        h('div', { class: 'ap-croqui-w' }, [croquiTorres()]),
-        h('p', { class: 'ap-nota', text: 'Croqui sem escala, feito a partir da foto do Mapa de Disponibilidade da CNR. São cinco torres (A a E) de quatro andares; nas torres A a D há quatro apartamentos por andar, um para cada final (01 a 04). O A301 fica na Torre A, no 3º andar, no final 01 (ala destacada). A posição das torres no terreno é aproximada; o mapa não diz qual lado é o nascente.' })
-      ]),
+      h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Onde fica o A301' }), mapaUnidades()]),
       h('section', { class: 'ap-bloco' }, [h('h3', { text: 'Diferenciais do condomínio' }),
         h('div', { class: 'ap-dif' }, SITE.diferenciais.map(function (d) { return h('div', {}, [h('i', { 'aria-hidden': 'true', text: d[0] }), h('p', {}, [h('b', { text: d[1] }), h('span', { text: d[2] })])]); })),
         h('p', { class: 'ap-nota', text: 'Segundo o site do empreendimento (consultado em ' + SITE.consulta + '). Confira no memorial e no contrato o que está incluído na sua unidade.' })
@@ -1686,6 +1699,11 @@
     '@media (max-width:560px){.ap-l.ap-r{grid-template-columns:1fr auto;grid-template-areas:none}.ap-l.ap-r .ap-l-info,.ap-l.ap-r .ap-det{grid-area:auto}}' +
     '@media print{.ap-passos .ap-btn,.ap-mapa{display:none!important}}';
 
+  var CSS7 = '' +
+    '.ap-mapa-w{overflow-x:auto;border:1px solid var(--bd,#37e6ff33);border-radius:10px;background:#20252a}.ap-mapa{display:block;width:100%;min-width:720px;height:auto}' +
+    '.ap-un{cursor:pointer}.ap-un rect{stroke:#14181b;stroke-width:1.5}.ap-un text{font:700 14px system-ui,sans-serif;fill:#10161a;pointer-events:none}.ap-un text.claro{fill:#fff}.ap-un.sel rect,.ap-un:focus-visible rect{stroke:#fff;stroke-width:4}' +
+    '.ap-pino{stroke:#fff;stroke-width:1.5}.ap-pino.v{fill:#c8102e}.ap-pino.a{fill:#ffd400}.ap-meu{fill:none;stroke:#37e6ff;stroke-width:6;pointer-events:none}' +
+    '.ap-torre-n{font:700 17px system-ui,sans-serif;fill:#fff;pointer-events:none}.ap-norte{fill:#fff}.ap-mapa-info{margin:8px 0;font-weight:600}';
   var CSS6 = '' +
     '.ap-hero.dois{flex-direction:row;align-items:center;gap:18px;flex-wrap:wrap;background:linear-gradient(135deg,var(--panel,#081c26),var(--panel2,#0e2938))}' +
     '.ap-hero-t{display:flex;flex-direction:column;gap:4px;flex:1 1 300px;min-width:0}.ap-hero-r{flex:none;margin:0 auto}.ap-hero-r .ap-rosca{width:148px;height:148px}.ap-hero-r .ap-rosca .ctr b{font-size:24px}' +
@@ -1708,7 +1726,7 @@
     '@media (max-width:520px){.ap-hero.dois{flex-direction:column-reverse;align-items:stretch}.ap-hero-r .ap-rosca{width:132px;height:132px}.ap-ano-c{height:120px}}';
 
   function criarPainel() {
-    var st = document.createElement('style'); st.textContent = CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6; document.head.appendChild(st);
+    var st = document.createElement('style'); st.textContent = CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS7; document.head.appendChild(st);
     var abas = [['resumo', 'Resumo'], ['parcelas', 'Parcelas'], ['orcamento', 'Orçamento'], ['obra', 'Obra'], ['contrato', 'Contrato'], ['condominio', 'Condomínio'], ['diario', 'Diário'], ['3d', '3D'], ['memorial', 'Memorial'], ['ajustes', 'Ajustes']];
     U.abas = abas.map(function (a) { return h('button', { type: 'button', role: 'tab', id: 'ap-tab-' + a[0], 'aria-controls': 'ap-painel', 'data-aba': a[0], text: a[1], on: { click: function () { aba = a[0]; editando = null; avisoLote = null; desenhar(); U.corpo.scrollTop = 0; } } }); });
     U.sub = h('small'); U.corpo = h('div', { class: 'ap-corpo', id: 'ap-painel', role: 'tabpanel' }); U.sync = h('div', { class: 'ap-sync', role: 'status', 'aria-live': 'polite', text: sync.texto });
@@ -1781,7 +1799,7 @@
     sincronizar: function () { carregarNuvem(); },
     aoMudar: null
   };
-  window.PaulusApto = { dados: function () { var h = hojeData(); return { contrato: CONTRATO, memorial: MEMORIAL, site: SITE, portal: PORTAL_BOLETOS, checklist: CHECKLIST, r: calcular(estado, h), orc: orcamento(estado, h), obra: andamentoObra(estado, h), passos: proximosPassos(estado, h) }; }, abrir: mostrar, parcelas: ponteDespesas.parcelas, definirPagamento: ponteDespesas.definirPagamento, restaurarPag: ponteDespesas.restaurarPag, sincronizar: ponteDespesas.sincronizar, aoMudar: null, checklist: CHECKLIST, lerCopia: lerCopia, memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, planosSaldo: planosSaldo, capacidadeFinanciar: capacidadeFinanciar, financiarComExtra: financiarComExtra, normalizar: normalizar, andamentoObra: andamentoObra, proximosPassos: proximosPassos, csvParcelas: csvParcelas, resumoZap: resumoZap, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
+  window.PaulusApto = { unidades: UNIDADES, contarPinos: contarPinos, dados: function () { var h = hojeData(); return { contrato: CONTRATO, memorial: MEMORIAL, site: SITE, portal: PORTAL_BOLETOS, checklist: CHECKLIST, r: calcular(estado, h), orc: orcamento(estado, h), obra: andamentoObra(estado, h), passos: proximosPassos(estado, h) }; }, abrir: mostrar, parcelas: ponteDespesas.parcelas, definirPagamento: ponteDespesas.definirPagamento, restaurarPag: ponteDespesas.restaurarPag, sincronizar: ponteDespesas.sincronizar, aoMudar: null, checklist: CHECKLIST, lerCopia: lerCopia, memorial: MEMORIAL, calcular: calcular, orcamento: orcamento, financiar: financiar, saldoDevedor: saldoDevedor, planosSaldo: planosSaldo, capacidadeFinanciar: capacidadeFinanciar, financiarComExtra: financiarComExtra, normalizar: normalizar, andamentoObra: andamentoObra, proximosPassos: proximosPassos, csvParcelas: csvParcelas, resumoZap: resumoZap, abrir: mostrar, contrato: CONTRATO, padrao: PADRAO };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
   }

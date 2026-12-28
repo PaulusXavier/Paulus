@@ -344,9 +344,11 @@ function criar(canvas, E) {
     var tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
     var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, transparent: true })); sp.scale.set(w, w * 112 / 384, 1); sp.renderOrder = 10; return sp;
   }
-  function torreCruz(letra, cu, cv, destaque) {
+  function torreCruz(letra, cu, cv, destaque, giro) {   // giro: quantas posições os finais andam (no mapa, C e D são viradas)
     var L = 7.2, Ah = 6.4, g = new THREE.Group();
-    [['01', -1, -1], ['02', -1, 1], ['03', 1, 1], ['04', 1, -1]].forEach(function (a) {
+    var cantos = [[-1, -1], [-1, 1], [1, 1], [1, -1]];
+    ['01', '02', '03', '04'].forEach(function (fim, i) {
+      var k = cantos[(i + (giro || 0)) % 4], a = [fim, k[0], k[1]];
       var u0 = cu + (a[1] < 0 ? -L - 0.8 : 0.8), v0 = cv + (a[2] < 0 ? -Ah - 0.8 : 0.8);
       andares(g, u0, v0, u0 + L, v0 + Ah, destaque && a[0] === '01' ? 2 : -1);
     });
@@ -355,7 +357,7 @@ function criar(canvas, E) {
     if (destaque) { var r2 = rotuloTxt('A301', '#37e6ff', 15); r2.position.set((cu - 4.4) * K, 3 * PAV + 2.5, -(100 - (cv - 4)) * K); g.add(r2); }
     condo.add(g);
   }
-  torreCruz('B', 21, 17); torreCruz('A', 48, 22, true); torreCruz('C', 12, 49); torreCruz('D', 21, 82);
+  torreCruz('B', 21, 17); torreCruz('A', 48, 22, true); torreCruz('C', 12, 49, false, 1); torreCruz('D', 21, 82, false, 2);
   (function () { var g = new THREE.Group(); andares(g, 33, 49, 73, 63, -1); var r = rotuloTxt('Torre E', '#f4fbff', 16); r.position.set(53 * K, NPAV * PAV + 7, -(100 - 56) * K); g.add(r); condo.add(g); })();
 
   function aptoVis(v) {
