@@ -2,6 +2,10 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.141.0
+
+- Apartamento: mapa das 96 unidades com os alfinetes da foto e torres C e D corrigidas no 3D.
+
 ## 0.140.0
 
 - **Português no aparelho:** dúvidas comuns (`mas ou mais?`, `qual a diferença entre ratificar e retificar?`, `quando usar crase?`) são respondidas sem IA e sem gastar cota (cerca de 70 fichas, também com `me explica os porquês` ou `como usar a crase`).
