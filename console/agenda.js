@@ -362,7 +362,8 @@
       var app = fb.apps.filter(function (a) { return a.name === 'agenda'; })[0] || fb.initializeApp(FIREBASE_CONFIG, 'agenda');
       state.db = app.firestore();
       if (state.unsub) { try { state.unsub(); } catch (_) { /* já encerrada */ } }
-      state.unsub = cloudCol().onSnapshot(onSnap, function (e) {
+      state.server = false; state.cache = false;
+      state.unsub = cloudCol().onSnapshot({ includeMetadataChanges: true }, onSnap, function (e) {
         try { if (state.unsub) state.unsub(); } catch (_) { /* já encerrada */ }
         state.unsub = null; state.connecting = '';
         setSync('error', 'Erro de sincronização: ' + errText(e));
@@ -387,6 +388,11 @@
   }
   function onSnap(snap) {
     if (!state.key) return;
+    var meta = snap.metadata || {};
+    // Antes de o servidor responder, o cache vem vazio: aplicar isso apagaria a cópia do aparelho.
+    if (meta.fromCache && !state.server) { setSync('connecting', 'Aguardando o servidor…'); return; }
+    if (!meta.fromCache) state.server = true;
+    state.cache = !!meta.fromCache;
     var cloud = {}, locked = {}, docs = 0, unread = 0;
     snap.forEach(function (d) {
       // O id do documento vira chave de dia e entra em atributos HTML: só vale AAAA-MM-DD (id forjado na nuvem nunca chega ao innerHTML).
@@ -405,11 +411,13 @@
     var resend = [];
     Object.keys(state.dirty).forEach(function (k) {
       if (locked[k]) { delete state.dirty[k]; return; }
-      var seen = cloud[k] || [], l = merge(baseOf(k), state.days[k] || [], seen), meta = snap.metadata || {};
+      var seen = cloud[k] || [], l = merge(baseOf(k), state.days[k] || [], seen), firme = !meta.hasPendingWrites && !meta.fromCache;
       // Só o estado confirmado pelo servidor vira a nova referência.
-      if (!meta.hasPendingWrites && !meta.fromCache) state.dirty[k] = enc(JSON.stringify(seen));
+      if (firme) state.dirty[k] = enc(JSON.stringify(seen));
       if (l.length) cloud[k] = l; else delete cloud[k];
-      resend.push({ k: k, entries: l });
+      if (!firme) return;   // espera a confirmação do servidor antes de reenviar
+      if (l.map(sig).sort().join() === seen.map(sig).sort().join()) delete state.dirty[k];   // a nuvem já tem
+      else resend.push({ k: k, entries: l });
     });
     state.days = cloud; state.locked = locked; state.lastSync = new Date();
     saveLocal(); render();
@@ -420,7 +428,7 @@
   // Grava vários dias numa operação só (tudo ou nada). Lista vazia apaga o dia. Resolve 'ok', 'slow' (sem resposta a tempo) ou 'local'.
   function cloudWrite(updates) {
     // Antes da primeira leitura da nuvem não grava: onSnap junta os dois lados e reenvia.
-    if (!state.db || !state.code || state.sync !== 'ok') return Promise.resolve('local');
+    if (!state.db || !state.code || state.sync !== 'ok' || state.cache) return Promise.resolve('local');
     var bad = updates.filter(function (u) { return state.locked[u.k]; })[0];
     if (bad) return Promise.reject(new Error('outra-senha'));
     var b = state.db.batch(), col = cloudCol();
@@ -643,10 +651,10 @@
 
   /* ---------- sincronização: janela ---------- */
   function showSetup() {
-    q('[data-code]').value = state.code || '';
+    q('[data-code]').value = state.code || lsGet('argo_agenda_sync_code') || '';   // mesmo endereço do Argo: aproveita o código dele
     q('[data-pass]').value = ''; setupMsg(''); q('[data-remember]').checked = lsGet(LEMBRAR) === '1';
     q('[data-setup]').hidden = false; paintSetup();
-    (state.code ? q('[data-pass]') : q('[data-code]')).focus();
+    (q('[data-code]').value ? q('[data-pass]') : q('[data-code]')).focus();
   }
   function hideSetup() { q('[data-setup]').hidden = true; }
   function validCode(v) { return v && !/[\/\\]/.test(v) && v !== '.' && v !== '..' && v.length <= 80; }
