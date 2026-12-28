@@ -2,7 +2,7 @@
 // Usado por rota.mjs quando o app não passa o diretório (opcoes.pontos). Sem coordenada inventada.
 export const DIRETORIO_BOA_VISTA = [{"nome":"Abrigo Feminino Pastor Josué da Rocha Araújo","endereco":"R. Rio Anauá, 78 - São Vicente, Boa Vista-RR, CEP 69.303-290","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
 {"nome":"Abrigo Institucional Masculino","endereco":"R. Jacamim, 22 - Mecejana, Boa Vista-RR, CEP 69.304-070","bairro":"Mecejana","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
-{"nome":"Casa de Passagem","endereco":"Av. Eldorado, 19 - Treze de Setembro, Boa Vista-RR (atrás da UBS do 13 de Setembro)","bairro":"Treze de Setembro","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
+{"nome":"Casa de Passagem","endereco":"Av. Nossa Senhora da Consolata, 2842 - São Vicente, Boa Vista-RR (endereço temporário)","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
 {"nome":"Casa Viva Criança","endereco":"R. Monte Roraima, 100 - São Vicente, Boa Vista-RR, CEP 69.303-370","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
 {"nome":"Abrigo Infantil Pedra Pintada","endereco":"R. Interna, 182 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Acolhimento Institucional","lat":2.796161,"lng":-60.703623},
 {"nome":"CIAPI","endereco":"Rua Cabo PM Laurence de Melo, 259 – Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"Atenção à Pessoa Idosa"},
