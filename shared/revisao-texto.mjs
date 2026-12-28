@@ -47,6 +47,21 @@ const REV_REGRAS = [
   [/\bha (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|\d+) (?:anos?|meses|dias?|semanas?) atras\b/, 'tire "há" ou "atrás"', 'Pleonasmo: "há dois anos" ou "dois anos atrás".', null],
   [/\b\d{1,2}(?:hs|hrs)\b/, 'h (ex.: 14h)', 'Hora se abrevia "h": "14h".', function (t) { return t.replace(/(?:hs|hrs)$/i, 'h'); }],
   [/\betc\.{2,}/, 'etc.', '"Etc." leva um ponto só.', function () { return 'etc.'; }],
+  // grafias e formas verbais que não têm outra leitura
+  ...[['seje', 'seja'], ['esteje', 'esteja'], ['impecilho', 'empecilho'], ['reinvindicar', 'reivindicar'], ['metereologia', 'meteorologia'], ['cabelereiro', 'cabeleireiro'], ['prazeiroso', 'prazeroso'], ['mendingo', 'mendigo'], ['asterico', 'asterisco'], ['apartir', 'a partir'], ['interviu', 'interveio'], ['manteu', 'manteve'], ['reaveu', 'reouve'], ['deteu', 'deteve'], ['mau estar', 'mal-estar'], ['mal humor', 'mau humor']]
+    .map(function (p) { return [new RegExp('\\b' + p[0] + '\\b'), p[1], 'O certo é "' + p[1] + '".', function (t) { return revCaixa(t, p[1]); }]; }),
+  [/\bmeia (?=(?:cansada|nervosa|triste|confusa|preocupada|ansiosa|perdida|chateada|tonta|assustada|timida)\b)/, 'meio', '"Meio" no sentido de "um pouco" não varia: "meio cansada".', function (t) { return revCaixa(t, 'meio '); }],
+  [/\bhaviam(?= (?:muit[oa]s|vari[oa]s|pessoas|familias|criancas|faltas|duvidas|problemas|vagas)\b)/, 'havia', '"Haver" no sentido de existir fica no singular: "havia muitas".', function (t) { return revCaixa(t, 'havia'); }],
+  [/\bdaqui ha\b/, 'daqui a', 'Tempo futuro pede "a": "daqui a dois dias".', null],
+  [/\bmeio dia e meio\b|\bmeio-dia e meio\b/, 'meio-dia e meia', 'É meia hora: "meio-dia e meia".', function (t) { return revCaixa(t, 'meio-dia e meia'); }],
+  [/\ba gente (?:vamos|fomos|estamos|temos|queremos|fizemos)\b/, 'a gente + verbo no singular (ou "nós")', '"A gente" pede o verbo no singular: "a gente vai".', null],
+  [/\bnos (?:vai|foi|esta|tem|quer|fez)\b(?= (?:fazer|ir|ver|la|ao|para)\b)/, 'nós + verbo no plural', '"Nós" pede o verbo no plural: "nós vamos".', null],
+  [/\b(?:se|quando) (?:eu|voce|ele|ela) ver\b/, 'vir', 'Futuro do subjuntivo de "ver" é "vir": "se eu vir".', function (t) { return t.replace(/ver$/i, function (m) { return revCaixa(m, 'vir'); }); }],
+  [/\bassisti(?:r|u|mos|ram)? (?:o|a) (?=(?:jogo|reuniao|palestra|filme|video|aula|apresentacao)\b)/, 'assistir ao / à', 'No sentido de ver, "assistir" pede "a": "assistir à reunião".', null],
+  [/\bsegue anexo (?=a (?:ficha|declaracao|planilha|lista|copia)\b)/, 'segue anexa', '"Anexo" concorda com o nome: "segue anexa a ficha".', null],
+  [/\b(?:subir para cima|descer para baixo|entrar para dentro|sair para fora|elo de ligacao|encarar de frente|planejar antecipadamente|ha anos atras|mas porem|certeza absoluta)\b/, 'diga a ideia uma vez só', 'Pleonasmo ou redundância.', null],
+  [/\b(?:os|as|dos|das) (?:familia|crianca|adolescente|idoso|usuario|relatorio|tecnico)\b(?!-)/, 'artigo e nome no plural', 'O nome acompanha o plural do artigo: "as famílias".', null],
+  [/\bprefir\w+ [^.,;!?\n]{1,30}? do que\b/, 'preferir A a B', '"Preferir" pede "a", não "do que".', null],
   [/ {2,}/, 'um espaço', 'Espaço duplo.', function () { return ' '; }],
   [/(?<=[a-z]{2})(?<![@\/]\S*)[,;:!?](?=[a-z])/, 'espaço depois da pontuação', 'Falta espaço depois de vírgula, ponto e vírgula, dois-pontos, ! ou ?.', function (t) { return t + ' '; }],
   [/ +(?=[,;:!?])/, 'sem espaço antes', 'Sem espaço antes de vírgula, ponto e vírgula, dois-pontos, ! e ?.', function () { return ''; }],
@@ -60,6 +75,16 @@ const REV_REGRAS = [
 
 // Regras sobre o texto original (minúsculo, com acento), para o que o acento define.
 const REV_REGRAS_ORIGINAL = [
+  // "mais" no lugar de "mas": só quando vem depois de vírgula e antes de uma negação
+  [/(?<=, )mais(?= (?:(?:ele|ela|eu|eles|elas) )?não(?![\p{L}]))/gu, 'mas', 'No sentido de "porém" é "mas".', function (t) { return revCaixa(t, 'mas'); }],
+  // tempo passado pede "há"
+  [/(?<![\p{L}])a(?= (?:muito|pouco|algum) tempo(?![\p{L}]))(?<!(?:daqui|de|daí) a)/gu, 'há (se for tempo passado)', 'Tempo que já passou: "há muito tempo".', null],
+  // crase em expressões em que ela é quase sempre obrigatória
+  [/(?<=(?<![\p{L}])(?:devido|em relação|compareceu|compareceram|encaminhad[oa]s?) )a(?= (?:falta|ausência|situação|família|criança|reunião|unidade|oficina|rede)(?![\p{L}]))/gu, 'à', 'Há crase: preposição "a" + artigo "a".', function (t) { return revCaixa(t, 'à'); }],
+  [/(?<=(?:^|[.!?] ))as vezes(?!,? que)(?![\p{L}])/gu, 'às vezes', 'No sentido de "de vez em quando" há crase: "às vezes".', null],
+  [/(?<![\p{L}])o porque(?![\p{L}])/gu, 'o porquê', 'Com artigo, é substantivo: "o porquê".', function (t) { return t.replace(/porque$/i, function (m) { return revCaixa(m, 'porquê'); }); }],
+  [/(?<=(?:^|[.!?] ))porque(?=[^.!?\n]*\?)/gu, 'por que (se for pergunta sobre o motivo)', 'Em pergunta, em geral se escreve "Por que".', null],
+  [/(?<![\p{L}])á(?![\p{L}])/gu, 'à ou a', '"Á" sozinho não se usa: é "à" (com crase) ou "a".', null],
   [/(?<![\p{L}])à (?:pé|partir|ele|ela|eles|elas|você|vocês|nós|mim)(?![\p{L}])/gu, 'sem crase', 'Não há crase antes de palavra masculina, verbo ou pronome pessoal: "a pé", "a partir de", "a ele".', function (t) { return t.replace(/^à/i, 'a'); }],
   [/(?<![\p{L}])as(?= \d{1,2}(?:h|hs|hrs|:\d\d| horas)(?![\p{L}]))/gu, 'às + hora', 'Horas levam crase: "às 14h".', function (t) { return revCaixa(t, 'às'); }]
 ];
@@ -119,8 +144,13 @@ export function respostaDeRevisao(pergunta) {
   const i = p.indexOf(':');
   if (i < 0 || i > 140) return null;
   const pedido = revSemAcento(p.slice(0, i)).toLowerCase();
-  if (!/\b(corrij\w*|corrig\w*|revis\w*|confer\w*|confir\w*|verifiqu\w*)\b/.test(pedido)) return null;
-  if (!/\b(ortograf\w*|gramatic\w*|portugues|texto|escrita|erros?)\b/.test(pedido)) return null;
+  // formas curtas: "corrija: ...", "essa frase está certa: ..."
+  const curto = /^\s*(?:por favor,? )?(?:corrij[ae]|corrige|revise|revisa)(?: (?:isso|(?:ess?a |est[ae] |a )?frase))?\s*$/.test(pedido) ||
+    /^\s*(?:(?:ess?a|esta|a) frase (?:esta|ta) (?:certa|correta)|(?:esta|ta) (?:certo|correto) (?:escrever|essa frase))\s*$/.test(pedido);
+  if (!curto) {
+    if (!/\b(corrij\w*|corrig\w*|revis\w*|confer\w*|confir\w*|verifiqu\w*)\b/.test(pedido)) return null;
+    if (!/\b(ortograf\w*|gramatic\w*|portugues|texto|escrita|erros?)\b/.test(pedido)) return null;
+  }
   const texto = p.slice(i + 1).trim();
   if (texto.length < 3) return null;
   const r = revisarTexto(texto);
