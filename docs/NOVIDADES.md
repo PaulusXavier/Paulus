@@ -2,6 +2,13 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.139.0
+
+- Pelo chat: **declaração de comparecimento** e **encaminhamento** em **PDF editável** (com campos para corrigir no leitor de PDF), com o cabeçalho e o rodapé do CAS Vila Jardim. Montados no aparelho, sem IA; o pedido e a resposta não entram no histórico enviado à IA. Exemplos:
+  - `declaração de comparecimento para Maria da Silva hoje das 8h às 9h30`
+  - `encaminhamento de João Souza para o CREAS, motivo: acompanhamento familiar`
+  - Para completar ou corrigir: `nome: …`, `cpf: …`, `responsável: …`. O que não for dito sai em branco.
+
 ## 0.138.0
 
 **Lógica e matemática no aparelho (sem IA e sem cota)**
