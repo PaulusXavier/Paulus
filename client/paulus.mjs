@@ -28,6 +28,7 @@ import { respostaLocalDeIdioma, paraBusca, idiomaDoPedido, avisoPessoalNoIdioma 
 import { normalizar, tokenizar, criarIndice, criarIndiceEmFatias, buscarFontes, fonteDe, vigenciaTexto, K_PADRAO } from '../shared/busca.mjs';
 import { semSentido, respostaSemSentido, consultaLocal } from '../shared/interpretacao-local.mjs';
 import { ptCriarLexico, ptPedidoDePalavra, ptResponderPalavra } from '../shared/portugues.mjs';
+import { dpResponder } from '../shared/duvidas-portugues.mjs';
 import { classificarPedido, ehRefinamento, pedidoSobreResposta, consultaDoPedido, consultaReescrita, trechosParaOPedido, pedidoDeMatematica, pareceAjuste, ehSeguimento, expandirAbreviacoes, soAtributo, semRodeios, ehSaudacao, ehMarcaDeHistorico } from '../shared/pedido.mjs';
 import { marcarFontesUsadas, citacoesSemFonte } from '../shared/verificacao.mjs';
 import { respostaDoPedido } from '../shared/calculo-mais.mjs';
@@ -1971,6 +1972,9 @@ async function perguntarFluxo(texto, opcoes) {
 
   // Pergunta sobre UMA palavra ("de que verbo vem fizeram?", "como se escreve exceção?"): o dicionário responde no aparelho, sem IA e sem cota.
   if (!comImagem && !o.documento) {
+    // Dúvida comum ("mas ou mais?"): ficha no aparelho, sem precisar do dicionário.
+    const dp = cfg.portugues === false ? null : dpResponder(t);
+    if (dp) return { tipo: 'portugues', local: true, fontes: [], pergunta: '', docs: [], texto: dp.texto, avisos: dp.avisos };
     const pp = ptPedidoDePalavra(t);
     const lex = pp ? await carregarLexico() : null;
     if (lex) return Object.assign({ tipo: 'portugues', local: true, fontes: [], pergunta: '', docs: [] }, ptResponderPalavra(pp, lex));
@@ -2607,7 +2611,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.139.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.140.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
