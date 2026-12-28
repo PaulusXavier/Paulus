@@ -740,6 +740,38 @@
     "caracteres": 7658
   },
   {
+    "doc": "imovel-planta-guia-apoio",
+    "titulo": "Imóvel na planta: guia prático",
+    "norma": "Material de apoio para quem compra apartamento na planta, montado em 28/12/2026",
+    "ano": 2026,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 10,
+    "caracteres": 3606
+  },
+  {
+    "doc": "imovel-planta-lei",
+    "titulo": "Imóvel na planta: a lei (resumo)",
+    "norma": "Resumo das Leis nº 4.591/1964, 10.931/2004 e 13.786/2018, do CDC e do Código Civil sobre compra de apartamento na planta",
+    "ano": 2026,
+    "tipo": "referencia",
+    "url": "https://www.planalto.gov.br/ccivil_03/leis/l4591compilado.htm",
+    "revisao": "pendente",
+    "trechos": 9,
+    "caracteres": 3788
+  },
+  {
+    "doc": "imovel-planta-stj",
+    "titulo": "Imóvel na planta: decisões do STJ",
+    "norma": "Resumo de súmulas e temas repetitivos do STJ sobre compra de imóvel na planta, consulta em 28/12/2026",
+    "ano": 2026,
+    "tipo": "referencia",
+    "url": "https://www.stj.jus.br",
+    "revisao": "pendente",
+    "trechos": 7,
+    "caracteres": 1850
+  },
+  {
     "doc": "ingles-guia-apoio",
     "titulo": "Inglês do trabalho no SUAS: guia de apoio (vocabulário, frases, falsos amigos, inglês da Guiana e leitura de textos de psicologia)",
     "norma": "Síntese própria de apoio ao atendimento de pessoas falantes de inglês, em especial quem vem da fronteira com a Guiana, e à leitura de textos em inglês. Não é norma, não é tradução oficial e não substitui intérprete nem tradução juramentada. Nomes de serviços e normas ficam em português. Revise antes de usar em texto para a família.",
