@@ -253,3 +253,12 @@ test('apartamento: resumo para enviar traz parcelas, próxima, pago, falta, chav
   assert.match(t, /Chaves: 30\/04\/2028 · faltam 511 dias/);
   assert.match(t, /Obra: 41,5% em 10\/11\/2026/);
 });
+
+test('apartamento: mapa tem 96 unidades, o A301 e a contagem dos alfinetes da foto', () => {
+  assert.equal(A.unidades.length, 96);
+  assert.equal(new Set(A.unidades.map((u) => u.id)).size, 96);
+  const meu = A.unidades.find((u) => u.id === 'A301');
+  assert.deepEqual([meu.torre, meu.andar, meu.final, meu.pino], ['A', 3, '01', 'v']);
+  assert.deepEqual({ ...A.contarPinos() }, { total: 96, v: 46, a: 14, sem: 35, oculto: 1 });
+  assert.equal(A.contarPinos('E').total, 32);
+});
