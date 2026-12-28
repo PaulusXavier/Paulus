@@ -39255,6 +39255,21 @@ const REV_REGRAS = [
   [/\bha (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|\d+) (?:anos?|meses|dias?|semanas?) atras\b/, 'tire "há" ou "atrás"', 'Pleonasmo: "há dois anos" ou "dois anos atrás".', null],
   [/\b\d{1,2}(?:hs|hrs)\b/, 'h (ex.: 14h)', 'Hora se abrevia "h": "14h".', function (t) { return t.replace(/(?:hs|hrs)$/i, 'h'); }],
   [/\betc\.{2,}/, 'etc.', '"Etc." leva um ponto só.', function () { return 'etc.'; }],
+  // grafias e formas verbais que não têm outra leitura
+  ...[['seje', 'seja'], ['esteje', 'esteja'], ['impecilho', 'empecilho'], ['reinvindicar', 'reivindicar'], ['metereologia', 'meteorologia'], ['cabelereiro', 'cabeleireiro'], ['prazeiroso', 'prazeroso'], ['mendingo', 'mendigo'], ['asterico', 'asterisco'], ['apartir', 'a partir'], ['interviu', 'interveio'], ['manteu', 'manteve'], ['reaveu', 'reouve'], ['deteu', 'deteve'], ['mau estar', 'mal-estar'], ['mal humor', 'mau humor']]
+    .map(function (p) { return [new RegExp('\\b' + p[0] + '\\b'), p[1], 'O certo é "' + p[1] + '".', function (t) { return revCaixa(t, p[1]); }]; }),
+  [/\bmeia (?=(?:cansada|nervosa|triste|confusa|preocupada|ansiosa|perdida|chateada|tonta|assustada|timida)\b)/, 'meio', '"Meio" no sentido de "um pouco" não varia: "meio cansada".', function (t) { return revCaixa(t, 'meio '); }],
+  [/\bhaviam(?= (?:muit[oa]s|vari[oa]s|pessoas|familias|criancas|faltas|duvidas|problemas|vagas)\b)/, 'havia', '"Haver" no sentido de existir fica no singular: "havia muitas".', function (t) { return revCaixa(t, 'havia'); }],
+  [/\bdaqui ha\b/, 'daqui a', 'Tempo futuro pede "a": "daqui a dois dias".', null],
+  [/\bmeio dia e meio\b|\bmeio-dia e meio\b/, 'meio-dia e meia', 'É meia hora: "meio-dia e meia".', function (t) { return revCaixa(t, 'meio-dia e meia'); }],
+  [/\ba gente (?:vamos|fomos|estamos|temos|queremos|fizemos)\b/, 'a gente + verbo no singular (ou "nós")', '"A gente" pede o verbo no singular: "a gente vai".', null],
+  [/\bnos (?:vai|foi|esta|tem|quer|fez)\b(?= (?:fazer|ir|ver|la|ao|para)\b)/, 'nós + verbo no plural', '"Nós" pede o verbo no plural: "nós vamos".', null],
+  [/\b(?:se|quando) (?:eu|voce|ele|ela) ver\b/, 'vir', 'Futuro do subjuntivo de "ver" é "vir": "se eu vir".', function (t) { return t.replace(/ver$/i, function (m) { return revCaixa(m, 'vir'); }); }],
+  [/\bassisti(?:r|u|mos|ram)? (?:o|a) (?=(?:jogo|reuniao|palestra|filme|video|aula|apresentacao)\b)/, 'assistir ao / à', 'No sentido de ver, "assistir" pede "a": "assistir à reunião".', null],
+  [/\bsegue anexo (?=a (?:ficha|declaracao|planilha|lista|copia)\b)/, 'segue anexa', '"Anexo" concorda com o nome: "segue anexa a ficha".', null],
+  [/\b(?:subir para cima|descer para baixo|entrar para dentro|sair para fora|elo de ligacao|encarar de frente|planejar antecipadamente|ha anos atras|mas porem|certeza absoluta)\b/, 'diga a ideia uma vez só', 'Pleonasmo ou redundância.', null],
+  [/\b(?:os|as|dos|das) (?:familia|crianca|adolescente|idoso|usuario|relatorio|tecnico)\b(?!-)/, 'artigo e nome no plural', 'O nome acompanha o plural do artigo: "as famílias".', null],
+  [/\bprefir\w+ [^.,;!?\n]{1,30}? do que\b/, 'preferir A a B', '"Preferir" pede "a", não "do que".', null],
   [/ {2,}/, 'um espaço', 'Espaço duplo.', function () { return ' '; }],
   [/(?<=[a-z]{2})(?<![@\/]\S*)[,;:!?](?=[a-z])/, 'espaço depois da pontuação', 'Falta espaço depois de vírgula, ponto e vírgula, dois-pontos, ! ou ?.', function (t) { return t + ' '; }],
   [/ +(?=[,;:!?])/, 'sem espaço antes', 'Sem espaço antes de vírgula, ponto e vírgula, dois-pontos, ! e ?.', function () { return ''; }],
@@ -39268,6 +39283,16 @@ const REV_REGRAS = [
 
 // Regras sobre o texto original (minúsculo, com acento), para o que o acento define.
 const REV_REGRAS_ORIGINAL = [
+  // "mais" no lugar de "mas": só quando vem depois de vírgula e antes de uma negação
+  [/(?<=, )mais(?= (?:(?:ele|ela|eu|eles|elas) )?não(?![\p{L}]))/gu, 'mas', 'No sentido de "porém" é "mas".', function (t) { return revCaixa(t, 'mas'); }],
+  // tempo passado pede "há"
+  [/(?<![\p{L}])a(?= (?:muito|pouco|algum) tempo(?![\p{L}]))(?<!(?:daqui|de|daí) a)/gu, 'há (se for tempo passado)', 'Tempo que já passou: "há muito tempo".', null],
+  // crase em expressões em que ela é quase sempre obrigatória
+  [/(?<=(?<![\p{L}])(?:devido|em relação|compareceu|compareceram|encaminhad[oa]s?) )a(?= (?:falta|ausência|situação|família|criança|reunião|unidade|oficina|rede)(?![\p{L}]))/gu, 'à', 'Há crase: preposição "a" + artigo "a".', function (t) { return revCaixa(t, 'à'); }],
+  [/(?<=(?:^|[.!?] ))as vezes(?!,? que)(?![\p{L}])/gu, 'às vezes', 'No sentido de "de vez em quando" há crase: "às vezes".', null],
+  [/(?<![\p{L}])o porque(?![\p{L}])/gu, 'o porquê', 'Com artigo, é substantivo: "o porquê".', function (t) { return t.replace(/porque$/i, function (m) { return revCaixa(m, 'porquê'); }); }],
+  [/(?<=(?:^|[.!?] ))porque(?=[^.!?\n]*\?)/gu, 'por que (se for pergunta sobre o motivo)', 'Em pergunta, em geral se escreve "Por que".', null],
+  [/(?<![\p{L}])á(?![\p{L}])/gu, 'à ou a', '"Á" sozinho não se usa: é "à" (com crase) ou "a".', null],
   [/(?<![\p{L}])à (?:pé|partir|ele|ela|eles|elas|você|vocês|nós|mim)(?![\p{L}])/gu, 'sem crase', 'Não há crase antes de palavra masculina, verbo ou pronome pessoal: "a pé", "a partir de", "a ele".', function (t) { return t.replace(/^à/i, 'a'); }],
   [/(?<![\p{L}])as(?= \d{1,2}(?:h|hs|hrs|:\d\d| horas)(?![\p{L}]))/gu, 'às + hora', 'Horas levam crase: "às 14h".', function (t) { return revCaixa(t, 'às'); }]
 ];
@@ -39327,8 +39352,13 @@ function respostaDeRevisao(pergunta) {
   const i = p.indexOf(':');
   if (i < 0 || i > 140) return null;
   const pedido = revSemAcento(p.slice(0, i)).toLowerCase();
-  if (!/\b(corrij\w*|corrig\w*|revis\w*|confer\w*|confir\w*|verifiqu\w*)\b/.test(pedido)) return null;
-  if (!/\b(ortograf\w*|gramatic\w*|portugues|texto|escrita|erros?)\b/.test(pedido)) return null;
+  // formas curtas: "corrija: ...", "essa frase está certa: ..."
+  const curto = /^\s*(?:por favor,? )?(?:corrij[ae]|corrige|revise|revisa)(?: (?:isso|(?:ess?a |est[ae] |a )?frase))?\s*$/.test(pedido) ||
+    /^\s*(?:(?:ess?a|esta|a) frase (?:esta|ta) (?:certa|correta)|(?:esta|ta) (?:certo|correto) (?:escrever|essa frase))\s*$/.test(pedido);
+  if (!curto) {
+    if (!/\b(corrij\w*|corrig\w*|revis\w*|confer\w*|confir\w*|verifiqu\w*)\b/.test(pedido)) return null;
+    if (!/\b(ortograf\w*|gramatic\w*|portugues|texto|escrita|erros?)\b/.test(pedido)) return null;
+  }
   const texto = p.slice(i + 1).trim();
   if (texto.length < 3) return null;
   const r = revisarTexto(texto);
@@ -46154,6 +46184,121 @@ function ptResponderPalavra(pedido, lexico) {
   return { texto: 'Sim, “' + w + '” existe em português: ' + partes.join('; também ') + '.', avisos };
 }
 
+// ---- shared/duvidas-portugues.mjs ----
+// Dúvidas frequentes de português ("mas ou mais?", "quando usar crase?"), respondidas no aparelho: sem IA, sem rede e sem gastar cota.
+// Só responde quando a pergunta é claramente sobre uma das fichas; o resto continua com os roteiros e a IA.
+//   dpResponder(texto) -> { texto, avisos } | null
+
+// [termos (sem acento, minúsculos), resposta]
+const DP_FICHAS = [
+  [['mas', 'mais'], '**mas** = porém: "Fui, mas voltei cedo."\n**mais** = quantidade, o contrário de menos: "Preciso de mais tempo."\nTeste: troque por "porém"; se couber, é "mas".'],
+  [['mal', 'mau'], '**mal** é o contrário de **bem**: "dormiu mal", "o mal-estar".\n**mau** é o contrário de **bom**: "um mau dia", "mau humor".\nTeste: troque por bem ou bom.'],
+  [['porque', 'por que', 'porque e por que', 'porques', 'os porques', 'por ques', 'uso dos porques', 'o porque'], '**por que**: em pergunta ou quando cabe "por qual motivo": "Por que faltou?", "Não sei por que faltou."\n**porque**: explica, responde: "Faltou porque adoeceu."\n**por quê**: no fim da frase: "Faltou por quê?"\n**porquê**: substantivo, com artigo: "o porquê da falta".'],
+  [['ha', 'a'], '**há** indica tempo passado ou "existe": "Cheguei há duas horas", "há vagas".\n**a** indica tempo futuro ou distância: "Volto daqui a duas horas", "moro a 2 km".\nEvite "há dois anos atrás": "há" já diz que passou.'],
+  [['onde', 'aonde'], '**onde** = lugar em que se está: "Onde você mora?"\n**aonde** = lugar para onde se vai (verbo que pede "a"): "Aonde você vai?"'],
+  [['a fim', 'afim'], '**a fim de** = para, com vontade de: "Veio a fim de atualizar o cadastro."\n**afim** = semelhante, com afinidade: "áreas afins".'],
+  [['senao', 'se nao'], '**senão** = caso contrário, a não ser: "Corra, senão perde o ônibus."\n**se não** = caso não: "Se não puder vir, avise."'],
+  [['ao inves de', 'em vez de', 'ao inves', 'em vez'], '**em vez de** = no lugar de (vale para qualquer troca): "Em vez de ligar, mandou mensagem."\n**ao invés de** = ao contrário de (só para opostos): "Ao invés de subir, desceu."\nNa dúvida, use "em vez de".'],
+  [['sessao', 'secao', 'cessao', 'seccao'], '**sessão**: período de tempo de uma reunião ou atendimento: "sessão de grupo".\n**seção** (ou secção): parte, setor: "seção de protocolo".\n**cessão**: ato de ceder: "cessão de servidor".'],
+  [['descricao', 'discricao'], '**descrição** = ato de descrever: "descrição da situação".\n**discrição** = reserva, ser discreto: "atender com discrição".'],
+  [['descriminar', 'discriminar'], '**discriminar** = distinguir ou segregar: "discriminar os valores".\n**descriminar** = deixar de ser crime.'],
+  [['ratificar', 'retificar'], '**ratificar** = confirmar: "ratifico o parecer".\n**retificar** = corrigir: "retificar o endereço".'],
+  [['iminente', 'eminente'], '**iminente** = prestes a acontecer: "risco iminente".\n**eminente** = ilustre, destacado: "eminente professora".'],
+  [['mandado', 'mandato'], '**mandado** = ordem escrita de autoridade: "mandado judicial".\n**mandato** = período ou poderes de um representante: "mandato de conselheiro".'],
+  [['cumprimento', 'comprimento'], '**cumprimento** = saudação ou ato de cumprir: "cumprimento do prazo".\n**comprimento** = medida: "comprimento da sala".'],
+  [['tachar', 'taxar'], '**tachar** = qualificar (em geral mal): "foi tachado de negligente".\n**taxar** = cobrar taxa ou fixar preço.'],
+  [['trafego', 'trafico'], '**tráfego** = trânsito: "tráfego intenso".\n**tráfico** = comércio ilegal.'],
+  [['infringir', 'infligir'], '**infringir** = desrespeitar: "infringir a norma".\n**infligir** = aplicar pena ou sofrimento: "infligir castigo".'],
+  [['deferir', 'diferir'], '**deferir** = conceder: "pedido deferido".\n**diferir** = ser diferente ou adiar.'],
+  [['meio', 'meia', 'meio cansada', 'meia cansada'], '**meio** = um pouco (não varia): "Ela está meio cansada."\n**meia** = metade: "meia hora", "meio-dia e meia".'],
+  [['menos', 'menas'], 'O certo é sempre **menos**: "menos pessoas". "Menas" não existe.'],
+  [['anexo', 'anexa', 'em anexo'], '**anexo** concorda com o nome: "Segue anexa a ficha", "seguem anexos os relatórios".\n**em anexo** não varia: "segue em anexo a ficha".'],
+  [['obrigado', 'obrigada'], 'Quem agradece decide: homem diz **obrigado**, mulher diz **obrigada**.'],
+  [['para eu', 'para mim', 'para eu fazer', 'para mim fazer'], 'Antes de verbo no infinitivo, quem faz a ação é **eu**: "para eu fazer".\n**mim** fica quando não há ação dele: "Trouxe para mim."'],
+  [['entre eu e voce', 'entre mim e voce', 'entre eu e ele', 'entre mim e ele'], 'Depois de "entre", use o pronome oblíquo: **entre mim e você**, "entre mim e ele".'],
+  [['houve', 'houveram'], '**haver** no sentido de existir ou acontecer fica no singular: "Houve muitas faltas", "havia dez pessoas".\n"Houveram faltas" está errado.'],
+  [['faz', 'fazem', 'faz dois anos', 'fazem dois anos'], '**fazer** indicando tempo fica no singular: "Faz dois anos", "vai fazer três meses".'],
+  [['a nivel de', 'em nivel de'], 'Evite "a nível de". Use **em nível** quando há níveis de fato ("em nível federal"); nos outros casos, diga direto: "na equipe", "quanto a".'],
+  [['de encontro a', 'ao encontro de', 'de encontro', 'ao encontro'], '**ao encontro de** = a favor: "A proposta vai ao encontro do que pensamos."\n**de encontro a** = contra, em choque: "O carro foi de encontro ao muro."'],
+  [['excecao', 'excessao'], 'O certo é **exceção**. Já **excesso** se escreve com "ss".'],
+  [['privilegio', 'previlegio'], 'O certo é **privilégio**.'],
+  [['beneficente', 'beneficiente'], 'O certo é **beneficente**.'],
+  [['empecilho', 'impecilho'], 'O certo é **empecilho**.'],
+  [['reivindicar', 'reinvindicar'], 'O certo é **reivindicar**.'],
+  [['a ver', 'haver'], '**a ver** = ter relação: "Isso não tem nada a ver."\n**haver** = existir: "Deve haver vagas."'],
+  [['acerca de', 'a cerca de', 'ha cerca de', 'acerca', 'ha cerca'], '**acerca de** = sobre: "Falamos acerca do benefício."\n**a cerca de** = aproximadamente (distância ou futuro): "a cerca de 2 km".\n**há cerca de** = faz aproximadamente: "há cerca de um ano".'],
+  [['tampouco', 'tao pouco'], '**tampouco** = também não: "Não ligou, tampouco veio."\n**tão pouco** = muito pouco: "Ganha tão pouco."'],
+  [['demais', 'de mais'], '**demais** = muito ou os outros: "falou demais", "os demais servidores".\n**de mais** = o contrário de "de menos": "nada de mais".'],
+  [['a medida que', 'na medida em que', 'a medida em que'], '**à medida que** = à proporção que: "Melhora à medida que participa."\n**na medida em que** = porque, já que.\n"À medida em que" está errado.'],
+  [['sob', 'sobre'], '**sob** = embaixo de: "sob sigilo", "sob orientação".\n**sobre** = em cima de ou a respeito de: "sobre a mesa", "falar sobre a família".'],
+  [['se eu ver', 'se eu vir', 'quando eu ver', 'quando eu vir'], 'No futuro do subjuntivo, o verbo **ver** faz **vir**: "Se eu vir a família, aviso."\nJá o verbo **vir** faz **vier**: "Quando eu vier."'],
+  [['interviu', 'interveio'], 'O certo é **interveio**: "intervir" segue o verbo "vir" (veio, interveio).'],
+  [['manteu', 'manteve'], 'O certo é **manteve**: "manter" segue o verbo "ter" (teve, manteve).'],
+  [['reouve', 'reaveu'], 'O certo é **reouve**: "reaver" segue o verbo "haver".'],
+  [['bastante', 'bastantes'], '**bastante** = muito (não varia): "bastante cansados".\nVaria quando equivale a "muitos": "bastantes famílias".'],
+  [['quite', 'quites'], '**quite** concorda com a pessoa: "estou quite", "estamos quites".'],
+  [['e proibido', 'e proibida', 'e proibido entrada', 'e proibida a entrada', 'e necessario', 'e necessaria'], 'Sem artigo, fica no masculino: "É proibido entrada", "É necessário paciência".\nCom artigo, concorda: "É proibida **a** entrada", "É necessária **a** paciência".'],
+  [['so', 'sos', 'a sos'], '**só** = sozinho varia ("elas ficaram sós"); **só** = somente não varia ("só elas vieram").'],
+  [['este', 'esse', 'esta e essa', 'isto', 'isso'], '**este/isto**: perto de quem fala, tempo atual ou o que ainda será dito.\n**esse/isso**: perto de quem ouve ou o que já foi dito: "Faltou. Isso preocupa."'],
+  [['traz', 'tras'], '**traz** = do verbo trazer: "Ela traz os documentos."\n**trás** = parte posterior: "ficou para trás".'],
+  [['viagem', 'viajem'], '**viagem** = substantivo: "boa viagem".\n**viajem** = verbo: "que eles viajem bem".'],
+  [['concerto', 'conserto'], '**concerto** = apresentação musical.\n**conserto** = reparo.'],
+  [['censo', 'senso'], '**censo** = contagem da população: "Censo SUAS".\n**senso** = juízo: "bom senso".'],
+  [['acento', 'assento'], '**acento** = sinal gráfico.\n**assento** = lugar para sentar.'],
+  [['ascender', 'acender'], '**ascender** = subir.\n**acender** = pôr fogo ou ligar.'],
+  [['flagrante', 'fragrante'], '**flagrante** = no ato.\n**fragrante** = perfumado.'],
+  [['absolver', 'absorver'], '**absolver** = inocentar.\n**absorver** = sugar, assimilar.'],
+  [['imergir', 'emergir'], '**imergir** = mergulhar.\n**emergir** = vir à tona.'],
+  [['precedente', 'procedente'], '**precedente** = que vem antes.\n**procedente** = que tem fundamento ou vem de um lugar.'],
+  [['espectador', 'expectador'], '**espectador** = quem assiste.\n**expectador** = quem está na expectativa.'],
+  [['concertesa', 'com certeza', 'concerteza'], 'O certo é **com certeza**, separado.'],
+  [['de repente', 'derrepente'], 'O certo é **de repente**, separado.'],
+  [['a partir', 'apartir'], 'O certo é **a partir**, separado e sem crase.'],
+  [['por isso', 'porisso'], 'O certo é **por isso**, separado.'],
+  [['mendigo', 'mendingo'], 'O certo é **mendigo**. Em documento, prefira "pessoa em situação de rua", quando for o caso.'],
+  [['meteorologia', 'metereologia'], 'O certo é **meteorologia**.'],
+  [['cabeleireiro', 'cabelereiro'], 'O certo é **cabeleireiro**.'],
+  [['asterisco', 'asterico'], 'O certo é **asterisco**.'],
+  [['prazeroso', 'prazeiroso'], 'O certo é **prazeroso**.'],
+  [['crase', 'a crase'], '**Crase** é a fusão da preposição "a" com o artigo "a": **à**.\nTeste: troque a palavra feminina por uma masculina; se aparecer "ao", há crase: "fui à escola" (fui ao mercado).\nHá crase em horas ("às 8h") e em "à tarde", "à noite", "às vezes".\nNão há antes de palavra masculina, verbo ou pronome como "ela", "você", "essa".']
+];
+
+const DP_INDICE = new Map();
+for (const [termos, resposta] of DP_FICHAS) for (const t of termos) DP_INDICE.set(t, resposta);
+
+function dpNormal(s) {
+  return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/["“”'‘’*]/g, '').replace(/\s+/g, ' ').trim().replace(/[?.!]+$/, '').trim();
+}
+const DP_INICIO = /^(?:(?:qual (?:e )?)?(?:o |a )?(?:certo|correto|correta|forma certa|forma correta)(?: e)?|como (?:se )?(?:escreve|fala|diz)|(?:eu )?(?:devo )?(?:escrevo|escrever|uso|usar|falo|falar|digo|dizer)|e|se escreve)\s*[:,]?\s+/;
+
+// devolve a ficha só quando TODAS as alternativas são dela
+function dpMesma(termos) {
+  let achada = null;
+  for (const bruto of termos) {
+    const r = DP_INDICE.get(bruto.trim().replace(/^[:,]\s*/, ''));
+    if (!r || (achada && r !== achada)) return null;
+    achada = r;
+  }
+  return achada;
+}
+
+function dpResponder(texto) {
+  const t = dpNormal(texto);
+  if (!t || t.length > 120) return null;
+  let r = null, m;
+  if ((m = /^(?:me )?(?:explique|explica|ensine|ensina)(?: me)? (?:sobre )?(?:o uso d[aeo]s? |a diferenca entre |o |a |os )?(.+)$/.exec(t)) ||
+      (m = /^(?:como (?:se )?(?:usa|usar|uso)|regras? d[aeo]s?|uso d[aeo]s?) (?:o |a |os )?(.+)$/.exec(t))) r = dpMesma(m[1].split(/ (?:ou|e) /));
+  else if ((m = /^(.+?) e (.+?),? qual (?:e )?a diferenca$/.exec(t))) r = dpMesma([m[1], m[2]]);
+  else if ((m = /^(?:qual (?:e )?)?(?:a )?diferenca (?:entre|de) (.+?) (?:e|para) (.+)$/.exec(t))) r = dpMesma([m[1], m[2]]);
+  else if ((m = /^quando (?:(?:eu )?(?:devo )?(?:usar|uso|usa|se usa|utilizar|colocar|coloco)) (?:o |a )?(.+)$/.exec(t))) r = dpMesma(m[1].split(/ (?:ou|e) /));
+  else if (/ ou /.test(t)) {
+    const semInicio = t.replace(DP_INICIO, '');
+    r = dpMesma(semInicio.split(' ou ')) || dpMesma(t.split(' ou '));
+  }
+  return r ? { texto: r, avisos: ['Resposta de uma ficha de português guardada neste aparelho.'] } : null;
+}
+
 // ---- shared/rotinas.mjs ----
 // Rotinas do Paulus: motor puro (sem timers, rede nem dependências de ambiente) que agenda e executa tarefas recorrentes por injeção de storage e execute().
 const STORAGE_KEY = 'paulus:rotinas';
@@ -47729,6 +47874,7 @@ function respostaDeMiniApp(texto) {
 //
 // Este arquivo é concatenado com shared/*.mjs por scripts/build.mjs (dist/paulus.v1.js).
 // Por isso: imports em UMA linha, e nomes de função sem repetir entre os módulos.
+
 
 
 
@@ -49682,6 +49828,9 @@ async function perguntarFluxo(texto, opcoes) {
 
   // Pergunta sobre UMA palavra ("de que verbo vem fizeram?", "como se escreve exceção?"): o dicionário responde no aparelho, sem IA e sem cota.
   if (!comImagem && !o.documento) {
+    // Dúvida comum ("mas ou mais?"): ficha no aparelho, sem precisar do dicionário.
+    const dp = cfg.portugues === false ? null : dpResponder(t);
+    if (dp) return { tipo: 'portugues', local: true, fontes: [], pergunta: '', docs: [], texto: dp.texto, avisos: dp.avisos };
     const pp = ptPedidoDePalavra(t);
     const lex = pp ? await carregarLexico() : null;
     if (lex) return Object.assign({ tipo: 'portugues', local: true, fontes: [], pergunta: '', docs: [] }, ptResponderPalavra(pp, lex));
@@ -50318,7 +50467,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.139.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.140.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
