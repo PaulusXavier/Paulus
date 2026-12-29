@@ -4,6 +4,7 @@
 
 ## 0.144.0
 
+- **Verbus, usar o trecho selecionado:** resumir, corrigir ou formalizar só o texto marcado, por botão, com bloqueio quando houver nome ou documento (no app e no Worker, rota `/trecho`). As mudanças aparecem marcadas e são aplicadas palavra por palavra.
 - **SMEC e SEED na base:** matrículas e ano letivo 2027 das redes municipal e estadual, prioridades para creche, documentos, calendário e centros de atendimento especializado. São guias de apoio com revisão pendente: confira nos editais.
 - **Correção:** "central" sozinha não leva mais à Central de Flagrantes.
 
