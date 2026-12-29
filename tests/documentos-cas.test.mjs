@@ -56,3 +56,47 @@ test('PDF sai editável, com os campos preenchidos', async () => {
     assert.ok(form.getFields().every((f) => !f.isReadOnly()));
   }
 });
+
+await import('../console/unidades.js');
+await import('../console/emitidos.js');
+const UN = globalThis.PaulusUnidades, EM = globalThis.PaulusEmitidos, LP = globalThis.PaulusListaPresenca;
+
+test('unidade: comandos para escolher, sem sequestrar outros pedidos', () => {
+  assert.deepEqual(UN.comando('usar o CRAS Cristiana'), { acao: 'escolher', id: 'cras' });
+  assert.deepEqual(UN.comando('mudar para o CAS Vila Jardim'), { acao: 'escolher', id: 'cas' });
+  assert.deepEqual(UN.comando('unidade: cras'), { acao: 'escolher', id: 'cras' });
+  for (const t of ['abrir cras', 'cras', 'telefone do CRAS Cristiana', 'como usar o cras?', 'dados cas']) assert.equal(UN.comando(t), null, t);
+});
+
+test('ofício: destinatário, assunto e texto; pedido de redação vai para o chat', () => {
+  const p = DC.pedido('faça um ofício para o Conselho Tutelar, assunto: visita conjunta, texto: Solicitamos apoio.', null, hoje);
+  assert.deepEqual(p, { tipo: 'oficio', destino: 'Conselho Tutelar', assunto: 'visita conjunta', texto: 'Solicitamos apoio.', data: '28/12/2026' });
+  assert.equal(DC.pedido('faça um ofício para a escola pedindo uma vaga', null, hoje), null);
+  assert.equal(DC.pedido('faça um ofício sobre a reunião', null, hoje), null);
+});
+
+test('numeração: sequência por unidade, correção mantém e troca devolve o número', () => {
+  const novo = (u) => EM.registrar({ tipo: 'oficio', unidade: u, data: '28/12/2026' });
+  const a = novo('cras'), b = novo('cras'), c = novo('cas');
+  assert.deepEqual([a.numero, b.numero, c.numero], ['001/2026', '002/2026', '001/2026']);
+  b.assunto = 'corrigido';
+  assert.equal(EM.registrar(b).numero, '002/2026');
+  EM.liberar(b);
+  assert.equal(novo('cras').numero, '002/2026');
+  assert.match(EM.executar(EM.comando('próximo ofício: 47'), 'cras', hoje), /047\/2026/);
+  assert.equal(novo('cras').numero, '047/2026');
+  assert.match(EM.executar(EM.comando('próximo ofício: 3'), 'cras', hoje), /Não mudei/);
+  EM.executar(EM.comando('anular ofício 1'), 'cras', hoje);
+  assert.match(EM.executar(EM.comando('documentos emitidos'), 'cras', hoje), /001\/2026 · CRAS.*ANULADO/);
+  assert.match(EM.csv(), /Anulado/);
+});
+
+test('registro guarda iniciais, não o nome; declaração não é numerada', () => {
+  EM.registrar({ tipo: 'encaminhamento', unidade: 'cras', nome: 'Maria da Silva', data: '28/12/2026' });
+  assert.equal(EM.ler().itens.at(-1).iniciais, 'M. S.');
+  assert.equal(EM.registrar({ tipo: 'declaracao', unidade: 'cras' }).numero, undefined);
+});
+
+test('lista de presença aceita a unidade no pedido', () => {
+  assert.equal(LP.pedido('faça uma lista de presença do CRAS com 10 nomes', null, hoje).unidade, 'cras');
+});
