@@ -90,7 +90,10 @@ function memLimparRespostas(lista, max) {
       const o = memObj(f);
       return { documento: memTextoLimpo(o.documento, 160), norma: memTextoLimpo(o.norma, 240), ano: memNum(o.ano, 0, 3000, 0) || undefined, referencia: memTextoLimpo(o.referencia, 200), vigencia: /^\d{4}-\d{2}-\d{2}$/.test(String(o.vigencia || '')) ? String(o.vigencia) : undefined, vigenciaAte: /^\d{4}-\d{2}-\d{2}$/.test(String(o.vigenciaAte || '')) ? String(o.vigenciaAte) : undefined, vigenciaNota: memTextoLimpo(o.vigenciaNota, 160) || undefined };
     });
-    saida.push({ q: q, r: r, f: fontes, d: memLista(a.d).filter(function (d) { return MEM_RE_DOC.test(String(d)); }).slice(0, 6).map(String), app: MEM_RE_ID.test(String(a.app || '')) ? String(a.app) : '', ts: memNum(a.ts, 0, 4102444800000, 0) });
+    // h: versão de cada documento citado quando a resposta foi guardada.
+    const h = {};
+    Object.keys(memObj(a.h)).slice(0, 6).forEach(function (k) { if (MEM_RE_DOC.test(k) && /^[0-9a-z]{1,16}$/.test(String(a.h[k]))) h[k] = String(a.h[k]); });
+    saida.push({ h: h, q: q, r: r, f: fontes, d: memLista(a.d).filter(function (d) { return MEM_RE_DOC.test(String(d)); }).slice(0, 6).map(String), app: MEM_RE_ID.test(String(a.app || '')) ? String(a.app) : '', ts: memNum(a.ts, 0, 4102444800000, 0) });
   });
   return saida;
 }
@@ -199,6 +202,17 @@ export function criarMemoria(cfgMem) {
   const chaveAtiva = chave + ':ativa';
   let dados = null;
   let ativa = true;
+  const versaoDoc = typeof o.versaoDoc === 'function' ? o.versaoDoc : null;
+
+  function versoes(docs) {
+    const h = {};
+    if (versaoDoc) memLista(docs).slice(0, 6).forEach(function (d) { const v = versaoDoc(d); if (v) h[d] = v; });
+    return h;
+  }
+  // Só reusa se todos os documentos citados continuam iguais. Sem versão guardada, ou com a base ainda não lida, não dá para conferir: não reusa.
+  function fonteConfere(a) {
+    return !versaoDoc || memLista(a.d).every(function (d) { const v = a.h && a.h[d]; return !!v && v === versaoDoc(d); });
+  }
 
   function carregar() {
     if (dados) return dados;
@@ -307,7 +321,7 @@ export function criarMemoria(cfgMem) {
     const q = memTextoLimpo(x.pergunta, MEM_LIM.textoPergunta);
     const r = String(x.texto || '').slice(0, MEM_LIM.textoResposta);
     if (!q || !r || x.deMemoria || MEM_RE_SENSIVEL.test(normalizar(q))) return;
-    const limpa = memSanear({ v: MEM_VERSAO, aprovadas: [{ q: q, r: r, f: memLista(x.fontes), d: docs, app: app, ts: agoraMs }] }).aprovadas[0];
+    const limpa = memSanear({ v: MEM_VERSAO, aprovadas: [{ q: q, r: r, f: memLista(x.fontes), d: docs, h: versoes(docs), app: app, ts: agoraMs }] }).aprovadas[0];
     if (!limpa) return;
     m.aprovadas = m.aprovadas.filter(function (a) { return normalizar(a.q) !== normalizar(q) || a.app !== app; });
     m.aprovadas.push(limpa);
@@ -321,7 +335,7 @@ export function criarMemoria(cfgMem) {
       const q = memTextoLimpo(r.pergunta, MEM_LIM.textoPergunta);
       const texto = String(r.texto || '').slice(0, MEM_LIM.textoResposta);
       if (!q || !texto || MEM_RE_SENSIVEL.test(normalizar(q))) return;
-      const limpa = memLimparRespostas([{ q: q, r: texto, f: memLista(r.fontes), d: memLista(r.docs), app: app, ts: agoraMs }], 1)[0];
+      const limpa = memLimparRespostas([{ q: q, r: texto, f: memLista(r.fontes), d: memLista(r.docs), h: versoes(r.docs), app: app, ts: agoraMs }], 1)[0];
       if (!limpa) return;
       m.recentes = m.recentes.filter(function (a) { return normalizar(a.q) !== normalizar(q) || a.app !== app; });
       m.recentes.push(limpa);
@@ -405,7 +419,7 @@ export function criarMemoria(cfgMem) {
     const m = carregar();
     if (!ativa) return null;
     const t = agora();
-    const validas = m.aprovadas.filter(function (a) { return a.app === app && t - a.ts < MEM_VALIDADE_APROVADA; });
+    const validas = m.aprovadas.filter(function (a) { return a.app === app && t - a.ts < MEM_VALIDADE_APROVADA && fonteConfere(a); });
     return acharResposta(validas, pergunta);
   }
 
@@ -414,7 +428,7 @@ export function criarMemoria(cfgMem) {
     const m = carregar();
     if (!ativa) return null;
     const t = agora();
-    const validas = m.recentes.filter(function (a) { return a.app === app && t - a.ts < MEM_VALIDADE_RECENTE; });
+    const validas = m.recentes.filter(function (a) { return a.app === app && t - a.ts < MEM_VALIDADE_RECENTE && fonteConfere(a); });
     return acharResposta(validas, pergunta, 0.7);
   }
 
@@ -582,3 +596,24 @@ export function criarMemoria(cfgMem) {
 
 // Pergunta que nunca deve virar memória nem sugestão (a regra é a mesma usada ao gravar).
 export function memEhSensivel(texto) { return MEM_RE_SENSIVEL.test(normalizar(texto)); }
+
+// Instruções fixas ("como quero que você responda"): uma geral e uma por app, só no aparelho.
+const MEM_CHAVE_INSTRUCOES = 'paulus:instrucoes:v1';
+export function memInstrucoes(armazenamento) {
+  const dep = armazenamento || memArmazenamentoPadrao();
+  function todas() { try { return memObj(JSON.parse(dep.getItem(MEM_CHAVE_INSTRUCOES) || '{}')); } catch (e) { return {}; } }
+  return {
+    // Texto vazio apaga. Devolve false se houver dado pessoal ou se não der para gravar.
+    definir: function (onde, texto) {
+      const bruto = String(texto == null ? '' : texto).trim();
+      const limpo = memTextoLimpo(bruto, 600);
+      if (bruto && !limpo) return false;
+      const t = todas();
+      if (limpo) t[onde] = limpo; else delete t[onde];
+      try { dep.setItem(MEM_CHAVE_INSTRUCOES, JSON.stringify(t)); } catch (e) { return false; }
+      return true;
+    },
+    ler: function (onde) { return memTextoLimpo(todas()[onde], 600); },
+    paraEnvio: function (app) { const t = todas(); return memTextoLimpo([t.geral, t[app]].filter(Boolean).join(' '), 1200); }
+  };
+}

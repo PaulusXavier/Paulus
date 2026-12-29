@@ -108,7 +108,8 @@ import { respostaDoGuia } from '../shared/guia-app.mjs';
 import { respostaRelatorios } from '../shared/relatorios-guia.mjs';
 import { falaTexto, falaDividir, falaResumir, falaTrechos, falaAprender, falaDicionario } from '../shared/fala.mjs';
 import { SKINS } from './skins.mjs';
-import { criarMemoria, memEhSensivel } from './memoria.mjs';
+import { criarMemoria, memEhSensivel, memInstrucoes } from './memoria.mjs';
+import { cmdListar, cmdMontar } from './comandos.mjs';
 import { smCriar } from '../shared/sobre-mim.mjs';
 import { createRoutineManager, createLocalStorageAdapter } from '../shared/rotinas.mjs';
 
@@ -208,6 +209,26 @@ function carregarLexico() {
     .catch(function () { if (estado.lexico === p) estado.lexico = null; return null; });
   estado.lexico = p;
   return p;
+}
+
+// Impressão digital do texto de um documento na base carregada: muda quando qualquer trecho dele muda.
+const versoesPorBase = new WeakMap();
+function versaoDoDocumento(doc) {
+  const base = estado.base;
+  if (!Array.isArray(base)) return '';
+  let cache = versoesPorBase.get(base);
+  if (!cache) { cache = {}; versoesPorBase.set(base, cache); }
+  if (cache[doc] === undefined) {
+    let n = 0, h = 2166136261;
+    for (const t of base) {
+      if (!t || t.doc !== doc) continue;
+      n++;
+      const s = String(t.texto || '');
+      for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    }
+    cache[doc] = n ? (h >>> 0).toString(36) : '';
+  }
+  return cache[doc];
 }
 
 function definirBase(lista) {
@@ -319,7 +340,8 @@ function init(opcoes) {
   estado.historico = [];
   estado.envios = [];
   estado.lexico = null;
-  estado.mem = criarMemoria({ app: cfg.app, perfil: o.perfil, armazenamento: o.armazenamento, agora: o.agora, ativa: o.memoria !== false });
+  estado.mem = criarMemoria({ app: cfg.app, perfil: o.perfil, armazenamento: o.armazenamento, agora: o.agora, ativa: o.memoria !== false, versaoDoc: versaoDoDocumento });
+  estado.instrucoes = memInstrucoes(o.armazenamento);
   estado.sobreMim = smCriar({ armazenamento: o.armazenamento });
   if (Array.isArray(o.conhecimento)) {
     definirBase(o.conhecimento);
@@ -976,6 +998,8 @@ async function pedirIA(texto, opcoes) {
   // O que o Paulus aprendeu sobre o estilo da pessoa: só códigos de lista fechada e ids públicos de documentos (nunca texto livre).
   const prefs = memEhSensivel(texto) ? null : estado.mem.paraEnvio();
   if (prefs) corpo.preferencias = prefs;
+  const instr = estado.instrucoes ? estado.instrucoes.paraEnvio(cfg.app) : '';
+  if (instr) corpo.instrucoes = instr;
   // Visão geral do diretório (totais por grupo), montada pelo app. Só vai quando o app a manda.
   if (typeof opcoes.panorama === 'string' && opcoes.panorama.trim()) corpo.panorama = opcoes.panorama.trim().slice(0, 3000);
 
@@ -2570,7 +2594,17 @@ async function consultarMapa(pergunta, mapa, historico, sinal) {
   return j && j.mapa && Array.isArray(j.mapa.acoes) ? j.mapa : null;
 }
 
-const Paulus = { init, perguntar, vigenciaTexto,
+// instrucoes.definir('geral' ou o app, texto): como a pessoa quer as respostas.
+const instrucoes = {
+  definir: function (onde, texto) { return !!estado.instrucoes && estado.instrucoes.definir(onde, texto); },
+  ler: function (onde) { return estado.instrucoes ? estado.instrucoes.ler(onde) : ''; }
+};
+// Comandos "/" e botões rápidos do app atual (client/comandos.mjs).
+const comandos = {
+  listar: function (texto) { return cmdListar(cfg.app, texto); },
+  montar: function (o) { return cmdMontar(Object.assign({ app: cfg.app }, o)); }
+};
+const Paulus = { comandos: comandos, instrucoes: instrucoes, init, perguntar, vigenciaTexto,
   // Boa Vista no aparelho (v0.101.0): responder(texto, { extras }) -> { texto, fontes, avisos, tipoBoaVista } ou null; resumo() -> o que o Paulus sabe da cidade (contagens).
   boaVista: { responder: function (texto, opcoes) { const o = opcoes || {}; return respostaDeBoaVista(String(texto || ''), { base: estado.base, extras: o.extras || {} }); }, resumo: function (opcoes) { return bvResumoDoQueSei({ base: estado.base, extras: (opcoes || {}).extras || {} }); } },
   mapa: { consultar: consultarMapa },
