@@ -2,6 +2,12 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.145.0
+
+- **Leitor, traduzir PDF para português:** ao abrir um PDF em inglês, espanhol ou francês, o leitor oferece a tradução (botão **PT**; **Sempre** faz isso sozinho). A página vira texto ajustável já traduzido, a seguinte é preparada em segundo plano e o que foi traduzido fica guardado no aparelho. O mesmo botão volta ao original.
+- **Onde traduz:** no tradutor do próprio navegador, quando existe (nada sai do aparelho). Sem ele, na rota `/traduzir` do Worker (`@cf/meta/m2m100-1.2b`, gasta a cota da IA), depois de um aviso com confirmação.
+- **Limites:** figuras e tabelas não aparecem no texto traduzido; grifos e a marcação da busca valem no original; a cópia de segurança não leva as traduções. **Publicar o Worker** (`npx wrangler deploy`) para a rota existir.
+
 ## 0.144.0
 
 - **Verbus, usar o trecho selecionado:** resumir, corrigir ou formalizar só o texto marcado, por botão, com bloqueio quando houver nome ou documento (no app e no Worker, rota `/trecho`). As mudanças aparecem marcadas e são aplicadas palavra por palavra.
