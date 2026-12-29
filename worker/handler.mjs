@@ -549,7 +549,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       if (estourouLimite('traduzir:' + ipDoPedido)) return json({ erro: 'Muitas páginas seguidas. Aguarde um minuto.' }, 429);
       let dados;
       try { const lido = await lerTextoLimitado(request, 32000); if (lido.grande) return json({ erro: 'Pedido grande demais.' }, 413); dados = JSON.parse(lido.texto); } catch (e) { return json({ erro: 'JSON inválido.' }, 400); }
-      const de = dados && ['en', 'es', 'fr'].indexOf(dados.de) >= 0 ? dados.de : '';
+      const de = dados && ['en', 'es', 'fr', 'de', 'it'].indexOf(dados.de) >= 0 ? dados.de : '';
       const trechos = dados && Array.isArray(dados.trechos) ? dados.trechos : [];
       if (!de || !trechos.length || trechos.length > 20 || !trechos.every(function (t) { return typeof t === 'string' && t.trim() && t.length <= 600; })) return json({ erro: 'Informe o idioma e até 20 trechos curtos.' }, 400);
       // artigo tem nomes e e-mails de autores: barra só documento (CPF, NIS e afins)
