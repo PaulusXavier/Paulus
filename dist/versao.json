@@ -1,19 +1,19 @@
 {
- "versao": "0.140.0",
- "build": "5cd50736c43c",
+ "versao": "0.144.0",
+ "build": "439751069789",
  "commit": null,
  "arquivos": {
   "paulus.v1.js": {
-   "sha256": "e518719e137650b8",
-   "bytes": 4218459
+   "sha256": "e17893d6e1f3a9ec",
+   "bytes": 4226191
   },
   "conhecimento.json": {
-   "sha256": "2ad7587fce1cdf11",
-   "bytes": 13894380
+   "sha256": "7376e7ee91c591cb",
+   "bytes": 13943433
   },
   "conhecimento-geral.json": {
-   "sha256": "6fbe15acbe5393be",
-   "bytes": 5507846
+   "sha256": "b7af209ff39db436",
+   "bytes": 5556899
   },
   "conhecimento-psicologia.json": {
    "sha256": "7b8655b682e0cdb5",
@@ -60,12 +60,16 @@
    "bytes": 48572
   },
   "console.js": {
-   "sha256": "d5110df394c70d77",
-   "bytes": 316620
+   "sha256": "a29b69c88b44153c",
+   "bytes": 321989
   },
   "documentos-cas.js": {
-   "sha256": "a4d1317fcb7e7c55",
-   "bytes": 13581
+   "sha256": "f5bdc531d555078e",
+   "bytes": 15711
+  },
+  "modelos-verbus.js": {
+   "sha256": "1d46410b1ec41644",
+   "bytes": 4994
   },
   "advanced.js": {
    "sha256": "7c5c9b174b43dc9b",
@@ -88,8 +92,8 @@
    "bytes": 87831
   },
   "apartamento.js": {
-   "sha256": "a71b3ae61f91557f",
-   "bytes": 181411
+   "sha256": "db4ad19edb57df6c",
+   "bytes": 194910
   },
   "apartamento3d-mob.js": {
    "sha256": "e15091ef5248d42f",
@@ -100,8 +104,8 @@
    "bytes": 93974
   },
   "apartamento3d-gl.js": {
-   "sha256": "e1ef12969d01c50c",
-   "bytes": 41827
+   "sha256": "78b637ee8fc92115",
+   "bytes": 42021
   },
   "despesas.js": {
    "sha256": "30557d6b9d6ab775",
@@ -128,12 +132,16 @@
    "bytes": 10773
   },
   "estado.js": {
-   "sha256": "cc8264aefc951819",
-   "bytes": 24354
+   "sha256": "139e0804b43ae2c6",
+   "bytes": 24459
   },
   "saude.js": {
    "sha256": "678186331828eb4a",
    "bytes": 29785
+  },
+  "seguranca.js": {
+   "sha256": "c78b9070f0f657cf",
+   "bytes": 11511
   },
   "cofre.js": {
    "sha256": "bf717aacf50deaee",
@@ -148,8 +156,8 @@
    "bytes": 61902
   },
   "agenda.js": {
-   "sha256": "8d29b327cf03b71f",
-   "bytes": 239644
+   "sha256": "765aed1b59a81170",
+   "bytes": 240501
   },
   "lora-400-normal.woff2": {
    "sha256": "5aaa941328e6c9b4",
@@ -172,8 +180,8 @@
    "bytes": 8805
   },
   "agenda-datas.js": {
-   "sha256": "08dafb313e11b1f4",
-   "bytes": 2209
+   "sha256": "59ecb39a9d77ad8f",
+   "bytes": 3247
   },
   "agenda-busca.js": {
    "sha256": "d90b4520eaf51e84",
@@ -183,13 +191,21 @@
    "sha256": "9c2953c8c77728b5",
    "bytes": 41242
   },
+  "unidades.js": {
+   "sha256": "e47318f715dbc5c9",
+   "bytes": 23626
+  },
+  "emitidos.js": {
+   "sha256": "b70b07901432ff77",
+   "bytes": 7208
+  },
   "lista-presenca.js": {
-   "sha256": "e33407eac60a9c97",
-   "bytes": 34463
+   "sha256": "67b63176ccbeb6c3",
+   "bytes": 34887
   },
   "dias-uteis.js": {
-   "sha256": "e969c9d06d5ab54d",
-   "bytes": 15537
+   "sha256": "15776f77e8ea8c3d",
+   "bytes": 15591
   },
   "busca-global.js": {
    "sha256": "0cb4cf6d6459e067",
@@ -336,8 +352,8 @@
    "bytes": 425020
   },
   "index.html": {
-   "sha256": "9e1c773167f1d15a",
-   "bytes": 218707
+   "sha256": "e55e1a1026d3849c",
+   "bytes": 219073
   }
  }
 }

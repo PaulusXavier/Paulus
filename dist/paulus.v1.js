@@ -32500,7 +32500,7 @@ function respostaDeGeo(texto, opcoes) {
 // Usado por rota.mjs quando o app não passa o diretório (opcoes.pontos). Sem coordenada inventada.
 const DIRETORIO_BOA_VISTA = [{"nome":"Abrigo Feminino Pastor Josué da Rocha Araújo","endereco":"R. Rio Anauá, 78 - São Vicente, Boa Vista-RR, CEP 69.303-290","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
 {"nome":"Abrigo Institucional Masculino","endereco":"R. Jacamim, 22 - Mecejana, Boa Vista-RR, CEP 69.304-070","bairro":"Mecejana","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
-{"nome":"Casa de Passagem","endereco":"Av. Eldorado, 19 - Treze de Setembro, Boa Vista-RR (atrás da UBS do 13 de Setembro)","bairro":"Treze de Setembro","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
+{"nome":"Casa de Passagem","endereco":"Av. Nossa Senhora da Consolata, 2842 - São Vicente, Boa Vista-RR (endereço temporário)","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
 {"nome":"Casa Viva Criança","endereco":"R. Monte Roraima, 100 - São Vicente, Boa Vista-RR, CEP 69.303-370","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
 {"nome":"Abrigo Infantil Pedra Pintada","endereco":"R. Interna, 182 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Acolhimento Institucional","lat":2.796161,"lng":-60.703623},
 {"nome":"CIAPI","endereco":"Rua Cabo PM Laurence de Melo, 259 – Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"Atenção à Pessoa Idosa"},
@@ -34073,6 +34073,8 @@ function bvUnidadesDaPergunta(n, unidades, conhecidos) {
       if (!distintivas.length) continue;
       const casou = distintivas.filter((w) => q.has(w));
       if (!casou.length) continue;
+      // "central" sozinha não aponta unidade ("Central Tele Matrícula" não é a Central de Flagrantes)
+      if (casou.every((w) => w === 'central')) continue;
       const cobertura = todas.filter((w) => q.has(w)).length / todas.length;
       if (casou.every((w) => deBairro.has(w)) && cobertura < 0.99) continue;
       const distCob = casou.length / distintivas.length;
@@ -34106,6 +34108,8 @@ function bvLugaresDaPergunta(n, lugares) {
     if (!distintivas.length) continue;
     const casou = distintivas.filter((w) => q.has(w));
     if (casou.length !== distintivas.length) continue;
+      // "central" sozinha não aponta unidade ("Central Tele Matrícula" não é a Central de Flagrantes)
+      if (casou.every((w) => w === 'central')) continue;
     // uma palavra só ("equador", "mecejana") não basta sem a palavra do tipo (avenida, rio, praça...) na pergunta
     if (distintivas.length < 2 && !tipoNaPergunta) continue;
     const g = porNome.get(chave) || { n: l.n, itens: [], tam: distintivas.length };
@@ -46690,7 +46694,7 @@ const SKINS = {
   verbus: {
     app: 'verbus',
     mascote: 'Verbus',
-    saudacao: 'Oi! Eu sou o Paulus, aqui como Verbus. Posso explicar o editor, indicar a aba certa e ajudar com a estrutura de relatórios, ofícios e cartas. Não tenho acesso aos seus documentos.',
+    saudacao: 'Oi! Eu sou o Paulus, aqui como Verbus, seu copiloto. Abro guias e ferramentas, crio modelos e tiro dúvidas. Não leio o seu documento.',
     sugestoes: ['como fazer referências no padrão ABNT?', 'como funciona a mala direta?', 'como estruturar um ofício de encaminhamento?']
   }
 };
@@ -46788,7 +46792,10 @@ function memLimparRespostas(lista, max) {
       const o = memObj(f);
       return { documento: memTextoLimpo(o.documento, 160), norma: memTextoLimpo(o.norma, 240), ano: memNum(o.ano, 0, 3000, 0) || undefined, referencia: memTextoLimpo(o.referencia, 200), vigencia: /^\d{4}-\d{2}-\d{2}$/.test(String(o.vigencia || '')) ? String(o.vigencia) : undefined, vigenciaAte: /^\d{4}-\d{2}-\d{2}$/.test(String(o.vigenciaAte || '')) ? String(o.vigenciaAte) : undefined, vigenciaNota: memTextoLimpo(o.vigenciaNota, 160) || undefined };
     });
-    saida.push({ q: q, r: r, f: fontes, d: memLista(a.d).filter(function (d) { return MEM_RE_DOC.test(String(d)); }).slice(0, 6).map(String), app: MEM_RE_ID.test(String(a.app || '')) ? String(a.app) : '', ts: memNum(a.ts, 0, 4102444800000, 0) });
+    // h: versão de cada documento citado quando a resposta foi guardada.
+    const h = {};
+    Object.keys(memObj(a.h)).slice(0, 6).forEach(function (k) { if (MEM_RE_DOC.test(k) && /^[0-9a-z]{1,16}$/.test(String(a.h[k]))) h[k] = String(a.h[k]); });
+    saida.push({ h: h, q: q, r: r, f: fontes, d: memLista(a.d).filter(function (d) { return MEM_RE_DOC.test(String(d)); }).slice(0, 6).map(String), app: MEM_RE_ID.test(String(a.app || '')) ? String(a.app) : '', ts: memNum(a.ts, 0, 4102444800000, 0) });
   });
   return saida;
 }
@@ -46897,6 +46904,17 @@ function criarMemoria(cfgMem) {
   const chaveAtiva = chave + ':ativa';
   let dados = null;
   let ativa = true;
+  const versaoDoc = typeof o.versaoDoc === 'function' ? o.versaoDoc : null;
+
+  function versoes(docs) {
+    const h = {};
+    if (versaoDoc) memLista(docs).slice(0, 6).forEach(function (d) { const v = versaoDoc(d); if (v) h[d] = v; });
+    return h;
+  }
+  // Só reusa se todos os documentos citados continuam iguais. Sem versão guardada, ou com a base ainda não lida, não dá para conferir: não reusa.
+  function fonteConfere(a) {
+    return !versaoDoc || memLista(a.d).every(function (d) { const v = a.h && a.h[d]; return !!v && v === versaoDoc(d); });
+  }
 
   function carregar() {
     if (dados) return dados;
@@ -47005,7 +47023,7 @@ function criarMemoria(cfgMem) {
     const q = memTextoLimpo(x.pergunta, MEM_LIM.textoPergunta);
     const r = String(x.texto || '').slice(0, MEM_LIM.textoResposta);
     if (!q || !r || x.deMemoria || MEM_RE_SENSIVEL.test(normalizar(q))) return;
-    const limpa = memSanear({ v: MEM_VERSAO, aprovadas: [{ q: q, r: r, f: memLista(x.fontes), d: docs, app: app, ts: agoraMs }] }).aprovadas[0];
+    const limpa = memSanear({ v: MEM_VERSAO, aprovadas: [{ q: q, r: r, f: memLista(x.fontes), d: docs, h: versoes(docs), app: app, ts: agoraMs }] }).aprovadas[0];
     if (!limpa) return;
     m.aprovadas = m.aprovadas.filter(function (a) { return normalizar(a.q) !== normalizar(q) || a.app !== app; });
     m.aprovadas.push(limpa);
@@ -47019,7 +47037,7 @@ function criarMemoria(cfgMem) {
       const q = memTextoLimpo(r.pergunta, MEM_LIM.textoPergunta);
       const texto = String(r.texto || '').slice(0, MEM_LIM.textoResposta);
       if (!q || !texto || MEM_RE_SENSIVEL.test(normalizar(q))) return;
-      const limpa = memLimparRespostas([{ q: q, r: texto, f: memLista(r.fontes), d: memLista(r.docs), app: app, ts: agoraMs }], 1)[0];
+      const limpa = memLimparRespostas([{ q: q, r: texto, f: memLista(r.fontes), d: memLista(r.docs), h: versoes(r.docs), app: app, ts: agoraMs }], 1)[0];
       if (!limpa) return;
       m.recentes = m.recentes.filter(function (a) { return normalizar(a.q) !== normalizar(q) || a.app !== app; });
       m.recentes.push(limpa);
@@ -47103,7 +47121,7 @@ function criarMemoria(cfgMem) {
     const m = carregar();
     if (!ativa) return null;
     const t = agora();
-    const validas = m.aprovadas.filter(function (a) { return a.app === app && t - a.ts < MEM_VALIDADE_APROVADA; });
+    const validas = m.aprovadas.filter(function (a) { return a.app === app && t - a.ts < MEM_VALIDADE_APROVADA && fonteConfere(a); });
     return acharResposta(validas, pergunta);
   }
 
@@ -47112,7 +47130,7 @@ function criarMemoria(cfgMem) {
     const m = carregar();
     if (!ativa) return null;
     const t = agora();
-    const validas = m.recentes.filter(function (a) { return a.app === app && t - a.ts < MEM_VALIDADE_RECENTE; });
+    const validas = m.recentes.filter(function (a) { return a.app === app && t - a.ts < MEM_VALIDADE_RECENTE && fonteConfere(a); });
     return acharResposta(validas, pergunta, 0.7);
   }
 
@@ -47280,6 +47298,90 @@ function criarMemoria(cfgMem) {
 
 // Pergunta que nunca deve virar memória nem sugestão (a regra é a mesma usada ao gravar).
 function memEhSensivel(texto) { return MEM_RE_SENSIVEL.test(normalizar(texto)); }
+
+// Instruções fixas ("como quero que você responda"): uma geral e uma por app, só no aparelho.
+const MEM_CHAVE_INSTRUCOES = 'paulus:instrucoes:v1';
+function memInstrucoes(armazenamento) {
+  const dep = armazenamento || memArmazenamentoPadrao();
+  function todas() { try { return memObj(JSON.parse(dep.getItem(MEM_CHAVE_INSTRUCOES) || '{}')); } catch (e) { return {}; } }
+  return {
+    // Texto vazio apaga. Devolve false se houver dado pessoal ou se não der para gravar.
+    definir: function (onde, texto) {
+      const bruto = String(texto == null ? '' : texto).trim();
+      const limpo = memTextoLimpo(bruto, 600);
+      if (bruto && !limpo) return false;
+      const t = todas();
+      if (limpo) t[onde] = limpo; else delete t[onde];
+      try { dep.setItem(MEM_CHAVE_INSTRUCOES, JSON.stringify(t)); } catch (e) { return false; }
+      return true;
+    },
+    ler: function (onde) { return memTextoLimpo(todas()[onde], 600); },
+    paraEnvio: function (app) { const t = todas(); return memTextoLimpo([t.geral, t[app]].filter(Boolean).join(' '), 1200); }
+  };
+}
+
+// ---- client/comandos.mjs ----
+// Comandos "/" e botões rápidos de cada app. [comando, rótulo do botão, pedido].
+// Pedido terminado em ": " espera a pessoa completar; os outros já são enviados.
+// Concatenado por scripts/build.mjs: nomes com prefixo "cmd".
+const CMD_APPS = {
+  argo: [['unidade', 'Achar unidade', 'telefone e endereço de: '], ['encaminhar', 'Para onde encaminhar', 'para qual serviço encaminhar esta situação (sem nomes): '], ['cadunico', 'Gestão do CadÚnico', 'quem gere o Cadastro Único no município?']],
+  anona: [['vigencia', 'Prazo da vigência', 'qual o prazo da vigência atual do acompanhamento das condicionalidades?'], ['repercussao', 'Repercussão', 'o que é a repercussão?'], ['condicionalidades', 'Condicionalidades', 'como funciona o acompanhamento de condicionalidades?']],
+  toth: [['registro', 'Estrutura do registro', 'como estruturar o registro de um atendimento?'], ['sigilo', 'Sigilo no registro', 'o que o CFP orienta sobre sigilo no registro?']],
+  grafia: [['anotacao', 'Estrutura da anotação', 'como estruturar uma anotação profissional?'], ['revisar', 'Revisar texto', 'revise este texto (sem nomes): ']],
+  umbrella: [['paf', 'Revisar objetivo do PAF', 'revise este objetivo do PAF quanto a clareza, prazo e participação da família (sem nomes): '], ['acompanhamento', 'Atendimento × acompanhamento', 'qual a diferença entre atendimento e acompanhamento?']],
+  verbus: [['oficio', 'Novo ofício', 'abrir novo ofício'], ['memorando', 'Novo memorando', 'abrir novo memorando'], ['ortografia', 'Ortografia', 'abrir ortografia'], ['abnt', 'Referências ABNT', 'como fazer referências no padrão ABNT?'], ['revisar', 'Revisar texto', 'revise este texto (sem nomes): ']]
+};
+
+function cmdSemAcento(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+
+// Lista do app; com texto começado em "/", só os que combinam.
+function cmdListar(app, texto) {
+  const lista = (CMD_APPS[app] || []).map(function (c) { return { comando: '/' + c[0], rotulo: c[1], pedido: c[2], completar: /: $/.test(c[2]) }; });
+  if (texto === undefined) return lista;
+  const m = /^\/(\S*)$/.exec(String(texto));
+  if (!m) return [];
+  const busca = cmdSemAcento(m[1]);
+  return lista.filter(function (c) { return c.comando.slice(1).indexOf(busca) === 0; });
+}
+
+// Liga os botões (em o.botoes) e o menu "/" (em o.menu) à caixa de texto do app. Devolve a função que desliga.
+// o = { app, caixa, botoes, menu, enviar(texto) }. Só usa textContent; o visual é o CSS do app (.paulus-cmd).
+function cmdMontar(o) {
+  const doc = o.caixa.ownerDocument;
+  function usar(c) {
+    if (o.menu) o.menu.textContent = '';
+    if (c.completar) { o.caixa.value = c.pedido; o.caixa.focus(); }
+    else { o.caixa.value = ''; o.enviar(c.pedido); }
+  }
+  function botao(c, texto) {
+    const b = doc.createElement('button');
+    b.type = 'button'; b.className = 'paulus-cmd'; b.textContent = texto;
+    b.addEventListener('click', function () { usar(c); });
+    return b;
+  }
+  function digitou() {
+    if (!o.menu) return;
+    o.menu.textContent = '';
+    cmdListar(o.app, o.caixa.value).forEach(function (c) { o.menu.appendChild(botao(c, c.comando + ' · ' + c.rotulo)); });
+  }
+  function tecla(e) {
+    const achados = cmdListar(o.app, o.caixa.value);
+    if (e.key === 'Escape' && o.menu) o.menu.textContent = '';
+    if (e.key !== 'Enter' || e.shiftKey || !achados.length) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    usar(achados[0]);
+  }
+  if (o.botoes) { o.botoes.textContent = ''; cmdListar(o.app).forEach(function (c) { o.botoes.appendChild(botao(c, c.rotulo)); }); }
+  o.caixa.addEventListener('input', digitou);
+  o.caixa.addEventListener('keydown', tecla, true);
+  return function () {
+    o.caixa.removeEventListener('input', digitou);
+    o.caixa.removeEventListener('keydown', tecla, true);
+    if (o.botoes) o.botoes.textContent = '';
+    if (o.menu) o.menu.textContent = '';
+  };
+}
 
 // ---- shared/sobre-mim.mjs ----
 // "Sobre mim": o Paulus como a versão em IA do Paulo. Só o console usa; tudo aqui roda no aparelho.
@@ -47968,6 +48070,7 @@ function respostaDeMiniApp(texto) {
 
 
 
+
 const AVISO_PESSOAL = 'Para proteger as famílias, não consigo analisar mensagens com nome, documento, telefone ou endereço residencial. Reescreva a pergunta sem identificar ninguém.';
 
 // Igual ao limite do Worker (worker/prompt.mjs). Antes eram 5 aqui, e o Argo mandava até 10 (lista de bairros, "liste todos").
@@ -48064,6 +48167,26 @@ function carregarLexico() {
     .catch(function () { if (estado.lexico === p) estado.lexico = null; return null; });
   estado.lexico = p;
   return p;
+}
+
+// Impressão digital do texto de um documento na base carregada: muda quando qualquer trecho dele muda.
+const versoesPorBase = new WeakMap();
+function versaoDoDocumento(doc) {
+  const base = estado.base;
+  if (!Array.isArray(base)) return '';
+  let cache = versoesPorBase.get(base);
+  if (!cache) { cache = {}; versoesPorBase.set(base, cache); }
+  if (cache[doc] === undefined) {
+    let n = 0, h = 2166136261;
+    for (const t of base) {
+      if (!t || t.doc !== doc) continue;
+      n++;
+      const s = String(t.texto || '');
+      for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    }
+    cache[doc] = n ? (h >>> 0).toString(36) : '';
+  }
+  return cache[doc];
 }
 
 function definirBase(lista) {
@@ -48175,7 +48298,8 @@ function init(opcoes) {
   estado.historico = [];
   estado.envios = [];
   estado.lexico = null;
-  estado.mem = criarMemoria({ app: cfg.app, perfil: o.perfil, armazenamento: o.armazenamento, agora: o.agora, ativa: o.memoria !== false });
+  estado.mem = criarMemoria({ app: cfg.app, perfil: o.perfil, armazenamento: o.armazenamento, agora: o.agora, ativa: o.memoria !== false, versaoDoc: versaoDoDocumento });
+  estado.instrucoes = memInstrucoes(o.armazenamento);
   estado.sobreMim = smCriar({ armazenamento: o.armazenamento });
   if (Array.isArray(o.conhecimento)) {
     definirBase(o.conhecimento);
@@ -48832,6 +48956,8 @@ async function pedirIA(texto, opcoes) {
   // O que o Paulus aprendeu sobre o estilo da pessoa: só códigos de lista fechada e ids públicos de documentos (nunca texto livre).
   const prefs = memEhSensivel(texto) ? null : estado.mem.paraEnvio();
   if (prefs) corpo.preferencias = prefs;
+  const instr = estado.instrucoes ? estado.instrucoes.paraEnvio(cfg.app) : '';
+  if (instr) corpo.instrucoes = instr;
   // Visão geral do diretório (totais por grupo), montada pelo app. Só vai quando o app a manda.
   if (typeof opcoes.panorama === 'string' && opcoes.panorama.trim()) corpo.panorama = opcoes.panorama.trim().slice(0, 3000);
 
@@ -50426,7 +50552,17 @@ async function consultarMapa(pergunta, mapa, historico, sinal) {
   return j && j.mapa && Array.isArray(j.mapa.acoes) ? j.mapa : null;
 }
 
-const Paulus = { init, perguntar, vigenciaTexto,
+// instrucoes.definir('geral' ou o app, texto): como a pessoa quer as respostas.
+const instrucoes = {
+  definir: function (onde, texto) { return !!estado.instrucoes && estado.instrucoes.definir(onde, texto); },
+  ler: function (onde) { return estado.instrucoes ? estado.instrucoes.ler(onde) : ''; }
+};
+// Comandos "/" e botões rápidos do app atual (client/comandos.mjs).
+const comandos = {
+  listar: function (texto) { return cmdListar(cfg.app, texto); },
+  montar: function (o) { return cmdMontar(Object.assign({ app: cfg.app }, o)); }
+};
+const Paulus = { comandos: comandos, instrucoes: instrucoes, init, perguntar, vigenciaTexto,
   // Boa Vista no aparelho (v0.101.0): responder(texto, { extras }) -> { texto, fontes, avisos, tipoBoaVista } ou null; resumo() -> o que o Paulus sabe da cidade (contagens).
   boaVista: { responder: function (texto, opcoes) { const o = opcoes || {}; return respostaDeBoaVista(String(texto || ''), { base: estado.base, extras: o.extras || {} }); }, resumo: function (opcoes) { return bvResumoDoQueSei({ base: estado.base, extras: (opcoes || {}).extras || {} }); } },
   mapa: { consultar: consultarMapa },
@@ -50467,7 +50603,7 @@ const Paulus = { init, perguntar, vigenciaTexto,
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.140.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.144.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
