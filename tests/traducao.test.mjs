@@ -29,6 +29,15 @@ test('tradução: pedaços são curtos, não perdem texto e não cortam em "et a
   assert.ok(p[0].includes('et al. 1987'));
 });
 
+test('tradução: alemão e italiano, o que não se traduz, documento e chave de memória', () => {
+  assert.equal(N.idiomaDoTexto('Der Hund und die Katze sind in dem Haus mit einem Kind, das nicht schläft, und der Vater ist auf der Arbeit für die ganze Woche von morgens bis abends mit den Kollegen.'), 'de');
+  assert.equal(N.idiomaDoTexto('Il gatto e il cane sono nella casa della nonna, che non è lontana, con una bambina che gioca per tutto il giorno alla finestra della cucina dei vicini di casa.'), 'it');
+  assert.equal(N.ehTraduzivel('https://exemplo.org/a doi: 10.1000/xyz 2024'), false);
+  assert.equal(N.ehTraduzivel('Chapter 2'), true);
+  assert.equal(N.temDocumento('CPF 123.456.789-01'), true);
+  assert.notEqual(N.chaveTexto('en', 'a b'), N.chaveTexto('fr', 'a b'));
+});
+
 test('Worker /traduzir: uma chamada por trecho, na ordem', async () => {
   const chamadas = [];
   const r = await criarManipulador({ base: [], apps: APPS })(pedido({ de: 'en', trechos: ['One.', 'Two.'] }), ambiente(chamadas));
