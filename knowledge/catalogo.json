@@ -1364,6 +1364,16 @@
     "caracteres": 1539
   },
   {
+    "doc": "seed-roraima-2026",
+    "titulo": "SEED Roraima: matrículas, calendário 2027 e atendimento especializado na rede estadual (guia de apoio, não é norma)",
+    "norma": "Síntese própria, feita em 29/12/2026 a partir de páginas do Governo de Roraima (portal.rr.gov.br) e de matérias do No Ar Portal e do Roraima Job sobre o calendário 2027 (Portaria Normativa Seed nº 41/2026). Os editais e a portaria não foram lidos.",
+    "ano": 2026,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 5,
+    "caracteres": 1882
+  },
+  {
     "doc": "semads-boa-vista-2026",
     "titulo": "SEMADS Boa Vista: serviços e programas municipais de assistência social",
     "norma": "Diário Oficial e notícias da Prefeitura de Boa Vista e imprensa local (consulta em 28/12/2026)",
@@ -1394,6 +1404,16 @@
     "revisao": "pendente",
     "trechos": 14,
     "caracteres": 10053
+  },
+  {
+    "doc": "smec-boa-vista-2026",
+    "titulo": "SMEC Boa Vista: matrículas e ano letivo 2027 da rede municipal (guia de apoio, não é norma)",
+    "norma": "Síntese própria, feita em 29/12/2026 a partir de matérias da Folha BV, do Portal O Fato e do Diário RR sobre o Edital de Matrículas 2027 (DOM de 18/11/2026) e do diretório do Argo SUAS. O edital não foi lido.",
+    "ano": 2026,
+    "tipo": "apoio",
+    "revisao": "pendente",
+    "trechos": 5,
+    "caracteres": 2086
   },
   {
     "doc": "suas-planejamento-pacto-id-suas-nob-sintese",
