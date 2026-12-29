@@ -2,6 +2,16 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.143.0
+
+- **Unidade nos documentos:** CAS Vila Jardim ou CRAS Cristiana Vicente Nunes. Digite `usar o CRAS Cristiana`, `alternar unidade` ou toque no botão abaixo do documento. Vale para declaração, encaminhamento, ofício e lista de presença.
+- **Ofício em PDF editável:** `ofício para o Conselho Tutelar, assunto: …, texto: …`.
+- **Numeração automática** de ofícios e encaminhamentos (uma sequência por tipo, unidade e ano) e registro com `documentos emitidos`, `próximo ofício: 47` e `anular ofício 3`. O registro fica só no aparelho, com iniciais em vez de nomes.
+
+## 0.142.0
+
+- **Modelos prontos do Verbus no chat:** `modelos` lista os seis; `estudo de caso de Maria da Silva, cpf: …` abre o modelo no Verbus já identificado. O encaminhamento em PDF ganhou o botão **Modelo do CRAS no Verbus**. Pede o Verbus com `js/receber.js` publicado.
+
 ## 0.141.0
 
 - Apartamento: mapa das 96 unidades com os alfinetes da foto e torres C e D corrigidas no 3D.
