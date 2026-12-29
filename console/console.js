@@ -513,6 +513,7 @@
     { c: '/voz', d: 'Escolher a voz, a velocidade e o tom', f: function () { painelVoz(true); } },
     { c: '/som', d: 'Ligar ou desligar os sons da interface', f: function () { alternarSom(); } },
     { c: '/memoria', d: 'Ver o que o Paulus aprendeu', f: function () { memoria(); } },
+    { c: '/instrucoes', d: 'Dizer como quero que o Paulus responda', f: function () { instrucoes(); } },
     { c: '/eu', d: 'O que o Paulus sabe sobre você', f: function () { enviar('o que você sabe sobre mim?'); } },
     { c: '/entrevista', d: 'Ensinar o Paulus a ser você', f: function () { enviar('me entreviste'); } },
     { c: '/meutexto', d: 'Colar um texto seu para ele aprender seu jeito', t: 'meu texto: ' },
@@ -551,6 +552,13 @@
     var x = msgPaulus(); x.m.setAttribute('data-k', 'acao');
     pintar(x.corpo, '**Atalhos do teclado**\n\n- **Enter** envia · **Shift+Enter** quebra a linha\n- **↑ / ↓** com o campo vazio: percorre as perguntas anteriores\n- **/** abre os comandos (aceita busca: `/cop`, `/voz`)\n- **Esc** para a resposta em andamento\n- Escreva enquanto o Paulus responde: a pergunta entra na fila e vai sozinha\n- **Ctrl+K** vai para a caixa de pergunta · **Ctrl+Shift+N** nova conversa · **Ctrl+Shift+F** modo foco');
   }
+  function instrucoes() {
+    var atual = P.instrucoes.ler('geral');
+    var novo = window.prompt('Como quero que você responda? (deixe vazio para apagar; não escreva nomes nem documentos)', atual);
+    if (novo === null) return;
+    aviso(P.instrucoes.definir('geral', novo) ? (novo.trim() ? 'Instruções salvas.' : 'Instruções apagadas.') : 'Não salvei: tire nomes e documentos.');
+  }
+
   function memoria() {
     var r = ''; try { r = P.memoria.resumo(); } catch (e) { /* segue */ }
     var corpo = typeof r === 'string' ? r : (r && r.linhas && r.linhas.length ? r.linhas.map(function (l) { return '- ' + l; }).join('\n') : '');
