@@ -11,7 +11,7 @@ function el() {
 
 test('cada app tem os seus comandos e o "/" filtra', () => {
   assert.equal(cmdListar('anona', '/vig')[0].comando, '/vigencia');
-  assert.equal(cmdListar('verbus', '/ofí')[0].pedido, 'modelo de ofício');
+  assert.equal(cmdListar('verbus', '/ofí')[0].pedido, 'abrir novo ofício');
   assert.equal(cmdListar('anona', 'texto comum').length, 0);
   assert.equal(cmdListar('outro').length, 0);
 });
