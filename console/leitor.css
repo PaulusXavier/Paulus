@@ -200,6 +200,8 @@
 /* texto ajustável do PDF, tabelas inteiras na mesma coluna */
 #lv .lv-txt{font:700 14px system-ui,sans-serif}
 #lv .lv-txt[aria-pressed=true]{background:var(--vidro)}
+#lv .lv-oferta{flex-wrap:wrap}
+@media (max-width:420px){#lv .lv-topo .lv-txt:not([hidden])+.lv-txt{display:none}}   /* no celular o PT toma o lugar do Txt (que segue em Aa) */
 #lv .lv-texto table,#lv .lv-texto tr,#lv .lv-texto figure{break-inside:avoid}
 #lv .lv-semtexto{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;color:var(--fraco)}
 #lv .lv-semtexto p{text-align:center}
