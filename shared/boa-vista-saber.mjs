@@ -233,6 +233,8 @@ function bvUnidadesDaPergunta(n, unidades, conhecidos) {
       if (!distintivas.length) continue;
       const casou = distintivas.filter((w) => q.has(w));
       if (!casou.length) continue;
+      // "central" sozinha não aponta unidade ("Central Tele Matrícula" não é a Central de Flagrantes)
+      if (casou.every((w) => w === 'central')) continue;
       const cobertura = todas.filter((w) => q.has(w)).length / todas.length;
       if (casou.every((w) => deBairro.has(w)) && cobertura < 0.99) continue;
       const distCob = casou.length / distintivas.length;
@@ -266,6 +268,8 @@ function bvLugaresDaPergunta(n, lugares) {
     if (!distintivas.length) continue;
     const casou = distintivas.filter((w) => q.has(w));
     if (casou.length !== distintivas.length) continue;
+      // "central" sozinha não aponta unidade ("Central Tele Matrícula" não é a Central de Flagrantes)
+      if (casou.every((w) => w === 'central')) continue;
     // uma palavra só ("equador", "mecejana") não basta sem a palavra do tipo (avenida, rio, praça...) na pergunta
     if (distintivas.length < 2 && !tipoNaPergunta) continue;
     const g = porNome.get(chave) || { n: l.n, itens: [], tam: distintivas.length };
