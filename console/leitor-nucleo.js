@@ -253,7 +253,9 @@
     en: ' the of and to in is that for with are as this be by from which ',
     es: ' el los las del y en que por con una para se es como al ',
     fr: ' le les des et est dans que pour une sur au par avec qui ',
-    pt: ' o os da do das dos em um uma que não com para se é ao '
+    pt: ' o os da do das dos em um uma que não com para se é ao ',
+    de: ' der die das und ist in den von mit nicht ein eine auf für ',
+    it: ' il gli che di della nel per con una sono è dei alla '
   };
   // idioma provável do texto pelas palavras mais comuns; '' quando não dá para dizer
   function idiomaDoTexto(t) {
@@ -270,6 +272,15 @@
       if (/^downloaded from\s+https?:/i.test(p.t)) return false;
       return !(i === 0 && !p.titulo && ps.length > 1 && p.t.length < 70 && /^\d{1,4}\s+\D+$|^\D+\s\d{1,4}$/.test(p.t) && !/^\d+\.\d/.test(p.t));
     });
+  }
+  // número de documento nunca sai do aparelho (mesma regra do Worker)
+  function temDocumento(t) { return /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b(?:cpf|nis|rg|cns)\b[^\d\n]{0,15}\d[\d.\-\/\s]{4,}\d/i.test(String(t || '')); }
+  // só número, endereço, e-mail ou DOI não gasta tradução
+  function ehTraduzivel(t) { return /\p{L}{2}/u.test(String(t || '').replace(/https?:\/\/\S+|www\.\S+|\S+@\S+|\bdoi:\s*\S+|\b10\.\d{4,}\/\S+/gi, '')); }
+  function chaveTexto(de, t) {
+    var x = 2166136261;
+    for (var i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 16777619);
+    return de + (x >>> 0).toString(36) + '.' + t.length;
   }
   // parágrafo longo vira pedaços de frases inteiras (o modelo do servidor corta textos grandes)
   function pedacos(t, max) {
@@ -536,7 +547,7 @@
     return n < 104857 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',') + ' MB';
   }
 
-  var API = { idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
+  var API = { temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
   raiz.PaulusLeitorNucleo = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

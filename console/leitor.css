@@ -209,3 +209,7 @@
 #lv .textLayer mark.lv-grifo.sublinhado{background:transparent;text-decoration:none;border-bottom:2px solid #e0342b}
 @media(max-width:380px){#lv .lv-topo .lv-ib{width:38px}}
 #lv .t-auto{background:linear-gradient(135deg,#fff 50%,#000 50%);color:#8e8e93}
+
+/* tradução bilíngue: o original embaixo, discreto */
+#lv .lv-orig{display:block;font-size:.85em;opacity:.62;font-style:italic;margin:.2em 0 .35em;text-align:left}
+#lv .lv-orig::before{content:attr(data-t)}
