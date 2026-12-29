@@ -951,6 +951,7 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
         acoes: tema ? [] : corpo.acoes,
         // Em tema de suicídio a resposta segue o protocolo de cuidado, sem ajuste de estilo.
         preferencias: tema ? null : pref,
+        instrucoes: tema ? '' : corpo.instrucoes,
         achados: achados,
         pergunta: pergunta,
         modo: modo,
