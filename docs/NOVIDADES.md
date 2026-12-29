@@ -2,6 +2,11 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.144.0
+
+- **SMEC e SEED na base:** matrículas e ano letivo 2027 das redes municipal e estadual, prioridades para creche, documentos, calendário e centros de atendimento especializado. São guias de apoio com revisão pendente: confira nos editais.
+- **Correção:** "central" sozinha não leva mais à Central de Flagrantes.
+
 ## 0.143.0
 
 - **Unidade nos documentos:** CAS Vila Jardim ou CRAS Cristiana Vicente Nunes. Digite `usar o CRAS Cristiana`, `alternar unidade` ou toque no botão abaixo do documento. Vale para declaração, encaminhamento, ofício e lista de presença.
