@@ -1,4 +1,4 @@
-/* Paulus — declaração de comparecimento e encaminhamento do CAS Vila Jardim pelo chat: PDF A4 editável (com campos) gerado no aparelho, sem IA.
+/* Paulus — declaração de comparecimento, encaminhamento e ofício (CAS Vila Jardim ou CRAS Cristiana) pelo chat: PDF A4 editável (com campos) gerado no aparelho, sem IA.
    Cabeçalho, rodapé e carregamento do jsPDF vêm de lista-presenca.js. Nada é gravado em disco além do PDF baixado. */
 (function (root) {
   'use strict';
@@ -8,12 +8,13 @@
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function dataBR(d) { return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear(); }
 
-  var TIPOS = { declaracao: 'DECLARAÇÃO DE COMPARECIMENTO', encaminhamento: 'ENCAMINHAMENTO' };
+  var TIPOS = { declaracao: 'DECLARAÇÃO DE COMPARECIMENTO', encaminhamento: 'ENCAMINHAMENTO', oficio: 'OFÍCIO' };
+  var NOMES = { declaracao: 'Declaração de comparecimento', encaminhamento: 'Encaminhamento', oficio: 'Ofício' };
   var CAMPOS = { nome: 'nome', cpf: 'cpf', nis: 'nis', nascimento: 'nascimento', 'data de nascimento': 'nascimento', telefone: 'telefone', endereco: 'endereco',
     para: 'destino', destino: 'destino', motivo: 'motivo', observacao: 'obs', observacoes: 'obs', obs: 'obs', data: 'data', horario: 'horario', hora: 'horario',
-    finalidade: 'finalidade', responsavel: 'responsavel' };
+    finalidade: 'finalidade', responsavel: 'responsavel', assunto: 'assunto', texto: 'texto', unidade: 'unidade' };
   var RE_CAMPO = new RegExp('(^|[;\\n,.]\\s*|\\s)(' + Object.keys(CAMPOS).sort(function (a, b) { return b.length - a.length; }).join('|') + ')\\s*:\\s*', 'g');
-  var RE_PEDIDO = /^\s*(?:por favor,? )?(?:(faz|faca|fazer|cri[ae]r?|ger[ae]r?|mont[ae]r?|prepar[ae]r?|elabor\w+|emit\w+|imprim\w+|quero|preciso(?: de)?)(?: (?:para|pra) mim)?,? )?(?:(?:uma?|a|o) )?(?:nov[ao] )?(declaracao de comparecimento|(?:(?:ficha|guia|formulario) de )?encaminhamento)\b/;
+  var RE_PEDIDO = /^\s*(?:por favor,? )?(?:(faz|faca|fazer|cri[ae]r?|ger[ae]r?|mont[ae]r?|prepar[ae]r?|elabor\w+|emit\w+|imprim\w+|quero|preciso(?: de)?)(?: (?:para|pra) mim)?,? )?(?:(?:uma?|a|o) )?(?:nov[ao] )?(declaracao de comparecimento|(?:(?:ficha|guia|formulario) de )?encaminhamento|oficio)\b/;
   var ORGAO = '(?:creas|cras|cas|ubs|caps[ a-z]{0,4}|conselho tutelar|defensoria|inss|hospital|secretaria|escola|ministerio publico|cadunico|cad unico|centro pop|abrigo|delegacia|cartorio|policlinica|sine)\\b';
 
   function limpar(v) { return v.replace(/^[\s,;.:\-|]+|[\s,;.:\-|]+$/g, '').replace(/\s+/g, ' '); }
@@ -46,7 +47,10 @@
     RE_CAMPO.lastIndex = 0;
     while ((m = RE_CAMPO.exec(s))) achados.push({ i: m.index + m[1].length, f: m.index + m[0].length, c: CAMPOS[m[2]] });
     achados.forEach(function (a, k) {
-      var v = limpar(t.slice(a.f, k + 1 < achados.length ? achados[k + 1].i : t.length));
+      var bruto = t.slice(a.f, k + 1 < achados.length ? achados[k + 1].i : t.length);
+      // o corpo do ofício mantém os parágrafos e o ponto final
+      var v = a.c === 'texto' ? bruto.replace(/^[\s:;|\-]+|[\s;|\-]+$/g, '') : limpar(bruto);
+      if (a.c === 'unidade') v = root.PaulusUnidades ? root.PaulusUnidades.achar(v) : '';
       if (a.c === 'data') v = lerData(v, h) || v;
       if (a.c === 'horario') { var x = lerHorario(norm(v)); if (x) v = x.v; }
       if (v) r[a.c] = v;
@@ -73,20 +77,26 @@
     if (/^\s*(?:sobre|como|quando)\b/.test(resto)) return null;
 
     var lido = lerCampos(t.slice(m[0].length), h), frase = lido.antes, n = norm(frase);
-    p = { tipo: /declaracao/.test(m[2]) ? 'declaracao' : 'encaminhamento' };
+    p = { tipo: /declaracao/.test(m[2]) ? 'declaracao' : m[2] === 'oficio' ? 'oficio' : 'encaminhamento' };
     function cortar(mm) {
       var i = mm.index, len = mm[0].length, sep = new Array(len + 1).join('|');
       n = n.slice(0, i) + sep + n.slice(i + len); frase = frase.slice(0, i) + sep + frase.slice(i + len);
     }
     var x;
-    if ((x = lerHorario(n))) { p.horario = x.v; cortar(x.m); }
+    if (p.tipo !== 'oficio' && (x = lerHorario(n))) { p.horario = x.v; cortar(x.m); }
     var reData = new RegExp('(?:\\b(?:(?:no |para o )?dia|na data|data|em|para)\\b )?(?:\\b(?:hoje|amanha|ontem)\\b|\\b\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?|\\b\\d{1,2}o? de (?:' + MESES.map(norm).join('|') + ')(?: de \\d{4})?)');
     if ((x = reData.exec(n))) { var d = lerData(x[0], h); if (d) { p.data = d; cortar(x); } }
+    if (p.tipo === 'oficio') {
+      // só o destinatário na frase; "ofício pedindo…" é pedido de redação e segue para o chat normal
+      var ro = /^[\s|,;:.]*(?:(?:para|pra|ao|a) (?:(?:o|a) )?([^,;.|]+?))?[\s|,;:.]*$/.exec(n);
+      if (!ro || /\b(?:pedindo|solicitando|informando|sobre|comunicando|convidando|requerendo|respondendo|encaminhando|reiterando|agradecendo)\b/.test(n)) return null;
+      if (ro[1]) { var io = n.indexOf(ro[1]); p.destino = limpar(frase.slice(io, io + ro[1].length)); }
+    }
     if (p.tipo === 'encaminhamento') {
       var rd = new RegExp('\\b(?:para (?:o |a )?|pra (?:o |a )?|ao |a(?= ' + ORGAO + '))(?=' + ORGAO + ')([^,;.|]+?)(?= (?:de|do|da) [a-z]|[,;.|]|$)').exec(n);
       if (rd) { p.destino = limpar(frase.slice(rd.index + rd[0].length - rd[1].length, rd.index + rd[0].length)); cortar(rd); }
     }
-    var rn = /^[\s|,;:]*(?:(?:para|pra|de|da|do) )?(?:(?:o|a) )?(?:(?:usuari[oa]|senhora?|sr\.?|sra\.?) )?([a-z][a-z' ]+)/.exec(n);
+    var rn = p.tipo !== 'oficio' && /^[\s|,;:]*(?:(?:para|pra|de|da|do) )?(?:(?:o|a) )?(?:(?:usuari[oa]|senhora?|sr\.?|sra\.?) )?([a-z][a-z' ]+)/.exec(n);
     if (rn) {
       var ini = rn.index + rn[0].length - rn[1].length, nome = limpar(frase.slice(ini, ini + rn[1].length).replace(/\s+(?:com|no|na|para|pra|de|da|do|em)\s*$/i, ''));
       if (nome && !/^(?:mim|pdf|comparecimento|hoje|um|uma)$/i.test(nome)) p.nome = nome;
@@ -98,13 +108,17 @@
   }
 
   function titulo(p) { return TIPOS[p.tipo]; }
+  function unidade(p) { var U = root.PaulusUnidades; return U ? U.lista[p.unidade] || U.lista.cas : { nome: 'CAS Vila Jardim', frase: 'este Centro de Atendimento Social (CAS - Vila Jardim)', arquivo: 'cas-vila-jardim' }; }
   function resumo(p) {
     var falta = [];
     if (!p.nome) falta.push('nome');
     if (p.tipo === 'declaracao' && !p.horario) falta.push('horario');
     if (p.tipo === 'encaminhamento') { if (!p.destino) falta.push('para'); if (!p.motivo) falta.push('motivo'); }
-    var linhas = [(p.tipo === 'declaracao' ? 'Declaração de comparecimento' : 'Encaminhamento') + ' em PDF editável, feito neste aparelho.', 'Nome: ' + (p.nome || 'em branco')];
+    if (p.tipo === 'oficio') { falta = []; if (!p.destino) falta.push('para'); if (!p.assunto) falta.push('assunto'); if (!p.texto) falta.push('texto'); }
+    var linhas = [NOMES[p.tipo] + (p.numero ? ' nº ' + p.numero : '') + ' em PDF editável, feito neste aparelho.', 'Unidade: ' + unidade(p).nome];
+    if (p.tipo !== 'oficio') linhas.push('Nome: ' + (p.nome || 'em branco'));
     if (p.tipo === 'encaminhamento') linhas.push('Para: ' + (p.destino || 'em branco'), 'Motivo: ' + (p.motivo || 'em branco'));
+    else if (p.tipo === 'oficio') linhas.push('Para: ' + (p.destino || 'em branco'), 'Assunto: ' + (p.assunto || 'em branco'));
     else linhas.push('Horário: ' + (p.horario || 'em branco'));
     linhas.push('Data: ' + p.data);
     linhas.push(falta.length ? 'Para completar, digite por exemplo "' + falta[0] + ': …".' : 'Confira antes de assinar. Para mudar, digite "nome: …", "data: …" etc.');
@@ -114,9 +128,9 @@
   // Desenha a parte fixa (cabeçalho, rótulos, linhas) e anota em doc.campos onde entra cada campo preenchível (medidas em mm).
   function montar(JsPDF, p) {
     var doc = new JsPDF({ unit: 'mm', format: 'a4' }), E = 15, D = 195, LARG = D - E, y, campos = [];
-    root.PaulusListaPresenca.papel(doc);
+    root.PaulusListaPresenca.papel(doc, p.unidade);
     function fonte(tam, neg) { doc.setFont('helvetica', neg ? 'bold' : 'normal'); doc.setFontSize(tam); }
-    fonte(14, true); doc.text(TIPOS[p.tipo], 105, 45, { align: 'center' });
+    fonte(14, true); doc.text(TIPOS[p.tipo] + (p.numero ? ' Nº ' + p.numero : ''), 105, 45, { align: 'center' });
     function preencher(nome, valor, x, yy, w, alt, extra) {
       var c = { nome: nome, valor: valor ? String(valor) : '', x: x, y: yy, w: w, h: alt };
       for (var k in extra) c[k] = extra[k];
@@ -141,10 +155,16 @@
     if (p.tipo === 'declaracao') {
       // o texto inteiro é um campo só: dá para corrigir qualquer palavra no leitor de PDF
       var texto = 'Declaro, para os devidos fins, que ' + (p.nome || '________________________________________') + (p.cpf ? ', CPF nº ' + p.cpf : '') +
-        ', compareceu a este Centro de Atendimento Social (CAS - Vila Jardim) no dia ' + p.data + ', ' + (p.horario || 'das ____h____ às ____h____') +
+        ', compareceu a ' + unidade(p).frase + ' no dia ' + p.data + ', ' + (p.horario || 'das ____h____ às ____h____') +
         ', para ' + (p.finalidade || 'atendimento') + '.';
       preencher('texto', texto, E, 62, LARG, 55, { multi: true, tam: 12 });
       localData(140); assinatura(175);
+    } else if (p.tipo === 'oficio') {
+      y = 56; localData(y); y += 12;
+      campo('Ao(À)', 'para', p.destino, E, LARG); y += 10;
+      campo('Assunto', 'assunto', p.assunto, E, LARG); y += 10;
+      preencher('texto', p.texto, E, y, LARG, 235 - y, { multi: true, tam: 12 });
+      fonte(11, false); doc.text('Atenciosamente,', E, 241); assinatura(253);
     } else {
       y = 58; campo('Para', 'para', p.destino, E, LARG); y += 11;
       campo('Nome', 'nome', p.nome, E, LARG); y += 9;
@@ -200,7 +220,8 @@
       return editavel(l[1], montar(l[0], p));
     }).then(function (bytes) {
       var u = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), a = document.createElement('a');
-      a.href = u; a.download = (p.tipo === 'declaracao' ? 'declaracao-comparecimento' : 'encaminhamento') + '.pdf';
+      var base = p.tipo === 'declaracao' ? 'declaracao-comparecimento' : p.tipo === 'oficio' ? 'oficio' : 'encaminhamento';
+      a.href = u; a.download = base + (p.numero ? '-' + p.numero.replace('/', '-') : '') + '-' + unidade(p).arquivo + '.pdf';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(u); }, 30000);
     });
