@@ -7,7 +7,7 @@ const CMD_APPS = {
   toth: [['registro', 'Estrutura do registro', 'como estruturar o registro de um atendimento?'], ['sigilo', 'Sigilo no registro', 'o que o CFP orienta sobre sigilo no registro?']],
   grafia: [['anotacao', 'Estrutura da anotação', 'como estruturar uma anotação profissional?'], ['revisar', 'Revisar texto', 'revise este texto (sem nomes): ']],
   umbrella: [['paf', 'Revisar objetivo do PAF', 'revise este objetivo do PAF quanto a clareza, prazo e participação da família (sem nomes): '], ['acompanhamento', 'Atendimento × acompanhamento', 'qual a diferença entre atendimento e acompanhamento?']],
-  verbus: [['oficio', 'Modelo de ofício', 'modelo de ofício'], ['abnt', 'Referências ABNT', 'como fazer referências no padrão ABNT?'], ['revisar', 'Revisar texto', 'revise este texto (sem nomes): ']]
+  verbus: [['oficio', 'Novo ofício', 'abrir novo ofício'], ['memorando', 'Novo memorando', 'abrir novo memorando'], ['ortografia', 'Ortografia', 'abrir ortografia'], ['abnt', 'Referências ABNT', 'como fazer referências no padrão ABNT?'], ['revisar', 'Revisar texto', 'revise este texto (sem nomes): ']]
 };
 
 function cmdSemAcento(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }

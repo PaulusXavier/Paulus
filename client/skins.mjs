@@ -43,7 +43,7 @@ export const SKINS = {
   verbus: {
     app: 'verbus',
     mascote: 'Verbus',
-    saudacao: 'Oi! Eu sou o Paulus, aqui como Verbus. Posso explicar o editor, indicar a aba certa e ajudar com a estrutura de relatórios, ofícios e cartas. Não tenho acesso aos seus documentos.',
+    saudacao: 'Oi! Eu sou o Paulus, aqui como Verbus, seu copiloto. Abro guias e ferramentas, crio modelos e tiro dúvidas. Não leio o seu documento.',
     sugestoes: ['como fazer referências no padrão ABNT?', 'como funciona a mala direta?', 'como estruturar um ofício de encaminhamento?']
   }
 };
