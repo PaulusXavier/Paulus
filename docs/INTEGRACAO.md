@@ -192,6 +192,13 @@ Paulus.registrarAcao({ id: 'limpar', rotulos: ['apagar notas'], confirmar: true,
 Paulus.registrarBusca({ id: 'ferramentas', rotulos: ['ferramenta'], buscar: q => ferramentas.filter(f => f.nome.toLowerCase().includes(q)).map(f => ({ titulo: f.nome })) });
 ```
 
+### Comandos "/" e botões rápidos
+Depois do `Paulus.init`, ligue à caixa de texto do app (os dois `div` são seus, vazios):
+```js
+Paulus.comandos.montar({ caixa: campoDeTexto, botoes: divBotoes, menu: divMenu, enviar: enviar });
+```
+Os comandos de cada app ficam em `client/comandos.mjs`. O visual vem do seu CSS, na classe `.paulus-cmd`.
+
 ## 3. Mostrar o resultado (com segurança)
 ```js
 async function enviar(texto) {
