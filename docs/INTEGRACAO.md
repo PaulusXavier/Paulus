@@ -142,7 +142,7 @@ de conversa, e o `app.js` só tem dois ganchos (`paulusAbrir` no clique do masco
 
 ## 1f. Verbus (editor de texto)
 
-**Situação.** O Verbus (PWA de editor de texto no estilo dos processadores de escritório, com padrão ABNT, mala direta e exportação em .docx) já está no Worker como app `verbus` (`worker/apps.mjs`) e no mascote/escopo (`shared/escopo.mjs`). A ligação do painel no próprio app (`paulus-verbus.js`) segue o mesmo molde do Toth e da Grafia; confira no repositório do Verbus se o arquivo já foi copiado antes de contar com o painel.
+**Feito.** O Verbus carrega uma cópia local de `dist/paulus.v1.js` (como `js/paulus.v1.js`) e de `conhecimento.json` (pacote *geral*). O Paulus é o copiloto do editor, com mascote próprio (`js/paulus-mascote.js`, uma folha com rosto e caneta) e painel (`js/paulus-verbus.js`): conversa, botões rápidos, comandos `/` e ações no editor (guias, ferramentas, documentos novos e modelos). "Aplicar ABNT" pede confirmação. O núcleo só é carregado quando o painel é aberto. O mascote muda de aparência pelos estados `data-estado` e mostra dicas fixas, sem ler o documento.
 
 - **Usar o trecho selecionado.** Botão em Revisão > Paulus (`js/trecho.js` no Verbus): resume, corrige ou formaliza só o texto marcado. Três travas: só por botão, só o marcado (até 3000 caracteres) e bloqueio com nome ou número de documento. A janela marca o que muda e aplica só as palavras alteradas (preserva a formatação). Bairros de Boa Vista passam no filtro (os que são nome de gente, só depois de "bairro"). A regra fica em `shared/trecho.mjs`; `node scripts/gerar-trecho-verbus.mjs` gera `dist/trecho-regras.js` (copiar para `js/` do Verbus) e a rota `/trecho` confere de novo, sem histórico e sem serviço externo de reserva. Usa a sessão do console salva no mesmo navegador ("Manter conectado neste aparelho"). **Publique o Worker** (`npm run deploy:worker`). O filtro é por padrões: confira o texto antes de enviar.
 - **Sem dados de documento.** O chat do Paulus **não lê** o texto, as tabelas nem os arquivos abertos no Verbus, não passa `fichas` e **não registra buscas**. Pergunta com nome, documento, telefone ou endereço é bloqueada antes de qualquer rede.
@@ -168,9 +168,9 @@ O que o Paulus diz de cada app vem só de `worker/apps.mjs` (um bloco por app, m
 | Anona | paulusxavier.github.io/Anona | `habilidades/anona-*` (32 roteiros) e `anona-guia-apoio` |
 | Toth | paulusxavier.github.io/Toth | tela chama-se "Caderno de Campo" |
 | Grafia | paulusxavier.github.io/Grafia | |
-| Verbus | paulusxavier.github.io/Verbus | `paulus-verbus.js` no repositório do app (confirme se já foi copiado) |
+| Verbus | paulusxavier.github.io/Verbus | ações e modelos em `js/paulus-verbus.js` |
 
-**Estado da última revisão (20/12/2026):** os textos de Argo, Umbrella, Grafia e Verbus foram comparados com os zips enviados nesta data e atualizados em `worker/apps.mjs` (Argo: prazos e alertas, ferramentas, corretor e tarefas com o Paulus; Umbrella: histórico de evolução, anotações, atalhos, armazenamento e a diferença entre desistência e exclusão; Grafia: filtros, modelos, foto, corretor e compartilhar; Verbus: salvar no mesmo arquivo, modelos prontos, ofício e memorando, referências e modos de exibição). Anona e Toth não mudaram de forma que exigisse ajuste. **Falta publicar o Worker** (`npm run deploy:worker`). O Verbus ainda não tem `paulus-verbus.js` no zip enviado.
+**Estado da última revisão (20/12/2026):** os textos de Argo, Umbrella, Grafia e Verbus foram comparados com os zips enviados nesta data e atualizados em `worker/apps.mjs` (Argo: prazos e alertas, ferramentas, corretor e tarefas com o Paulus; Umbrella: histórico de evolução, anotações, atalhos, armazenamento e a diferença entre desistência e exclusão; Grafia: filtros, modelos, foto, corretor e compartilhar; Verbus: salvar no mesmo arquivo, modelos prontos, ofício e memorando, referências e modos de exibição). Anona e Toth não mudaram de forma que exigisse ajuste. **Falta publicar o Worker** (`npm run deploy:worker`). O `paulus-verbus.js` e o mascote do Verbus foram criados em 29/12/2026.
 
 ## 2. Outros apps
 
