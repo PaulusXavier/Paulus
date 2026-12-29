@@ -2,6 +2,13 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.146.0
+
+- **Leitor, tradução ampliada:** agora também em EPUB e TXT, além de PDF, a partir de inglês, espanhol, francês, alemão e italiano. O original aparece na hora e é trocado pela tradução quando ela fica pronta, com o andamento em %.
+- **Com o original:** modo bilíngue em Aa. **Trecho:** selecione um texto e toque em **Traduzir**. O idioma do livro pode ser corrigido em Aa, onde também se refaz a tradução.
+- **Menos repetição e menos falhas:** cada parágrafo traduzido fica guardado; endereços e números soltos não são enviados; o envio ao Worker tenta de novo quando há limite ou queda; parágrafo com número de documento fica no original.
+- **Limites:** negrito, itálico e links no meio da frase viram texto simples na tradução; grifos valem no original. **Publicar o Worker** para alemão e italiano.
+
 ## 0.145.0
 
 - **Leitor, traduzir PDF para português:** ao abrir um PDF em inglês, espanhol ou francês, o leitor oferece a tradução (botão **PT**; **Sempre** faz isso sozinho). A página vira texto ajustável já traduzido, a seguinte é preparada em segundo plano e o que foi traduzido fica guardado no aparelho. O mesmo botão volta ao original.
