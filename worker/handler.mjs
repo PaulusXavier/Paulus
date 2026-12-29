@@ -98,6 +98,7 @@ function ajusteDePensar(env, ajuste) {
 const MAX_PERGUNTA = 4000;   // um caso bem contado cabe inteiro (antes, 1200 cortava o fim, onde costuma estar a pergunta)
 const MAX_CORPO = 64000;
 // Cada pergunta usa até 2 chamadas (interpretar + responder), por isso o limite é o dobro do antigo.
+const MODELO_TRADUCAO = '@cf/meta/m2m100-1.2b';
 const LIMITE_POR_MINUTO = 16;
 const LIMITE_LOGIN_POR_MINUTO = 20;   // tentativas de /login por IP (qualquer usuário)
 const AVISO_PESSOAL = 'Para proteger as famílias, não consigo analisar mensagens com nome, documento, telefone ou endereço residencial. Reescreva a pergunta sem identificar ninguém.';
@@ -541,6 +542,32 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       }
       if (!saida) return json({ erro: 'A IA devolveu uma resposta vazia. O documento não foi alterado.' }, 502);
       return json({ sugestao: saida, avisos: avisosDaSugestao(conferido.trecho, saida) });
+    }
+    // Tradução do leitor de PDF (console/leitor.js), para navegador sem tradutor próprio. Não usa histórico, fichas nem serviço externo.
+    if (rota === '/traduzir') {
+      // conta à parte: ler um artigo não gasta o limite de perguntas
+      if (estourouLimite('traduzir:' + ipDoPedido)) return json({ erro: 'Muitas páginas seguidas. Aguarde um minuto.' }, 429);
+      let dados;
+      try { const lido = await lerTextoLimitado(request, 32000); if (lido.grande) return json({ erro: 'Pedido grande demais.' }, 413); dados = JSON.parse(lido.texto); } catch (e) { return json({ erro: 'JSON inválido.' }, 400); }
+      const de = dados && ['en', 'es', 'fr'].indexOf(dados.de) >= 0 ? dados.de : '';
+      const trechos = dados && Array.isArray(dados.trechos) ? dados.trechos : [];
+      if (!de || !trechos.length || trechos.length > 20 || !trechos.every(function (t) { return typeof t === 'string' && t.trim() && t.length <= 600; })) return json({ erro: 'Informe o idioma e até 20 trechos curtos.' }, 400);
+      // artigo tem nomes e e-mails de autores: barra só documento (CPF, NIS e afins)
+      if (trechos.some(function (t) { return /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b(?:cpf|nis|rg|cns)\b[^\d\n]{0,15}\d[\d.\-\/\s]{4,}\d/i.test(t); })) return json({ erro: 'Há número de documento neste trecho. Ele não foi enviado à IA.' }, 422);
+      if (!env.AI || typeof env.AI.run !== 'function') return json({ erro: 'Workers AI não está ligado a este Worker.' }, 500);
+      if (cotaMarcadaEsgotada()) return json(corpoCotaEsgotada(), 503);
+      try {
+        const traducoes = await Promise.all(trechos.map(async function (t) {
+          const r = await env.AI.run(MODELO_TRADUCAO, { text: t, source_lang: de, target_lang: 'pt' });
+          const saida = r && typeof r.translated_text === 'string' ? r.translated_text.trim() : '';
+          if (!saida) throw new Error('vazio');
+          return saida;
+        }));
+        return json({ traducoes: traducoes });
+      } catch (e) {
+        if (ehErroDeCota(e)) marcarCotaEsgotada();
+        return falhaDaIA(e, 'A tradução falhou agora. Tente de novo.');
+      }
     }
     if (rota === '/pesquisa/pdf') {
       if (Number(request.headers.get('Content-Length')) > 2048) return json({ erro: 'Pedido grande demais.' }, 413);
