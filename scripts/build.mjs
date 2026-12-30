@@ -97,6 +97,10 @@ export function construir() {
   copyFileSync(join(RAIZ, 'vendor', 'leaflet.js'), join(saida, 'leaflet.js'));
   // leitor de PDF (pdf.js, Apache-2.0), opcional: extrai texto local e renderiza páginas escaneadas (docs/DOCUMENTOS.md)
   for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) { const o = join(RAIZ, 'vendor', f); if (existsSync(o)) copyFileSync(o, join(saida, f)); else console.warn('AVISO: falta vendor/' + f + ': o console não vai ler PDF anexado (veja docs/DOCUMENTOS.md).'); }
+  // decodificadores do pdf.js (JBIG2/CCITT, JPEG 2000 e perfis de cor): sem eles, folha digitalizada aparece em branco
+  const wasm = join(RAIZ, 'vendor', 'pdfjs-wasm');
+  if (existsSync(wasm)) cpSync(wasm, join(saida, 'pdfjs-wasm'), { recursive: true });
+  else console.warn('AVISO: falta vendor/pdfjs-wasm: PDF digitalizado pode aparecer em branco.');
   // modelos 3D didáticos (modelos/*.html): ficam em dist/modelos/ e o navegador só os baixa quando a pessoa pede
   const pastaModelos = join(RAIZ, 'modelos');
   if (existsSync(pastaModelos)) {
