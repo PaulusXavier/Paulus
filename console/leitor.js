@@ -151,6 +151,8 @@
       detalhes: function (b) { if (L) fecharLivro(); painelLivro(b); }, // fecha antes: senão o livro aberto seria regravado depois de apagado
       baixar: function (b) { ler('arquivos', b.id).then(function (a) { if (a) baixar(a.blob, b.arquivo); else aviso('O arquivo não está mais no aparelho.'); }); },
       resumir: function () { painelEstudo('resumo'); }, ouvir: iniciarVoz, parar: pararVoz, marcar: alternarMarca, sumario: function () { painelIndice(); },
+      buscar: painelBusca, traduzir: alternarTraducao, grifos: function () { painelIndice('grifos'); }, falta: tempoQueFalta,
+      tema: function (t) { pref.tema = t; guardarPref(); aplicarTema(); },
       proxima: function () { virar(1); }, anterior: function () { virar(-1); },
       pagina: function (n) { if (!ehPdf() || !L.doc) return false; guardarSalto(); irPdf(Math.min(L.doc.numPages, Math.max(1, n))); return true; }
     });

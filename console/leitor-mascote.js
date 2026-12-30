@@ -43,15 +43,25 @@
       dizer(USOS[acao] + ' qual?' + (achados.length > 6 ? ' Escreva parte do título para achar os outros.' : ''),
         achados.slice(0, 6).map(function (b) { return [b.titulo, function () { usar(acao, b); }]; }));
     }
+    function ultimo() { return p.livros().filter(function (b) { return b.aberto; }).sort(function (a, b) { return b.aberto - a.aberto; })[0]; }
+    function continuar() { var b = ultimo(); if (!b) return dizer('Você ainda não abriu nenhum arquivo.'); usar('abrir', b); }
     function inicio() {
       var b = p.atual(), ops = b
         ? [['Resumir', 'resumir'], ['Ouvir', 'ouvir'], ['Baixar', 'baixar'], ['Excluir', 'excluir']].map(function (o) { return [o[0], function () { usar(o[1], b); }]; })
+          .concat([['Procurar', function () { fazer(function () { p.buscar(''); }); }], ['Traduzir', function () { fazer(p.traduzir); }], ['Parar voz', function () { fazer(p.parar); }]])
           .concat([['Biblioteca', function () { fazer(p.biblioteca); }]])
         : [['Adicionar arquivo', function () { fazer(p.adicionar); }]].concat(['abrir', 'resumir', 'baixar', 'excluir'].map(function (a) { return [USOS[a], function () { escolher(a, ''); }]; }));
+      if (!b && ultimo()) ops.unshift(['Continuar lendo', continuar]);
       dizer(b ? 'O que faço com este arquivo?' : 'O que faço com os seus arquivos?', ops);
     }
     function pedido(texto) {
       var t = simples(texto).replace(/[.!?]+$/, ''), m;
+      if (/^(ajuda|comandos|o que voce faz)$/.test(t)) return dizer('Na estante: “continuar”, “abrir”, “resumir”, “ouvir”, “baixar” ou “excluir” e o nome. Com o arquivo aberto: “buscar palavra”, “página 10”, “próxima”, “quanto falta”, “traduzir”, “grifos”, “marcar”, “noite” ou “claro”.');
+      if (/^continuar( (a )?(ler|leitura))?$/.test(t)) return continuar();
+      if ((m = /^(?:buscar|busque|procurar|procure)(?:\s+(.*))?$/i.exec(texto.trim()))) { if (!p.atual()) return dizer('Abra um arquivo para procurar dentro dele.'); return fazer(function () { p.buscar(m[1] || ''); }); }
+      if (/^(modo |tema )?(noite|noturno|escuro)$/.test(t)) return fazer(function () { p.tema('noite'); });
+      if (/^(modo |tema )?(claro|dia|original)$/.test(t)) return fazer(function () { p.tema('original'); });
+      if (p.atual() && /^quanto falta/.test(t)) return dizer(p.falta());
       if (/^(adicionar|importar)( (um )?(arquivo|pdf|livro))?$/.test(t)) return fazer(p.adicionar);
       if ((m = /^(abrir|abra|resumir|resuma|resumo|ouvir|ler|leia|baixar|baixe|excluir|apagar|apague|remover)( .*)?$/.exec(texto.trim().replace(/[.!?]+$/, '').toLowerCase()))) {
         var v = m[1], acao = /^abr/.test(v) ? 'abrir' : /^resu/.test(v) ? 'resumir' : /^(ouv|ler|leia)/.test(v) ? 'ouvir' : /^baix/.test(v) ? 'baixar' : 'excluir';
@@ -59,23 +69,30 @@
       }
       if (p.atual()) {
         if ((m = /^(?:ir para )?(?:a )?pagina (\d+)$/.exec(t))) { mostrar(false); if (!p.pagina(+m[1])) { mostrar(true); dizer('Ir para uma página só funciona em PDF.'); } return; }
-        var simplesAcoes = { 'proxima': p.proxima, 'proxima pagina': p.proxima, 'anterior': p.anterior, 'pagina anterior': p.anterior, 'parar': p.parar, 'marcar': p.marcar, 'sumario': p.sumario, 'biblioteca': p.biblioteca, 'voltar': p.biblioteca };
+        var simplesAcoes = { 'proxima': p.proxima, 'proxima pagina': p.proxima, 'anterior': p.anterior, 'pagina anterior': p.anterior, 'parar': p.parar, 'marcar': p.marcar, 'traduzir': p.traduzir, 'grifos': p.grifos, 'notas': p.grifos, 'sumario': p.sumario, 'biblioteca': p.biblioteca, 'voltar': p.biblioteca };
         if (simplesAcoes.hasOwnProperty(t)) return fazer(simplesAcoes[t]);
       }
       dizer('Não entendi. Tente “abrir” e o nome do arquivo, “resumir”, “ouvir”, “baixar”, “excluir” ou “página 10”.');
     }
 
     var toque = null, arrastou = false;
+    // lembra onde a pessoa deixou o ícone, sempre dentro da tela
+    function por(d, b) { tudo.style.right = Math.max(8, Math.min(innerWidth - 64, d)) + 'px'; tudo.style.bottom = Math.max(8, Math.min(innerHeight - 64, b)) + 'px'; }
+    function lugar() { try { var l = JSON.parse(localStorage.getItem('paulus-leitor-mascote')); if (l) por(l.d, l.b); } catch (e) { /* ok */ } }
+    lugar(); window.addEventListener('resize', lugar);
+    raiz.addEventListener('pointerdown', function (e) { if (!tudo.contains(e.target)) mostrar(false); }, true);
     botao.addEventListener('pointerdown', function (e) { var r = tudo.getBoundingClientRect(); toque = { x: e.clientX, y: e.clientY, d: innerWidth - r.right, b: innerHeight - r.bottom }; arrastou = false; try { botao.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } });
     botao.addEventListener('pointermove', function (e) {
       if (!toque) return;
       var dx = e.clientX - toque.x, dy = e.clientY - toque.y;
       if (!arrastou && Math.abs(dx) + Math.abs(dy) < 8) return;
       arrastou = true; mostrar(false);
-      tudo.style.right = Math.max(8, Math.min(innerWidth - 64, toque.d - dx)) + 'px';
-      tudo.style.bottom = Math.max(8, Math.min(innerHeight - 64, toque.b - dy)) + 'px';
+      por(toque.d - dx, toque.b - dy);
     });
-    ['pointerup', 'pointercancel'].forEach(function (n) { botao.addEventListener(n, function () { toque = null; }); });
+    ['pointerup', 'pointercancel'].forEach(function (n) { botao.addEventListener(n, function () {
+      if (toque && arrastou) try { localStorage.setItem('paulus-leitor-mascote', JSON.stringify({ d: parseFloat(tudo.style.right), b: parseFloat(tudo.style.bottom) })); } catch (e) { /* ok */ }
+      toque = null;
+    }); });
     botao.addEventListener('click', function () {
       if (arrastou) { arrastou = false; return; }
       if (!caixa.hidden) return mostrar(false);
