@@ -2,6 +2,20 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## Ainda sem número de versão
+
+**Leitor de PDF**
+
+- **Folha digitalizada não aparece mais em branco:** faltavam os decodificadores do pdf.js (JBIG2/CCITT e JPEG 2000), agora em `vendor/pdfjs-wasm/`. Vale também para a Central de PDF, o OCR e os anexos do console.
+- Ampliar (pinça, Ctrl + roda, dois toques, teclas) mantém o ponto que se estava olhando, e o trecho à vista é redesenhado em resolução cheia.
+- A virada de página não pisca; voltar uma página alta cai no fim dela; as setas rolam antes de virar.
+- No celular, deslizar o dedo volta a virar a página.
+- A busca passa por cada ocorrência, mesmo várias na mesma página, e destaca a atual.
+- O título mostra a parte do sumário em que se está; sumário e miniaturas abrem no lugar atual.
+- **Página impressa:** em artigo que começa na p. 121, o rodapé, **Citar**, Ir para, sumário, busca e notas usam o número da folha.
+- Grifo que atravessa duas páginas fica nas duas; arrastar até a margem não seleciona mais o resto da página; o grifo não escurece em dobro.
+- Senha pedida dentro do leitor, em campo oculto. Chegar ao fim na rolagem marca como concluído, e ampliar na rolagem não deixa a tela em branco.
+
 ## 0.150.0
 
 **Leitor, artigos em PDF lidos melhor**

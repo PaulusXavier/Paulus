@@ -81,7 +81,7 @@ O clipe também aceita **JPG/JPEG, PNG, WebP, GIF, BMP, AVIF e HEIC/HEIF** se o 
 **Publicar:** publique o Worker de novo (`npx wrangler deploy`) e faça o push do site. Na primeira leitura o Worker aceita sozinho a licença da Meta do modelo Llama 3.2 Vision (exigida uma vez por conta da Cloudflare).
 
 ## Leitor de PDF (já incluído)
-O PDF usa o leitor pdf.js (Mozilla, Apache-2.0, versão *legacy* 6.2.108, que roda melhor em celulares mais antigos). Os dois arquivos já estão em `vendor/` (`pdf.min.mjs` e `pdf.worker.min.mjs`) e o build os copia para o site. Para atualizar, troque-os pelos do pacote `pdfjs-dist` (pasta `legacy/build/`), mantendo estes nomes. Se algum faltar, o build avisa e o PDF mostra "Falta instalar o leitor de PDF"; DOCX, TXT, MD e CSV continuam funcionando.
+O PDF usa o leitor pdf.js (Mozilla, Apache-2.0, versão *legacy* 6.2.108, que roda melhor em celulares mais antigos). Os dois arquivos já estão em `vendor/` (`pdf.min.mjs` e `pdf.worker.min.mjs`) e o build os copia para o site. Para atualizar, troque-os pelos do pacote `pdfjs-dist` (pasta `legacy/build/`), mantendo estes nomes. Atualize junto `vendor/pdfjs-wasm/` (pasta `wasm/` do mesmo pacote e da mesma versão; o `quickjs` não é usado): sem ela, folha digitalizada aparece em branco. Um app que sirva o pdf.js por conta própria deve pôr a pasta `pdfjs-wasm/` ao lado do `pdf.worker.min.mjs`. Se algum faltar, o build avisa e o PDF mostra "Falta instalar o leitor de PDF"; DOCX, TXT, MD e CSV continuam funcionando.
 
 ## Publicar
 1. Publique o **Worker** de novo (`npx wrangler deploy`): ele passou a aceitar o campo `documento`.
