@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../console/leitor-estudo.js';
+import '../console/leitor-cerebro.js';
+
+const C = globalThis.PaulusLeitorCerebro, E = globalThis.PaulusLeitorEstudo;
+const i = (t, ctx) => C.interpretar(t, ctx);
+const aberto = { aberto: true };
+
+test('cérebro do mascote: cortesia, conjugação e erro de digitação', () => {
+  assert.deepEqual(i('Você pode abrir o Relatório Anual, por favor?'), { acao: 'abrir', nome: 'o Relatório Anual', tipo: 'livro' });
+  assert.equal(i('quero resumr capítulo dois', aberto).alvo.capitulo, '2');
+  assert.equal(i('me abre o relatorio').acao, 'abrir');
+  assert.equal(i('proxma', aberto).acao, 'proxima');
+  assert.equal(i('excluri relatório').tipo, 'nada', 'apagar nunca é adivinhado');
+});
+
+test('cérebro do mascote: os comandos de antes continuam valendo', () => {
+  assert.equal(i('continuar lendo').tipo, 'continuar');
+  assert.deepEqual(i('resumir páginas 3 a 8', aberto).alvo, { paginas: [3, 8] });
+  assert.equal(i('resumir e traduzir o artigo apego').portugues, true);
+  assert.deepEqual([i('perguntar sobre apego', aberto).tipo, i('perguntar sobre apego', aberto).q], ['consulta', 'apego']);
+  assert.equal(i('página 10', aberto).n, 10);
+  assert.equal(i('modo noite').t, 'noite');
+  assert.equal(i('quanto falta', aberto).tipo, 'falta');
+  assert.equal(i('buscar vínculo', aberto).q, 'vínculo');
+});
+
+test('cérebro do mascote: perguntas, continuação e opções', () => {
+  assert.deepEqual(i('O que é apego seguro?', aberto), { q: 'apego seguro', definir: true, tipo: 'consulta' });
+  assert.equal(i('e vínculo?', { aberto: true, ultima: 'consulta' }).q, 'vínculo');
+  assert.equal(i('mais', { aberto: true, ultima: 'consulta' }).tipo, 'mais');
+  assert.equal(i('o segundo', { opcoes: 3 }).i, 1);
+  assert.equal(i('o que devo ler agora?').tipo, 'recomendar');
+  assert.equal(i('em quantos dias termino lendo 20 minutos por dia', aberto).min, 20);
+  assert.equal(i('do que se trata?', aberto).tipo, 'assunto');
+  assert.equal(i('banana').tipo, 'nada');
+});
+
+test('cérebro do mascote: vários passos, sem partir o que é um pedido só', () => {
+  assert.deepEqual(C.passos('abrir relatório e depois resumir o capítulo 2'), ['abrir relatório', 'resumir o capítulo 2']);
+  assert.equal(C.passos('abrir Crime e Castigo').length, 1);
+  assert.equal(C.passos('resumir e traduzir o artigo').length, 1);
+  assert.equal(C.passos('o que é apego e depois marcar').length, 1);
+});
+
+const livros = [
+  { id: 'a', titulo: 'Teoria do Apego', autor: 'Bowlby', arquivo: 'apego.pdf', adicionado: 1, aberto: 100, prog: 0.85, estado: 'lendo' },
+  { id: 'b', titulo: 'Relatório Anual do CRAS', arquivo: 'rel.pdf', adicionado: 3 },
+  { id: 'c', titulo: 'Crime e Castigo', arquivo: 'cc.epub', adicionado: 2, estado: 'concluido', aberto: 50 }
+];
+
+test('cérebro do mascote: acha o arquivo por aproximação e por descrição', () => {
+  assert.equal(C.acharLivros(livros, 'bowlby').livros[0].id, 'a');
+  const t = C.acharLivros(livros, 'relatorio anaul');
+  assert.equal(t.livros[0].id, 'b');
+  assert.equal(t.certeza, false);
+  assert.equal(C.acharLivros(livros, 'o último que adicionei').livros[0].id, 'b');
+  assert.equal(C.acharLivros(livros, 'o que parei').livros[0].id, 'a');
+  assert.equal(C.acharLivros(livros, 'astronomia').livros.length, 0);
+});
+
+test('cérebro do mascote: recomenda com o motivo e não sugere o concluído', () => {
+  const r = C.recomendar(livros, 200);
+  assert.equal(r[0].b.id, 'a');
+  assert.match(r[0].porque, /85%/);
+  assert.ok(r.every((x) => x.b.id !== 'c'));
+});
+
+test('cérebro do mascote: responde com trecho, página e o que não achou', () => {
+  const u = [
+    { i: 0, blocos: [{ t: 'O apego seguro é um vínculo estável entre a criança e quem cuida dela desde cedo.' }] },
+    { i: 1, blocos: [{ t: 'A separação prolongada afeta o desenvolvimento. O vínculo pode ser reconstruído com cuidado constante.' }] }
+  ];
+  const r = C.consultar(E, u, 'vinculo na separação');
+  assert.equal(r.achados[0].u, 1);
+  const d = C.consultar(E, u, 'apego seguro');
+  assert.equal(d.definicao.u, 0);
+  const x = C.consultar(E, u, 'apgeo e astronomia');
+  assert.equal(x.corrigidos[0][0], 'apgeo');
+  assert.deepEqual(x.ausentes, ['astronomia']);
+  assert.match(C.explicar(x), /Não apareceu: astronomia/);
+});
+
+const texto = [
+  { i: 0, blocos: [{ t: 'O apego seguro é um vínculo estável entre a criança e quem cuida dela desde cedo na família.' }, { t: 'O cuidado constante da família sustenta o vínculo e protege o desenvolvimento ao longo da infância.' }] },
+  { i: 1, blocos: [{ t: 'A separação prolongada afeta o desenvolvimento da criança e enfraquece o vínculo com o cuidado recebido.' }, { t: 'As famílias relataram que a escuta da equipe melhorou a convivência durante o acompanhamento no território.' }] }
+];
+
+test('cérebro do mascote: entende comparar, contar, resumo rápido e revisão', () => {
+  assert.deepEqual(i('qual a diferença entre apego seguro e separação?', aberto), { a: 'apego seguro', b: 'separação', tipo: 'comparar' });
+  assert.deepEqual([i('quantas vezes aparece vínculo', aberto).tipo, i('quantas vezes aparece vínculo', aberto).q], ['contar', 'vínculo']);
+  assert.equal(i('quantas vezes a palavra cuidado aparece?', aberto).q, 'cuidado');
+  assert.equal(i('em que páginas fala de separação', aberto).q, 'separação');
+  assert.equal(i('resumo rápido', aberto).tipo, 'rapido');
+  assert.equal(i('me teste', aberto).tipo, 'revisar');
+});
+
+test('cérebro do mascote: conta, compara e usa palavra parecida avisando', () => {
+  const n = C.contar(E, texto, 'vínculo');
+  assert.equal(n.total, 3);
+  assert.deepEqual(n.onde.map((o) => o.u), [0, 1]);
+  assert.equal(C.contar(E, texto, 'astronomia').total, 0);
+  const j = C.comparar(E, texto, 'vínculo', 'cuidado');
+  assert.ok(j.trechos.length >= 2 && /juntos/.test(j.texto));
+  const s = C.comparar(E, texto, 'separação', 'escuta');
+  assert.match(s.texto, /Não há frase que junte/);
+  assert.equal(s.trechos.length, 2);
+  const p = C.consultar(E, texto, 'laço');
+  assert.deepEqual(p.trocados, [['laço', 'vínculo']]);
+  assert.match(C.explicar(p), /não aparece/);
+});
+
+test('cérebro do mascote: perguntas de revisão saem do texto e têm uma resposta certa', () => {
+  const r = C.revisao(E, texto, 3, () => 0.5);
+  assert.ok(r.length >= 1);
+  for (const q of r) {
+    assert.match(q.lacuna, /_____/);
+    assert.equal(q.opcoes.length, 3);
+    assert.equal(q.opcoes.filter((o) => o === q.certo).length, 1);
+  }
+  assert.equal(C.rapido(E, texto).length, 3);
+});
+
+test('cérebro do mascote: pergunta à estante inteira', () => {
+  for (const t of ['qual livro fala de apego seguro?', 'quais arquivos falam sobre apego seguro', 'procurar apego seguro na estante', 'buscar em todos os livros por apego seguro']) {
+    assert.deepEqual([i(t).tipo, i(t).q], ['estante', 'apego seguro'], t);
+  }
+  assert.equal(i('qual livro fala de apego', aberto).tipo, 'estante');
+  assert.equal(i('buscar vínculo', aberto).tipo, 'buscar');
+  const outro = [{ i: 0, blocos: [{ t: 'Este relatório reúne os atendimentos realizados pela unidade ao longo do ano anterior.' }] }];
+  const r = C.naEstante(E, [{ b: { titulo: 'Relatório' }, unidades: outro }, { b: { titulo: 'Apego' }, unidades: texto }], 'apego seguro');
+  assert.deepEqual(r.map((x) => x.b.titulo), ['Apego']);
+  assert.equal(r[0].melhor.u, 0);
+});
