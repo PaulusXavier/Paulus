@@ -1,5 +1,5 @@
 // Mascote do leitor: o ícone do Paulus flutua na estante e na leitura; por ele se mexe nos arquivos.
-// Botões e pedidos escritos, tudo no aparelho; o raciocínio está em leitor-cerebro.js. Sem rede e sem innerHTML. As ações vêm do leitor.js (ponte).
+// Botões e pedidos escritos, tudo no aparelho; o raciocínio está em leitor-cerebro.js. Sem innerHTML; a única saída para a rede é a pesquisa de um termo, quando a pessoa pede. As ações vêm do leitor.js (ponte).
 (function (g) {
   'use strict';
   var C = g.PaulusLeitorCerebro, simples = C.simples;
@@ -21,8 +21,17 @@
 
     // o que ficou da conversa: as opções na tela, o último pedido e os achados da última pergunta
     var mem = { opcoes: [], ultimoPedido: '', ultima: '', consulta: null, pos: 0 }, vez = 0;
-    function mostrar(v) { caixa.hidden = !v; botao.setAttribute('aria-expanded', String(v)); if (!v) vez++; }
+    // animações (leitor.css): flutua parado, anel enquanto lê e um gesto curto ('oi', 'feliz', 'ops') em resposta a quem usa
+    function pensar(v) { tudo.classList.toggle('pensando', v); }
+    function reagir(gesto) {
+      botao.classList.remove('oi', 'feliz', 'ops');
+      void botao.offsetWidth;   // reinicia a animação quando o mesmo gesto se repete
+      botao.classList.add(gesto);
+    }
+    botao.addEventListener('animationend', function () { botao.classList.remove('oi', 'feliz', 'ops'); });
+    function mostrar(v) { caixa.hidden = !v; botao.setAttribute('aria-expanded', String(v)); if (!v) { vez++; pensar(false); } }
     function dizer(texto, lista, trechos) {
+      pensar(false);
       fala.textContent = texto; opcoes.textContent = ''; achadosEl.textContent = '';
       mem.opcoes = lista || [];
       mem.opcoes.forEach(function (o) { var b = el('button', { type: 'button', class: 'lv-bt', text: o[0] }); b.addEventListener('click', o[1]); opcoes.appendChild(b); });
@@ -86,21 +95,69 @@
       var blocos = lista.map(trechoEl);
       if (r.definicao && !mem.pos) blocos = [trechoEl({ u: r.definicao.u, frase: r.definicao.frase, lugar: r.definicao.lugar })].concat(blocos.filter(function (b, k) { return r.definicao.frase !== lista[k].frase; }).slice(0, 1));
       dizer((mem.pos ? 'Mais trechos:' : (r.definicao ? 'O texto define assim. ' : '') + C.explicar(r)) + (r.aviso && !mem.pos ? ' ' + r.aviso : ''),
-        mais > 0 ? [['Mais ' + mais, function () { mem.pos += 2; mostrarAchados(); }]] : [], blocos);
+        (mais > 0 ? [['Mais ' + mais, function () { mem.pos += 2; mostrarAchados(); }]] : []).concat(opcaoIA(r.pergunta), opcaoWeb(r.pergunta)), blocos);
     }
     // lê o arquivo aberto e entrega ao raciocínio; um pedido mais novo ou a caixa fechada cancelam a resposta
     function ler(fn) {
       var minha = ++vez;
-      dizer('Lendo o texto…');
+      dizer('Lendo o texto…'); pensar(true);
       p.texto(function (i, total) { if (minha === vez) fala.textContent = 'Lendo o texto… ' + i + ' de ' + total; }).then(function (x) {
-        if (minha !== vez || !x) return;
+        if (minha !== vez) return;
+        if (!x) return pensar(false);
         if (!x.unidades.some(function (u) { return u.blocos.length; })) return dizer('Não há texto para ler neste arquivo.' + (x.aviso ? ' ' + x.aviso : ''));
         fn(x);
-      }).catch(function () { if (minha === vez) dizer('Não consegui ler o texto deste arquivo.'); });
+      }).catch(function () { if (minha === vez) { dizer('Não consegui ler o texto deste arquivo.'); reagir('ops'); } });
+    }
+    // pesquisa na internet: só o termo pedido sai do aparelho, nunca o texto do arquivo
+    function pedirTermo() { dizer('Escreva o termo depois de “pesquisar” e toque em Enter.'); campo.value = 'pesquisar '; campo.focus(); }
+    function opcaoWeb(q) { var alvo = C.termo(q); return alvo ? [['Pesquisar na internet', function () { web(alvo); }]] : []; }
+    function web(q) {
+      if (!q) return pedirTermo();
+      var minha = ++vez;
+      mem.ultima = 'web';
+      dizer('Pesquisando “' + q + '” na internet…'); pensar(true);
+      p.web(q).then(function (r) {
+        if (minha !== vez) return;
+        var lista = ((r && r.results) || []).filter(function (x) { return /^https?:\/\//i.test(x.url || ''); });
+        if (!lista.length) { dizer('Não achei resultados para “' + q + '”.'); return reagir('ops'); }
+        (function mostrarDe(k) {
+          dizer('Na internet, sobre “' + q + '” (confira a fonte):', k + 3 < lista.length ? [['Mais resultados', function () { mostrarDe(k + 3); }]] : [], lista.slice(k, k + 3).map(function (x) {
+            var link = el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', class: 'lvm-link', text: x.title || x.url });
+            return el('div', { class: 'lvm-achado' }, [link, el('p', { text: x.snippet || '' })]);
+          }));
+        })(0);
+      }).catch(function (e) {
+        if (minha !== vez) return;
+        dizer(e && e.status ? e.message : 'Não consegui pesquisar agora. Verifique a internet e tente de novo.'); reagir('ops');
+      });
     }
     function comLugar(x, t) { return { u: t.u, frase: t.frase, lugar: x.lugar(t.u) }; }
     // solta: frase sem cara de pergunta. Só responde se todas as palavras estiverem no texto; senão, pergunta o que fazer
-    function consulta(q, solta) {
+    // raciocínio com a IA: vão a pergunta e trechos do arquivo, só depois que a pessoa aceita
+    function opcaoIA(q) { return p.iaDisponivel() ? [['Explicar com a IA', function () { ia(q); }]] : []; }
+    function ia(q) {
+      if (!p.iaDisponivel()) return dizer('A IA não está disponível agora. Posso procurar no texto.', [['Procurar no texto', function () { consulta(q, false, true); }]]);
+      if (!p.aceitarIA()) return dizer('Certo, nada foi enviado.', [['Procurar no texto', function () { consulta(q, false, true); }]]);
+      var id = p.atual().id;
+      if (mem.livro !== id) { mem.livro = id; mem.conversa = []; }
+      ler(function (x) {
+        var minha = vez, atual = p.aqui(), soAqui = /\b(esta|essa|nesta|nessa) (pagina|parte)\b|\b(aqui|este trecho|esse trecho)\b/.test(simples(q));
+        var texto = x.unidades.filter(function (u, k) { return !soAqui || k === atual; }).map(function (u) {
+          return u.blocos.map(function (b) { return '(' + x.lugar(u.i) + ') ' + b.t; }).join('\n\n');
+        }).join('\n\n');
+        dizer('Pensando sobre o texto…'); pensar(true); mem.ultima = 'ia';
+        p.perguntarIA(q, texto, mem.conversa.slice(-6)).then(function (r) {
+          if (minha !== vez) return;
+          var resposta = String((r && r.texto) || '').replace(/\*\*|^#+ /gm, '');
+          if (!r || r.tipo !== 'ia') { dizer(resposta || 'A IA não respondeu.', [['Procurar no texto', function () { consulta(q, false, true); }]]); return reagir('ops'); }
+          mem.conversa.push({ papel: 'usuario', texto: q }, { papel: 'paulus', texto: resposta });
+          dizer(resposta + (r.avisos && r.avisos.length ? '\n\n' + r.avisos.join(' ') : ''), [['Procurar no texto', function () { consulta(q, false, true); }]]);
+        }).catch(function () { if (minha === vez) { dizer('A IA não respondeu agora. Tente de novo.'); reagir('ops'); } });
+      });
+    }
+    function consulta(q, solta, local) {
+      // depois do primeiro aceite, pergunta de motivo ou relação vai direto para a IA
+      if (!local && p.iaAceita() && p.iaDisponivel() && C.pedeRaciocinio(q)) return ia(q);
       // em texto de outra língua a pergunta precisa de tradução: quem cuida disso é o painel de estudo
       if (p.estrangeiro()) return solta ? duvida(q) : fazer(function () { p.perguntar(q); });
       ler(function (x) {
@@ -109,14 +166,14 @@
         if (solta && (!r.achados.length || r.ausentes.length)) return duvida(q);
         r.achados = r.achados.map(function (a) { return comLugar(x, a); });
         if (r.definicao) r.definicao = comLugar(x, r.definicao);
-        r.aviso = x.aviso;
+        r.aviso = x.aviso; r.pergunta = q;
         mem.consulta = r; mem.pos = 0; mem.ultima = 'consulta';
         mostrarAchados();
       });
     }
     function duvida(q) {
       var ops = [['Perguntar ao texto', function () { consulta(q); }], ['Procurar a palavra', function () { fazer(function () { p.buscar(q); }); }]];
-      dizer('Não tenho certeza do que fazer com “' + q + '”. Foi isto?', ops);
+      dizer('Não tenho certeza do que fazer com “' + q + '”. Foi isto?', ops.concat(opcaoIA(q), opcaoWeb(q)));
     }
     function assunto() {
       ler(function (x) {
@@ -160,7 +217,7 @@
       (function proximo(k) {
         if (minha !== vez) return;
         if (k >= lista.length) return responder();
-        dizer('Procurando na estante… ' + (k + 1) + ' de ' + lista.length);
+        dizer('Procurando na estante… ' + (k + 1) + ' de ' + lista.length); pensar(true);
         p.textoFechado(lista[k]).then(function (u) {
           if (u && u.some(function (x) { return x.blocos.length; })) fontes.push({ b: lista[k], unidades: u }); else fora.push(lista[k].titulo);
           setTimeout(function () { proximo(k + 1); }, 0);
@@ -178,9 +235,22 @@
         }));
       }
     }
-    function revisar() {
+    // só a página (ou parte) que está na tela
+    function daqui(x) { var u = x.unidades[p.aqui()]; return u && u.blocos.length ? [u] : []; }
+    function aqui() {
       ler(function (x) {
-        var lista = C.revisao(E(), x.unidades, 5), k = 0, certas = 0;
+        var nome = p.folha() ? 'página' : 'parte', u = daqui(x);
+        var saidas = [['Ouvir daqui', function () { fazer(p.ouvir); }]].concat(p.estrangeiro() ? [['Traduzir', function () { fazer(p.traduzir); }]] : []);
+        if (!u.length) return dizer('Não há texto para ler nesta ' + nome + '.' + (x.aviso ? ' ' + x.aviso : ''), saidas);
+        var e = E(), temas = C.temas(e, e.frasesDe(e.marcarPartes(u)), 4), frases = C.rapido(e, u);
+        dizer('Nesta ' + nome + (temas.length ? ', atenção a: ' + temas.join(', ') + '. Toque num termo para ver o que o texto diz' : '') + '.' + (frases.length ? ' Frases principais:' : ''),
+          temas.map(function (t) { return [t, function () { consulta(t); }]; }).concat([['Me teste nesta ' + nome, function () { revisar(true); }]], opcaoIA('Explique com palavras simples o que diz esta ' + nome), saidas),
+          frases.map(function (f) { return trechoEl(comLugar(x, f)); }));
+      });
+    }
+    function revisar(soAqui) {
+      ler(function (x) {
+        var lista = C.revisao(E(), soAqui === true ? daqui(x) : x.unidades, 5), k = 0, certas = 0;
         if (!lista.length) return dizer('O texto é curto demais para eu montar perguntas.');
         function pergunta() {
           var q = lista[k];
@@ -192,7 +262,8 @@
           k++;
           var fim = k >= lista.length;
           dizer((certo ? 'Isso mesmo. ' : 'No texto é “' + q.certo + '”. ') + (fim ? 'Você acertou ' + certas + ' de ' + lista.length + '.' : ''),
-            [fim ? ['De novo', revisar] : ['Próxima', pergunta]], [trechoEl(comLugar(x, q))]);
+            [fim ? ['De novo', function () { revisar(soAqui); }] : ['Próxima', pergunta]], [trechoEl(comLugar(x, q))]);
+          reagir(certo ? 'feliz' : 'ops');
         }
         pergunta();
       });
@@ -212,15 +283,17 @@
         ? [[fora ? 'Resumir em português' : 'Resumir', 'resumir'], ['Ouvir', 'ouvir'], ['Baixar', 'baixar'], ['Excluir', 'excluir']].map(function (o) { return [o[0], function () { usar(o[1], b, fora && o[1] === 'resumir'); }]; })
           .concat([['Resumir capítulo', function () { fazer(function () { p.resumir(fora, { capitulo: '' }); }); }]])
           .concat([['Do que se trata?', assunto], ['Resumo rápido', rapido], ['Me teste', revisar]])
+          .concat([['Pesquisar na internet', pedirTermo]])
           .concat([['Procurar', function () { fazer(function () { p.buscar(''); }); }], ['Traduzir', function () { fazer(p.traduzir); }], ['Parar voz', function () { fazer(p.parar); }]])
           .concat([['Biblioteca', function () { fazer(p.biblioteca); }]])
         : [['Adicionar arquivo', function () { fazer(p.adicionar); }]].concat(['abrir', 'resumir', 'baixar', 'excluir'].map(function (a) { return [USOS[a], function () { escolher(a, ''); }]; }));
+      if (b) ops.unshift(['Me ajude nesta ' + (p.folha() ? 'página' : 'parte'), aqui]);
       if (!b && p.livros().length) ops.unshift(['O que ler agora?', recomendar]);
       if (!b && ultimo()) ops.unshift(['Continuar lendo', function () { continuar(); }]);
       dizer(observacao(b), ops);
     }
 
-    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “resumo rápido”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
+    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: “me ajude nesta página”, “não entendi”, “pense: por que o autor diz isso?” (usa a IA), pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “pesquisar apego” (na internet), “resumo rápido”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
     function pedido(texto) {
       vez++;
       var passos = C.passos(texto);
@@ -239,6 +312,9 @@
         mem.pos += 2; return mostrarAchados();
       }
       if (i.tipo !== 'nada') { mem.ultimoPedido = texto; mem.ultima = i.tipo; }
+      if (i.tipo === 'web') return web(i.q);
+      if (i.tipo === 'ia') return ia(i.q);
+      if (i.tipo === 'aqui') return aqui();
       if (i.tipo === 'ajuda') return dizer(AJUDA);
       if (i.tipo === 'continuar') return continuar(depois);
       if (i.tipo === 'recomendar') return recomendar();
@@ -272,6 +348,11 @@
       dizer(ops.length ? 'Não tenho certeza do que fazer com “' + texto + '”. Foi isto?' : 'Não entendi. Escreva “ajuda” para ver exemplos.', ops);
     }
 
+    // a caixa abre para o lado que tem espaço
+    function posicionar() {
+      var r = botao.getBoundingClientRect();
+      tudo.classList.toggle('abaixo', r.top < innerHeight / 2); tudo.classList.toggle('direita', r.left < innerWidth / 2);
+    }
     var toque = null, arrastou = false;
     // lembra onde a pessoa deixou o ícone, sempre dentro da tela
     function por(d, b) { tudo.style.right = Math.max(8, Math.min(innerWidth - 64, d)) + 'px'; tudo.style.bottom = Math.max(8, Math.min(innerHeight - 64, b)) + 'px'; }
@@ -283,24 +364,26 @@
       if (!toque) return;
       var dx = e.clientX - toque.x, dy = e.clientY - toque.y;
       if (!arrastou && Math.abs(dx) + Math.abs(dy) < 8) return;
-      arrastou = true; mostrar(false);
+      arrastou = true; mostrar(false); tudo.classList.add('arrastando');
       por(toque.d - dx, toque.b - dy);
     });
     ['pointerup', 'pointercancel'].forEach(function (n) { botao.addEventListener(n, function () {
       if (toque && arrastou) try { localStorage.setItem('paulus-leitor-mascote', JSON.stringify({ d: parseFloat(tudo.style.right), b: parseFloat(tudo.style.bottom) })); } catch (e) { /* ok */ }
-      toque = null;
+      toque = null; tudo.classList.remove('arrastando');
     }); });
     botao.addEventListener('click', function () {
       if (arrastou) { arrastou = false; return; }
       if (!caixa.hidden) return mostrar(false);
-      // a caixa abre para o lado que tem espaço
-      var r = botao.getBoundingClientRect();
-      tudo.classList.toggle('abaixo', r.top < innerHeight / 2); tudo.classList.toggle('direita', r.left < innerWidth / 2);
-      vez++; inicio();
+      posicionar();
+      vez++; inicio(); reagir('oi');
     });
     campo.addEventListener('keydown', function (e) { if (e.key === 'Enter' && campo.value.trim()) { pedido(campo.value); campo.value = ''; } });
     tudo.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') { mostrar(false); botao.focus(); } });   // setas e atalhos do leitor não agem enquanto se escreve
-    return { fechar: function () { mostrar(false); } };
+    return {
+      fechar: function () { mostrar(false); },
+      pesquisar: function (q) { posicionar(); web(C.termo(q)); },   // termo selecionado no texto
+      falando: function (v) { tudo.classList.toggle('falando', v); }
+    };
   }
   g.PaulusLeitorMascote = { montar: montar };
 })(window);

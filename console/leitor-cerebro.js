@@ -48,7 +48,7 @@
   }
 
   // "abrir relatório e depois resumir o capítulo 2" -> dois passos. Só separa quando o que vem depois é mesmo um pedido.
-  var COMECA = /^(abr[ae]|abrir|resum\w*|ouvir|ouca|ler|leia|baix\w*|busc\w*|procur\w*|traduz\w*|marc\w*|ir para|va para|vai para|pagina \d|proxima|grifos|sumario|noite|modo)\b/;
+  var COMECA = /^(abr[ae]|abrir|resum\w*|ouvir|ouca|ler|leia|baix\w*|busc\w*|pesquis\w*|procur\w*|traduz\w*|marc\w*|ir para|va para|vai para|pagina \d|proxima|grifos|sumario|noite|modo)\b/;
   function passos(texto) {
     var c = limpar(texto);
     if (/^(perguntar|o que|quem|como|por que|porque|qual|quais|onde|quando)\b/.test(c.t)) return [c.orig];
@@ -133,6 +133,20 @@
     return 'Na estante: ' + pl(n.total, 'arquivo', 'arquivos') + ' (' + n.lendo + ' em leitura, ' + pl(n.concluidos, 'concluído', 'concluídos') + ', ' + n.novos + ' sem abrir).';
   }
 
+  // o termo dentro do pedido: "o significado de apego" ou "o que é apego?" -> "apego"
+  var MOLDURA = /^(?:(?:sobre|o que (?:e|sao|significa)|quem (?:e|foi|sao)|(?:o )?(?:significado|definicao|conceito) (?:de|do|da)|(?:o |a )?(?:termo|palavra|expressao))(?: |$)(?:(?:o|a|os|as|um|uma) )?)+/;
+  function termo(frase) {
+    var orig = String(frase || '').replace(/[.!?…"“”]+/g, ' ').split(/\s+/).filter(Boolean), t = orig.map(simples).join(' '), m = MOLDURA.exec(t);
+    if (m) orig.splice(0, m[0].trim().split(' ').length);
+    var q = orig.join(' ').slice(0, 200);
+    return /^(isso|isto|este termo|esse termo|essa palavra|esta palavra)?$/.test(simples(q)) ? '' : q;
+  }
+
+  // pergunta que pede raciocínio (motivo, relação, interpretação), e não só achar um trecho
+  function pedeRaciocinio(q) {
+    return /^(por ?que|como|expli|compare|de que (forma|modo|maneira)|qual (e )?a (relacao|diferenca|importancia|ideia|tese|conclusao)|o que (o autor|o texto|isso) quer|o que (significa|implica) (isso|dizer))\b/.test(simples(q));
+  }
+
   // ---------- entender o pedido ----------
   // ctx: { aberto: há arquivo aberto, opcoes: quantas opções numeradas estão na tela, ultima: última intenção }
   // Devolve { tipo, ... }. tipo 'nada' quando não entendeu.
@@ -142,6 +156,18 @@
     function r(tipo, o) { o = o || {}; o.tipo = tipo; return o; }
     function fim(n) { return c.orig.split(' ').slice(-n).join(' '); }
     if (!t) return r('nada');
+    // pesquisa na internet ("pesquisar apego"); "… no texto" e "… na estante" continuam procurando nos arquivos
+    if ((m = /^(?:(?:pesquisar|pesquise|googlar|googla)(?: (?:na|no) (?:internet|web|google))?|pesquisa (?:na|no) (?:internet|web|google)|pesquisa(?= (?:sobre|o termo|a palavra|o que|o significado) )|(?:buscar|busque|procurar|procure)(?=(?: .*)? (?:na|no) (?:internet|web|google)$)|(?:buscar|busque|procurar|procure) (?:na|no) (?:internet|web|google))(?: (.*))?$/.exec(t))) {
+      var resto = m[1] || '', alvo = resto ? fim(resto.split(' ').length) : '', corte;
+      if ((corte = /(?:^| )(?:no texto|no arquivo|no livro|no pdf|aqui)$/.exec(resto))) return r('buscar', { q: termo(alvo.split(' ').slice(0, -corte[0].trim().split(' ').length).join(' ')) });
+      if ((corte = /(?:^| )(?:na estante|em tudo)$/.exec(resto))) return r('estante', { q: termo(alvo.split(' ').slice(0, -corte[0].trim().split(' ').length).join(' ')) });
+      corte = /(?:^| )(?:na|no) (?:internet|web|google)$/.exec(resto);
+      if (corte) alvo = alvo.split(' ').slice(0, -corte[0].trim().split(' ').length).join(' ');
+      return r('web', { q: termo(alvo) });
+    }
+    // "pense: …" manda a pergunta para a IA; depois de uma resposta dela, "e …" continua o raciocínio
+    if (ctx.aberto && (m = /^(?:pense|raciocine|pergunte (?:a|pra|para a) ia|com a ia)[,:]? (?:sobre )?(.+)$/.exec(t))) return r('ia', { q: c.orig.split(' ').slice(-m[1].split(' ').length).join(' ') });
+    if (ctx.aberto && ctx.ultima === 'ia' && /^e /.test(t)) return r('ia', { q: c.orig });
     // continuação da conversa
     if (ctx.opcoes && (m = /^(?:o |a )?(?:numero )?(\d|um|uma|primeir[oa]|dois|duas|segund[oa]|tres|terceir[oa]|quatro|quart[oa]|cinco|quint[oa]|seis|sext[oa]|ultim[oa])$/.exec(t))) {
       var i = /^ultim/.test(m[1]) ? ctx.opcoes : /^\d$/.test(m[1]) ? +m[1] : NUMEROS[m[1]];
@@ -150,8 +176,12 @@
     if (ctx.ultima === 'consulta' && /^(mais|outros?( trechos?)?|tem mais|continue)$/.test(t)) return r('mais');
     if (/^(de novo|repete|repetir|outra vez)$/.test(t)) return r('repetir');
     if (ctx.aberto && (m = /^e (?:o |a )?(capitulo (?:\d+|[ivxl]+|[a-z]+)|paginas? \d+(?: (?:a|ate) \d+)?)$/.exec(t)) && parteDoPedido('resumir ' + m[1])) return r('resumirParte', { alvo: parteDoPedido('resumir ' + m[1]), portugues: false });
+    // depois de uma pesquisa, "e resiliência?" pesquisa o próximo termo
+    if (ctx.ultima === 'web' && (m = /^e (?:sobre |o |a )?(.+)$/.exec(t))) return r('web', { q: termo(fim(m[1].split(' ').length)) });
     if (ctx.aberto && ctx.ultima === 'consulta' && (m = /^e (?:sobre |quanto a |o |a )?(.+)$/.exec(t))) return r('consulta', { q: fim(m[1].split(' ').length) });
 
+    // ajuda com o que está na tela; "ajuda" sozinho continua mostrando os exemplos
+    if (ctx.aberto && /^(?:(?:me (?:ajud[ae]|ajudar)|ajudar)(?: (?:a )?(?:ler|entender)| na leitura| com (?:a leitura|o texto|isso|isto))?(?: (?:nesta|nessa|esta|essa) (?:pagina|parte)| aqui)?|ajuda (?:aqui|na leitura|(?:nesta|nessa) (?:pagina|parte))|nao (?:entendi|estou entendendo)(?: (?:nada|isso|isto|(?:nesta|nessa|esta|essa) (?:pagina|parte)))?|expli(?:que|ca|car)(?:-me)? (?:esta|essa) (?:pagina|parte))$/.test(t)) return r('aqui');
     if (/^(ajuda|comandos|o que (voce )?(faz|sabe fazer)|como (voce )?funciona)$/.test(t)) return r('ajuda');
     if (/^continuar( (a )?(ler|lendo|leitura))?$/.test(t) || /^(onde (eu )?parei|voltar (a|para a) leitura)$/.test(t)) return r('continuar');
     // perguntas sobre a estante e sobre o ritmo
@@ -367,7 +397,7 @@
     return saida;
   }
 
-  var API = { simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao };
+  var API = { simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao };
   raiz.PaulusLeitorCerebro = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

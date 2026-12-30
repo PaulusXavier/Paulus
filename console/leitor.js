@@ -150,6 +150,16 @@
       abrir: abrirLivro, biblioteca: fecharLivro, adicionar: function () { U.entrada.click(); },
       detalhes: function (b) { if (L) fecharLivro(); painelLivro(b); }, // fecha antes: senão o livro aberto seria regravado depois de apagado
       baixar: function (b) { ler('arquivos', b.id).then(function (a) { if (a) baixar(a.blob, b.arquivo); else aviso('O arquivo não está mais no aparelho.'); }); },
+      web: function (q) { var P = window.Paulus; return P && P.web ? P.web.pesquisar(q) : Promise.reject(new Error('sem pesquisa')); },
+      aqui: function () { return L ? (L.b.tipo === 'pdf' ? L.pag - 1 : L.cap) : -1; }, folha: function () { return !!(L && L.b.tipo === 'pdf'); },
+      iaDisponivel: function () { var P = window.Paulus; return !!(P && P.perguntarSobreTexto && P.iaLigada()); },
+      iaAceita: function () { return !!pref.raciocinioNuvem; },
+      aceitarIA: function () {
+        if (pref.raciocinioNuvem) return true;
+        if (!window.confirm('Para raciocinar sobre o texto, sua pergunta e trechos deste arquivo serão enviados ao seu Worker do Paulus (IA), gastando a cota diária.\n\nNão use em documentos com dados de famílias.\n\nContinuar?')) return false;
+        pref.raciocinioNuvem = true; guardarPref(); return true;
+      },
+      perguntarIA: function (q, texto, historico) { return window.Paulus.perguntarSobreTexto(q, { nome: L.b.titulo, texto: texto }, { historico: historico }); },
       estrangeiro: function () { return !!(L && L.de && L.de !== 'pt'); },
       perguntar: function (q) { if (L) painelEstudo('perguntar', q); },
       texto: function (andou) {
@@ -478,7 +488,7 @@
     var cap = meu.caps[i];
     if (cap.no) return Promise.resolve(cap.no);
     if (cap.vindo) return cap.vindo;
-    cap.vindo = (cap.fixo ? Promise.resolve().then(function () { cap.urls = {}; cap.no = cap.fixo.cloneNode(true); }) : meu.texto ? paginaEmTexto(meu, i + 1, meu.trad).then(function (no) { cap.urls = {}; cap.no = no; }) : meu.zip.txt(cap.caminho).then(function (t) {
+    cap.vindo = (cap.fixo ? Promise.resolve().then(function () { cap.urls = {}; cap.no = cap.fixo.cloneNode(true); }) : meu.texto ? paginaEmTexto(meu, i + 1, meu.trad).then(function (no) { cap.urls = {}; cap.no = no; cap.antes = no.lvAntes; }) : meu.zip.txt(cap.caminho).then(function (t) {
       var pedidas = {}, urls = {};
       converter(meu, cap, t, function (c) { pedidas[c] = 1; return ''; });
       return Promise.all(Object.keys(pedidas).map(function (c) {
@@ -1074,6 +1084,8 @@
       U.sel.hidden = true;
     }));
     U.sel.appendChild(bot('Procurar', function () { painelBusca(alvo.texto.slice(0, 60)); }));
+    // só um termo curto vai para a internet; trecho longo continua em "Perguntar ao Paulus"
+    if (U.mascote && alvo.texto.length <= 80 && alvo.texto.trim().split(/\s+/).length <= 8) U.sel.appendChild(bot('Pesquisar na internet', function () { U.sel.hidden = true; var q = alvo.texto; window.getSelection().removeAllRanges(); U.mascote.pesquisar(q); }));
     U.sel.appendChild(bot('Perguntar ao Paulus', function () { perguntar(alvo.texto); }));
     if (!ehPdf() && alvo.ini !== undefined && window.speechSynthesis) U.sel.appendChild(bot('Ouvir daqui', function () { U.sel.hidden = true; window.getSelection().removeAllRanges(); iniciarVoz(alvo.ini); }));
     if (g) U.sel.appendChild(bot('Remover', function () { var juntos = mesmoGrifo(g); L.b.grifos = L.b.grifos.filter(function (x) { return juntos.indexOf(x) < 0; }); U.sel.hidden = true; salvarJa(); repintarGrifos(); }, 'lv-perigo'));
@@ -1729,20 +1741,31 @@
   }
 
   // ---------- PDF como texto ajustável: cada página vira um capítulo, com letra, tema, grifo e voz do EPUB ----------
-  function paginaEmTexto(meu, n, limpa) {
+  // os parágrafos de uma página do PDF (ou do OCR dela); fora do documento, lista vazia
+  function paragrafosDaPagina(meu, n, limpa) {
+    if (n < 1 || n > meu.doc.numPages) return Promise.resolve([]);
     return meu.doc.getPage(n).then(function (pg) {
       return pg.getTextContent().then(function (c) {
         var ps = N.paragrafosDoPdf(c.items);
         if (meu.b.ocr && meu.b.ocr[n] && (!ps.length || (E && E.semTexto(ps)))) ps = N.paragrafosDoOcr(meu.b.ocr[n]);
-        if (limpa) ps = N.semMoldura(ps);
+        return limpa ? N.semMoldura(ps) : ps;
+      });
+    });
+  }
+  // limpa: para traduzir. Aí as páginas vizinhas entram para emendar a frase cortada e dar contexto
+  function paginaEmTexto(meu, n, limpa) {
+    function vizinha(k) { return limpa ? paragrafosDaPagina(meu, k, true).catch(function () { return []; }) : Promise.resolve([]); }
+    return Promise.all([vizinha(n - 1), paragrafosDaPagina(meu, n, limpa), vizinha(n + 1)]).then(function (tres) {
+        var ps = limpa ? N.emendarPaginas(tres[0], tres[1], tres[2]) : tres[1];
         var no = document.createElement('div');
         ps.forEach(function (p) { no.appendChild(h(p.titulo ? 'h3' : 'p', { text: p.t })); no.appendChild(document.createTextNode('\n')); });
         if (!ps.length) {
           var vazia = h('div', { class: 'lv-semtexto' }, [h('p', { text: 'Página ' + n + ' sem texto (imagem ou folha escaneada).' }), h('button', { type: 'button', class: 'lv-bt lv-forte', 'data-ocr': n }, ['Reconhecer o texto (OCR)']), h('button', { type: 'button', class: 'lv-bt', 'data-original': '1' }, ['Ver a página original'])]);
           no.appendChild(vazia);
         }
+        var antes = tres[0][tres[0].length - 1];
+        no.lvAntes = antes ? antes.t : '';
         return no;
-      });
     });
   }
   function montarTextoDoPdf() {
@@ -1804,7 +1827,10 @@
     } }).then(function (tr) {
       return function (textos) {
         var saida = [];
-        return textos.reduce(function (q, t) { return q.then(function () { return tr.translate(t).then(function (x) { saida.push(x); }); }); }, Promise.resolve()).then(function () { return saida; });
+        var erro = null;
+        // um parágrafo que falha fica no original sem derrubar os outros; se todos falharem, avisa
+        return textos.reduce(function (q, t) { return q.then(function () { return tr.translate(t).then(function (x) { saida.push(x); }, function (e) { erro = e; saida.push(''); }); }); }, Promise.resolve())
+          .then(function () { if (erro && !saida.some(Boolean)) throw erro; return saida; });
       };
     });
   }
@@ -1970,7 +1996,7 @@
   // a tradução caprichada não reaproveita a simples (e vice-versa)
   function chaveDe(de, t) { return (viaIA() ? 'A' : '') + N.chaveTexto(de, t); }
   // devolve um mapa original -> tradução; vivo() diz se ainda vale a pena continuar
-  function traduzirTextos(meu, textos, vivo, andou) {
+  function traduzirTextos(meu, textos, vivo, andou, contexto) {
     var de = meu.de, mapa = new Map(), falta = [];
     textos.forEach(function (t) {
       if (mapa.has(t)) return;
@@ -1984,7 +2010,7 @@
         if (i >= falta.length || !vivo()) return mapa;
         andou(i / falta.length, mapa);
         var lote = falta.slice(i, i + 8), local = traduzir.nuvem ? lote.filter(function (t) { return !N.temDocumento(t); }) : lote;
-        return (local.length ? traduzir(local, i ? falta[i - 1] : '') : Promise.resolve([])).then(function (r) {
+        return (local.length ? traduzir(local, i ? falta[i - 1] : contexto || '') : Promise.resolve([])).then(function (r) {
           local.forEach(function (t, k) { if (r[k]) { mapa.set(t, r[k]); if (!(r.fracas && r.fracas[k])) lembrar(meu, chaveDe(de, t), r[k]); } });
           if (L === meu) salvar();
           return passo(i + 8);
@@ -2018,7 +2044,7 @@
     traduzirTextos(meu, lista.map(function (u) { return u.t; }), vivo, function (f, mapa) {
       if (f > 0) mostrar(mapa, false);
       if (meu.cap === i) aviso('Traduzindo… ' + Math.round(f * 100) + '%', 60000);
-    }).then(function (mapa) {
+    }, cap.antes).then(function (mapa) {
       if (vivo()) mostrar(mapa, true);
     }).catch(function (e) {
       if (!vivo()) return;
@@ -2398,6 +2424,7 @@
     if (fora) { irOff(off); anotarPosicao(off); }
   }
   function pintarBotaoVoz() {
+    if (U.mascote) U.mascote.falando(!!(V && V.tocando));   // o mascote acompanha a leitura em voz alta
     var n = V && V.tocando ? 'pausar' : 'tocar', rot = n === 'pausar' ? 'Pausar a leitura' : 'Continuar a leitura';
     limpar(U.vozTocar).appendChild(icone(n)); U.vozTocar.title = rot; U.vozTocar.setAttribute('aria-label', rot);
   }

@@ -247,15 +247,35 @@
 #lv .lvm{position:fixed;right:14px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:30;width:56px;height:56px}
 #lv .lvm-botao{width:56px;height:56px;padding:0;border:0;border-radius:50%;background:none;cursor:grab;touch-action:none;box-shadow:0 4px 16px rgba(0,0,0,.35)}
 #lv .lvm-botao img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none}
+/* animações do mascote: flutua com a caixa fechada, gira um anel enquanto lê e faz um gesto curto ao responder */
+#lv .lvm-botao[aria-expanded="false"]{animation:lvm-flutua 3.6s ease-in-out infinite}
+#lv .lvm.pensando .lvm-botao{animation:lvm-pensa 1.2s ease-in-out infinite}
+#lv .lvm.pensando::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:3px solid transparent;border-top-color:#37e6ff;border-right-color:#37e6ff;pointer-events:none;animation:lvm-gira .9s linear infinite}
+#lv .lvm.falando .lvm-botao{animation:lvm-fala .7s ease-in-out infinite}
+#lv .lvm .lvm-botao.oi{animation:lvm-oi .6s ease-out}
+#lv .lvm .lvm-botao.feliz{animation:lvm-feliz .8s ease-out}
+#lv .lvm .lvm-botao.ops{animation:lvm-ops .5s ease-in-out}
+#lv .lvm.arrastando .lvm-botao{animation:none;cursor:grabbing;transform:rotate(-10deg) scale(1.12)}
+@keyframes lvm-flutua{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes lvm-pensa{0%,100%{transform:scale(1)}50%{transform:scale(.92)}}
+@keyframes lvm-fala{0%,100%{transform:scale(1)}25%{transform:scale(1.07,.94) rotate(-3deg)}60%{transform:scale(.96,1.05) rotate(3deg)}}
+@keyframes lvm-gira{to{transform:rotate(360deg)}}
+@keyframes lvm-oi{0%{transform:scale(1)}30%{transform:scale(1.18) rotate(-12deg)}60%{transform:scale(.96) rotate(9deg)}100%{transform:none}}
+@keyframes lvm-feliz{0%{transform:none}20%{transform:scale(1.12,.86)}45%{transform:translateY(-18px) rotate(180deg)}70%{transform:translateY(0) rotate(360deg)}85%{transform:rotate(360deg) scale(1.08,.92)}100%{transform:rotate(360deg)}}
+@keyframes lvm-ops{0%,100%{transform:none}20%,60%{transform:translateX(-6px) rotate(-8deg)}40%,80%{transform:translateX(6px) rotate(8deg)}}
+@media(prefers-reduced-motion:reduce){#lv .lvm .lvm-botao,#lv .lvm::after{animation:none!important}}
 #lv .lvm-caixa{position:absolute;right:0;bottom:66px;width:min(320px,calc(100vw - 32px));max-height:50vh;overflow:auto;box-sizing:border-box;padding:12px;border-radius:14px;background:#07131d;color:#e8f4fb;border:1px solid #2b6f8f}
 #lv .lvm-caixa[hidden]{display:none}
 #lv .lvm.abaixo .lvm-caixa{bottom:auto;top:66px}
 #lv .lvm.direita .lvm-caixa{right:auto;left:0}
-#lv .lvm-fala{margin:0 0 8px}
+#lv .lvm-fala{margin:0 0 8px;white-space:pre-wrap;line-height:1.45}
 #lv .lvm-achado{margin:0 0 8px;padding:8px 0 0;border-top:1px solid #2b6f8f}
 #lv .lvm-achado p{margin:0 0 6px;font-size:13px;line-height:1.45}
+#lv .lvm-link{color:#7fd6f5;font-size:14px;overflow-wrap:anywhere}
+#lv .lvm-achado .lvm-link+p{margin-top:4px}
 #lv .lvm-opcoes{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 #lv .lvm-caixa .lv-bt,#lv .lvm-caixa .lv-campo{color:inherit;background:transparent;border:1px solid #2b6f8f}
 #lv .lvm-caixa .lv-campo{width:100%;box-sizing:border-box}
 #lv.imerso .lvm{display:none}
+#lv.imerso .lvm:has(.lvm-caixa:not([hidden])){display:block}
 #lv .lv-painel:not([hidden]) ~ .lvm{display:none}

@@ -295,10 +295,29 @@
     for (var i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 16777619);
     return de + (x >>> 0).toString(36) + '.' + t.length;
   }
+  // divide em frases sem cortar em abreviação (\"et al.\", \"p. 5\", \"Dr. Silva\") nem em inicial de nome (\"J. Bowlby\")
+  var FIM_DE_FRASE = /(?<=[.!?…]["'”»)\]]?)(?<!\b(?:al|e\.g|i\.e|cf|vs|Fig|figs?|Dr|Dra|Prof|Mr|Mrs|Ms|Sr|Sra|St|pp?|ed|eds|vol|No|no|art|approx|ca)\.)(?<!(?:^|[\s(])\p{Lu}\.)\s+(?=["'“«(\[]?[\p{Lu}\d])/u;
+  function frasesInteiras(t) { return String(t || '').trim().split(FIM_DE_FRASE); }
+  // frase que atravessa a virada da página é traduzida inteira: vai toda para a página onde começa.
+  // anterior, atual e proxima são os parágrafos [{ t, titulo }] de três páginas seguidas; devolve os da atual
+  function segueNaOutra(a, b) { return !!(a && b && !a.titulo && !b.titulo && !/[.!?…:]["'”»)\]]*$/.test(a.t) && /^\p{Ll}/u.test(b.t)); }
+  function emendarPaginas(anterior, atual, proxima) {
+    var ps = (atual || []).map(function (p) { return { t: p.t, titulo: p.titulo }; });
+    if (segueNaOutra((anterior || [])[(anterior || []).length - 1], ps[0])) {
+      ps[0].t = frasesInteiras(ps[0].t).slice(1).join(' ');
+      if (!ps[0].t) ps.shift();
+    }
+    var fim = ps[ps.length - 1], depois = (proxima || [])[0];
+    if (segueNaOutra(fim, depois)) {
+      var resto = frasesInteiras(depois.t)[0];
+      fim.t = /\p{L}[-\u00ad]$/u.test(fim.t) ? fim.t.slice(0, -1) + resto : fim.t + ' ' + resto;
+    }
+    return ps;
+  }
   // parágrafo longo vira pedaços de frases inteiras (o modelo do servidor corta textos grandes)
   function pedacos(t, max) {
     var teto = max || 450, saida = [], atual = '';
-    String(t || '').trim().split(/(?<=[.!?…]["'”»)\]]?)(?<!\b(?:al|e\.g|i\.e|cf|vs|Fig|Dr|pp)\.)\s+(?=["'“«(\[]?[\p{Lu}\d])/u).forEach(function (f) {
+    frasesInteiras(t).forEach(function (f) {
       while (f.length > teto) {
         var c = f.lastIndexOf(' ', teto); if (c < teto * 0.4) c = teto;
         if (atual) { saida.push(atual); atual = ''; }
@@ -611,7 +630,7 @@
     return n < 104857 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',') + ' MB';
   }
 
-  var API = { lotes: lotes, numerosSumidos: numerosSumidos, linhasDoOcr: linhasDoOcr, temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, juntarRets: juntarRets, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
+  var API = { emendarPaginas: emendarPaginas, lotes: lotes, numerosSumidos: numerosSumidos, linhasDoOcr: linhasDoOcr, temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, juntarRets: juntarRets, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
   raiz.PaulusLeitorNucleo = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
