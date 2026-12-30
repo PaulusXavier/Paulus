@@ -20,6 +20,34 @@ O ícone do Paulus flutua na estante e na leitura. Toque para abrir, resumir, ou
 - Grifo que atravessa duas páginas fica nas duas; arrastar até a margem não seleciona mais o resto da página; o grifo não escurece em dobro.
 - Senha pedida dentro do leitor, em campo oculto. Chegar ao fim na rolagem marca como concluído, e ampliar na rolagem não deixa a tela em branco.
 
+## 0.153.0
+
+**Leitor, tradução mais confiável**
+
+- A tela continua no mesmo parágrafo enquanto a tradução vai chegando (antes podia pular).
+- Se um número do original sumir na tradução, a IA tenta de novo; se continuar, o parágrafo ganha um sublinhado pontilhado (e a frase do resumo, um aviso) para conferir no original.
+- Resposta cortada pelo limite de tamanho não passa mais como se estivesse completa.
+- Pedido de tradução sem resposta é abandonado após 90 segundos e tentado de novo.
+
+## 0.152.0
+
+**Leitor, mais ajuda com texto em outra língua**
+
+- **Perguntar em português:** a pergunta é traduzida para a língua do texto, e os trechos achados voltam traduzidos. A tela mostra o que foi procurado. Pelo mascote: "perguntar sobre apego".
+- A página traduzida vai aparecendo por partes, sem esperar o fim; se falhar no meio, o que já veio fica.
+- Mascote: botão **Resumir capítulo** e pedidos como "resumir capítulo 2", "resumir páginas 3 a 8" e "resumir esta página".
+- Exige publicar o Worker novo (tradução do português para a língua do texto).
+
+## 0.151.0
+
+**Leitor: resumo em português e tradução caprichada**
+
+- Em texto em inglês, espanhol, francês, alemão ou italiano, o resumo (artigo, livro, capítulo ou páginas) sai em português. Há a escolha **Em português / No original**, e o mascote oferece **Resumir em português** (ou escreva "resumir e traduzir").
+- Tocar numa frase traduzida leva à frase original na página. Com **Com o original** ligado, ela aparece embaixo.
+- **Tradução caprichada (IA):** a rota `/traduzir` usa o `@cf/openai/gpt-oss-120b`, com o parágrafo inteiro, o anterior de contexto e um glossário da área. Reservas: Llama 3.3 70B e, por último, o `m2m100`. **Exige publicar o Worker novo**; com o antigo, continua a tradução simples.
+- Vale também no navegador que traduz sozinho, depois de uma confirmação (o texto sai do aparelho). Em **Aa → Tradução: qualidade → Rápida**, volta ao modo anterior.
+- Gasta mais cota: estimativa de 1.500 neurônios (cerca de 15% da franquia diária) para um artigo de 8 mil palavras, ainda não medida em uso real.
+
 ## 0.150.0
 
 **Leitor, artigos em PDF lidos melhor**
@@ -65,7 +93,7 @@ Com um PDF, EPUB ou TXT aberto, toque no ícone de **ferramentas de estudo** (ca
 ## 0.145.0
 
 - **Leitor, traduzir PDF para português:** ao abrir um PDF em inglês, espanhol ou francês, o leitor oferece a tradução (botão **PT**; **Sempre** faz isso sozinho). A página vira texto ajustável já traduzido, a seguinte é preparada em segundo plano e o que foi traduzido fica guardado no aparelho. O mesmo botão volta ao original.
-- **Onde traduz:** no tradutor do próprio navegador, quando existe (nada sai do aparelho). Sem ele, na rota `/traduzir` do Worker (`@cf/meta/m2m100-1.2b`, gasta a cota da IA), depois de um aviso com confirmação.
+- **Onde traduz:** no tradutor do próprio navegador, quando existe (nada sai do aparelho). Sem ele, na rota `/traduzir` do Worker (`@cf/meta/m2m100-1.2b`, gasta a cota da IA), depois de um aviso com confirmação. Desde a 0.151.0 há a tradução caprichada (ver acima).
 - **Limites:** figuras e tabelas não aparecem no texto traduzido; grifos e a marcação da busca valem no original; a cópia de segurança não leva as traduções. **Publicar o Worker** (`npx wrangler deploy`) para a rota existir.
 
 ## 0.144.0
