@@ -1380,7 +1380,7 @@ function pdfCarregarOcr() {
 function pdfRenderizador(pdfjs, bytes) {
   let docP = null;
   return async function (indice, op) {
-    if (!docP) docP = pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+    if (!docP) docP = pdfjs.getDocument({ wasmUrl: String((pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(bytes), isEvalSupported: false }).promise;
     const doc = await docP, pg = await doc.getPage(indice + 1), vp = pg.getViewport({ scale: op.escala || 2 });
     const c = document.createElement('canvas');
     c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
@@ -1419,7 +1419,7 @@ const PDF_OPS_COM_TEXTO = { pdfParaWord: 1, ocr: 1, texto: 1, buscar: 1, trechos
 async function pdfLigarOcr(deps, bytes, pedido) {
   if (!pedido || !PDF_OPS_COM_TEXTO[pedido.op] || !deps.pdfjs) return;
   try {
-    const doc = await deps.pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+    const doc = await deps.pdfjs.getDocument({ wasmUrl: String((deps.pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(bytes), isEvalSupported: false }).promise;
     let escaneada = false;
     for (let i = 1; i <= doc.numPages && !escaneada; i++) {
       const c = await (await doc.getPage(i)).getTextContent();
@@ -1632,7 +1632,7 @@ function pdfAbrirComSenha(pdfjs) {
   return async function (bytes, senha) {
     let doc;
     try {
-      doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), password: senha || undefined, isEvalSupported: false }).promise;
+      doc = await pdfjs.getDocument({ wasmUrl: String((pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(bytes), password: senha || undefined, isEvalSupported: false }).promise;
     } catch (e) {
       const er = new Error('abrir');
       if (e && e.name === 'PasswordException') er.codigo = e.code === 2 ? 'senha-incorreta' : 'senha-necessaria';
@@ -1689,7 +1689,7 @@ async function pdfCentralInfo(arquivos) {
   try {
     const pdfjs = await pdfCarregarJs();
     let doc;
-    try { doc = await pdfjs.getDocument({ data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e0) { if (e0 && e0.name === 'PasswordException') { info.protegido = true; return info; } info.danificado = true; throw e0; }   // o leitor não abriu: sugere Reparar
+    try { doc = await pdfjs.getDocument({ wasmUrl: String((pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e0) { if (e0 && e0.name === 'PasswordException') { info.protegido = true; return info; } info.danificado = true; throw e0; }   // o leitor não abriu: sugere Reparar
     const total = doc.numPages, olhar = Math.min(total, 40);
     let com = 0;
     for (let i = 1; i <= olhar; i++) {
@@ -1716,7 +1716,7 @@ async function pdfCentralMiniaturas(arquivos) {
   if (!pdfs.length) throw new Error('sem pdf');
   const pdfjs = await pdfCarregarJs(), urls = [];
   let doc;
-  try { doc = await pdfjs.getDocument({ data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e) {
+  try { doc = await pdfjs.getDocument({ wasmUrl: String((pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e) {
     const er = new Error('abrir'); if (e && e.name === 'PasswordException') er.codigo = 'senha'; throw er;
   }
   let aberto = true;
