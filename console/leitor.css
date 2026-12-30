@@ -238,3 +238,18 @@
 #lv .lv-ocr{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--acento);border-radius:12px;font-size:13px}
 #lv .lv-intervalo{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--fraco)}
 #lv .lv-intervalo input.lv-campo{width:72px}
+
+/* mascote: o ícone do Paulus flutuando no leitor */
+#lv .lvm{position:fixed;right:14px;bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:30;width:56px;height:56px}
+#lv .lvm-botao{width:56px;height:56px;padding:0;border:0;border-radius:50%;background:none;cursor:grab;touch-action:none;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+#lv .lvm-botao img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;pointer-events:none}
+#lv .lvm-caixa{position:absolute;right:0;bottom:66px;width:min(280px,calc(100vw - 32px));max-height:42vh;overflow:auto;box-sizing:border-box;padding:12px;border-radius:14px;background:#07131d;color:#e8f4fb;border:1px solid #2b6f8f}
+#lv .lvm-caixa[hidden]{display:none}
+#lv .lvm.abaixo .lvm-caixa{bottom:auto;top:66px}
+#lv .lvm.direita .lvm-caixa{right:auto;left:0}
+#lv .lvm-fala{margin:0 0 8px}
+#lv .lvm-opcoes{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#lv .lvm-caixa .lv-bt,#lv .lvm-caixa .lv-campo{color:inherit;background:transparent;border:1px solid #2b6f8f}
+#lv .lvm-caixa .lv-campo{width:100%;box-sizing:border-box}
+#lv.imerso .lvm{display:none}
+#lv .lv-painel:not([hidden]) ~ .lvm{display:none}

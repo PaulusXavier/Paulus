@@ -145,6 +145,15 @@
     // o resto do console tem arrastar-e-soltar e atalhos próprios: o leitor não deixa vazar
     ['keydown', 'drop', 'dragover', 'dragenter', 'paste'].forEach(function (t) { raiz.addEventListener(t, function (e) { e.stopPropagation(); }); });
     document.body.appendChild(raiz);
+    if (window.PaulusLeitorMascote) U.mascote = window.PaulusLeitorMascote.montar(raiz, {
+      atual: function () { return L && L.b; }, livros: function () { return livros; },
+      abrir: abrirLivro, biblioteca: fecharLivro, adicionar: function () { U.entrada.click(); },
+      detalhes: function (b) { if (L) fecharLivro(); painelLivro(b); }, // fecha antes: senão o livro aberto seria regravado depois de apagado
+      baixar: function (b) { ler('arquivos', b.id).then(function (a) { if (a) baixar(a.blob, b.arquivo); else aviso('O arquivo não está mais no aparelho.'); }); },
+      resumir: function () { painelEstudo('resumo'); }, ouvir: iniciarVoz, parar: pararVoz, marcar: alternarMarca, sumario: function () { painelIndice(); },
+      proxima: function () { virar(1); }, anterior: function () { virar(-1); },
+      pagina: function (n) { if (!ehPdf() || !L.doc) return false; guardarSalto(); irPdf(Math.min(L.doc.numPages, Math.max(1, n))); return true; }
+    });
     ['pointerdown', 'keydown', 'wheel', 'scroll'].forEach(function (t) { raiz.addEventListener(t, function () { ultimoGesto = Date.now(); }, { capture: true, passive: true }); });
     setInterval(contarLeitura, 5000);
     setInterval(telaDeLeitura, 5000);
@@ -2669,6 +2678,7 @@
   var focoAntes = null;
   function mostrar(v) {
     if (!raiz) criar();
+    if (U.mascote) U.mascote.fechar();
     var antes = aberto; aberto = typeof v === 'boolean' ? v : !aberto;
     if (aberto === antes) return;
     raiz.hidden = !aberto;
