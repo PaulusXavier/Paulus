@@ -54,7 +54,7 @@ async function maisEmbutirImagem(doc, bytes) {
 async function maisAbrirJs(deps, bytes) {
   if (!deps || !deps.pdfjs) throw maisErro('O leitor de PDF não está disponível neste aparelho.');
   var doc;
-  try { doc = await deps.pdfjs.getDocument({ data: maisCopia(bytes), isEvalSupported: false }).promise; }
+  try { doc = await deps.pdfjs.getDocument({ wasmUrl: String((deps.pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: maisCopia(bytes), isEvalSupported: false }).promise; }
   catch (e) { throw maisErro(e && e.name === 'PasswordException' ? 'Este PDF tem senha. Use "Remover senha" na Central de PDF (você precisa saber a senha) e envie de novo.' : 'Não consegui abrir este PDF (arquivo danificado?).'); }
   if (doc.numPages > MAIS_MAX_PAGINAS) throw maisErro('PDF com páginas demais (limite ' + MAIS_MAX_PAGINAS + ').');
   return doc;
@@ -839,7 +839,7 @@ async function maisReconstruirPorImagem(deps, b) {
 
 async function maisConfereSaida(deps, bytes) {
   if (!deps.pdfjs) return true;
-  try { var d = await deps.pdfjs.getDocument({ data: maisCopia(bytes), isEvalSupported: false }).promise; var n = d.numPages; try { d.destroy(); } catch (e) { /* segue */ } return n > 0; } catch (e) { return false; }
+  try { var d = await deps.pdfjs.getDocument({ wasmUrl: String((deps.pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: maisCopia(bytes), isEvalSupported: false }).promise; var n = d.numPages; try { d.destroy(); } catch (e) { /* segue */ } return n > 0; } catch (e) { return false; }
 }
 
 export async function repararPdf(deps, bytes, nome) {
@@ -849,7 +849,7 @@ export async function repararPdf(deps, bytes, nome) {
   if (maisAchaCabecalho(b) < 0) return { ok: false, texto: 'Isto não parece um PDF: não achei o começo do arquivo (%PDF). Confira se não é outro tipo de arquivo com a extensão trocada ou se o download terminou.', arquivos: [] };
   var abriaAntes = false;
   if (deps.pdfjs) {
-    try { var d0 = await deps.pdfjs.getDocument({ data: maisCopia(b), isEvalSupported: false }).promise; abriaAntes = d0.numPages > 0; try { d0.destroy(); } catch (e) { /* segue */ } }
+    try { var d0 = await deps.pdfjs.getDocument({ wasmUrl: String((deps.pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: maisCopia(b), isEvalSupported: false }).promise; abriaAntes = d0.numPages > 0; try { d0.destroy(); } catch (e) { /* segue */ } }
     catch (e) { if (e && e.name === 'PasswordException') throw maisErroSenhaReparo(); }
   }
   var r = null;

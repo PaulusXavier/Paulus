@@ -212,7 +212,7 @@ export async function unirComIndice(deps, arquivos, opc) {
 // ------------------------------------------------------------------ dividir pelos marcadores
 export async function dividirPorMarcadores(deps, bytes, nome) {
   if (!deps.pdfjs) return pexFalha('O leitor de PDF não está disponível neste aparelho.');
-  var doc = await pexAbrir(deps, bytes), js = await deps.pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+  var doc = await pexAbrir(deps, bytes), js = await deps.pdfjs.getDocument({ wasmUrl: String((deps.pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(bytes), isEvalSupported: false }).promise;
   var itens = (await js.getOutline()) || [], cortes = [];
   for (var i = 0; i < itens.length; i++) {
     try {
