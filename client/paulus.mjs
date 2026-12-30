@@ -2604,7 +2604,28 @@ const comandos = {
   listar: function (texto) { return cmdListar(cfg.app, texto); },
   montar: function (o) { return cmdMontar(Object.assign({ app: cfg.app }, o)); }
 };
-const Paulus = { comandos: comandos, instrucoes: instrucoes, init, perguntar, vigenciaTexto,
+// Leitor: pergunta sobre o arquivo aberto, respondida pela IA só com os trechos dele. Sem os atalhos locais do chat e sem entrar no histórico da conversa;
+// o socorro e o filtro de dado pessoal continuam valendo sobre a pergunta, e os trechos passam pela mesma limpeza de documento anexado.
+async function perguntarSobreTexto(pergunta, documento, opcoes) {
+  const o = opcoes || {};
+  const t = String(pergunta == null ? '' : pergunta).replace(/\s+/g, ' ').trim().slice(0, 1000);
+  if (!t) return { tipo: 'erro', texto: 'Escreva uma pergunta.' };
+  const crise = detectarCrise(t);
+  if (crise) return crise;
+  if (temDadoPessoal(t)) return { tipo: 'bloqueio', texto: AVISO_PESSOAL };
+  if (!iaLigada() || iaPausada()) return { tipo: 'erro', texto: 'A IA não está disponível agora (sem internet, sem login ou com a cota do dia esgotada).' };
+  try {
+    const r = await pedirIA(t + ' (Responda pelo documento anexado, explique o porquê e cite a página. Se o texto não disser, avise.)',
+      { documento: documento, fichas: [], historico: Array.isArray(o.historico) ? o.historico : [] });
+    retomarIA();
+    return r;
+  } catch (e) {
+    if (e && e.cota) pausarIA(e.aviso);
+    return { tipo: 'erro', texto: (e && e.motivo) || 'A IA não respondeu agora. Tente de novo em instantes.' };
+  }
+}
+
+const Paulus = { comandos: comandos, instrucoes: instrucoes, init, perguntar, perguntarSobreTexto, vigenciaTexto,
   // Boa Vista no aparelho (v0.101.0): responder(texto, { extras }) -> { texto, fontes, avisos, tipoBoaVista } ou null; resumo() -> o que o Paulus sabe da cidade (contagens).
   boaVista: { responder: function (texto, opcoes) { const o = opcoes || {}; return respostaDeBoaVista(String(texto || ''), { base: estado.base, extras: o.extras || {} }); }, resumo: function (opcoes) { return bvResumoDoQueSei({ base: estado.base, extras: (opcoes || {}).extras || {} }); } },
   mapa: { consultar: consultarMapa },
