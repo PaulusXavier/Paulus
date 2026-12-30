@@ -8,6 +8,16 @@ O ícone do Paulus flutua na estante e na leitura. Toque para abrir, resumir, ou
 
 ## Ainda sem número de versão
 
+**Mascote do leitor mais inteligente** (no aparelho, sem IA generativa)
+
+- **Entende do seu jeito:** cortesia ("você pode…"), erro de digitação no pedido e no título, "o último que adicionei", "onde parei", e pedidos juntos ("abrir relatório e resumir").
+- **Responde sobre o texto:** pergunte e ele mostra a frase, a página, o que procurou e o que não apareceu. Depois vale "e vínculo?" ou "mais". **Explicar na conversa** leva o trecho para o chat (só é enviado se você enviar).
+- **Raciocina sobre a leitura:** o que ler agora (com o motivo), do que o texto trata, meta do dia e em quantos dias você termina.
+- **Frase solta vira resposta** ("vínculo na família"), e palavra parecida é usada quando a sua não está no texto (avisando).
+- **Comparar** ("diferença entre apego e vínculo"), **contar** ("quantas vezes aparece cuidado", com as páginas), **resumo rápido** em três frases e **Me teste** (perguntas de completar tiradas do texto).
+- **Perguntar à estante inteira** ("qual livro fala de apego?"): diz quais arquivos falam do assunto, com o trecho, e abre ali. Nada é enviado; PDF com senha ou só com imagem fica de fora, e ele avisa.
+- "Quanto falta" agora funciona em PDF no modo de página.
+
 **Leitor de PDF**
 
 - **Folha digitalizada não aparece mais em branco:** faltavam os decodificadores do pdf.js (JBIG2/CCITT e JPEG 2000), agora em `vendor/pdfjs-wasm/`. Vale também para a Central de PDF, o OCR e os anexos do console.
