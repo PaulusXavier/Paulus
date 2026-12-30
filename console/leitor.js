@@ -152,6 +152,20 @@
       baixar: function (b) { ler('arquivos', b.id).then(function (a) { if (a) baixar(a.blob, b.arquivo); else aviso('O arquivo não está mais no aparelho.'); }); },
       estrangeiro: function () { return !!(L && L.de && L.de !== 'pt'); },
       perguntar: function (q) { if (L) painelEstudo('perguntar', q); },
+      texto: function (andou) {
+        return textoParaMascote(andou).then(function (x) {
+          if (!x) return null;
+          return { unidades: x.unidades, aviso: x.aviso, estrangeiro: !!(x.meu.de && x.meu.de !== 'pt'), lugar: lugarDe };
+        });
+      },
+      textoFechado: textoFechado,
+      abrirNoTrecho: function (b, u, frase) {
+        var pronto = L && L.b.id === b.id ? Promise.resolve() : abrirLivro(b.id);
+        return pronto.then(function () { if (L && L.b.id === b.id) irParaTrecho(u, frase); });
+      },
+      irTrecho: function (u, frase) { if (L) irParaTrecho(u, frase); }, conversar: perguntar,
+      meta: function () { var hoje = new Date(); return { hoje: Math.floor((dias[N.chaveDia(hoje)] || 0) / 60), meta: pref.meta || 10, sequencia: N.sequencia(dias, pref.meta || 10, hoje) }; },
+      minutos: minutosQueFaltam,
       resumir: function (portugues, alvo) {
         if (!L) return;
         if (portugues) { pref.resumoOriginal = false; guardarPref(); }
@@ -908,8 +922,18 @@
     abrirPainel(comImpressa ? 'Ir para a página (impressa ou do arquivo)' : pdf ? 'Ir para a página (1 a ' + max + ')' : 'Ir para (% do livro)', [campo, bot('Ir', ir, 'lv-forte'), pdf || L.texto ? null : h('p', { class: 'lv-nada', text: tempoQueFalta() })], 'lado');
     campo.focus(); campo.select();
   }
+  // PDF em modo de página não tem o tamanho do texto: sem estimativa de minutos
+  function minutosQueFaltam() {
+    if (!L || !L.tamanhos || (L.b.tipo === 'pdf' && L.texto)) return null;
+    var total = L.tamanhos.reduce(function (a, b) { return a + b; }, 0);
+    return N.minutos(total * (1 - (L.b.prog || 0)));
+  }
   function tempoQueFalta() {
-    var total = L.tamanhos.reduce(function (a, b) { return a + b; }, 0), m = N.minutos(total * (1 - (L.b.prog || 0)));
+    var m = minutosQueFaltam();
+    if (m === null) {
+      var paginas = L.doc ? L.doc.numPages - (L.pag || 1) : 0;
+      return paginas > 0 ? 'Faltam ' + paginas + (paginas === 1 ? ' página.' : ' páginas.') : 'Você está no fim do arquivo.';
+    }
     return m ? 'Faltam cerca de ' + (m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min') + ' para terminar o livro.' : 'Menos de um minuto para o fim.';
   }
   function temSelecao() { var s = window.getSelection(); return !!s && !s.isCollapsed && String(s).trim().length > 0; }
@@ -2626,6 +2650,68 @@
     }
     if (ultimo && ultimo.fracas.length) partes.push(h('span', { text: 'Leitura difícil, confira no original: página ' + ultimo.fracas.slice(0, 15).join(', ') + (ultimo.fracas.length > 15 ? '…' : '') + '.' }));
     return partes.length ? h('div', { class: 'lv-ocr' }, partes) : null;
+  }
+
+  // texto de um arquivo que está fechado, para perguntar à estante inteira; fica na memória até fechar a aba.
+  // As unidades são as mesmas do leitor aberto (página do PDF, capítulo do EPUB), para o trecho abrir no lugar certo.
+  var fechados = {};
+  function textoFechado(b) {
+    if (fechados[b.id]) return Promise.resolve(fechados[b.id]);
+    return ler('arquivos', b.id).then(function (a) {
+      if (!a) return null;
+      if (b.tipo === 'pdf') return textoDePdfFechado(b, a.blob);
+      if (b.tipo === 'txt') return a.blob.arrayBuffer().then(function (buf) {
+        var t, grupos = [], n = 0;
+        try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { t = new TextDecoder('windows-1252').decode(buf); }
+        N.paragrafos(t).forEach(function (p) {
+          if (!grupos.length || n > 20000) { grupos.push([]); n = 0; }
+          grupos[grupos.length - 1].push({ t: p, titulo: false }); n += p.length;
+        });
+        return grupos.map(function (g, i) { return { i: i, blocos: g }; });
+      });
+      return abrirZip(a.blob).then(function (e) {
+        var meu = { saida: document.implementation.createHTMLDocument(''), classes: {} };
+        return e.pacote.espinha.reduce(function (antes, item, i) {
+          return antes.then(function (lista) {
+            return e.txt(item.caminho).then(function (t) { return E.blocosDoNo(converter(meu, item, t, function () { return '#'; })); })
+              .catch(function () { return []; }).then(function (blocos) { lista.push({ i: i, blocos: blocos }); return lista; });
+          });
+        }, Promise.resolve([]));
+      });
+    }).then(function (u) { if (u) fechados[b.id] = u; return u; }, function () { return null; });
+  }
+  function textoDePdfFechado(b, blob) {
+    return pdfjs().then(function (pj) {
+      var t = tarefaPdf(pj, blob);
+      // PDF com senha fica de fora: quem digita a senha é a pessoa, ao abrir
+      return new Promise(function (ok, falha) { t.onPassword = function () { falha(new Error('senha')); }; t.promise.then(ok, falha); }).then(function (doc) {
+        var unidades = [];
+        function pagina(i) {
+          if (i >= doc.numPages) return unidades;
+          return doc.getPage(i + 1).then(function (pg) {
+            return pg.getTextContent().then(function (c) {
+              var ps = N.paragrafosDoPdf(c.items);
+              if (E.semTexto(ps) && b.ocr && b.ocr[i + 1]) ps = E.blocosDoOcr(b.ocr[i + 1]);
+              unidades.push({ i: i, blocos: ps }); pg.cleanup();
+              return pagina(i + 1);
+            });
+          });
+        }
+        return pagina(0);
+      }).then(function (u) { t.destroy(); return u; }, function (e) { t.destroy(); throw e; });
+    });
+  }
+
+  // o texto do arquivo aberto para o mascote, com o aviso do que ficou de fora (folhas escaneadas não lidas)
+  function textoParaMascote(andou) {
+    var meu = L;
+    if (!meu || !E || (meu.b.tipo === 'pdf' ? !meu.doc : !meu.caps)) return Promise.resolve(null);
+    return coletarTexto(andou).then(function (unidades) {
+      if (L !== meu) return null;
+      if (!meu.de) descobrirIdioma(meu, unidades);
+      var sem = (meu.semTextoEm || []).length;
+      return { meu: meu, unidades: unidades, aviso: sem ? 'Atenção: ' + sem + (sem === 1 ? ' página escaneada ficou' : ' páginas escaneadas ficaram') + ' de fora; reconheça o texto nas Ferramentas de estudo.' : '' };
+    });
   }
 
   // o idioma pode ainda não ter sido descoberto quando o pedido veio pelo mascote

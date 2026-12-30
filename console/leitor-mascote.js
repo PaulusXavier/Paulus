@@ -1,8 +1,9 @@
 // Mascote do leitor: o ícone do Paulus flutua na estante e na leitura; por ele se mexe nos arquivos.
-// Só botões e pedidos curtos, tudo no aparelho. Sem rede e sem innerHTML. As ações vêm do leitor.js (ponte).
+// Botões e pedidos escritos, tudo no aparelho; o raciocínio está em leitor-cerebro.js. Sem rede e sem innerHTML. As ações vêm do leitor.js (ponte).
 (function (g) {
   'use strict';
-  function simples(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' '); }
+  var C = g.PaulusLeitorCerebro, simples = C.simples;
+  function E() { return g.PaulusLeitorEstudo; }
   function el(tag, at, filhos) {
     var e = document.createElement(tag);
     Object.keys(at || {}).forEach(function (k) { if (k === 'text') e.textContent = at[k]; else e.setAttribute(k, at[k]); });
@@ -12,91 +13,263 @@
   function montar(raiz, p) {
     var img = el('img', { src: 'icon-192.png', alt: '', draggable: 'false' });
     var botao = el('button', { type: 'button', class: 'lvm-botao', 'aria-label': 'Falar com o Paulus', 'aria-expanded': 'false', title: 'Paulus (arraste para mudar de lugar)' }, [img]);
-    var fala = el('p', { class: 'lvm-fala', role: 'status' }), opcoes = el('div', { class: 'lvm-opcoes' });
-    var campo = el('input', { class: 'lv-campo', placeholder: 'Ex.: abrir relatório', 'aria-label': 'Pedido ao Paulus' });
-    var caixa = el('div', { class: 'lvm-caixa', role: 'dialog', 'aria-label': 'Paulus' }, [fala, opcoes, campo]);
+    var fala = el('p', { class: 'lvm-fala', role: 'status' }), opcoes = el('div', { class: 'lvm-opcoes' }), achadosEl = el('div', {});
+    var campo = el('input', { class: 'lv-campo', placeholder: 'Pergunte ou peça algo', 'aria-label': 'Pedido ao Paulus' });
+    var caixa = el('div', { class: 'lvm-caixa', role: 'dialog', 'aria-label': 'Paulus' }, [fala, achadosEl, opcoes, campo]);
     var tudo = el('div', { class: 'lvm' }, [caixa, botao]);
     caixa.hidden = true; raiz.appendChild(tudo);
 
-    function mostrar(v) { caixa.hidden = !v; botao.setAttribute('aria-expanded', String(v)); }
-    function dizer(texto, lista) {
-      fala.textContent = texto; opcoes.textContent = '';
-      (lista || []).forEach(function (o) { var b = el('button', { type: 'button', class: 'lv-bt', text: o[0] }); b.addEventListener('click', o[1]); opcoes.appendChild(b); });
+    // o que ficou da conversa: as opções na tela, o último pedido e os achados da última pergunta
+    var mem = { opcoes: [], ultimoPedido: '', ultima: '', consulta: null, pos: 0 }, vez = 0;
+    function mostrar(v) { caixa.hidden = !v; botao.setAttribute('aria-expanded', String(v)); if (!v) vez++; }
+    function dizer(texto, lista, trechos) {
+      fala.textContent = texto; opcoes.textContent = ''; achadosEl.textContent = '';
+      mem.opcoes = lista || [];
+      mem.opcoes.forEach(function (o) { var b = el('button', { type: 'button', class: 'lv-bt', text: o[0] }); b.addEventListener('click', o[1]); opcoes.appendChild(b); });
+      (trechos || []).forEach(function (x) { achadosEl.appendChild(x); });
+      if (caixa.hidden) mostrar(true);
     }
     function fazer(fn) { mostrar(false); fn(); }
     var USOS = { abrir: 'Abrir', resumir: 'Resumir', ouvir: 'Ouvir', baixar: 'Baixar', excluir: 'Excluir' };
-    function usar(acao, b, portugues) {
-      fazer(function () {
-        if (acao === 'baixar') return p.baixar(b);
-        if (acao === 'excluir') return p.detalhes(b);   // o próprio painel do livro pede confirmação antes de apagar
-        var aberto = p.atual(), pronto = aberto && aberto.id === b.id ? Promise.resolve() : p.abrir(b.id);
-        pronto.then(function () { if (!p.atual()) return; if (acao === 'resumir') p.resumir(portugues); if (acao === 'ouvir') p.ouvir(); });
+    // depois: o que sobrou de um pedido com vários passos, feito quando o arquivo estiver aberto
+    function usar(acao, b, portugues, depois) {
+      mostrar(false);
+      if (acao === 'baixar') return p.baixar(b);
+      if (acao === 'excluir') return p.detalhes(b);   // o próprio painel do livro pede confirmação antes de apagar
+      var aberto = p.atual(), pronto = aberto && aberto.id === b.id ? Promise.resolve() : p.abrir(b.id);
+      pronto.then(function () {
+        if (!p.atual()) return;
+        if (acao === 'resumir') p.resumir(portugues); if (acao === 'ouvir') p.ouvir();
+        if (depois && depois.length) executar(depois);
       });
     }
-    function escolher(acao, nome, portugues) {
+    function escolher(acao, nome, portugues, depois) {
       var aberto = p.atual(), q = simples(nome).replace(/^(o |a )?(arquivo|livro|pdf)( |$)/, '');
-      if (/^(este|esse|isto|isso|aqui)$/.test(q)) q = '';
-      if (!q && aberto && acao !== 'abrir') return usar(acao, aberto, portugues);
-      var achados = p.livros().filter(function (b) { return simples(b.titulo + ' ' + (b.autor || '') + ' ' + b.arquivo).indexOf(q) >= 0; });
+      if (/^(este|esse|isto|isso|aqui|ele|ela)$/.test(q)) q = '';
+      if (!q && aberto && acao !== 'abrir') return usar(acao, aberto, portugues, depois);
+      var r = C.acharLivros(p.livros(), q), achados = r.livros;
       if (!achados.length) return dizer(q ? 'Não achei “' + nome + '” na estante.' : 'A estante está vazia.', [['Adicionar arquivo', function () { fazer(p.adicionar); }]]);
-      if (achados.length === 1 && q) return usar(acao, achados[0], portugues);
-      dizer(USOS[acao] + ' qual?' + (achados.length > 6 ? ' Escreva parte do título para achar os outros.' : ''),
-        achados.slice(0, 6).map(function (b) { return [b.titulo, function () { usar(acao, b, portugues); }]; }));
+      if (achados.length === 1 && q && r.certeza) return usar(acao, achados[0], portugues, depois);
+      var pergunta = !r.certeza && achados.length === 1 ? 'Não achei exatamente “' + nome + '”. É este?' : USOS[acao] + ' qual?' + (achados.length > 6 ? ' Escreva parte do título para achar os outros.' : '');
+      dizer(pergunta, achados.slice(0, 6).map(function (b) { return [b.titulo, function () { usar(acao, b, portugues, depois); }]; }));
     }
     function ultimo() { return p.livros().filter(function (b) { return b.aberto; }).sort(function (a, b) { return b.aberto - a.aberto; })[0]; }
-    function continuar() { var b = ultimo(); if (!b) return dizer('Você ainda não abriu nenhum arquivo.'); usar('abrir', b); }
-    // "resumir capítulo 3", "resumir este capítulo", "resumir páginas 3 a 10", "resumir esta página"
-    function parteDoPedido(t) {
-      var m = /^resum\w*(?: e traduz\w*)? (?:o |a |as )?(.*?)(?: em portugues| traduzid[oa]s?)?$/.exec(t);
-      if (!m) return null;
-      var r = m[1];
-      if (/^(este |esse )?capitulo( atual)?$/.test(r)) return { capitulo: '' };
-      if ((m = /^capitulo (\d{1,3}|[ivxl]{1,6})$/.exec(r))) return { capitulo: m[1] };
-      if (/^(esta|essa|a)? ?pagina( atual)?$/.test(r)) return { paginas: [0, 0] };
-      if ((m = /^(?:das? )?(?:paginas?|pags?\.?) (\d+)(?: (?:a|ate|-) (\d+))?$/.exec(r))) return { paginas: [+m[1], +(m[2] || m[1])] };
-      return null;
+    function continuar(depois) { var b = ultimo(); if (!b) return dizer('Você ainda não abriu nenhum arquivo.'); usar('abrir', b, false, depois); }
+
+    function recomendar() {
+      var r = C.recomendar(p.livros());
+      if (!r.length) return dizer(p.livros().length ? 'Você concluiu tudo o que está na estante.' : 'A estante está vazia.', [['Adicionar arquivo', function () { fazer(p.adicionar); }]]);
+      dizer('Sugiro “' + r[0].b.titulo + '”: ' + r[0].porque + '.' + (r.length > 1 ? ' Outras opções: ' + r.slice(1).map(function (x) { return x.b.titulo + ' (' + x.porque + ')'; }).join('; ') + '.' : ''),
+        r.map(function (x) { return [x.b.titulo, function () { usar('abrir', x.b); }]; }));
+    }
+    function prazo(min) {
+      var falta = p.minutos();
+      if (falta === null) return dizer(p.falta());
+      var porDia = min || p.meta().meta, dias = Math.max(1, Math.ceil(falta / porDia));
+      dizer(falta ? 'Faltam cerca de ' + falta + ' min. Lendo ' + porDia + ' min por dia' + (min ? '' : ' (sua meta)') + ', você termina em ' + dias + (dias === 1 ? ' dia.' : ' dias.') : 'Falta menos de um minuto.');
+    }
+    function meta() {
+      var m = p.meta(), resto = m.meta - m.hoje;
+      dizer('Hoje você leu ' + m.hoje + ' de ' + m.meta + ' min' + (resto > 0 ? '; faltam ' + resto + '.' : ': meta cumprida.') + (m.sequencia > 1 ? ' Sequência de ' + m.sequencia + ' dias.' : ''),
+        ultimo() && !p.atual() ? [['Continuar lendo', function () { continuar(); }]] : []);
+    }
+
+    function trechoEl(x) {
+      var ir = el('button', { type: 'button', class: 'lv-bt', text: 'Ir para ' + x.lugar });
+      ir.addEventListener('click', function () { fazer(function () { p.irTrecho(x.u, x.frase); }); });
+      var conv = el('button', { type: 'button', class: 'lv-bt', text: 'Explicar na conversa', title: 'Leva este trecho para a caixa de conversa. Só é enviado se você enviar.' });
+      conv.addEventListener('click', function () { fazer(function () { p.conversar(x.frase); }); });
+      return el('div', { class: 'lvm-achado' }, [el('p', { text: '“' + x.frase + '”' }), el('div', { class: 'lvm-opcoes' }, [ir, conv])]);
+    }
+    function mostrarAchados() {
+      var r = mem.consulta, lista = r.achados.slice(mem.pos, mem.pos + 2), mais = r.achados.length - mem.pos - lista.length;
+      var blocos = lista.map(trechoEl);
+      if (r.definicao && !mem.pos) blocos = [trechoEl({ u: r.definicao.u, frase: r.definicao.frase, lugar: r.definicao.lugar })].concat(blocos.filter(function (b, k) { return r.definicao.frase !== lista[k].frase; }).slice(0, 1));
+      dizer((mem.pos ? 'Mais trechos:' : (r.definicao ? 'O texto define assim. ' : '') + C.explicar(r)) + (r.aviso && !mem.pos ? ' ' + r.aviso : ''),
+        mais > 0 ? [['Mais ' + mais, function () { mem.pos += 2; mostrarAchados(); }]] : [], blocos);
+    }
+    // lê o arquivo aberto e entrega ao raciocínio; um pedido mais novo ou a caixa fechada cancelam a resposta
+    function ler(fn) {
+      var minha = ++vez;
+      dizer('Lendo o texto…');
+      p.texto(function (i, total) { if (minha === vez) fala.textContent = 'Lendo o texto… ' + i + ' de ' + total; }).then(function (x) {
+        if (minha !== vez || !x) return;
+        if (!x.unidades.some(function (u) { return u.blocos.length; })) return dizer('Não há texto para ler neste arquivo.' + (x.aviso ? ' ' + x.aviso : ''));
+        fn(x);
+      }).catch(function () { if (minha === vez) dizer('Não consegui ler o texto deste arquivo.'); });
+    }
+    function comLugar(x, t) { return { u: t.u, frase: t.frase, lugar: x.lugar(t.u) }; }
+    // solta: frase sem cara de pergunta. Só responde se todas as palavras estiverem no texto; senão, pergunta o que fazer
+    function consulta(q, solta) {
+      // em texto de outra língua a pergunta precisa de tradução: quem cuida disso é o painel de estudo
+      if (p.estrangeiro()) return solta ? duvida(q) : fazer(function () { p.perguntar(q); });
+      ler(function (x) {
+        if (x.estrangeiro) return fazer(function () { p.perguntar(q); });
+        var r = C.consultar(E(), x.unidades, q);
+        if (solta && (!r.achados.length || r.ausentes.length)) return duvida(q);
+        r.achados = r.achados.map(function (a) { return comLugar(x, a); });
+        if (r.definicao) r.definicao = comLugar(x, r.definicao);
+        r.aviso = x.aviso;
+        mem.consulta = r; mem.pos = 0; mem.ultima = 'consulta';
+        mostrarAchados();
+      });
+    }
+    function duvida(q) {
+      var ops = [['Perguntar ao texto', function () { consulta(q); }], ['Procurar a palavra', function () { fazer(function () { p.buscar(q); }); }]];
+      dizer('Não tenho certeza do que fazer com “' + q + '”. Foi isto?', ops);
+    }
+    function assunto() {
+      ler(function (x) {
+        var e = E(), blocos = e.marcarPartes(e.semRepeticoes(x.unidades)), letras = 0;
+        blocos.forEach(function (b) { if (b.parte !== 'referencias') letras += b.t.length; });
+        var temas = C.temas(e, e.frasesDe(blocos), 6), min = g.PaulusLeitorNucleo.minutos(letras);
+        if (!temas.length) return dizer('Não há texto suficiente para dizer o assunto.' + (x.aviso ? ' ' + x.aviso : ''));
+        dizer('Os termos que mais se repetem: ' + temas.join(', ') + '.' + (min ? ' Leitura completa: cerca de ' + min + ' min.' : '') + (x.aviso ? ' ' + x.aviso : ''),
+          [['Resumo rápido', rapido], ['Me teste', revisar]].concat(x.estrangeiro ? [] : temas.slice(0, 4).map(function (t) { return [t, function () { consulta(t); }]; })));
+      });
+    }
+    function rapido() {
+      if (p.estrangeiro()) return fazer(function () { p.resumir(true); });
+      ler(function (x) {
+        var fs = C.rapido(E(), x.unidades);
+        if (!fs.length) return dizer('Não há frases suficientes para um resumo.');
+        dizer('As frases que mais representam o texto (tiradas dele, sem reescrever):' + (x.aviso ? ' ' + x.aviso : ''),
+          [['Resumo completo', function () { fazer(function () { p.resumir(false); }); }]], fs.map(function (f) { return trechoEl(comLugar(x, f)); }));
+      });
+    }
+    function comparar(a, b) {
+      if (p.estrangeiro()) return fazer(function () { p.perguntar(a + ' ' + b); });
+      ler(function (x) {
+        var r = C.comparar(E(), x.unidades, a, b);
+        dizer(r.texto + (x.aviso ? ' ' + x.aviso : ''), [], r.trechos.map(function (t) { return trechoEl(comLugar(x, t)); }));
+      });
+    }
+    function contar(q) {
+      ler(function (x) {
+        var r = C.contar(E(), x.unidades, q), antes = r.avisos.length ? r.avisos.join(' ') + ' ' : '';
+        if (!r.total) return dizer(antes + '“' + r.termo + '” não aparece no texto.' + (x.aviso ? ' ' + x.aviso : ''), [['Procurar a palavra', function () { fazer(function () { p.buscar(q); }); }]]);
+        var topo = r.onde.slice().sort(function (a, b) { return b.n - a.n || a.u - b.u; }).slice(0, 8);
+        dizer(antes + '“' + r.termo + '” aparece ' + r.total + (r.total === 1 ? ' vez' : ' vezes') + ' em ' + r.onde.length + (r.onde.length === 1 ? ' lugar' : ' lugares') + (r.onde.length > 8 ? '. Onde mais aparece:' : ':') + (x.aviso ? ' ' + x.aviso : ''),
+          topo.sort(function (a, b) { return a.u - b.u; }).map(function (o) { return [x.lugar(o.u) + ' (' + o.n + ')', function () { fazer(function () { p.irTrecho(o.u, r.termo); }); }]; }));
+      });
+    }
+    // lê um arquivo de cada vez, para não pesar no celular; um pedido novo ou a caixa fechada interrompem
+    function estante(q) {
+      var minha = ++vez, lista = p.livros().slice(), fontes = [], fora = [];
+      if (!lista.length) return dizer('A estante está vazia.', [['Adicionar arquivo', function () { fazer(p.adicionar); }]]);
+      (function proximo(k) {
+        if (minha !== vez) return;
+        if (k >= lista.length) return responder();
+        dizer('Procurando na estante… ' + (k + 1) + ' de ' + lista.length);
+        p.textoFechado(lista[k]).then(function (u) {
+          if (u && u.some(function (x) { return x.blocos.length; })) fontes.push({ b: lista[k], unidades: u }); else fora.push(lista[k].titulo);
+          setTimeout(function () { proximo(k + 1); }, 0);
+        });
+      })(0);
+      function responder() {
+        var r = C.naEstante(E(), fontes, q).slice(0, 4);
+        var sem = fora.length ? ' Não consegui ler (senha ou só imagem): ' + fora.slice(0, 3).join(', ') + (fora.length > 3 ? ' e mais ' + (fora.length - 3) : '') + '.' : '';
+        mem.ultima = 'estante';
+        if (!r.length) return dizer('Nenhum arquivo que consegui ler fala de “' + q + '”. Se o texto for em outra língua, escreva as palavras nela.' + sem);
+        dizer((r.length === 1 ? 'Só um arquivo fala disso.' : 'Do que mais responde para o que menos:') + sem, [], r.map(function (x) {
+          var ir = el('button', { type: 'button', class: 'lv-bt', text: 'Abrir neste trecho' });
+          ir.addEventListener('click', function () { fazer(function () { p.abrirNoTrecho(x.b, x.melhor.u, x.melhor.frase); }); });
+          return el('div', { class: 'lvm-achado' }, [el('p', { text: x.b.titulo + ' · ' + x.trechos + (x.trechos === 1 ? ' trecho' : ' trechos') + (x.avisos.length ? ' · ' + x.avisos.join(' ') : '') }), el('p', { text: '“' + x.melhor.frase + '”' }), el('div', { class: 'lvm-opcoes' }, [ir])]);
+        }));
+      }
+    }
+    function revisar() {
+      ler(function (x) {
+        var lista = C.revisao(E(), x.unidades, 5), k = 0, certas = 0;
+        if (!lista.length) return dizer('O texto é curto demais para eu montar perguntas.');
+        function pergunta() {
+          var q = lista[k];
+          dizer('Pergunta ' + (k + 1) + ' de ' + lista.length + '. Complete: ' + q.lacuna, q.opcoes.map(function (o) { return [o, function () { responder(o); }]; }));
+        }
+        function responder(o) {
+          var q = lista[k], certo = o === q.certo;
+          if (certo) certas++;
+          k++;
+          var fim = k >= lista.length;
+          dizer((certo ? 'Isso mesmo. ' : 'No texto é “' + q.certo + '”. ') + (fim ? 'Você acertou ' + certas + ' de ' + lista.length + '.' : ''),
+            [fim ? ['De novo', revisar] : ['Próxima', pergunta]], [trechoEl(comLugar(x, q))]);
+        }
+        pergunta();
+      });
+    }
+
+    // o que o ícone diz ao ser tocado: uma observação sobre o momento, não só a lista de botões
+    function observacao(b) {
+      if (b) {
+        var pct = Math.round((b.prog || 0) * 100);
+        return (pct >= 80 && pct < 100 ? 'Falta pouco: ' + pct + '%. ' : '') + 'Pergunte algo sobre o texto ou escolha:';
+      }
+      var r = C.recomendar(p.livros());
+      return r.length && ultimo() ? 'Se ajudar, eu começaria por “' + r[0].b.titulo + '”: ' + r[0].porque + '.' : 'O que faço com os seus arquivos?';
     }
     function inicio() {
       var b = p.atual(), fora = !!b && p.estrangeiro(), ops = b
         ? [[fora ? 'Resumir em português' : 'Resumir', 'resumir'], ['Ouvir', 'ouvir'], ['Baixar', 'baixar'], ['Excluir', 'excluir']].map(function (o) { return [o[0], function () { usar(o[1], b, fora && o[1] === 'resumir'); }]; })
           .concat([['Resumir capítulo', function () { fazer(function () { p.resumir(fora, { capitulo: '' }); }); }]])
+          .concat([['Do que se trata?', assunto], ['Resumo rápido', rapido], ['Me teste', revisar]])
           .concat([['Procurar', function () { fazer(function () { p.buscar(''); }); }], ['Traduzir', function () { fazer(p.traduzir); }], ['Parar voz', function () { fazer(p.parar); }]])
           .concat([['Biblioteca', function () { fazer(p.biblioteca); }]])
         : [['Adicionar arquivo', function () { fazer(p.adicionar); }]].concat(['abrir', 'resumir', 'baixar', 'excluir'].map(function (a) { return [USOS[a], function () { escolher(a, ''); }]; }));
-      if (!b && ultimo()) ops.unshift(['Continuar lendo', continuar]);
-      dizer(b ? 'O que faço com este arquivo?' : 'O que faço com os seus arquivos?', ops);
+      if (!b && p.livros().length) ops.unshift(['O que ler agora?', recomendar]);
+      if (!b && ultimo()) ops.unshift(['Continuar lendo', function () { continuar(); }]);
+      dizer(observacao(b), ops);
     }
+
+    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “resumo rápido”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
     function pedido(texto) {
-      var t = simples(texto).replace(/[.!?]+$/, ''), m;
-      if (/^(ajuda|comandos|o que voce faz)$/.test(t)) return dizer('Na estante: “continuar”, “abrir”, “resumir”, “ouvir”, “baixar” ou “excluir” e o nome. Com o arquivo aberto: “resumir em português”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “perguntar sobre apego”, “buscar palavra”, “página 10”, “próxima”, “quanto falta”, “traduzir”, “grifos”, “marcar”, “noite” ou “claro”.');
-      if (/^continuar( (a )?(ler|leitura))?$/.test(t)) return continuar();
-      if (p.atual()) {
-        var alvo = parteDoPedido(t);
-        if (alvo) return fazer(function () { p.resumir(/portugues|traduz/.test(t), alvo); });
-        if ((m = /^(?:perguntar(?: sobre)?|o que (?:o (?:texto|autor|livro|artigo) )?(?:diz|fala) sobre)\s+(.+)$/.exec(t))) {
-          // a pergunta vai como foi escrita, com os acentos
-          var q = texto.trim().split(/\s+/).slice(-m[1].split(' ').length).join(' ').replace(/[.!?]+$/, '');
-          return fazer(function () { p.perguntar(q); });
-        }
+      vez++;
+      var passos = C.passos(texto);
+      if (passos.length > 1) return executar(passos);
+      executar([texto]);
+    }
+    // faz o primeiro passo; os que sobram seguem quando o arquivo abrir ou logo depois de uma ação imediata
+    function executar(passos) {
+      var texto = passos[0], depois = passos.slice(1);
+      var i = C.interpretar(texto, { aberto: !!p.atual(), opcoes: mem.opcoes.length, ultima: mem.ultima });
+      function seguir() { if (depois.length) executar(depois); }
+      if (i.tipo === 'opcao') return mem.opcoes[i.i][1]();
+      if (i.tipo === 'repetir') return mem.ultimoPedido ? executar([mem.ultimoPedido]) : dizer('Ainda não há um pedido para repetir.');
+      if (i.tipo === 'mais') {
+        if (!mem.consulta || mem.pos + 2 >= mem.consulta.achados.length) return dizer('Não há mais trechos sobre isso.');
+        mem.pos += 2; return mostrarAchados();
       }
-      // "resumir em português", "resumo traduzido", "traduzir o resumo", "resumir e traduzir o artigo X"
-      var pt = /^(?:resum\w*(?: e traduz\w*)?|traduz\w* (?:o )?resumo|traduz\w* e resum\w*)(.*)$/.exec(t);
-      if (pt && /traduz|portugues/.test(t)) return escolher('resumir', pt[1].replace(/\b(em|para o|pro) portugues\b|\btraduzid[oa]\b|\bem portugues\b/g, '').trim(), true);
-      if ((m = /^(?:buscar|busque|procurar|procure)(?:\s+(.*))?$/i.exec(texto.trim()))) { if (!p.atual()) return dizer('Abra um arquivo para procurar dentro dele.'); return fazer(function () { p.buscar(m[1] || ''); }); }
-      if (/^(modo |tema )?(noite|noturno|escuro)$/.test(t)) return fazer(function () { p.tema('noite'); });
-      if (/^(modo |tema )?(claro|dia|original)$/.test(t)) return fazer(function () { p.tema('original'); });
-      if (p.atual() && /^quanto falta/.test(t)) return dizer(p.falta());
-      if (/^(adicionar|importar)( (um )?(arquivo|pdf|livro))?$/.test(t)) return fazer(p.adicionar);
-      if ((m = /^(abrir|abra|resumir|resuma|resumo|ouvir|ler|leia|baixar|baixe|excluir|apagar|apague|remover)( .*)?$/.exec(texto.trim().replace(/[.!?]+$/, '').toLowerCase()))) {
-        var v = m[1], acao = /^abr/.test(v) ? 'abrir' : /^resu/.test(v) ? 'resumir' : /^(ouv|ler|leia)/.test(v) ? 'ouvir' : /^baix/.test(v) ? 'baixar' : 'excluir';
-        return escolher(acao, (m[2] || '').trim());
+      if (i.tipo !== 'nada') { mem.ultimoPedido = texto; mem.ultima = i.tipo; }
+      if (i.tipo === 'ajuda') return dizer(AJUDA);
+      if (i.tipo === 'continuar') return continuar(depois);
+      if (i.tipo === 'recomendar') return recomendar();
+      if (i.tipo === 'panorama') return dizer(C.panorama(p.livros()), [['O que ler agora?', recomendar]]);
+      if (i.tipo === 'meta') return meta();
+      if (i.tipo === 'livro') return escolher(i.acao, i.nome, i.portugues, depois);
+      if (i.tipo === 'adicionar') return fazer(p.adicionar);
+      if (i.tipo === 'tema') { fazer(function () { p.tema(i.t); }); return seguir(); }
+      if (i.tipo === 'buscar') { if (!p.atual()) return dizer('Abra um arquivo para procurar dentro dele.'); return fazer(function () { p.buscar(i.q); }); }
+      if (i.tipo === 'falta') return dizer(p.falta());
+      if (i.tipo === 'prazo') return prazo(i.min);
+      if (i.tipo === 'assunto') return assunto();
+      if (i.tipo === 'consulta') return consulta(i.q);
+      if (i.tipo === 'estante') return estante(i.q);
+      if (i.tipo === 'comparar') return comparar(i.a, i.b);
+      if (i.tipo === 'contar') return contar(i.q);
+      if (i.tipo === 'rapido') return rapido();
+      if (i.tipo === 'revisar') return revisar();
+      if (i.tipo === 'resumirParte') return fazer(function () { p.resumir(i.portugues, i.alvo); });
+      if (i.tipo === 'pagina') {
+        mostrar(false);
+        if (!p.pagina(i.n)) return dizer('Ir para uma página só funciona em PDF.');
+        return seguir();
       }
-      if (p.atual()) {
-        if ((m = /^(?:ir para )?(?:a )?pagina (\d+)$/.exec(t))) { mostrar(false); if (!p.pagina(+m[1])) { mostrar(true); dizer('Ir para uma página só funciona em PDF.'); } return; }
-        var simplesAcoes = { 'proxima': p.proxima, 'proxima pagina': p.proxima, 'anterior': p.anterior, 'pagina anterior': p.anterior, 'parar': p.parar, 'marcar': p.marcar, 'traduzir': p.traduzir, 'grifos': p.grifos, 'notas': p.grifos, 'sumario': p.sumario, 'biblioteca': p.biblioteca, 'voltar': p.biblioteca };
-        if (simplesAcoes.hasOwnProperty(t)) return fazer(simplesAcoes[t]);
-      }
-      dizer('Não entendi. Tente “abrir” e o nome do arquivo, “resumir”, “ouvir”, “baixar”, “excluir” ou “página 10”.');
+      if (i.tipo === 'direta') { fazer(p[i.acao]); return seguir(); }
+      // não é um comando: com o arquivo aberto, pode ser um assunto do texto
+      if (p.atual()) return consulta(i.q, true);
+      var achados = C.acharLivros(p.livros(), i.q || texto).livros.slice(0, 4);
+      var ops = i.q ? achados.map(function (b) { return ['Abrir ' + b.titulo, function () { usar('abrir', b); }]; }) : [];
+      if (i.q && p.livros().length) ops.push(['Procurar nos textos', function () { estante(i.q); }]);
+      dizer(ops.length ? 'Não tenho certeza do que fazer com “' + texto + '”. Foi isto?' : 'Não entendi. Escreva “ajuda” para ver exemplos.', ops);
     }
 
     var toque = null, arrastou = false;
@@ -123,7 +296,7 @@
       // a caixa abre para o lado que tem espaço
       var r = botao.getBoundingClientRect();
       tudo.classList.toggle('abaixo', r.top < innerHeight / 2); tudo.classList.toggle('direita', r.left < innerWidth / 2);
-      inicio(); mostrar(true);
+      vez++; inicio();
     });
     campo.addEventListener('keydown', function (e) { if (e.key === 'Enter' && campo.value.trim()) { pedido(campo.value); campo.value = ''; } });
     tudo.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') { mostrar(false); botao.focus(); } });   // setas e atalhos do leitor não agem enquanto se escreve

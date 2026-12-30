@@ -1,0 +1,373 @@
+// Raciocínio do mascote do leitor: entende o pedido (frases soltas, erro de digitação, vários passos, continuação da
+// conversa), acha o arquivo certo e sugere o que ler dizendo o porquê. Só contas, no aparelho: sem IA e sem rede.
+// Aqui não há tela: quem desenha é o leitor-mascote.js. Testado em tests/leitor-cerebro.test.mjs.
+(function (raiz) {
+  'use strict';
+
+  function simples(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' '); }
+  // uma letra trocada, sobrando, faltando ou duas invertidas
+  function quase(a, b) {
+    if (a === b) return true;
+    if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0; while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) ||
+      (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  }
+
+  // palavras que abrem um pedido; "excluir" e parentes ficam de fora da correção: apagar só com a palavra certa
+  var VERBOS = 'abrir abra resumir resuma resumo ouvir leia baixar baixe buscar busque procurar procure traduzir traduza marcar continuar adicionar importar perguntar'.split(' ');
+  var APAGAR = /^(excluir|exclua|apagar|apague|remover|remova)$/;
+  var SOLTAS = 'proxima anterior pagina capitulo sumario biblioteca grifos notas noite claro voltar parar marcar traduzir continuar ajuda'.split(' ');
+  function corrigirVerbo(p, unica) {
+    if (p.length < 4) return p;
+    var lista = unica ? VERBOS.concat(SOLTAS) : VERBOS;
+    if (lista.indexOf(p) >= 0 || APAGAR.test(p)) return p;
+    var c = lista.filter(function (v) { return v.length >= 4 && quase(p, v); });
+    return c.length ? c[0] : p;
+  }
+
+  // tira a cortesia do começo e do fim: "você pode abrir o relatório, por favor?" -> "abrir o relatório"
+  var ANTES = /^(?:(?:oi|ola|ei|paulus|bom dia|boa tarde|boa noite|por favor|por gentileza|entao|agora|ai),? |(?:voce )?(?:pode|poderia|consegue|da para|da pra) (?:me )?|(?:eu )?(?:quero|queria|preciso|gostaria)(?: de| que voce)? |me (?=(?:abr|resum|mostr|dig|cont|expli))|vamos )/;
+  var DEPOIS = /(?:,? (?:por favor|por gentileza|pra mim|para mim|obrigad[oa]|ai))$/;
+  var FORMAS = { abre: 'abrir', resume: 'resumir', resuma: 'resumir', baixa: 'baixar', busca: 'buscar', procura: 'procurar', traduz: 'traduzir', continua: 'continuar', marca: 'marcar', para: 'parar', le: 'ler', exclui: 'excluir', apaga: 'apagar', abrisse: 'abrir', resumisse: 'resumir' };
+  // devolve o texto limpo (com acentos) e o mesmo sem acento, palavra por palavra
+  function limpar(texto) {
+    var orig = String(texto || '').trim().replace(/[.!?…]+$/, '').split(/\s+/).filter(Boolean);
+    var t = orig.map(simples).join(' '), m;
+    while ((m = ANTES.exec(t)) && m[0].length < t.length) { var n = m[0].trim().split(' ').length; orig.splice(0, n); t = t.slice(m[0].length); }
+    while ((m = DEPOIS.exec(t)) && m.index > 0) { var k = m[0].replace(/^,/, '').trim().split(' ').length; orig.splice(orig.length - k, k); t = t.slice(0, m.index).replace(/,$/, ''); orig[orig.length - 1] = orig[orig.length - 1].replace(/,$/, ''); }
+    var ps = t ? t.split(' ') : [];
+    if (ps.length) {
+      var p0 = ps[0].replace(/,$/, '');
+      // "para" sozinho é "parar"; no começo de uma frase é preposição
+      if (FORMAS.hasOwnProperty(p0) && (p0 !== 'para' || ps.length === 1)) p0 = FORMAS[p0];
+      else p0 = corrigirVerbo(p0, ps.length === 1);
+      if (p0 !== ps[0]) { ps[0] = p0; orig[0] = p0; }
+    }
+    return { t: ps.join(' '), orig: orig.join(' ') };
+  }
+
+  // "abrir relatório e depois resumir o capítulo 2" -> dois passos. Só separa quando o que vem depois é mesmo um pedido.
+  var COMECA = /^(abr[ae]|abrir|resum\w*|ouvir|ouca|ler|leia|baix\w*|busc\w*|procur\w*|traduz\w*|marc\w*|ir para|va para|vai para|pagina \d|proxima|grifos|sumario|noite|modo)\b/;
+  function passos(texto) {
+    var c = limpar(texto);
+    if (/^(perguntar|o que|quem|como|por que|porque|qual|quais|onde|quando)\b/.test(c.t)) return [c.orig];
+    var pedacos = c.orig.split(/(?:,? e depois |,? depois |,? e entao |,? então |; | e (?=\S)|, )/i), saida = [];
+    pedacos.forEach(function (p) {
+      var l = limpar(p);
+      if (saida.length && !COMECA.test(l.t)) { saida = null; return; }
+      if (saida) saida.push(l.orig);
+    });
+    // "resumir e traduzir" é um pedido só
+    if (!saida || saida.length < 2 || /^resum\w*( \S+)*? e traduz/.test(c.t) || /^traduz\w* e resum/.test(c.t)) return [c.orig];
+    return saida;
+  }
+
+  var NUMEROS = { um: 1, uma: 1, primeiro: 1, primeira: 1, dois: 2, duas: 2, segundo: 2, segunda: 2, tres: 3, terceiro: 3, terceira: 3, quatro: 4, quarto: 4, quarta: 4, cinco: 5, quinto: 5, quinta: 5, seis: 6, sexto: 6, sexta: 6 };
+
+  // "resumir capítulo 3", "resumir este capítulo", "resumir páginas 3 a 10", "resumir esta página"
+  function parteDoPedido(t) {
+    var m = /^resum\w*(?: e traduz\w*)? (?:o |a |as )?(.*?)(?: em portugues| traduzid[oa]s?)?$/.exec(t);
+    if (!m) return null;
+    var r = m[1];
+    if (/^(este |esse )?capitulo( atual)?$/.test(r)) return { capitulo: '' };
+    if ((m = /^capitulo (\d{1,3}|[ivxl]{1,6}|[a-z]+)$/.exec(r))) {
+      if (NUMEROS.hasOwnProperty(m[1])) return { capitulo: String(NUMEROS[m[1]]) };
+      return /^(\d+|[ivxl]+)$/.test(m[1]) ? { capitulo: m[1] } : null;
+    }
+    if (/^(esta|essa|a)? ?pagina( atual)?$/.test(r)) return { paginas: [0, 0] };
+    if ((m = /^(?:das? )?(?:paginas?|pags?\.?) (\d+)(?: (?:a|ate|e|-) (\d+))?$/.exec(r))) return { paginas: [+m[1], +(m[2] || m[1])] };
+    return null;
+  }
+
+  // ---------- achar o arquivo ----------
+  var VAZIAS = /^(o|a|os|as|um|uma|de|da|do|das|dos|e|em|no|na|sobre|que|fala|trata|meu|minha|arquivo|livro|pdf|artigo|texto|documento|aquele|aquela)$/;
+  // Devolve { livros, motivo, certeza }. certeza false: foi por aproximação e a pessoa confirma antes.
+  function acharLivros(livros, consulta) {
+    var q = simples(consulta).replace(/^(o |a )?(arquivo|livro|pdf)( |$)/, '');
+    function r(lista, motivo, certeza) { return { livros: lista, motivo: motivo || '', certeza: certeza !== false }; }
+    if (!q) return r(livros.slice());
+    function ficha(b) { return simples([b.titulo, b.autor, b.arquivo].join(' ')); }
+    var direto = livros.filter(function (b) { return ficha(b).indexOf(q) >= 0; });
+    if (direto.length) return r(direto);
+    // "o mais recente", "o último que adicionei", "o que parei", "o que estou quase terminando"
+    var s = q.replace(/^(o|a) (que )?/, '');
+    function por(f, filtro, motivo) { var l = livros.filter(filtro || function () { return true; }).sort(function (a, b) { return f(b) - f(a); }); return r(l.slice(0, 1), motivo); }
+    if (/^(mais novo|mais recente|ultimo( adicionado| que (eu )?(adicionei|coloquei|baixei))?)$/.test(s)) return por(function (b) { return b.adicionado || 0; }, null, 'o que entrou por último na estante');
+    if (/^(mais antigo|primeiro adicionado)$/.test(s)) return por(function (b) { return -(b.adicionado || 0); }, null, 'o que está há mais tempo na estante');
+    if (/^((eu )?(estava lendo|estou lendo|parei)|ultimo (que )?(eu )?(li|abri))$/.test(s)) return por(function (b) { return b.aberto || 0; }, function (b) { return b.aberto; }, 'o último que você abriu');
+    if (/^((estou )?quase (acabando|terminando)|mais adiantado)$/.test(s)) return por(function (b) { return b.prog || 0; }, function (b) { return b.prog > 0 && b.estado !== 'concluido'; }, 'o mais adiantado sem terminar');
+    var termos = q.split(' ').filter(function (p) { return !VAZIAS.test(p); });
+    if (!termos.length) return r([]);
+    var notas = livros.map(function (b) {
+      var ps = ficha(b).split(/[^a-z0-9]+/), exatos = 0, aprox = 0;
+      termos.forEach(function (x) {
+        if (ps.some(function (p) { return p === x || (x.length >= 3 && p.indexOf(x) === 0); })) exatos++;
+        else if (x.length >= 4 && ps.some(function (p) { return p.length >= 4 && (quase(x, p) || (x.length >= 5 && quase(x, p.slice(0, x.length)))); })) aprox++;
+      });
+      return { b: b, nota: (exatos + aprox * 0.8) / termos.length, aprox: aprox };
+    }).filter(function (x) { return x.nota >= 0.5; }).sort(function (a, b) { return b.nota - a.nota; });
+    if (!notas.length) return r([]);
+    var topo = notas.filter(function (x) { return x.nota === notas[0].nota; });
+    return r(topo.map(function (x) { return x.b; }), '', topo[0].aprox === 0 && topo[0].nota === 1);
+  }
+
+  // ---------- o que ler agora, com o motivo ----------
+  function recomendar(livros, agora) {
+    var dia = 86400000, hoje = agora || Date.now();
+    function ha(t) { var d = Math.floor((hoje - t) / dia); return d <= 0 ? 'hoje' : d === 1 ? 'ontem' : 'há ' + d + ' dias'; }
+    return livros.filter(function (b) { return b.estado !== 'concluido'; }).map(function (b) {
+      var pct = Math.round((b.prog || 0) * 100), nota, porque;
+      if (b.aberto && pct >= 70) { nota = 400 + pct; porque = 'falta pouco: você está em ' + pct + '%'; }
+      else if (b.aberto && hoje - b.aberto < 7 * dia) { nota = 300 + pct; porque = 'está fresco na memória: ' + pct + '%, aberto ' + ha(b.aberto); }
+      else if (b.estado === 'quero') { nota = 250; porque = 'você marcou como “Quero ler”'; }
+      else if (b.aberto) { nota = 200 + pct; porque = 'ficou parado em ' + pct + '%, aberto ' + ha(b.aberto); }
+      else { nota = 100 + (b.adicionado || 0) / 1e14; porque = 'ainda não foi aberto'; }
+      return { b: b, nota: nota, porque: porque };
+    }).sort(function (a, b) { return b.nota - a.nota; }).slice(0, 3);
+  }
+  function panorama(livros) {
+    var n = { total: livros.length, concluidos: 0, lendo: 0, novos: 0 };
+    livros.forEach(function (b) { if (b.estado === 'concluido') n.concluidos++; else if (b.aberto) n.lendo++; else n.novos++; });
+    function pl(x, um, mais) { return x + ' ' + (x === 1 ? um : mais); }
+    return 'Na estante: ' + pl(n.total, 'arquivo', 'arquivos') + ' (' + n.lendo + ' em leitura, ' + pl(n.concluidos, 'concluído', 'concluídos') + ', ' + n.novos + ' sem abrir).';
+  }
+
+  // ---------- entender o pedido ----------
+  // ctx: { aberto: há arquivo aberto, opcoes: quantas opções numeradas estão na tela, ultima: última intenção }
+  // Devolve { tipo, ... }. tipo 'nada' quando não entendeu.
+  function interpretar(texto, ctx) {
+    ctx = ctx || {};
+    var c = limpar(texto), t = c.t, m;
+    function r(tipo, o) { o = o || {}; o.tipo = tipo; return o; }
+    function fim(n) { return c.orig.split(' ').slice(-n).join(' '); }
+    if (!t) return r('nada');
+    // continuação da conversa
+    if (ctx.opcoes && (m = /^(?:o |a )?(?:numero )?(\d|um|uma|primeir[oa]|dois|duas|segund[oa]|tres|terceir[oa]|quatro|quart[oa]|cinco|quint[oa]|seis|sext[oa]|ultim[oa])$/.exec(t))) {
+      var i = /^ultim/.test(m[1]) ? ctx.opcoes : /^\d$/.test(m[1]) ? +m[1] : NUMEROS[m[1]];
+      if (i >= 1 && i <= ctx.opcoes) return r('opcao', { i: i - 1 });
+    }
+    if (ctx.ultima === 'consulta' && /^(mais|outros?( trechos?)?|tem mais|continue)$/.test(t)) return r('mais');
+    if (/^(de novo|repete|repetir|outra vez)$/.test(t)) return r('repetir');
+    if (ctx.aberto && (m = /^e (?:o |a )?(capitulo (?:\d+|[ivxl]+|[a-z]+)|paginas? \d+(?: (?:a|ate) \d+)?)$/.exec(t)) && parteDoPedido('resumir ' + m[1])) return r('resumirParte', { alvo: parteDoPedido('resumir ' + m[1]), portugues: false });
+    if (ctx.aberto && ctx.ultima === 'consulta' && (m = /^e (?:sobre |quanto a |o |a )?(.+)$/.exec(t))) return r('consulta', { q: fim(m[1].split(' ').length) });
+
+    if (/^(ajuda|comandos|o que (voce )?(faz|sabe fazer)|como (voce )?funciona)$/.test(t)) return r('ajuda');
+    if (/^continuar( (a )?(ler|lendo|leitura))?$/.test(t) || /^(onde (eu )?parei|voltar (a|para a) leitura)$/.test(t)) return r('continuar');
+    // perguntas sobre a estante e sobre o ritmo
+    if (/^((o que|qual)( livro| arquivo| pdf)?( eu)? (devo|posso) ler( agora| hoje)?|o que (eu )?leio( agora| hoje)?|(me )?(sugir[ae]|recomend[ae]|sugestao|recomendacao)\b.*)$/.test(t)) return r('recomendar');
+    if (/^(quant[oa]s (livros|arquivos|pdfs)( eu)? (tenho|ha|tem)|como (esta|vai) (a )?(minha )?(estante|biblioteca))$/.test(t)) return r('panorama');
+    if (/^(quanto (eu )?(ja )?li hoje|minha (meta|sequencia)|como (esta|vai) (a )?minha (meta|leitura))$/.test(t)) return r('meta');
+    if (ctx.aberto && (m = /^(?:em )?quantos dias (?:eu )?(?:termino|acabo)(?: (?:se )?(?:eu )?(?:ler|lendo) (\d{1,3}) ?(?:min|minutos?)(?: por dia)?)?$|^(?:se )?(?:eu )?(?:ler|lendo) (\d{1,3}) ?(?:min|minutos?)(?: por dia)?(?:,? (?:quando|em quanto tempo) (?:eu )?(?:termino|acabo))?$/.exec(t))) return r('prazo', { min: +(m[1] || m[2] || 0) });
+    if (ctx.aberto && /^(quanto falta|quanto tempo falta|falta muito)/.test(t)) return r('falta');
+    if (ctx.aberto && /^(do que|sobre o que)( (este|esse|o) (texto|livro|artigo|arquivo|pdf))? (se )?(trata|fala)$|^(qual (e )?o (assunto|tema)|(quais )?(os )?(temas|assuntos|palavras[- ]chaves?))( principais)?( (deste|desse|do) (texto|livro|artigo|arquivo|pdf))?$/.test(t)) return r('assunto');
+
+    // pergunta para a estante inteira
+    if ((m = /^(?:(?:em )?(?:qual|quais|que)(?: dos (?:meus )?)? (?:livros?|arquivos?|pdfs?|artigos?|textos?) (?:que )?(?:fala[m]?|trata[m]?|tem|cita[m]?|menciona[m]?)(?: (?:de|sobre|do|da|a|o))?|(?:buscar|busque|procurar|procure) (?:na estante|em tudo|em todos(?: os (?:livros|arquivos|pdfs))?)(?: (?:por|sobre))?) (.+)$/.exec(t))) return r('estante', { q: fim(m[1].split(' ').length) });
+    if ((m = /^(?:buscar|busque|procurar|procure) (.+) (?:na estante|em tudo|em todos(?: os (?:livros|arquivos|pdfs))?)$/.exec(t))) return r('estante', { q: c.orig.split(' ').slice(1, 1 + m[1].split(' ').length).join(' ') });
+    if (ctx.aberto) {
+      if (/^(resumo rapido|resum\w* (rapidinho|em poucas palavras|em (3|tres) frases)|em poucas palavras|(me )?(explic\w+|conta) (o texto|este texto|o artigo|o livro)( rapido| em poucas palavras)?)$/.test(t)) return r('rapido');
+      if (/^((me )?(teste|testar|interrogue)( me)?|(me )?fa(ca|z) (umas )?perguntas|perguntas de revisao|revisar|revisao|quiz)$/.test(t)) return r('revisar');
+      if ((m = /^(?:(?:qual (?:e )?)?(?:a )?(?:diferenca|relacao) entre|compar[ae]r?) (?:o |a |os |as )?(.+?) (?:e|com|x|versus) (?:o |a |os |as )?(.+)$/.exec(t))) {
+        var ps = c.orig.split(' '), n2 = m[2].split(' ').length, b2 = ps.slice(-n2).join(' ');
+        var ini = t.lastIndexOf(m[1], t.length - m[2].length - 1), a0 = t.slice(0, ini).split(' ').filter(Boolean).length;
+        return r('comparar', { a: ps.slice(a0, a0 + m[1].split(' ').length).join(' '), b: b2 });
+      }
+      if ((m = /^(?:quantas vezes (?:(?:o texto |o autor )?(?:aparece|fala|cita|menciona)(?: (?:a palavra|o termo))?|(?:a palavra|o termo))|(?:em )?(?:que|quais) paginas? (?:aparece|fala(?: de| sobre)?|cita|tem)|onde aparece(?: a palavra)?) (.+?)(?: aparece)?$/.exec(t))) {
+        var alvo0 = m[1].replace(/^(o|a|os|as) /, ''), k0 = alvo0.split(' ').length, resto = / aparece$/.test(t) ? c.orig.split(' ').slice(0, -1) : c.orig.split(' ');
+        return r('contar', { q: resto.slice(-k0).join(' ') });
+      }
+      var alvo = parteDoPedido(t);
+      if (alvo) return r('resumirParte', { alvo: alvo, portugues: /portugues|traduz/.test(t) });
+    }
+    // "resumir em português", "resumo traduzido", "traduzir o resumo", "resumir e traduzir o artigo X"
+    var pt = /^(?:resum\w*(?: e traduz\w*)?|traduz\w* (?:o )?resumo|traduz\w* e resum\w*)(.*)$/.exec(t);
+    if (pt && /traduz|portugues/.test(t)) return r('livro', { acao: 'resumir', nome: pt[1].replace(/\b(em|para o|pro) portugues\b|\btraduzid[oa]\b|\bem portugues\b/g, '').trim(), portugues: true });
+    if (ctx.aberto && (m = /^(?:perguntar(?: sobre)?|o que (?:o (?:texto|autor|livro|artigo) )?(?:diz|fala) sobre|onde (?:o (?:texto|autor|livro|artigo) )?(?:fala|diz)(?: sobre| de)?)\s+(.+)$/.exec(t))) return r('consulta', { q: fim(m[1].split(' ').length) });
+    if ((m = /^(?:buscar|busque|procurar|procure)(?: (.*))?$/.exec(t))) return r('buscar', { q: m[1] ? fim(m[1].split(' ').length) : '' });
+    if (/^(modo |tema )?(noite|noturno|escuro)$/.test(t)) return r('tema', { t: 'noite' });
+    if (/^(modo |tema )?(claro|dia|original)$/.test(t)) return r('tema', { t: 'original' });
+    if (/^(adicionar|importar)( (um )?(arquivo|pdf|livro))?$/.test(t)) return r('adicionar');
+    if ((m = /^(abrir|abra|resumir|resuma|resumo|ouvir|ler|leia|baixar|baixe|excluir|exclua|apagar|apague|remover|remova)(?: (.*))?$/.exec(t))) {
+      var v = m[1], acao = /^abr/.test(v) ? 'abrir' : /^resu/.test(v) ? 'resumir' : /^(ouv|ler|leia)/.test(v) ? 'ouvir' : /^baix/.test(v) ? 'baixar' : 'excluir';
+      return r('livro', { acao: acao, nome: m[2] ? fim(m[2].split(' ').length) : '' });
+    }
+    if (ctx.aberto) {
+      if ((m = /^(?:(?:ir|va|vai|pular?) (?:para |pra )?)?(?:a )?(?:pagina|pag\.?|p\.) (\d+)$/.exec(t))) return r('pagina', { n: +m[1] });
+      var diretas = { 'proxima': 'proxima', 'proxima pagina': 'proxima', 'avancar': 'proxima', 'anterior': 'anterior', 'pagina anterior': 'anterior', 'parar': 'parar', 'pare': 'parar', 'marcar': 'marcar', 'marcar pagina': 'marcar', 'traduzir': 'traduzir', 'grifos': 'grifos', 'notas': 'grifos', 'sumario': 'sumario', 'indice': 'sumario', 'biblioteca': 'biblioteca', 'estante': 'biblioteca', 'voltar': 'biblioteca', 'fechar': 'biblioteca' };
+      if (diretas.hasOwnProperty(t)) return r('direta', { acao: diretas[t] });
+      // com o arquivo aberto, qualquer outra pergunta é sobre o texto
+      var bruto = String(texto).trim();
+      if ((m = /^(?:o que (?:e|sao|significa)|quem (?:e|foi|sao)|explique(?:-me)?|explica|defina|definicao de|conceito de)(?: (?:o|a|os|as|um|uma))? (.+)$/.exec(t))) return r('consulta', { q: fim(m[1].split(' ').length), definir: true });
+      if (/^(como|por que|porque|qual|quais|quando|onde|quem|o que|para que|existe|ha )/.test(t) || /\?$/.test(bruto)) return r('consulta', { q: c.orig });
+    }
+    return r('nada', { q: c.orig });
+  }
+
+  // a frase do trecho que mais responde: a que junta mais termos da pergunta
+  function melhorFrase(E, trecho, termos) {
+    var fs = E.dividirFrases(trecho), melhor = fs[0] || trecho, nota = -1;
+    fs.forEach(function (f) {
+      var ts = E.termos(f), n = termos.filter(function (w) { return ts.indexOf(w) >= 0; }).length;
+      if (n > nota) { nota = n; melhor = f; }
+    });
+    return melhor.length > 320 ? melhor.slice(0, 317).replace(/\s\S*$/, '') + '…' : melhor;
+  }
+
+  // contas que valem para o documento inteiro são feitas uma vez só
+  var guardado = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function indice(E, unidades) {
+    var x = guardado && guardado.get(unidades);
+    if (x) return x;
+    var vocab = Object.create(null), escrita = Object.create(null);
+    unidades.forEach(function (u) { u.blocos.forEach(function (b) {
+      (b.t.match(/\p{L}+/gu) || []).forEach(function (p) { var w = E.termos(p)[0]; if (w) { vocab[w] = (vocab[w] || 0) + 1; if (!escrita[w]) escrita[w] = p.toLowerCase(); } });
+    }); });
+    x = { vocab: vocab, escrita: escrita, conceitos: E.conceitos(unidades, 200), frases: null };
+    if (guardado) guardado.set(unidades, x);
+    return x;
+  }
+  function frasesDoTexto(E, unidades) {
+    var x = indice(E, unidades);
+    return x.frases || (x.frases = E.frasesDe(E.marcarPartes(E.semRepeticoes(unidades))).filter(function (f) { return f.parte !== 'referencias'; }));
+  }
+
+  // palavras que costumam dizer a mesma coisa: só entram quando a da pergunta não está no texto, e a resposta avisa
+  var PARECIDAS = ['crianca infancia infantil menino', 'adolescente adolescencia jovem juventude', 'idoso velhice envelhecimento', 'familia familiar parente',
+    'vinculo laco ligacao afeto', 'violencia agressao abuso maustratos', 'beneficio auxilio transferencia', 'escola escolar educacao ensino',
+    'trabalho emprego ocupacao renda', 'pobreza vulnerabilidade miseria carencia', 'atendimento acolhimento acompanhamento', 'deficiencia deficiente incapacidade',
+    'sofrimento adoecimento angustia', 'cuidado protecao amparo', 'territorio comunidade bairro', 'mulher feminino genero', 'moradia habitacao casa', 'conclusao consideracao resultado']
+    .map(function (g) { return g.split(' '); });
+
+  // Acha no texto cada palavra da pergunta: como está, corrigida ou por uma parecida. Conta o que fez.
+  function reconhecer(E, unidades, pergunta) {
+    // palavras da própria pergunta não são o assunto
+    var moldura = /^(autor|autora|texto|livro|artigo|diz|dizem|fala|falam|explica|explique|define|significa|existe|sobre|trata|aparece)$/;
+    var palavras = String(pergunta).split(/[^\p{L}\p{N}-]+/u).filter(function (p) { return p && !moldura.test(simples(p)) && E.termos(p).length; });
+    var ix = indice(E, unidades), vocab = ix.vocab, r = { usados: [], ausentes: [], corrigidos: [], trocados: [] };
+    palavras.forEach(function (p) {
+      var w = E.termos(p)[0];
+      if (vocab[w]) return r.usados.push(p);
+      var grupo = PARECIDAS.filter(function (g) { return g.some(function (x) { return E.termos(x)[0] === w; }); })[0];
+      var par = (grupo || []).filter(function (x) { return vocab[E.termos(x)[0]]; })[0];
+      if (par) { par = ix.escrita[E.termos(par)[0]]; r.trocados.push([p, par]); return r.usados.push(par); }
+      var cand = w.length >= 4 ? Object.keys(vocab).filter(function (v) { return v.length >= 4 && quase(w, v); }).sort(function (a, b) { return vocab[b] - vocab[a]; }) : [];
+      if (cand.length) { var certa = ix.escrita[cand[0]]; r.corrigidos.push([p, certa]); r.usados.push(certa); } else r.ausentes.push(p);
+    });
+    return r;
+  }
+
+  // Responde com o que está no texto e conta como chegou lá: o que procurou, o que não apareceu, o que corrigiu.
+  function consultar(E, unidades, pergunta) {
+    var r = reconhecer(E, unidades, pergunta), junto = r.usados.join(' ');
+    var termos = E.termos(junto).filter(function (w, i, v) { return v.indexOf(w) === i; });
+    var achados = termos.length ? E.perguntar(unidades, junto, 12) : [];
+    var definicao = null, alvo = E.termos(junto).join(' ');
+    indice(E, unidades).conceitos.some(function (d) { if (alvo && E.termos(d.termo).join(' ') === alvo) definicao = d; return !!definicao; });
+    return {
+      termos: r.usados, ausentes: r.ausentes, corrigidos: r.corrigidos, trocados: r.trocados, definicao: definicao,
+      achados: achados.map(function (a) { return { u: a.u, frase: melhorFrase(E, a.t, termos), completo: a.achou >= termos.length }; })
+    };
+  }
+  // o que foi lido no lugar do que a pessoa escreveu
+  function avisos(r) {
+    var p = r.trocados.map(function (c) { return '“' + c[0] + '” não aparece; procurei por “' + c[1] + '”.'; });
+    if (r.corrigidos.length) p.unshift('Li “' + r.corrigidos.map(function (c) { return c[0]; }).join('”, “') + '” como “' + r.corrigidos.map(function (c) { return c[1]; }).join('”, “') + '”.');
+    return p;
+  }
+  // a explicação em uma frase, para a pessoa saber o quanto confiar
+  function explicar(r) {
+    var partes = avisos(r);
+    if (!r.achados.length) partes.push(r.ausentes.length ? 'Não apareceu no texto: ' + r.ausentes.join(', ') + '. Tente as palavras que o autor usaria.' : 'Não achei um trecho que junte essas palavras. Pergunte sobre uma de cada vez.');
+    else {
+      var juntos = r.achados.filter(function (a) { return a.completo; }).length;
+      partes.push('Procurei por ' + r.termos.join(', ') + ': ' + (r.termos.length < 2 ? r.achados.length + (r.achados.length === 1 ? ' trecho.' : ' trechos.') : juntos ? juntos + (juntos === 1 ? ' trecho junta' : ' trechos juntam') + ' todas as palavras.' : 'nenhum trecho junta todas; mostro os que chegam mais perto.'));
+      if (r.ausentes.length) partes.push('Não apareceu: ' + r.ausentes.join(', ') + '.');
+    }
+    return partes.join(' ');
+  }
+
+  // fontes: [{ b, unidades }] -> os arquivos que respondem, do que mais responde para o que menos
+  function naEstante(E, fontes, pergunta) {
+    return fontes.map(function (f) {
+      var r = consultar(E, f.unidades, pergunta), juntos = r.achados.filter(function (a) { return a.completo; });
+      var melhor = r.definicao ? { u: r.definicao.u, frase: r.definicao.frase } : juntos[0] || r.achados[0];
+      var vezes = r.termos.length ? r.termos.reduce(function (n, p) { return n + contar(E, f.unidades, p).total; }, 0) : 0;
+      // palavra que falta ou que foi trocada pesa contra: o arquivo que tem a palavra pedida vem antes
+      return { b: f.b, melhor: melhor, trechos: r.achados.length, falta: r.ausentes, avisos: avisos(r), nota: (juntos.length ? 1000 : 0) - r.ausentes.length * 2000 - (r.trocados.length + r.corrigidos.length) * 1500 + (r.definicao ? 500 : 0) + vezes };
+    }).filter(function (x) { return x.melhor && !x.falta.length; }).sort(function (a, b) { return b.nota - a.nota; });
+  }
+  function temTodos(ts, quer) { return quer.length > 0 && quer.every(function (w) { return ts.indexOf(w) >= 0; }); }
+  // quantas vezes e em que páginas; expressão de várias palavras conta quando elas vêm em sequência
+  function contar(E, unidades, alvo) {
+    var r = reconhecer(E, unidades, alvo), quer = E.termos(r.usados.join(' ')), total = 0, onde = [];
+    if (quer.length && !r.ausentes.length) unidades.forEach(function (u) {
+      var n = 0;
+      u.blocos.forEach(function (b) {
+        var ts = E.termos(b.t);
+        for (var i = 0; i + quer.length <= ts.length; i++) if (quer.every(function (w, k) { return ts[i + k] === w; })) n++;
+      });
+      if (n) { total += n; onde.push({ u: u.i, n: n }); }
+    });
+    return { termo: r.usados.join(' ') || alvo, total: total, onde: onde, avisos: avisos(r) };
+  }
+  // duas ideias: as frases em que aparecem juntas; se não houver, a melhor de cada uma
+  function comparar(E, unidades, a, b) {
+    var ra = reconhecer(E, unidades, a), rb = reconhecer(E, unidades, b);
+    var qa = E.termos(ra.usados.join(' ')), qb = E.termos(rb.usados.join(' ')), falta = ra.ausentes.concat(rb.ausentes);
+    var juntas = falta.length ? [] : frasesDoTexto(E, unidades).filter(function (f) { var ts = E.termos(f.t); return temTodos(ts, qa) && temTodos(ts, qb); });
+    var saida = juntas.slice(0, 4).map(function (f) { return { u: f.u, frase: f.t }; });
+    if (!saida.length) [ra, rb].forEach(function (x) {
+      var c = x.usados.length && consultar(E, unidades, x.usados.join(' '));
+      var d = c && (c.definicao ? { u: c.definicao.u, frase: c.definicao.frase } : c.achados[0]);
+      if (d && !saida.some(function (s) { return s.frase === d.frase; })) saida.push({ u: d.u, frase: d.frase });
+    });
+    var texto = avisos(ra).concat(avisos(rb));
+    if (falta.length) texto.push('Não apareceu no texto: ' + falta.join(', ') + '.');
+    if (juntas.length) texto.push('“' + a + '” e “' + b + '” aparecem juntos em ' + juntas.length + (juntas.length === 1 ? ' frase.' : ' frases.'));
+    else if (saida.length) texto.push('Não há frase que junte os dois; mostro o que o texto diz de cada um. A comparação fica com você.');
+    return { texto: texto.join(' '), trechos: saida };
+  }
+  // temas sem repetir palavra: "acompanhamento contínuo" e "contínuo favorece" contam como um
+  function temas(E, frases, n) {
+    var vistas = {};
+    return E.palavrasChave(frases, 30).map(function (k) { return k.termo; }).filter(function (t) {
+      var ps = E.termos(t);
+      if (!ps.length || ps.some(function (p) { return vistas[p]; })) return false;
+      ps.forEach(function (p) { vistas[p] = 1; });
+      return true;
+    }).slice(0, n || 6);
+  }
+  function rapido(E, unidades) {
+    return E.escolher(frasesDoTexto(E, unidades), 3).map(function (f) { return { u: f.u, frase: f.t }; });
+  }
+  // perguntas de lacuna: uma frase importante sem um dos termos principais, e três opções
+  function revisao(E, unidades, n, sorte) {
+    sorte = sorte || Math.random;
+    var frases = frasesDoTexto(E, unidades), chaves = [];
+    E.palavrasChave(frases, 20).forEach(function (k) {
+      k.termo.split(' ').forEach(function (p) { if (p.length >= 4 && !/^(diante|junto|atrav[eé]s|dentro|fora|ainda|quando|sendo|meio)$/.test(p) && !/(ndo|am|ou|mente|[^v]idos?)$/.test(p) && E.termos(p).length && chaves.indexOf(p) < 0) chaves.push(p); });
+    });
+    if (chaves.length < 3) return [];
+    function embaralhar(l) { for (var i = l.length - 1; i > 0; i--) { var j = Math.floor(sorte() * (i + 1)), x = l[i]; l[i] = l[j]; l[j] = x; } return l; }
+    var usadas = {}, saida = [];
+    // as frases mais representativas primeiro; se não bastarem, o resto do texto, espalhado
+    var salto = Math.max(1, Math.floor(frases.length / 200));
+    E.escolher(frases, 20).concat(frases.filter(function (f, i) { return i % salto === 0; })).forEach(function (f) {
+      if (saida.length >= (n || 5) || f.t.length > 260 || E.termos(f.t).length < 4 || saida.some(function (s) { return s.frase === f.t; })) return;
+      var certo = chaves.filter(function (k) { return !usadas[k] && new RegExp('(^|[^\\p{L}])' + k + '(?![\\p{L}])', 'iu').test(f.t); })[0];
+      if (!certo) return;
+      // mesmo número e mesma terminação: a alternativa errada não se entrega pelo formato
+      function feitio(k) { return (/s$/.test(k) === /s$/.test(certo) ? 2 : 0) + (k.slice(-2) === certo.slice(-2) ? 1 : 0); }
+      var erradas = embaralhar(chaves.filter(function (k) { return k !== certo && f.t.toLowerCase().indexOf(k) < 0; })).sort(function (a, b) { return feitio(b) - feitio(a); }).slice(0, 2);
+      if (erradas.length < 2) return;
+      usadas[certo] = 1;
+      saida.push({ u: f.u, frase: f.t, lacuna: f.t.replace(new RegExp('(^|[^\\p{L}])' + certo + '(?![\\p{L}])', 'giu'), '$1_____'), certo: certo, opcoes: embaralhar([certo].concat(erradas)) });
+    });
+    return saida;
+  }
+
+  var API = { simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao };
+  raiz.PaulusLeitorCerebro = API;
+  if (typeof module === 'object' && module.exports) module.exports = API;
+})(typeof window !== 'undefined' ? window : globalThis);
