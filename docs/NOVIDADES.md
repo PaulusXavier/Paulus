@@ -2,6 +2,10 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## Mascote no leitor
+
+O ícone do Paulus flutua na estante e na leitura. Toque para abrir, resumir, ouvir, baixar ou excluir arquivos, por botões ou pedidos curtos ("abrir relatório", "página 10"). Arraste para mudar de lugar. Excluir continua pedindo confirmação.
+
 ## Ainda sem número de versão
 
 **Leitor de PDF**
