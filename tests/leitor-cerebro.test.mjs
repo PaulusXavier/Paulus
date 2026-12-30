@@ -133,3 +133,28 @@ test('cérebro do mascote: pergunta à estante inteira', () => {
   assert.deepEqual(r.map((x) => x.b.titulo), ['Apego']);
   assert.equal(r[0].melhor.u, 0);
 });
+
+test('mascote: "pesquisar" um termo vai à internet; "no texto" continua no arquivo', () => {
+  const aberto = { aberto: true };
+  for (const [frase, q] of [['pesquisar apego', 'apego'], ['Paulus, pesquise o significado de resiliência, por favor', 'resiliência'], ['pode pesquisar sobre teoria do apego na internet?', 'teoria do apego'], ['procurar vínculo no google', 'vínculo'], ['pesquisa o termo anomia', 'anomia'], ['pesquisar', '']]) {
+    assert.deepEqual(i(frase, aberto), { tipo: 'web', q }, frase);
+  }
+  assert.deepEqual(i('pesquisar apego no texto', aberto), { tipo: 'buscar', q: 'apego' });
+  assert.equal(i('buscar apego', aberto).tipo, 'buscar');
+  assert.equal(i('o que é apego?', aberto).tipo, 'consulta');
+  assert.equal(i('pesquisa qualitativa?', aberto).tipo, 'consulta');
+  assert.deepEqual(i('e resiliência?', { aberto: true, ultima: 'web' }), { tipo: 'web', q: 'resiliência' });
+});
+
+test('mascote: pedido de ajuda com a leitura fala da página aberta', () => {
+  for (const frase of ['me ajude', 'Paulus, pode me ajudar a entender esta página?', 'me ajuda na leitura', 'não entendi', 'explique esta página', 'ajuda aqui']) assert.equal(i(frase, { aberto: true }).tipo, 'aqui', frase);
+  assert.equal(i('ajuda', { aberto: true }).tipo, 'ajuda');
+  assert.notEqual(i('me ajude', { aberto: false }).tipo, 'aqui');
+});
+
+test('mascote: reconhece pergunta que pede raciocínio e o pedido direto à IA', () => {
+  for (const q of ['por que o apego importa?', 'como isso afeta a criança?', 'qual a relação entre apego e exploração?']) assert.ok(C.pedeRaciocinio(q), q);
+  assert.ok(!C.pedeRaciocinio('o que é apego?'));
+  assert.deepEqual(i('pense: o autor tem razão?', { aberto: true }), { tipo: 'ia', q: 'o autor tem razão' });
+  assert.equal(i('e na escola?', { aberto: true, ultima: 'ia' }).tipo, 'ia');
+});

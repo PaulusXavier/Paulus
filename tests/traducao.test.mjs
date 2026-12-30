@@ -144,3 +144,19 @@ test('Worker /traduzir alta: resposta cortada no teto não vale como completa', 
   assert.equal(j.traducoes[1], 'inteiro');
   assert.ok(j.reservas.includes(1));
 });
+
+test('tradução: não corta a frase em abreviação nem em inicial de nome', () => {
+  const t = 'As shown by J. Bowlby in vol. 2, p. 45 of the book. Dr. Smith agreed.';
+  assert.deepEqual(N.pedacos(t, 60), ['As shown by J. Bowlby in vol. 2, p. 45 of the book.', 'Dr. Smith agreed.']);
+});
+
+test('tradução: a frase cortada na virada da página vai inteira para onde começa', () => {
+  const p = t => ({ t, titulo: false });
+  const um = [p('First page. The caregiver is the person who')];
+  const dois = [p('gives daily support. Another sentence starts here and ends.')];
+  assert.equal(N.emendarPaginas([], um, dois)[0].t, 'First page. The caregiver is the person who gives daily support.');
+  assert.equal(N.emendarPaginas(um, dois, [])[0].t, 'Another sentence starts here and ends.');
+  assert.equal(N.emendarPaginas([], [p('The attach-')], [p('ment grows. Yes.')])[0].t, 'The attachment grows.');
+  assert.equal(N.emendarPaginas([p('Ended.')], dois, [])[0].t, dois[0].t);
+  assert.equal(dois[0].t, 'gives daily support. Another sentence starts here and ends.');
+});

@@ -288,3 +288,16 @@ test('grafia: app registrado no Worker e na skin, e o Worker aceita o pedido', a
   const r = await P.perguntar('quantas páginas uma nota pode ter?');
   assert.equal(r.tipo, 'ia');
 });
+
+test('leitor: a pergunta sobre o texto vai à IA com os trechos, sem mexer na conversa; telefone na pergunta não sai', async () => {
+  const capturas = [];
+  const P = carregar(fetchComWorker({ capturas }));
+  P.init({ app: 'argo', endpoint: ENDPOINT, ...semEspera });
+  const doc = { nome: 'artigo', texto: '(p. 1) O apego seguro favorece a exploração do ambiente.' };
+  const r = await P.perguntarSobreTexto('por que o apego importa?', doc);
+  assert.equal(r.tipo, 'ia', r.texto);
+  assert.ok(capturas[0].documento.trechos[0].includes('apego seguro'));
+  assert.equal(capturas[0].historico.length, 0);
+  assert.equal((await P.perguntarSobreTexto('ligue (95) 98123-4567', doc)).tipo, 'bloqueio');
+  assert.equal(capturas.length, 1);
+});
