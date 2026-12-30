@@ -2,6 +2,41 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.150.0
+
+**Leitor, artigos em PDF lidos melhor**
+
+- Título em maiúsculas ou de divisão ("1 INTRODUÇÃO", "REFERÊNCIAS") não cola mais no parágrafo seguinte: o resumo por partes, os capítulos, a lista de referências e o texto ajustável passam a acertar.
+- Frase partida entre colunas ou páginas é juntada; cabeçalho repetido sai também em documento de 2 ou 3 páginas.
+- O resumo do autor não vem mais junto com o Abstract.
+- Palavra que só começa frase ("Também", "Alguns") deixa de aparecer como nome.
+- PDF sem sumário: botão **Montar pelos títulos do texto**.
+
+## 0.149.0
+
+- **Leitor, folha escaneada:** depois do reconhecimento dá para **selecionar, grifar, anotar, copiar e citar direto na página original**, e a busca marca a palavra na folha. Páginas reconhecidas na 0.148.0 precisam de "Reconhecer de novo". Se girar a página depois, a seleção some até voltar ao giro anterior.
+- **Resumo por intervalo:** em Resumir, "da página X à Y".
+- **Fichamento:** em Referências, baixa os seus grifos e notas em ordem, cada um com a citação autor-data e a página (confira antes de citar).
+
+## 0.148.0
+
+- **Leitor, PDF escaneado:** ao abrir as ferramentas de estudo, o leitor avisa quantas páginas estão sem texto e reconhece todas com um toque (**Reconhecer o texto**), no aparelho. Mostra o andamento, dá para parar e continuar depois, e o que foi lido fica guardado com o livro. Depois disso, resumo, perguntas, nomes e busca funcionam.
+- **Limites:** vários segundos por página, mais no celular (deixe o Paulus aberto). Só o modelo de português. Digitalização torta, escura ou manuscrita sai ruim; páginas de leitura difícil são apontadas para conferir.
+
+## 0.147.0
+
+**Leitor: resumo e ferramentas de estudo, no aparelho (sem IA e sem cota)**
+
+Com um PDF, EPUB ou TXT aberto, toque no ícone de **ferramentas de estudo** (caderno), no alto:
+
+- **Resumir:** artigo (resumo do autor, objetivo, método, resultados e conclusão), livro inteiro (ideias centrais e capítulo por capítulo) ou um capítulo. Dá para copiar, baixar em .md e ouvir.
+- **Ir para:** "página 12" (também pela numeração impressa do PDF), "capítulo 3" ou parte do título.
+- **Perguntar:** mostra os trechos que mais combinam com a pergunta, com a página.
+- **Nomes e conceitos:** nomes citados, com as páginas, e conceitos que o texto define.
+- **Referências:** referência ABNT do documento (para conferir) e a lista de referências citadas.
+
+**Limites:** o resumo é feito de frases do próprio texto, não é redação nova, e pode deixar passar pontos importantes. PDF escaneado precisa de OCR antes.
+
 ## 0.146.0
 
 - **Leitor, tradução ampliada:** agora também em EPUB e TXT, além de PDF, a partir de inglês, espanhol, francês, alemão e italiano. O original aparece na hora e é trocado pela tradução quando ela fica pronta, com o andamento em %.
