@@ -75,6 +75,7 @@ import { imagemSaneada, lerImagem, lerImagens, sanearLeitura, CORPO_MAX_COM_IMAG
 import { montarMensagensPlano, lerPlano, executarPlano, calculosDiretos, numerosAbonados, valoresDosCalculos, mesclarValores } from './planejar.mjs';
 import { buscarWeb, lerPaginaWeb, baixarPdfPublico } from './pesquisa-web.mjs';
 import { tratarVozIA } from './voz-ia.mjs';
+import { montarMensagensTraducao, montarMensagensPergunta, lerTraducoes, perdeuNumero, respostaCortada, MODELO_TRADUCAO_ALTA, MODELO_TRADUCAO_ALTA_RESERVA, MAX_TRECHOS_ALTA, MAX_TRECHO_ALTA, MAX_TOTAL_ALTA, MAX_CONTEXTO } from './traducao.mjs';
 
 // Padrão: modelo grande (raciocina e segue as regras muito melhor) e, se ele falhar (ex.: cota gratuita do dia),
 // o pequeno assume sozinho.
@@ -549,21 +550,62 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
       if (estourouLimite('traduzir:' + ipDoPedido)) return json({ erro: 'Muitas páginas seguidas. Aguarde um minuto.' }, 429);
       let dados;
       try { const lido = await lerTextoLimitado(request, 32000); if (lido.grande) return json({ erro: 'Pedido grande demais.' }, 413); dados = JSON.parse(lido.texto); } catch (e) { return json({ erro: 'JSON inválido.' }, 400); }
-      const de = dados && ['en', 'es', 'fr', 'de', 'it'].indexOf(dados.de) >= 0 ? dados.de : '';
+      const linguas = ['en', 'es', 'fr', 'de', 'it'];
+      const volta = !!dados && dados.de === 'pt' && linguas.indexOf(dados.para) >= 0;
+      const de = volta ? 'pt' : dados && linguas.indexOf(dados.de) >= 0 ? dados.de : '';
+      const para = volta ? dados.para : 'pt';
       const trechos = dados && Array.isArray(dados.trechos) ? dados.trechos : [];
-      if (!de || !trechos.length || trechos.length > 20 || !trechos.every(function (t) { return typeof t === 'string' && t.trim() && t.length <= 600; })) return json({ erro: 'Informe o idioma e até 20 trechos curtos.' }, 400);
+      const alta = !!dados && dados.qualidade === 'alta';
+      const maxTrechos = alta ? MAX_TRECHOS_ALTA : 20, maxTrecho = alta ? MAX_TRECHO_ALTA : 600;
+      if (!de || !trechos.length || trechos.length > maxTrechos || !trechos.every(function (t) { return typeof t === 'string' && t.trim() && t.length <= maxTrecho; })) return json({ erro: 'Informe o idioma e até ' + maxTrechos + ' trechos curtos.' }, 400);
+      if (alta && trechos.reduce(function (n, t) { return n + t.length; }, 0) > MAX_TOTAL_ALTA) return json({ erro: 'Trechos demais de uma vez.' }, 400);
+      const contexto = alta && typeof dados.contexto === 'string' ? dados.contexto.slice(-MAX_CONTEXTO) : '';
       // artigo tem nomes e e-mails de autores: barra só documento (CPF, NIS e afins)
-      if (trechos.some(function (t) { return /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b(?:cpf|nis|rg|cns)\b[^\d\n]{0,15}\d[\d.\-\/\s]{4,}\d/i.test(t); })) return json({ erro: 'Há número de documento neste trecho. Ele não foi enviado à IA.' }, 422);
+      if (trechos.concat(contexto).some(function (t) { return /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b(?:cpf|nis|rg|cns)\b[^\d\n]{0,15}\d[\d.\-\/\s]{4,}\d/i.test(t); })) return json({ erro: 'Há número de documento neste trecho. Ele não foi enviado à IA.' }, 422);
       if (!env.AI || typeof env.AI.run !== 'function') return json({ erro: 'Workers AI não está ligado a este Worker.' }, 500);
       if (cotaMarcadaEsgotada()) return json(corpoCotaEsgotada(), 503);
+      // modelo de tradução simples: frase a frase, sem contexto
+      const simples = async function (t) {
+        const r = await env.AI.run(MODELO_TRADUCAO, { text: t, source_lang: de, target_lang: para });
+        const saida = r && typeof r.translated_text === 'string' ? r.translated_text.trim() : '';
+        if (!saida) throw new Error('vazio');
+        return saida;
+      };
       try {
-        const traducoes = await Promise.all(trechos.map(async function (t) {
-          const r = await env.AI.run(MODELO_TRADUCAO, { text: t, source_lang: de, target_lang: 'pt' });
-          const saida = r && typeof r.translated_text === 'string' ? r.translated_text.trim() : '';
-          if (!saida) throw new Error('vazio');
-          return saida;
+        if (!alta) return json({ traducoes: await Promise.all(trechos.map(simples)) });
+        let lidas = trechos.map(function () { return ''; });
+        const modelo = env.MODELO_TRADUCAO || MODELO_TRADUCAO_ALTA;
+        const caprichada = async function (lista, antes) {
+          const chars = lista.reduce(function (n, t) { return n + t.length; }, 0);
+          const teto = tetoDeTokens(modelo, Math.ceil(chars / 2) + 300, 'low');
+          const saida = await chamarIA(Object.assign({}, env, { __semExterna: true }), volta ? montarMensagensPergunta(para, lista) : montarMensagensTraducao(de, lista, antes), false,
+            { modelo: modelo, reserva: MODELO_TRADUCAO_ALTA_RESERVA, esforco: 'low', temperature: 0.2, max_tokens: teto });
+          const achadas = lerTraducoes(criarLimpador()(extrairTexto(saida)), lista);
+          if (respostaCortada(saida, teto)) {
+            for (let i = achadas.length - 1; i >= 0; i--) if (achadas[i]) { achadas[i] = ''; break; }
+          }
+          return achadas;
+        };
+        try {
+          lidas = await caprichada(trechos, contexto);
+          // número que sumiu ou trecho que faltou: mais uma tentativa, um por vez (no máximo três)
+          const refazer = lidas.map(function (t, i) { return !t || perdeuNumero(trechos[i], t) ? i : -1; }).filter(function (i) { return i >= 0; }).slice(0, 3);
+          for (const i of refazer) {
+            const nova = (await caprichada([trechos[i]], i ? trechos[i - 1].slice(-MAX_CONTEXTO) : contexto))[0];
+            if (nova && !perdeuNumero(trechos[i], nova)) lidas[i] = nova;
+          }
+        } catch (e) {
+          if (ehErroDeCota(e)) throw e;   // senão, segue no modelo simples
+        }
+        // o que faltou vai pelo modelo simples, em pedaços que ele aguenta, e é avisado ao aparelho (não fica na memória)
+        const reservas = [];
+        const traducoes = await Promise.all(lidas.map(async function (t, i) {
+          if (t) return t;
+          reservas.push(i);
+          const partes = trechos[i].match(/[\s\S]{1,450}(?=\s|$)|[\s\S]{1,450}/g);
+          return (await Promise.all(partes.map(function (x) { return x.trim(); }).filter(Boolean).map(simples))).join(' ');
         }));
-        return json({ traducoes: traducoes });
+        return json({ traducoes: traducoes, qualidade: 'alta', reservas: reservas.sort(function (a, b) { return a - b; }) });
       } catch (e) {
         if (ehErroDeCota(e)) marcarCotaEsgotada();
         return falhaDaIA(e, 'A tradução falhou agora. Tente de novo.');
