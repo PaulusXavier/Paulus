@@ -213,3 +213,20 @@
 /* tradução bilíngue: o original embaixo, discreto */
 #lv .lv-orig{display:block;font-size:.85em;opacity:.62;font-style:italic;margin:.2em 0 .35em;text-align:left}
 #lv .lv-orig::before{content:attr(data-t)}
+
+/* resumo e ferramentas de estudo */
+#lv .lv-painel.estudo{width:min(460px,calc(100% - 16px))}
+#lv .lv-estudo{display:flex;flex-direction:column;gap:10px;user-select:text;-webkit-user-select:text}
+#lv .lv-estudo p{margin:0}
+#lv h4.lv-sub{margin:12px 0 0;font:700 13px system-ui,sans-serif;color:var(--acento);text-transform:uppercase;letter-spacing:.05em}
+#lv .lv-citado{border-left:4px solid var(--acento);padding-left:10px}
+#lv .lv-dobra summary{cursor:pointer;padding:10px 4px;font-weight:600;border-bottom:1px solid var(--linha)}
+#lv .lv-estudo textarea.lv-campo{resize:vertical;font-size:14px}
+#lv .lv-nome-item .lv-item{border-bottom:0}
+#lv .lv-nome-item .lv-linha{padding:0 8px 8px;border-bottom:1px solid var(--linha)}
+#lv .lv-nome-item .lv-chip{font-size:12px;padding:4px 10px}
+@media(max-width:640px){#lv .lv-painel.estudo{width:auto}}
+@media(max-width:420px){#lv .lv-topo .lv-ib{width:36px}}
+#lv .lv-ocr{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--acento);border-radius:12px;font-size:13px}
+#lv .lv-intervalo{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--fraco)}
+#lv .lv-intervalo input.lv-campo{width:72px}

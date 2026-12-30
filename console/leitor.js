@@ -3,7 +3,7 @@
 // O arquivo nunca é carregado inteiro: PDF e EPUB são lidos por partes, direto do disco (ver docs/NOVIDADES.md).
 (function () {
   'use strict';
-  var N = window.PaulusLeitorNucleo;
+  var N = window.PaulusLeitorNucleo, E = window.PaulusLeitorEstudo;
   if (!N || typeof document === 'undefined') return;
 
   // ---------- utilidades ----------
@@ -23,6 +23,7 @@
   var ICONES = {
     voltar: 'M15 5l-7 7 7 7', fechar: 'M6 6l12 12M18 6L6 18', lista: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
     busca: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.5 16.5L21 21', marca: 'M6 3h12v18l-6-4-6 4z', mais: 'M5 12h.01M12 12h.01M19 12h.01',
+    estudo: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a1 1 0 0 0 1 1h14v-3M8 7h7M8 11h5',
     ant: 'M15 5l-7 7 7 7', prox: 'M9 5l7 7-7 7',
     tocar: 'M8 5l11 7-11 7z', pausar: 'M8 5v14M16 5v14', voz: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11'
   };
@@ -116,7 +117,7 @@
     U.oferta = h('div', { class: 'lv-achados lv-oferta', hidden: true, role: 'status' }, [U.ofertaTexto, bot('Traduzir', alternarTraducao, 'lv-forte'), bot('Sempre', function () { pref.traduzirSempre = true; guardarPref(); alternarTraducao(); }), botIcone('fechar', 'Agora não', function () { U.oferta.hidden = true; })]);
     U.topo = h('div', { class: 'lv-topo' }, [
       botIcone('voltar', 'Voltar à biblioteca', fecharLivro), botIcone('lista', 'Sumário, marcadores e grifos', function () { painelIndice(); }),
-      U.titulo, botIcone('voz', 'Ler em voz alta', iniciarVoz), botIcone('busca', 'Procurar no livro', painelBusca), U.btTrad, U.btTexto, U.btAa, U.btMarca
+      U.titulo, E ? botIcone('estudo', 'Resumo e ferramentas de estudo', function () { painelEstudo(); }, 'lv-bt-estudo') : null, botIcone('voz', 'Ler em voz alta', iniciarVoz), botIcone('busca', 'Procurar no livro', painelBusca), U.btTrad, U.btTexto, U.btAa, U.btMarca
     ]);
     U.palco = h('div', { class: 'lv-palco' });
     U.barra = h('input', { type: 'range', min: '0', max: '1000', value: '0', class: 'lv-range', 'aria-label': 'Posição no livro', oninput: function () { previaBarra(); }, onchange: function () { irFracao(U.barra.value / 1000); } });
@@ -1051,7 +1052,11 @@
     function nada(t) { corpo.appendChild(h('p', { class: 'lv-nada', text: t })); }
     function irMarca(m) { guardarSalto(); fecharPainel(); if (m.pag) irPdf(m.pag, m.ini !== undefined && L.texto ? { off: m.ini } : null); else montarCapitulo(m.cap, { off: m.off !== undefined ? m.off : m.ini }); }
     if (aba === 'sumario') {
-      if (!(L.sumario || []).length) return nada('Este arquivo não tem sumário. Use as miniaturas ou a busca.');
+      if (!(L.sumario || []).length) {
+        nada('Este arquivo não tem sumário. Use as miniaturas ou a busca.');
+        if (E) corpo.appendChild(bot('Montar pelos títulos do texto', function () { painelEstudo('ir'); }, 'lv-forte'));
+        return;
+      }
       L.sumario.forEach(function (s) {
         var b = item(s.titulo, s.pag ? String(s.pag) : '', function () { if (L.b.tipo === 'pdf') { if (s.pag) { guardarSalto(); fecharPainel(); irPdf(s.pag); } } else irAlvo(s.caminho, s.frag); });
         b.style.paddingLeft = (12 + Math.min(s.nivel, 4) * 16) + 'px'; corpo.appendChild(b);
@@ -1101,7 +1106,7 @@
           res.appendChild(h('button', { type: 'button', class: 'lv-item', onclick: function () { guardarSalto(); fecharPainel(); irAchado(achados, i); } }, [h('span', {}, [a.antes, h('mark', { text: a.achado }), a.depois]), h('small', { text: rotulo })]));
         });
       }
-      function fim() { if (!total) res.appendChild(h('p', { class: 'lv-nada', text: L.b.tipo === 'pdf' && !L.texto ? 'Nada encontrado. PDF escaneado não tem texto: passe o OCR na Central de PDF.' : 'Nada encontrado.' })); }
+      function fim() { if (!total) res.appendChild(h('p', { class: 'lv-nada', text: L.b.tipo === 'pdf' && !L.texto ? 'Nada encontrado. Em PDF escaneado, abra as Ferramentas de estudo e toque em Reconhecer o texto.' : 'Nada encontrado.' })); }
       var pdf = ehPdf(), ultima = pdf ? L.doc.numPages : L.caps.length;
       var p = 1;
       var andando = h('p', { class: 'lv-nada', text: 'Procurando…' }); res.appendChild(andando);
@@ -1243,7 +1248,8 @@
         if (L === meu && paginasVisiveis().indexOf(n) < 0) p.cleanup();   // página fora da tela não fica na memória
         var t = c.items.map(function (i) { return (i.str || '') + (i.hasEOL ? '\n' : ''); }).join('');
         // página escaneada já reconhecida: busca e voz usam o texto do OCR
-        return (meu.textos[n] = t.trim() ? t : (meu.b.ocr && meu.b.ocr[n]) || t);
+        var lido = meu.b.ocr && meu.b.ocr[n];
+        return (meu.textos[n] = lido && E && E.semTexto([{ t: t }]) ? lido : t);
       });
     });
   }
@@ -1290,6 +1296,7 @@
         var tl = new meu.pj.TextLayer({ textContentSource: conteudo, container: camada, viewport: vp });
         return tl.render().then(function () {
           if (L !== meu) return;
+          if (E && E.semTexto(conteudo.items.map(function (i) { return { t: i.str || '' }; }))) camadaOcr(camada, n, vp);
           marcarGrifosNaCamada(el);
           if (meu.realce && meu.realcePag === n) {
             var m = marcarNaCamada(camada, meu.realce, 'lv-achado');
@@ -1299,6 +1306,19 @@
         });
       });
     }).catch(function (e) { if (e && e.name !== 'RenderingCancelledException') el.removeAttribute('data-pronta'); });
+  }
+  // folha escaneada: linhas transparentes em cima da imagem, para selecionar, grifar e achar
+  function camadaOcr(camada, n, vp) {
+    var p = L.b.ocrPos && L.b.ocrPos[n];
+    if (!p || p.g !== L.giro) return;   // girada depois do reconhecimento: as posições não valem
+    var feitas = p.l.map(function (x) {
+      var alt = x[3] * vp.height;
+      var s = h('span', { text: x[4], style: 'left:' + x[0] * 100 + '%;top:' + x[1] * 100 + '%;font-size:' + (alt * 0.82).toFixed(1) + 'px;line-height:' + alt.toFixed(1) + 'px;transform:none;font-family:serif' });
+      camada.appendChild(s); camada.appendChild(document.createElement('br'));
+      return [s, x[2] * vp.width];
+    });
+    var larguras = feitas.map(function (f) { return f[0].offsetWidth; });
+    feitas.forEach(function (f, i) { if (larguras[i]) f[0].style.transform = 'scaleX(' + (f[1] / larguras[i]).toFixed(4) + ')'; });
   }
   // destaca um trecho na camada de texto, mesmo que ele atravesse linhas e pedaços
   function marcarNaCamada(camada, termo, classe, grifo, soUm) {
@@ -1496,7 +1516,7 @@
     return meu.doc.getPage(n).then(function (pg) {
       return pg.getTextContent().then(function (c) {
         var ps = N.paragrafosDoPdf(c.items);
-        if (!ps.length && meu.b.ocr && meu.b.ocr[n]) ps = N.paragrafosDoOcr(meu.b.ocr[n]);
+        if (meu.b.ocr && meu.b.ocr[n] && (!ps.length || (E && E.semTexto(ps)))) ps = N.paragrafosDoOcr(meu.b.ocr[n]);
         if (limpa) ps = N.semMoldura(ps);
         var no = document.createElement('div');
         ps.forEach(function (p) { no.appendChild(h(p.titulo ? 'h3' : 'p', { text: p.t })); no.appendChild(document.createTextNode('\n')); });
@@ -1816,22 +1836,64 @@
     ocrP.catch(function () { ocrP = null; });
     return ocrP;
   }
-  function reconhecerPagina(n, botao) {
-    var meu = L;
-    botao.disabled = true; botao.textContent = 'Reconhecendo… pode levar um minuto';
-    meu.doc.getPage(n).then(function (pg) {
+  // desenha a página e reconhece o texto da imagem
+  function ocrDaPagina(meu, n) {
+    return meu.doc.getPage(n).then(function (pg) {
+      meu.giro = L === meu ? L.giro : meu.giro;
       var base = vpDe(pg, 1), vp = vpDe(pg, Math.min(2.5, Math.sqrt((modesto() ? 3e6 : 6e6) / (base.width * base.height))));
       var c = h('canvas', { width: Math.floor(vp.width), height: Math.floor(vp.height) }), x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
       return pg.render({ canvasContext: x, canvas: c, viewport: vp }).promise.then(leitorOcr).then(function (w) { return w.recognize(c); })
-        .then(function (r) { c.width = c.height = 0; return String((r.data && r.data.text) || '').trim().slice(0, 20000); });
-    }).then(function (t) {
+        .then(function (r) {
+          var d = r.data || {}, linhas = N.linhasDoOcr(d.lines, c.width, c.height);
+          c.width = c.height = 0;
+          return { texto: String(d.text || '').trim().slice(0, 20000), confianca: d.confidence || 0, pos: { g: meu.giro || 0, l: linhas } };
+        });
+    });
+  }
+  // o texto reconhecido entra na busca, no texto ajustável e nas ferramentas de estudo
+  function guardarOcr(meu, n, r) {
+    (meu.b.ocr = meu.b.ocr || {})[n] = r.texto;
+    (meu.b.ocrPos = meu.b.ocrPos || {})[n] = r.pos;
+    delete meu.textos[n]; if (meu.textosCap) delete meu.textosCap[n - 1]; meu.estudo = null;
+    if (meu.texto && meu.caps[n - 1]) { soltarCap(meu.caps[n - 1]); if (meu.cap === n - 1) montarCapitulo(n - 1, { off: 0 }); }
+    salvarJa();
+    // a página que está na tela ganha a camada para selecionar e grifar
+    if (L === meu && !meu.texto && paginasVisiveis().indexOf(n) >= 0) { meu.refazer = false; desenharPdf(); }
+  }
+  // páginas sem texto (folha escaneada): reconhece uma a uma, guardando cada uma, para poder parar e continuar depois
+  function reconhecerTudo(paginas) {
+    var meu = L;
+    if (meu.ocrLote) return;
+    var lote = meu.ocrLote = { feitas: 0, total: paginas.length, fracas: [], parar: false, erro: false, andou: null, trava: null };
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (t) { if (meu.ocrLote === lote) lote.trava = t; else t.release(); }, function () { /* sem a trava */ });
+    function fim() {
+      if (lote.trava) lote.trava.release();
+      meu.ocrLote = null; meu.ultimoLote = lote;
+      if (L !== meu) return;
+      if (!U.painel.hidden && U.painel.classList.contains('estudo')) painelEstudo();
+      else if (!lote.erro) aviso(lote.parar ? 'Reconhecimento interrompido. O que foi lido está guardado.' : 'Texto das páginas reconhecido.', 6000);
+    }
+    (function proxima() {
+      if (L !== meu || lote.parar || lote.feitas >= lote.total) return fim();
+      var n = paginas[lote.feitas];
+      if (lote.andou) lote.andou();
+      ocrDaPagina(meu, n).then(function (r) {
+        if (L !== meu) return fim();
+        if (r.texto && r.confianca < 60) lote.fracas.push(n);
+        guardarOcr(meu, n, r);   // página em branco fica anotada como lida, para não repetir
+        lote.feitas++; setTimeout(proxima, 0);
+      }).catch(function () { lote.erro = true; fim(); });
+    })();
+  }
+  function reconhecerPagina(n, botao) {
+    var meu = L;
+    botao.disabled = true; botao.textContent = 'Reconhecendo… pode levar um minuto';
+    ocrDaPagina(meu, n).then(function (r) {
+      var t = r.texto;
       if (L !== meu) return;
       if (!t) { botao.textContent = 'Nenhum texto encontrado nesta página'; return; }
-      (meu.b.ocr = meu.b.ocr || {})[n] = t;
-      delete meu.textos[n]; delete meu.textosCap[n - 1];
-      if (meu.texto) { soltarCap(meu.caps[n - 1]); if (meu.cap === n - 1) montarCapitulo(n - 1, { off: 0 }); }
-      salvarJa();
+      guardarOcr(meu, n, r);
     }).catch(function () {
       if (L !== meu) return;
       botao.disabled = false; botao.textContent = 'Tentar o OCR de novo';
@@ -2053,6 +2115,307 @@
     V = null; clearTimeout(sonoT); window.speechSynthesis.cancel(); manterAcesa(false);
     U.vozBarra.hidden = true; if (L) limparFala();
     pintarBotaoVoz();
+  }
+
+  // ---------- resumo e ferramentas de estudo (leitor-estudo.js): tudo no aparelho, sem IA ----------
+  var ABAS_ESTUDO = [['resumo', 'Resumir'], ['ir', 'Ir para'], ['perguntar', 'Perguntar'], ['nomes', 'Nomes e conceitos'], ['ref', 'Referências']];
+  // o texto do livro, por página (PDF) ou capítulo (EPUB e TXT), sempre no original; lido uma vez e guardado enquanto o livro está aberto
+  function coletarTexto(andou) {
+    var meu = L;
+    if (meu.estudo) return Promise.resolve(meu.estudo);
+    if (meu.coletando) { meu.andou = andou; return meu.coletando; }
+    meu.andou = andou;
+    var pdf = meu.b.tipo === 'pdf', total = pdf ? meu.doc.numPages : meu.caps.length, unidades = [], pendentes = [], semPos = [];
+    function uma(i) {
+      if (pdf) return meu.doc.getPage(i + 1).then(function (pg) {
+        return pg.getTextContent().then(function (c) {
+          var ps = N.paragrafosDoPdf(c.items);
+          // folha escaneada costuma vir sem texto nenhum, ou só com um carimbo ou número
+          if (E.semTexto(ps)) {
+            var lido = meu.b.ocr && meu.b.ocr[i + 1];
+            if (lido) { ps = E.blocosDoOcr(lido); if (!(meu.b.ocrPos && meu.b.ocrPos[i + 1])) semPos.push(i + 1); } else if (lido === undefined) pendentes.push(i + 1);
+          }
+          if (L === meu && paginasVisiveis().indexOf(i + 1) < 0) pg.cleanup();
+          return ps;
+        });
+      });
+      var cap = meu.caps[i];
+      var no = cap.fixo ? Promise.resolve(cap.fixo) : meu.zip.txt(cap.caminho).then(function (t) { return converter(meu, cap, t, function () { return '#'; }); });
+      return no.then(E.blocosDoNo);
+    }
+    meu.coletando = new Promise(function (ok, falha) {
+      var i = 0;
+      (function proxima() {
+        if (L !== meu) return falha(new Error('Livro fechado.'));
+        if (i >= total) { meu.estudo = unidades; meu.semTextoEm = pendentes; meu.semPosicaoEm = semPos; meu.coletando = null; return ok(unidades); }
+        var n = i++;
+        uma(n).catch(function () { return []; }).then(function (blocos) {
+          unidades.push({ i: n, blocos: blocos });
+          if (meu.andou) meu.andou(i, total);
+          if (i % 6) proxima(); else setTimeout(proxima, 0);
+        });
+      })();
+    });
+    return meu.coletando;
+  }
+  // sumário do livro traduzido para "unidade e bloco"
+  function entradasDoSumario(unidades) {
+    var pdf = L.b.tipo === 'pdf';
+    if (L.semSumario) return [];
+    return (L.sumario || []).map(function (s) {
+      var u = pdf ? (s.pag ? s.pag - 1 : -1) : L.caps.map(function (c) { return c.caminho; }).indexOf(s.caminho), b = 0;
+      if (u >= 0 && unidades[u]) {
+        var blocos = unidades[u].blocos, alvo = N.semAcento(s.titulo).replace(/\s+/g, ' ').trim();
+        for (var k = 0; k < blocos.length; k++) {
+          if (pdf ? N.semAcento(blocos[k].t).indexOf(alvo) === 0 : s.frag && (blocos[k].ids || []).indexOf(s.frag) >= 0) { b = k; break; }
+        }
+      }
+      return { titulo: s.titulo, nivel: s.nivel, u: u, b: b };
+    });
+  }
+  function lugarDe(u) {
+    if (L.b.tipo !== 'pdf') return tituloDoCapitulo(u) || 'parte ' + (u + 1);
+    var r = L.rotulos && L.rotulos[u];
+    return 'p. ' + (u + 1) + (r && r !== String(u + 1) ? ' (impressa ' + r + ')' : '');
+  }
+  // leva até a frase e a destaca; sem frase, vai ao começo da página ou do capítulo
+  function irParaTrecho(u, frase) {
+    var meu = L, curto = frase ? frase.split(' ').slice(0, 7).join(' ') : '';
+    guardarSalto(); fecharPainel(); fecharAchados();
+    if (ehPdf()) {
+      if (curto) { L.realce = curto; L.realcePag = u + 1; L.mostrarAchado = true; L.refazer = true; }
+      return irPdf(u + 1);
+    }
+    if (!curto) return montarCapitulo(u, { off: 0 });
+    return corpoDoCap(meu, u).then(function (no) {
+      if (L !== meu) return;
+      var a = N.acharTrecho(no.textContent, curto);
+      return montarCapitulo(u, a ? { achado: a } : { off: 0 });
+    });
+  }
+  function frasesNaTela(frases, semLugar) {
+    return frases.map(function (f) { return h('button', { type: 'button', class: 'lv-item', onclick: function () { irParaTrecho(f.u, f.t); } }, [h('span', { text: f.t }), semLugar ? null : h('small', { text: lugarDe(f.u) })]); });
+  }
+  function subtitulo(t) { return h('h4', { class: 'lv-sub', text: t }); }
+  function fichas(chaves) {
+    return h('div', { class: 'lv-linha' }, chaves.map(function (c) { return h('button', { type: 'button', class: 'lv-chip', title: c.vezes + ' vezes', text: c.termo, onclick: function () { painelBusca(c.termo); } }); }));
+  }
+  function acoesDoResumo(nome, secoes) {
+    var titulo = nome + ' — ' + L.b.titulo, md = E.markdown(titulo, secoes, lugarDe);
+    return h('div', { class: 'lv-linha' }, [
+      bot('Copiar', function () { (navigator.clipboard ? navigator.clipboard.writeText(md) : Promise.reject()).then(function () { aviso('Resumo copiado.'); }, function () { aviso('Não consegui copiar. Use Baixar.'); }); }),
+      bot('Baixar (.md)', function () { baixar(new Blob([md], { type: 'text/markdown;charset=utf-8' }), titulo.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').slice(0, 80).trim() + '.md'); }),
+      window.speechSynthesis ? bot('Ouvir', function () {
+        var s = window.speechSynthesis; if (s.speaking) { s.cancel(); return; }
+        pararVoz();
+        secoes.forEach(function (x) {
+          [x.nome, x.texto].concat((x.frases || []).map(function (f) { return f.t; }), x.itens || []).forEach(function (t) {
+            if (!t) return;
+            N.frases(t).forEach(function (f) { var fala = new SpeechSynthesisUtterance(f.texto); fala.lang = L.idioma || 'pt-BR'; s.speak(fala); });
+          });
+        });
+      }) : null
+    ]);
+  }
+  function mostrarArtigo(onde, unidades) {
+    var r = E.resumoArtigo(unidades, { titulo: L.b.titulo }), secoes = [];
+    if (r.autor) secoes.push({ nome: 'Resumo do próprio autor', texto: r.autor });
+    r.partes.forEach(function (p) { secoes.push({ nome: p.nome, frases: p.frases }); });
+    secoes.push({ nome: 'Palavras-chave', texto: r.chavesDoAutor || r.chaves.map(function (c) { return c.termo; }).join('; ') });
+    onde.appendChild(h('p', { class: 'lv-grot', text: r.estat.palavras.toLocaleString('pt-BR') + ' palavras · cerca de ' + r.estat.minutos + ' min de leitura' }));
+    if (!r.partes.length && !r.autor) return onde.appendChild(semTexto());
+    onde.appendChild(acoesDoResumo('Resumo do artigo', secoes));
+    if (r.autor) { onde.appendChild(subtitulo('Resumo do próprio autor')); onde.appendChild(h('p', { class: 'lv-citado', text: r.autor })); }
+    r.partes.forEach(function (p) { onde.appendChild(subtitulo(p.nome)); frasesNaTela(p.frases).forEach(function (x) { onde.appendChild(x); }); });
+    onde.appendChild(subtitulo('Palavras-chave'));
+    if (r.chavesDoAutor) onde.appendChild(h('p', { text: r.chavesDoAutor }));
+    onde.appendChild(fichas(r.chaves));
+  }
+  function mostrarLivro(onde, unidades, caps) {
+    var r = E.resumoLivro(unidades, caps, { titulo: L.b.titulo });
+    if (!r.visao.length && !r.capitulos.length) return onde.appendChild(semTexto());
+    var secoes = [{ nome: 'Ideias centrais', frases: r.visao }].concat(r.capitulos.map(function (c) { return { nome: c.titulo, frases: c.frases }; }), [{ nome: 'Palavras-chave', texto: r.chaves.map(function (c) { return c.termo; }).join('; ') }]);
+    onde.appendChild(h('p', { class: 'lv-grot', text: r.estat.palavras.toLocaleString('pt-BR') + ' palavras · cerca de ' + (r.estat.minutos < 60 ? r.estat.minutos + ' min' : String(Math.round(r.estat.minutos / 6) / 10).replace('.', ',') + ' h') + ' de leitura' }));
+    onde.appendChild(acoesDoResumo('Resumo do livro', secoes));
+    onde.appendChild(subtitulo('Ideias centrais'));
+    frasesNaTela(r.visao).forEach(function (x) { onde.appendChild(x); });
+    onde.appendChild(subtitulo('Capítulo por capítulo'));
+    r.capitulos.forEach(function (c) {
+      onde.appendChild(h('details', { class: 'lv-dobra' }, [h('summary', { text: c.titulo })].concat(frasesNaTela(c.frases))));
+    });
+    onde.appendChild(subtitulo('Palavras-chave'));
+    onde.appendChild(fichas(r.chaves));
+  }
+  function mostrarCapitulo(onde, unidades, cap) {
+    var r = E.resumoCapitulo(E.semRepeticoes(unidades), cap);
+    if (!r.frases.length) return onde.appendChild(semTexto());
+    var secoes = [{ nome: r.titulo, frases: r.frases }, { nome: 'Palavras-chave', texto: r.chaves.map(function (c) { return c.termo; }).join('; ') }];
+    onde.appendChild(h('p', { class: 'lv-grot', text: r.estat.palavras.toLocaleString('pt-BR') + ' palavras · cerca de ' + r.estat.minutos + ' min de leitura' }));
+    onde.appendChild(acoesDoResumo('Resumo do capítulo', secoes));
+    frasesNaTela(r.frases).forEach(function (x) { onde.appendChild(x); });
+    onde.appendChild(subtitulo('Palavras-chave'));
+    onde.appendChild(fichas(r.chaves));
+  }
+  function semTexto() { return h('p', { class: 'lv-nada', text: L.b.tipo === 'pdf' ? 'Não encontrei texto suficiente. Se houver aviso de páginas sem texto no alto deste painel, toque em "Reconhecer o texto".' : 'Não encontrei texto suficiente neste trecho.' }); }
+
+  // aviso no alto do painel quando há folhas escaneadas
+  function faixaOcr(meu) {
+    var lote = meu.ocrLote, faltam = meu.semTextoEm || [], ultimo = meu.ultimoLote;
+    if (lote) {
+      var t = h('span'), parar = bot('Parar', function () { lote.parar = true; parar.disabled = true; parar.textContent = 'Parando após esta página…'; });
+      var barra = h('progress', { max: String(lote.total) });
+      lote.andou = function () { t.textContent = 'Reconhecendo o texto: página ' + (lote.feitas + 1) + ' de ' + lote.total + '. Deixe o Paulus aberto.'; barra.value = lote.feitas; };
+      lote.andou();
+      return h('div', { class: 'lv-ocr', role: 'status' }, [t, barra, parar]);
+    }
+    var partes = [];
+    if (ultimo && ultimo.erro) partes.push(h('span', { text: 'Não consegui usar o OCR. Abra o Paulus uma vez com internet para baixar o leitor de imagem e tente de novo.' }));
+    if (faltam.length) {
+      partes.push(h('span', { text: (faltam.length === 1 ? '1 página sem texto (escaneada ou só imagem): fica de fora até ser reconhecida.' : faltam.length + ' páginas sem texto (escaneadas ou só imagem): ficam de fora até serem reconhecidas.') + ' Pode levar vários segundos por página.' }));
+      partes.push(bot('Reconhecer o texto (' + faltam.length + ')', function () { reconhecerTudo(faltam.slice()); painelEstudo(); }, 'lv-forte'));
+    }
+    var antigas = meu.semPosicaoEm || [];
+    if (antigas.length && !faltam.length) {
+      partes.push(h('span', { text: antigas.length + (antigas.length === 1 ? ' página foi reconhecida' : ' páginas foram reconhecidas') + ' antes, sem permitir selecionar na folha.' }));
+      partes.push(bot('Reconhecer de novo', function () { reconhecerTudo(antigas.slice()); painelEstudo(); }));
+    }
+    if (ultimo && ultimo.fracas.length) partes.push(h('span', { text: 'Leitura difícil, confira no original: página ' + ultimo.fracas.slice(0, 15).join(', ') + (ultimo.fracas.length > 15 ? '…' : '') + '.' }));
+    return partes.length ? h('div', { class: 'lv-ocr' }, partes) : null;
+  }
+
+  function abaResumo(corpo, unidades) {
+    var caps = E.capitulos(unidades, entradasDoSumario(unidades));
+    var atual = L.b.tipo === 'pdf' ? L.pag - 1 : L.cap, escolhido = 0;
+    caps.forEach(function (c, k) { if (c.ini.u <= atual) escolhido = k; });
+    var sel = h('select', { class: 'lv-campo', 'aria-label': 'Capítulo a resumir' }, caps.map(function (c, k) { return h('option', { value: String(k), text: new Array(Math.min(c.nivel, 3) + 1).join('· ') + c.titulo.slice(0, 90) }); }));
+    sel.value = String(escolhido);
+    var res = h('div', { class: 'lv-lista' });
+    var artigo = E.tipoDeDocumento(unidades, L.b.tipo === 'pdf' ? unidades.length : 0) === 'artigo';
+    function fazer(fn) { limpar(res).appendChild(h('p', { class: 'lv-nada', text: 'Resumindo…' })); setTimeout(function () { if (!res.isConnected) return; limpar(res); fn(res); }, 30); }
+    corpo.appendChild(h('div', { class: 'lv-linha' }, [
+      bot('Artigo', function () { fazer(function (r) { mostrarArtigo(r, unidades); }); }, artigo ? 'lv-forte' : ''),
+      bot('Livro inteiro', function () { fazer(function (r) { mostrarLivro(r, unidades, caps); }); }, artigo ? '' : 'lv-forte')
+    ]));
+    corpo.appendChild(h('label', { class: 'lv-lab' }, ['Capítulo', sel]));
+    corpo.appendChild(bot('Resumir este capítulo', function () { fazer(function (r) { mostrarCapitulo(r, unidades, caps[+sel.value]); }); }));
+    if (L.b.tipo === 'pdf' && unidades.length > 1) {
+      var max = String(unidades.length);
+      var de = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: max, class: 'lv-campo', value: String(L.pag), 'aria-label': 'Primeira página' });
+      var ate = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: max, class: 'lv-campo', value: String(Math.min(unidades.length, L.pag + 4)), 'aria-label': 'Última página' });
+      corpo.appendChild(h('div', { class: 'lv-intervalo' }, [h('span', { text: 'Da página' }), de, h('span', { text: 'à' }), ate, bot('Resumir', function () {
+        var a = Math.min(unidades.length, Math.max(1, parseInt(de.value, 10) || 1)), z = Math.min(unidades.length, Math.max(1, parseInt(ate.value, 10) || a));
+        if (z < a) { var t = a; a = z; z = t; }
+        de.value = a; ate.value = z;
+        fazer(function (r) { mostrarCapitulo(r, unidades, { titulo: a === z ? 'Página ' + a : 'Páginas ' + a + ' a ' + z, ini: { u: a - 1, b: 0 }, fim: { u: z, b: 0 } }); });
+      })]));
+    }
+    corpo.appendChild(h('p', { class: 'lv-grot', text: 'Feito no aparelho: o resumo reúne frases do próprio texto. Toque numa frase para ver onde ela está e confira antes de citar.' }));
+    corpo.appendChild(res);
+  }
+  function abaIr(corpo, unidades) {
+    var pdf = L.b.tipo === 'pdf', caps = E.capitulos(unidades, entradasDoSumario(unidades));
+    var campo = h('input', { type: 'search', class: 'lv-campo', placeholder: pdf ? 'Página 12, capítulo 3 ou um título' : 'Capítulo 3 ou um título', 'aria-label': 'Página, capítulo ou título' });
+    var res = h('div', { class: 'lv-lista' });
+    function procurar() {
+      limpar(res);
+      var achados = E.irPara(campo.value, { total: pdf ? unidades.length : 0, rotulos: L.rotulos, titulos: caps });
+      var lista = campo.value.trim() ? achados : caps.map(function (c, k) { return { tipo: 'titulo', k: k }; });
+      lista.forEach(function (a) {
+        var c = a.tipo === 'titulo' ? caps[a.k] : null;
+        var b = c ? item(c.titulo, lugarDe(c.ini.u), function () { var bl = unidades[c.ini.u].blocos[c.ini.b]; irParaTrecho(c.ini.u, bl ? bl.t : ''); })
+          : item('Página ' + a.pag, a.motivo, function () { irParaTrecho(a.pag - 1, ''); });
+        if (c && !campo.value.trim()) b.style.paddingLeft = (12 + Math.min(c.nivel, 4) * 16) + 'px';
+        res.appendChild(b);
+      });
+      if (!lista.length) res.appendChild(h('div', {}, [h('p', { class: 'lv-nada', text: 'Nenhuma página ou título com isso.' }), bot('Procurar no texto', function () { painelBusca(campo.value); })]));
+    }
+    campo.addEventListener('input', procurar);
+    campo.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var p = res.querySelector('.lv-item'); if (p) p.click(); } });
+    corpo.appendChild(campo); corpo.appendChild(res); procurar(); campo.focus();
+  }
+  function abaPerguntar(corpo, unidades) {
+    var campo = h('input', { type: 'search', class: 'lv-campo', placeholder: 'O que o texto diz sobre…?', 'aria-label': 'Pergunta sobre o texto' });
+    var res = h('div', { class: 'lv-lista' });
+    function procurar() {
+      limpar(res);
+      if (!campo.value.trim()) return;
+      var r = E.perguntar(unidades, campo.value, 6);
+      if (!r.length) return res.appendChild(h('p', { class: 'lv-nada', text: 'Não achei um trecho sobre isso. Tente com as palavras que o autor usaria.' }));
+      r.forEach(function (a) { res.appendChild(h('button', { type: 'button', class: 'lv-item', onclick: function () { irParaTrecho(a.u, a.t); } }, [h('span', { text: a.t }), h('small', { text: lugarDe(a.u) })])); });
+    }
+    campo.addEventListener('keydown', function (e) { if (e.key === 'Enter') procurar(); });
+    corpo.appendChild(campo); corpo.appendChild(bot('Achar trechos', procurar, 'lv-forte'));
+    corpo.appendChild(h('p', { class: 'lv-grot', text: 'Mostra os trechos do texto que mais combinam com a pergunta. Não redige resposta.' }));
+    corpo.appendChild(res); campo.focus();
+  }
+  function abaNomes(corpo, unidades) {
+    var nomes = E.nomes(unidades), defs = E.conceitos(unidades);
+    var filtro = h('input', { type: 'search', class: 'lv-campo', placeholder: 'Filtrar nome ou conceito', 'aria-label': 'Filtrar nome ou conceito' });
+    var res = h('div', { class: 'lv-lista' });
+    function desenhar() {
+      var q = N.semAcento(filtro.value.trim()); limpar(res);
+      var ns = nomes.filter(function (n) { return N.semAcento(n.nome).indexOf(q) >= 0; }), ds = defs.filter(function (d) { return N.semAcento(d.termo).indexOf(q) >= 0; });
+      if (ds.length) {
+        res.appendChild(subtitulo('Conceitos definidos no texto'));
+        ds.forEach(function (d) { res.appendChild(h('button', { type: 'button', class: 'lv-item', onclick: function () { irParaTrecho(d.u, d.frase); } }, [h('strong', { text: d.termo }), h('span', { text: d.frase }), h('small', { text: lugarDe(d.u) })])); });
+      }
+      if (ns.length) {
+        res.appendChild(subtitulo('Nomes citados'));
+        ns.forEach(function (n) {
+          res.appendChild(h('div', { class: 'lv-nome-item' }, [h('button', { type: 'button', class: 'lv-item', onclick: function () { painelBusca(n.nome); } }, [h('span', { text: n.nome }), h('small', { text: n.vezes + ' vezes' })]),
+            h('div', { class: 'lv-linha' }, n.onde.slice(0, 8).map(function (u) { return h('button', { type: 'button', class: 'lv-chip', text: L.b.tipo === 'pdf' ? 'p. ' + (u + 1) : lugarDe(u).slice(0, 30), onclick: function () { irParaTrecho(u, n.nome); } }); }))]));
+        });
+      }
+      if (!ns.length && !ds.length) res.appendChild(h('p', { class: 'lv-nada', text: 'Nada encontrado.' }));
+    }
+    filtro.addEventListener('input', desenhar);
+    corpo.appendChild(filtro); corpo.appendChild(res); desenhar();
+  }
+  function abaReferencias(corpo, unidades) {
+    var dados = { titulo: L.b.titulo, autor: L.b.autor, ano: E.anoNoTexto(unidades) };
+    var minha = h('textarea', { class: 'lv-campo', rows: '4', 'aria-label': 'Referência deste documento' }); minha.value = E.citacaoAbnt(dados);
+    function copiar(t) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { aviso('Copiado.'); }, function () { aviso('Não consegui copiar.'); }); }
+    corpo.appendChild(subtitulo('Como citar este documento (ABNT)'));
+    corpo.appendChild(minha);
+    corpo.appendChild(bot('Copiar referência', function () { copiar(minha.value); }, 'lv-forte'));
+    corpo.appendChild(h('p', { class: 'lv-grot', text: 'Complete o que está entre colchetes e confira autor, título e ano na folha de rosto.' }));
+    var grifos = (L.b.grifos || []).filter(function (g) { return g.texto; });
+    corpo.appendChild(subtitulo('Fichamento'));
+    if (!grifos.length) corpo.appendChild(h('p', { class: 'lv-grot', text: 'Grife trechos (e anote) durante a leitura. Aqui eles viram um fichamento, cada um com a citação.' }));
+    else corpo.appendChild(bot('Baixar fichamento (' + grifos.length + (grifos.length === 1 ? ' grifo)' : ' grifos)'), function () {
+      var pdf = L.b.tipo === 'pdf';
+      var md = E.fichamento(dados, minha.value, grifos.map(function (g) {
+        var r = pdf && L.rotulos && L.rotulos[g.pag - 1];
+        return { texto: g.texto, nota: g.nota, ordem: (g.pag || g.cap || 0) * 1e7 + (g.ini || (g.rects && g.rects[0] ? g.rects[0][1] * 1e6 : 0)), pagina: pdf ? r || String(g.pag) : '', parte: pdf ? '' : g.cap_titulo || tituloDoCapitulo(g.cap) };
+      }));
+      baixar(new Blob([md], { type: 'text/markdown;charset=utf-8' }), 'Fichamento de ' + L.b.titulo.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').slice(0, 60).trim() + '.md');
+    }));
+    var refs = E.referencias(unidades);
+    corpo.appendChild(subtitulo('Referências citadas (' + refs.length + ')'));
+    if (!refs.length) return corpo.appendChild(h('p', { class: 'lv-nada', text: 'Não achei uma lista de referências no texto.' }));
+    corpo.appendChild(bot('Copiar todas', function () { copiar(refs.map(function (r) { return r.t; }).join('\n\n')); }));
+    refs.slice(0, 400).forEach(function (r) { corpo.appendChild(h('button', { type: 'button', class: 'lv-item', onclick: function () { irParaTrecho(r.u, r.t); } }, [h('span', { text: r.t }), h('small', { text: lugarDe(r.u) })])); });
+  }
+  function painelEstudo(aba) {
+    if (!L || !E || (L.b.tipo === 'pdf' ? !L.doc : !L.caps)) return;
+    aba = aba || L.abaEstudo || 'resumo'; L.abaEstudo = aba;
+    var meu = L;
+    if (meu.ocrLote) meu.ocrLote.andou = null;
+    var abas = h('div', { class: 'lv-linha' }, ABAS_ESTUDO.map(function (a) { return h('button', { type: 'button', class: 'lv-chip', 'aria-pressed': String(a[0] === aba), text: a[1], onclick: function () { painelEstudo(a[0]); } }); }));
+    var corpo = h('div', { class: 'lv-estudo' }, [h('p', { class: 'lv-nada', text: 'Lendo o texto…' })]);
+    abrirPainel('Ferramentas de estudo', [abas, corpo], 'lado estudo');
+    var rotulos = meu.b.tipo === 'pdf' && meu.rotulos === undefined && meu.doc.getPageLabels ? meu.doc.getPageLabels().catch(function () { return null; }).then(function (r) { meu.rotulos = r || null; }) : Promise.resolve();
+    rotulos.then(function () {
+      return coletarTexto(function (i, total) { if (corpo.isConnected && corpo.firstChild) corpo.firstChild.textContent = 'Lendo o texto… ' + i + ' de ' + total; });
+    }).then(function (unidades) {
+      if (L !== meu || !corpo.isConnected) return;
+      limpar(corpo);
+      var faixa = faixaOcr(meu);
+      if (faixa) corpo.appendChild(faixa);
+      // durante o reconhecimento o texto ainda está mudando: as abas voltam quando ele terminar
+      if (meu.ocrLote) return;
+      ({ resumo: abaResumo, ir: abaIr, perguntar: abaPerguntar, nomes: abaNomes, ref: abaReferencias })[aba](corpo, unidades);
+    }).catch(function () { if (L === meu && corpo.isConnected) limpar(corpo).appendChild(h('p', { class: 'lv-nada', text: 'Não consegui ler o texto deste arquivo.' })); });
   }
 
   // ---------- meta diária ----------

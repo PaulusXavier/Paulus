@@ -197,6 +197,16 @@
     return String(t || '').replace(/\r\n?/g, '\n').split(/\n\s*\n/).map(function (p) { return p.trim(); }).filter(Boolean);
   }
 
+  // 'nome' (Introdução, Método…), 'caixa' (linha toda em maiúsculas) ou ''
+  var DIVISAO = /^(resumo|abstract|resumen|introdu[çc][ãa]o|introduction|m[ée]todos?|metodologia|methods?|resultados( e discuss[ãa]o)?|results|discuss[ãa]o|discussion|conclus[ãa]o|conclus[õo]es|considera[çc][õo]es finais|conclusions?|refer[êe]ncias( bibliogr[áa]ficas)?|references|bibliografia)$/i;
+  function tituloDeLinha(t) {
+    var s = String(t || '').trim();
+    if (s.length > 90 || /[.;,]$/.test(s)) return '';
+    var sem = s.replace(/^(\d{1,2}(\.\d{1,2})*\.?|[IVX]{1,5}\.)\s+/, '');
+    if (DIVISAO.test(sem)) return 'nome';
+    if (/\p{Ll}/u.test(sem) || !/\p{Lu}{4}/u.test(sem) || /\d{3}/.test(sem)) return '';
+    return sem === s ? 'caixa' : 'nome';
+  }
   // ---------- texto ajustável do PDF: os pedaços que o pdf.js entrega viram linhas e as linhas, parágrafos ----------
   // A ordem do próprio PDF é mantida (é o que preserva as colunas). Devolve [{ t, titulo }].
   function paragrafosDoPdf(itens) {
@@ -228,14 +238,17 @@
     var largura = mediana(linhas.map(function (x) { return x.fim - x.x; }));
     var saida = [], p = null, ant = null;
     linhas.forEach(function (x) {
-      var titulo = x.alt > corpo * 1.18, novo = !p;
+      var cab = tituloDeLinha(x.t), titulo = x.alt > corpo * 1.18 || !!cab, novo = !p;
+      // título que continua na linha de baixo (maiúsculas, sem número novo) fica junto
+      if (!novo && cab === 'caixa' && p.cab === 'caixa' && ant.y - x.y > 0 && ant.y - x.y <= passo * 1.45) { p.t += ' ' + x.t; ant = x; return; }
+      if (!novo && (cab || p.cab)) novo = true;
       if (!novo) {
         var dy = ant.y - x.y, fechou = /[.!?…:]["'”»)\]]*$/.test(ant.t);
         novo = titulo !== p.titulo || Math.abs(x.alt - ant.alt) > corpo * 0.18 || dy > passo * 1.45 ||
           (dy < 0 && fechou) || /^([•▪‣●–—]|\d{1,2}[.)]\s|[a-z]\)\s)/.test(x.t) ||
           (fechou && (x.x - ant.x > corpo * 0.9 || ant.fim - ant.x < largura * 0.8));
       }
-      if (novo) { p = { t: x.t, titulo: titulo }; saida.push(p); }
+      if (novo) { p = { t: x.t, titulo: titulo }; if (cab) Object.defineProperty(p, 'cab', { value: cab }); saida.push(p); }
       else if (/\p{L}[-\u00ad]$/u.test(p.t) && /^\p{Ll}/u.test(x.t)) {
         // "torna-/se" mantém o hífen; "cuida-/dosa" volta a ser uma palavra só
         p.t = (/^(se|lhes?|los?|las?|me|nos)(?![\p{L}])/u.test(x.t) && /-$/.test(p.t) ? p.t : p.t.slice(0, -1)) + x.t;
@@ -439,7 +452,26 @@
     if (o.ocr && typeof o.ocr === 'object') {
       Object.keys(o.ocr).slice(0, 2000).forEach(function (k) { if (/^\d{1,5}$/.test(k) && typeof o.ocr[k] === 'string') (saida.ocr = saida.ocr || {})[k] = o.ocr[k].slice(0, 20000); });
     }
+    if (o.ocrPos && typeof o.ocrPos === 'object') {
+      Object.keys(o.ocrPos).slice(0, 2000).forEach(function (k) {
+        var p = o.ocrPos[k];
+        if (/^\d{1,5}$/.test(k) && p && [0, 90, 180, 270].indexOf(p.g) >= 0 && Array.isArray(p.l)) (saida.ocrPos = saida.ocrPos || {})[k] = { g: p.g, l: linhasSeguras(p.l) };
+      });
+    }
     return saida;
+  }
+  // linhas reconhecidas por OCR: [x, y, largura, altura] em frações da página e o texto
+  function linhasSeguras(l) {
+    return l.filter(function (x) { return Array.isArray(x) && x.length === 5 && typeof x[4] === 'string' && x.slice(0, 4).every(function (v) { return typeof v === 'number' && v >= 0 && v <= 1; }); })
+      .slice(0, 400).map(function (x) { return [x[0], x[1], x[2], x[3], x[4].slice(0, 500)]; });
+  }
+  // das linhas do tesseract (em pontos da imagem) para frações da página
+  function linhasDoOcr(linhas, largura, altura) {
+    function f(v, t) { return Math.round(Math.max(0, Math.min(1, v / t)) * 10000) / 10000; }
+    return linhasSeguras((linhas || []).map(function (x) {
+      var b = x.bbox || {}, t = String(x.text || '').replace(/\s+/g, ' ').trim();
+      return t && b.x1 > b.x0 && b.y1 > b.y0 ? [f(b.x0, largura), f(b.y0, altura), f(b.x1 - b.x0, largura), f(b.y1 - b.y0, altura), t] : null;
+    }));
   }
   // junta a cópia com o que já está no aparelho: nada se perde; posição vale a da leitura mais recente
   function juntar(atual, copia) {
@@ -447,6 +479,7 @@
     var r = Object.assign({}, atual);
     if ((copia.aberto || 0) > (atual.aberto || 0)) { r.pos = copia.pos; r.prog = copia.prog; r.aberto = copia.aberto; r.estado = copia.estado || atual.estado; }
     if (atual.ocr || copia.ocr) r.ocr = Object.assign({}, copia.ocr, atual.ocr);
+    if (atual.ocrPos || copia.ocrPos) r.ocrPos = Object.assign({}, copia.ocrPos, atual.ocrPos);
     var ids = {}; (atual.grifos || []).forEach(function (g) { ids[g.id] = 1; });
     r.grifos = (atual.grifos || []).concat((copia.grifos || []).filter(function (g) { return !ids[g.id]; }));
     function onde(m) { return m.pag ? 'p' + m.pag : m.cap + ':' + m.off; }
@@ -547,7 +580,7 @@
     return n < 104857 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',') + ' MB';
   }
 
-  var API = { temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
+  var API = { linhasDoOcr: linhasDoOcr, temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
   raiz.PaulusLeitorNucleo = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
