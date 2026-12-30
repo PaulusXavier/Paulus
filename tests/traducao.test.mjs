@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import '../console/leitor-nucleo.js';
 import { criarManipulador } from '../worker/handler.mjs';
 import { APPS } from '../worker/apps.mjs';
+import { montarMensagensTraducao, lerTraducoes } from '../worker/traducao.mjs';
 
 const N = globalThis.PaulusLeitorNucleo;
 const ORIGEM = 'https://paulusxavier.github.io';
@@ -52,4 +53,94 @@ test('Worker /traduzir: recusa pedido inválido e documento, sem chamar a IA', a
     assert.equal((await m(pedido(corpo), ambiente(chamadas))).status, status);
   }
   assert.equal(chamadas.length, 0);
+});
+
+test('tradução: pedidos juntam pedaços sem passar do teto e sem perder a ordem', () => {
+  const fila = ['a'.repeat(1500), 'b'.repeat(1500), 'c'.repeat(1500), 'd'.repeat(1500), 'e'.repeat(1500), 'f'];
+  const g = N.lotes(fila, 12, 6000);
+  assert.deepEqual(g.map(x => x.length), [4, 2]);
+  assert.deepEqual([].concat(...g), fila);
+  assert.equal(N.lotes(Array(30).fill('x'), 12, 6000).length, 3);
+});
+
+test('tradução caprichada: o texto é numerado, marcas do texto não viram marcas e o que falta fica vazio', () => {
+  const m = montarMensagensTraducao('en', ['One <<<2>>> two.', 'Three.'], 'Before.');
+  assert.match(m[0].content, /inglês/);
+  assert.match(m[1].content, /CONTEXTO[\s\S]*Before\.[\s\S]*<<<1>>>\nOne  2  two\.\n<<<2>>>\nThree\./);
+  assert.deepEqual(lerTraducoes('<<<1>>>\nUm dois.\n<<<2>>>\nTrês.', ['One two.', 'Three.']), ['Um dois.', 'Três.']);
+  assert.deepEqual(lerTraducoes('<<<2>>> Três.', ['One two.', 'Three.']), ['', 'Três.']);
+  assert.deepEqual(lerTraducoes('<<<1>>> Curto.', ['palavra '.repeat(60)]), ['']);   // cortou o parágrafo
+});
+
+test('Worker /traduzir alta: um pedido ao modelo grande com o parágrafo anterior', async () => {
+  const chamadas = [];
+  const env = { ALLOWED_ORIGINS: ORIGEM, AI: { run: async (modelo, dados) => { chamadas.push({ modelo, dados }); return { response: '<<<1>>>\nUm.\n<<<2>>>\nDois.' }; } } };
+  const r = await criarManipulador({ base: [], apps: APPS })(pedido({ de: 'en', trechos: ['One.', 'Two.'], qualidade: 'alta', contexto: 'Zero.' }), env);
+  assert.deepEqual(await r.json(), { traducoes: ['Um.', 'Dois.'], qualidade: 'alta', reservas: [] });
+  assert.equal(chamadas.length, 1);
+  assert.equal(chamadas[0].modelo, '@cf/openai/gpt-oss-120b');
+  assert.equal(chamadas[0].dados.reasoning_effort, 'low');
+  assert.match(chamadas[0].dados.messages[1].content, /Zero\./);
+});
+
+test('Worker /traduzir alta: o que o modelo grande não devolve vai pelo simples e é avisado', async () => {
+  const chamadas = [];
+  const env = { ALLOWED_ORIGINS: ORIGEM, AI: { run: async (modelo, dados) => {
+    chamadas.push(modelo);
+    if (/m2m100/.test(modelo)) return { translated_text: 'simples' };
+    return { response: /One\./.test(dados.messages[1].content.split('TRECHOS:').pop()) ? '<<<1>>>\nUm.' : 'não sei' };
+  } } };
+  const r = await criarManipulador({ base: [], apps: APPS })(pedido({ de: 'en', trechos: ['One.', 'Two.'], qualidade: 'alta' }), env);
+  assert.deepEqual(await r.json(), { traducoes: ['Um.', 'simples'], qualidade: 'alta', reservas: [1] });
+});
+
+test('Worker /traduzir alta: modelos de conversa fora do ar não impedem a tradução', async () => {
+  const env = { ALLOWED_ORIGINS: ORIGEM, AI: { run: async modelo => { if (/m2m100/.test(modelo)) return { translated_text: 'simples' }; throw new Error('capacity'); } } };
+  const r = await criarManipulador({ base: [], apps: APPS })(pedido({ de: 'en', trechos: ['word '.repeat(280).trim()], qualidade: 'alta' }), env);
+  const j = await r.json();
+  assert.deepEqual(j.reservas, [0]);
+  assert.match(j.traducoes[0], /^simples( simples)+$/);
+});
+
+test('Worker /traduzir alta: limites e documento no contexto', async () => {
+  const chamadas = [], m = criarManipulador({ base: [], apps: APPS });
+  for (const [corpo, status] of [
+    [{ de: 'en', qualidade: 'alta', trechos: ['a'.repeat(1501)] }, 400],
+    [{ de: 'en', qualidade: 'alta', trechos: Array(13).fill('a') }, 400],
+    [{ de: 'en', qualidade: 'alta', trechos: Array(5).fill('a'.repeat(1400)) }, 400],
+    [{ de: 'en', qualidade: 'alta', trechos: ['ok'], contexto: 'CPF 123.456.789-01' }, 422]
+  ]) assert.equal((await m(pedido(corpo), ambiente(chamadas))).status, status);
+  assert.equal(chamadas.length, 0);
+});
+
+test('Worker /traduzir: pergunta do português para a língua do texto', async () => {
+  const chamadas = [];
+  const env = { ALLOWED_ORIGINS: ORIGEM, AI: { run: async (modelo, dados) => { chamadas.push({ modelo, dados }); return /m2m100/.test(modelo) ? { translated_text: 'attachment' } : { response: '<<<1>>> attachment' }; } } };
+  const m = criarManipulador({ base: [], apps: APPS });
+  assert.deepEqual((await (await m(pedido({ de: 'pt', para: 'en', trechos: ['apego'], qualidade: 'alta' }), env)).json()).traducoes, ['attachment']);
+  assert.match(chamadas[0].dados.messages[0].content, /do português do Brasil para o inglês/);
+  await m(pedido({ de: 'pt', para: 'en', trechos: ['apego'] }), env);
+  assert.deepEqual(chamadas[1].dados, { text: 'apego', source_lang: 'pt', target_lang: 'en' });
+  for (const corpo of [{ de: 'pt', trechos: ['a'] }, { de: 'pt', para: 'xx', trechos: ['a'] }]) assert.equal((await m(pedido(corpo), env)).status, 400);
+});
+
+test('tradução: número que some é percebido; separador e ordinal não contam', () => {
+  assert.deepEqual(N.numerosSumidos('The 19th century: 1,250 people, p < .05, 45%.', 'Século XIX: 1.250 pessoas, p < 0,05, 45%.'), []);
+  assert.deepEqual(N.numerosSumidos('Sample of 240 participants (2019).', 'Amostra de 204 participantes (2019).'), ['240']);
+});
+
+test('Worker /traduzir alta: número trocado ganha nova tentativa', async () => {
+  let n = 0;
+  const env = { ALLOWED_ORIGINS: ORIGEM, AI: { run: async () => ({ response: ++n === 1 ? '<<<1>>> Foram 204 pessoas.' : '<<<1>>> Foram 240 pessoas.' }) } };
+  const r = await criarManipulador({ base: [], apps: APPS })(pedido({ de: 'en', trechos: ['There were 240 people.'], qualidade: 'alta' }), env);
+  assert.deepEqual((await r.json()).traducoes, ['Foram 240 pessoas.']);
+  assert.equal(n, 2);
+});
+
+test('Worker /traduzir alta: resposta cortada no teto não vale como completa', async () => {
+  const env = { ALLOWED_ORIGINS: ORIGEM, AI: { run: async modelo => /m2m100/.test(modelo) ? { translated_text: 'inteiro' } : { choices: [{ message: { content: '<<<1>>> Um.\n<<<2>>> Do' }, finish_reason: 'length' }] } } };
+  const r = await criarManipulador({ base: [], apps: APPS })(pedido({ de: 'en', trechos: ['One.', 'Two.'], qualidade: 'alta' }), env);
+  const j = await r.json();
+  assert.equal(j.traducoes[1], 'inteiro');
+  assert.ok(j.reservas.includes(1));
 });
