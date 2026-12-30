@@ -222,7 +222,11 @@
 #lv .lv-orig{display:block;font-size:.85em;opacity:.62;font-style:italic;margin:.2em 0 .35em;text-align:left}
 #lv .lv-orig::before{content:attr(data-t)}
 
+#lv .lv-conferir{text-decoration:underline dotted #e0342b;text-underline-offset:4px}
+
 /* resumo e ferramentas de estudo */
+#lv small.lv-alerta{color:#e0342b}
+#lv .lv-item small.lv-fonte{font-style:italic;opacity:.75}
 #lv .lv-painel.estudo{width:min(460px,calc(100% - 16px))}
 #lv .lv-estudo{display:flex;flex-direction:column;gap:10px;user-select:text;-webkit-user-select:text}
 #lv .lv-estudo p{margin:0}

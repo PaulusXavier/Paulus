@@ -65,7 +65,7 @@
   function apagar(loja, id) { return op(loja, 'readwrite', function (s) { if (s) return s.delete(id); delete memoria[loja][id]; return null; }); }
 
   // ---------- preferências ----------
-  var PADRAO = { voz: '', dormir: 0, tema: 'original', fonte: 'serifa', tam: 19, linha: 1.55, margem: 1, modo: 'paginas', justificar: true, pdfModo: 'paginas', ordem: 'recentes', pdfAjuste: 'pagina', pdfCores: false, pdfCortar: false, acesa: true, brilho: 1, traduzirSempre: false, traduzirNuvem: false, bilingue: false };
+  var PADRAO = { voz: '', dormir: 0, tema: 'original', fonte: 'serifa', tam: 19, linha: 1.55, margem: 1, modo: 'paginas', justificar: true, pdfModo: 'paginas', ordem: 'recentes', pdfAjuste: 'pagina', pdfCores: false, pdfCortar: false, acesa: true, brilho: 1, traduzirSempre: false, traduzirNuvem: false, bilingue: false, tradQualidade: 'alta', resumoOriginal: false };
   var pref = (function () { var p = {}; try { p = JSON.parse(localStorage.getItem('paulus-leitor-pref') || '{}') || {}; } catch (e) { /* ok */ } return Object.assign({}, PADRAO, p); })();
   function guardarPref() { try { localStorage.setItem('paulus-leitor-pref', JSON.stringify(pref)); } catch (e) { /* ok */ } }
   var FONTES = { serifa: 'Charter,"Iowan Old Style","Palatino Linotype",Georgia,serif', georgia: 'Georgia,"Times New Roman",serif', sem: 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', legivel: 'Verdana,"Atkinson Hyperlegible",Tahoma,sans-serif', mono: 'ui-monospace,Menlo,Consolas,monospace' };
@@ -150,7 +150,15 @@
       abrir: abrirLivro, biblioteca: fecharLivro, adicionar: function () { U.entrada.click(); },
       detalhes: function (b) { if (L) fecharLivro(); painelLivro(b); }, // fecha antes: senão o livro aberto seria regravado depois de apagado
       baixar: function (b) { ler('arquivos', b.id).then(function (a) { if (a) baixar(a.blob, b.arquivo); else aviso('O arquivo não está mais no aparelho.'); }); },
-      resumir: function () { painelEstudo('resumo'); }, ouvir: iniciarVoz, parar: pararVoz, marcar: alternarMarca, sumario: function () { painelIndice(); },
+      estrangeiro: function () { return !!(L && L.de && L.de !== 'pt'); },
+      perguntar: function (q) { if (L) painelEstudo('perguntar', q); },
+      resumir: function (portugues, alvo) {
+        if (!L) return;
+        if (portugues) { pref.resumoOriginal = false; guardarPref(); }
+        L.semEnvio = false;
+        prepararResumoPt(L);
+        painelEstudo('resumo', alvo || {});
+      }, ouvir: iniciarVoz, parar: pararVoz, marcar: alternarMarca, sumario: function () { painelIndice(); },
       buscar: painelBusca, traduzir: alternarTraducao, grifos: function () { painelIndice('grifos'); }, falta: tempoQueFalta,
       tema: function (t) { pref.tema = t; guardarPref(); aplicarTema(); },
       proxima: function () { virar(1); }, anterior: function () { virar(-1); },
@@ -702,6 +710,7 @@
       else if (el) irRect(el.getBoundingClientRect());
       else if (onde.fracao !== undefined) { if (rolagem) L.vista.scrollTop = onde.fracao * (L.vista.scrollHeight - L.vista.clientHeight); irPagina(Math.round(onde.fracao * (L.paginas - 1)), false, true); }
       else if (onde.achado) irOff(onde.achado.ini);
+      else if (onde.ancora) irOff(offDaAncora(onde.ancora));
       else irOff(onde.off || 0);
       // quem veio por posição exata continua nela, mesmo que a página comece um pouco antes
       anotarPosicao(onde.off);
@@ -1746,66 +1755,131 @@
   // 1º o tradutor do próprio navegador (nada sai do aparelho); sem ele, a rota /traduzir do Worker do Paulus.
   var motorP = null, NOMES_IDIOMA = { en: 'inglês', es: 'espanhol', fr: 'francês', de: 'alemão', it: 'italiano' };
   function endpointPaulus() { var m = document.querySelector('meta[name="paulus-endpoint"]'); return ((m && m.content) || '').replace(/\/+$/, ''); }
+  // tradução caprichada: a IA do Worker, também no navegador que traduz sozinho (com a confirmação abaixo)
+  function querIA() { return pref.tradQualidade !== 'rapida' && !!endpointPaulus(); }
+  function viaIA() { return querIA() && !!pref.traduzirNuvem; }
   function aceitaNuvem() {
     if (pref.traduzirNuvem) return true;
-    if (!window.confirm('Este navegador não traduz no próprio aparelho. Para traduzir, o texto das páginas será enviado ao seu Worker do Paulus (Cloudflare) e gasta a cota diária da IA.\n\nNão use em documentos com dados de famílias. Continuar?')) return false;
+    var abre = self.Translator ? 'Para a tradução caprichada,' : 'Este navegador não traduz no próprio aparelho. Para traduzir,';
+    var fecha = self.Translator ? '\n\n"Cancelar" traduz no próprio aparelho, com qualidade menor.' : '\n\nContinuar?';
+    if (!window.confirm(abre + ' o texto das páginas será enviado ao seu Worker do Paulus (Cloudflare) e gasta a cota diária da IA.\n\nNão use em documentos com dados de famílias.' + fecha)) return false;
     pref.traduzirNuvem = true; guardarPref();
     return true;
   }
-  function motorNuvem(de) {
+  // pergunta o que for preciso antes de traduzir; false = não dá para traduzir
+  function autorizar() {
+    if (self.Translator && !querIA()) return true;
+    if (aceitaNuvem()) return true;
+    if (!self.Translator) return false;
+    pref.tradQualidade = 'rapida'; guardarPref(); motorP = null;
+    return true;
+  }
+  function motorAparelho(de) {
+    return self.Translator.create({ sourceLanguage: de, targetLanguage: 'pt', monitor: function (m) {
+      m.addEventListener('downloadprogress', function (e) { if (L) aviso('Baixando o tradutor… ' + Math.round(e.loaded * 100) + '%', 60000); });
+    } }).then(function (tr) {
+      return function (textos) {
+        var saida = [];
+        return textos.reduce(function (q, t) { return q.then(function () { return tr.translate(t).then(function (x) { saida.push(x); }); }); }, Promise.resolve()).then(function () { return saida; });
+      };
+    });
+  }
+  // o resultado leva em .fracas os índices traduzidos pelo caminho simples: esses não ficam na memória do livro
+  function motorNuvem(de, alta) {
     var url = endpointPaulus();
     if (!url) return Promise.reject(new Error('Este navegador não traduz sozinho e o endereço do Paulus não está configurado.'));
     if (!aceitaNuvem()) return Promise.reject(new Error('Tradução cancelada.'));
-    function enviar(lote) {
+    function enviar(corpo) {
       var s = window.PaulusSessao, tk = s && s.token;
       return Promise.resolve(typeof tk === 'function' ? tk() : tk).then(function (t) {
         var cab = { 'Content-Type': 'application/json' };
         if (t) cab.Authorization = 'Bearer ' + t;
-        return fetch(url + '/traduzir', { method: 'POST', headers: cab, body: JSON.stringify({ de: de, trechos: lote }) });
+        return fetch(url + '/traduzir', { method: 'POST', headers: cab, body: JSON.stringify(corpo), signal: self.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined });
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok || !j.traducoes) {
             var erro = new Error(j.erro || 'O servidor não traduziu (' + r.status + ').');
+            erro.status = r.status;
             if (r.status === 429) erro.repetir = 20000;
             else if (r.status === 502) erro.repetir = 2000;
             throw erro;
           }
-          return j.traducoes;
+          return j;
         });
       }, function () { var erro = new Error('Sem conexão com o Paulus.'); erro.repetir = 3000; throw erro; });
     }
-    function insistir(lote, vez) {
-      return enviar(lote).catch(function (e) {
+    function insistir(corpo, vez) {
+      return enviar(corpo).catch(function (e) {
         if (!e.repetir || vez >= 4) throw e;
-        return esperar(e.repetir * vez).then(function () { return insistir(lote, vez + 1); });
+        return esperar(e.repetir * vez).then(function () { return insistir(corpo, vez + 1); });
       });
     }
-    var traduzir = function (textos) {
-      var partes = textos.map(function (t) { return N.pedacos(t, 450); }), fila = [].concat.apply([], partes), feitas = [];
+    function traduzirEm(textos, contexto, grande) {
+      var partes = textos.map(function (t) { return N.pedacos(t, grande ? 1500 : 450); }), fila = [].concat.apply([], partes);
+      var grupos = grande ? N.lotes(fila, 12, 6000) : N.lotes(fila, 20, 1e9), feitas = [], fracas = [];
       function lote(i) {
-        if (i >= fila.length) return Promise.resolve();
-        return insistir(fila.slice(i, i + 20), 1).then(function (r) { feitas = feitas.concat(r); return lote(i + 20); });
+        if (i >= grupos.length) return Promise.resolve();
+        var corpo = { de: de, trechos: grupos[i] };
+        if (grande) {
+          corpo.qualidade = 'alta';
+          var antes = feitas.length ? fila[feitas.length - 1] : contexto;
+          if (antes && !N.temDocumento(antes)) corpo.contexto = antes.slice(-600);
+        }
+        return insistir(corpo, 1).then(function (j) {
+          // Worker ainda sem a versão nova responde sem "qualidade": vale, mas como tradução simples
+          var base = feitas.length;
+          if (grande) (j.qualidade === 'alta' ? j.reservas || [] : grupos[i].map(function (x, k) { return k; })).forEach(function (k) { fracas[base + k] = true; });
+          feitas = feitas.concat(j.traducoes);
+          return lote(i + 1);
+        });
       }
-      return lote(0).then(function () { var k = 0; return partes.map(function (p) { return feitas.slice(k, k += p.length).join(' '); }); });
+      return lote(0).then(function () {
+        var k = 0, ruins = {};
+        var saida = partes.map(function (p, n) {
+          if (fracas.slice(k, k + p.length).some(Boolean)) ruins[n] = true;
+          return feitas.slice(k, k += p.length).join(' ');
+        });
+        saida.fracas = ruins;
+        return saida;
+      });
+    }
+    var traduzir = function (textos, contexto) {
+      if (!alta) return traduzirEm(textos, '', false);
+      return traduzirEm(textos, contexto, true).catch(function (e) {
+        // Worker antigo recusa parágrafo grande: tenta o caminho simples
+        var reserva = e.status === 400 ? traduzirEm(textos, '', false)
+          : self.Translator ? motorAparelho(de).then(function (t) { return t(textos); }, function () { throw e; }) : Promise.reject(e);
+        return reserva.then(function (saida) {
+          saida.fracas = {}; textos.forEach(function (x, i) { saida.fracas[i] = true; });
+          aviso(e.status === 400 ? 'Publique o Worker novo para ter a tradução caprichada.' : 'Tradução caprichada indisponível agora. Usei a simples.', 7000);
+          return saida;
+        });
+      });
     };
     traduzir.nuvem = true;
     return Promise.resolve(traduzir);
   }
+  // a pergunta em português vai para a língua do texto; sem como traduzir, devolve ''
+  function perguntaNaLingua(de, q) {
+    var aparelho = function () {
+      if (!self.Translator) return Promise.resolve('');
+      return self.Translator.create({ sourceLanguage: 'pt', targetLanguage: de }).then(function (tr) { return tr.translate(q); }).catch(function () { return ''; });
+    };
+    var url = endpointPaulus();
+    if (!url || !pref.traduzirNuvem || (!viaIA() && self.Translator) || N.temDocumento(q)) return aparelho();
+    var s = window.PaulusSessao, tk = s && s.token;
+    return Promise.resolve(typeof tk === 'function' ? tk() : tk).then(function (t) {
+      var cab = { 'Content-Type': 'application/json' };
+      if (t) cab.Authorization = 'Bearer ' + t;
+      return fetch(url + '/traduzir', { method: 'POST', headers: cab, body: JSON.stringify({ de: 'pt', para: de, trechos: [q.slice(0, 500)], qualidade: viaIA() ? 'alta' : 'rapida' }) });
+    }).then(function (r) { return r.json().then(function (j) { return r.ok && j.traducoes ? j.traducoes[0] : aparelho(); }); }).catch(aparelho);
+  }
   // chamado dentro do toque no botão: o navegador só baixa o pacote de idioma com um gesto da pessoa
   function motor(de) {
-    if (motorP && motorP.de === de) return motorP.p;
-    var p;
-    if (self.Translator) {
-      p = self.Translator.create({ sourceLanguage: de, targetLanguage: 'pt', monitor: function (m) {
-        m.addEventListener('downloadprogress', function (e) { if (L) aviso('Baixando o tradutor… ' + Math.round(e.loaded * 100) + '%', 60000); });
-      } }).then(function (tr) {
-        return function (textos) {
-          var saida = [];
-          return textos.reduce(function (q, t) { return q.then(function () { return tr.translate(t).then(function (x) { saida.push(x); }); }); }, Promise.resolve()).then(function () { return saida; });
-        };
-      }, function () { return motorNuvem(de); });
-    } else p = motorNuvem(de);
-    motorP = { de: de, p: p };
+    var alta = viaIA();
+    if (motorP && motorP.de === de && motorP.alta === alta) return motorP.p;
+    var p = alta ? motorNuvem(de, true) : self.Translator ? motorAparelho(de).catch(function () { return motorNuvem(de, false); }) : motorNuvem(de, false);
+    motorP = { de: de, alta: alta, p: p };
     p.catch(function () { motorP = null; });
     return p;
   }
@@ -1844,6 +1918,7 @@
       });
     });
     var novo = document.createTextNode(traduzido);
+    if (N.numerosSumidos(u.t, traduzido).length) { u.pai.classList.add('lv-conferir'); u.pai.setAttribute('title', 'Confira os números no original'); }
     // item que é um link só (sumário, por exemplo) continua sendo link
     var links = u.nos.filter(function (n) { return n.textContent.trim(); });
     if (links.length === 1 && links[0].nodeName === 'A' && !ehChamada(links[0])) { var a = links[0].cloneNode(false); a.removeAttribute('data-lv-id'); a.appendChild(novo); novo = a; }
@@ -1868,12 +1943,14 @@
     var k = Object.keys(m.mem);
     for (var i = 0; m.n > MEMORIA_MAX && i < k.length; i++) { m.n -= m.mem[k[i]].length; delete m.mem[k[i]]; }
   }
+  // a tradução caprichada não reaproveita a simples (e vice-versa)
+  function chaveDe(de, t) { return (viaIA() ? 'A' : '') + N.chaveTexto(de, t); }
   // devolve um mapa original -> tradução; vivo() diz se ainda vale a pena continuar
   function traduzirTextos(meu, textos, vivo, andou) {
     var de = meu.de, mapa = new Map(), falta = [];
     textos.forEach(function (t) {
       if (mapa.has(t)) return;
-      var x = memoriaDe(meu).mem[N.chaveTexto(de, t)];
+      var x = memoriaDe(meu).mem[chaveDe(de, t)];
       mapa.set(t, x !== undefined ? x : t);
       if (x === undefined) falta.push(t);
     });
@@ -1881,10 +1958,10 @@
     return motor(de).then(function (traduzir) {
       function passo(i) {
         if (i >= falta.length || !vivo()) return mapa;
-        andou(i / falta.length);
+        andou(i / falta.length, mapa);
         var lote = falta.slice(i, i + 8), local = traduzir.nuvem ? lote.filter(function (t) { return !N.temDocumento(t); }) : lote;
-        return (local.length ? traduzir(local) : Promise.resolve([])).then(function (r) {
-          local.forEach(function (t, k) { if (r[k]) { mapa.set(t, r[k]); lembrar(meu, N.chaveTexto(de, t), r[k]); } });
+        return (local.length ? traduzir(local, i ? falta[i - 1] : '') : Promise.resolve([])).then(function (r) {
+          local.forEach(function (t, k) { if (r[k]) { mapa.set(t, r[k]); if (!(r.fracas && r.fracas[k])) lembrar(meu, chaveDe(de, t), r[k]); } });
           if (L === meu) salvar();
           return passo(i + 8);
         });
@@ -1895,42 +1972,74 @@
   // o que já foi traduzido entra direto, sem piscar o original
   function aplicarGuardada(meu, cap) {
     var copia = cap.no.cloneNode(true), lista = unidades(copia, []), mem = memoriaDe(meu).mem;
-    var t = lista.map(function (u) { return mem[N.chaveTexto(meu.de, u.t)]; });
+    var t = lista.map(function (u) { return mem[chaveDe(meu.de, u.t)]; });
     if (!lista.length || t.some(function (x) { return x === undefined; })) return;
     lista.forEach(function (u, k) { aplicarUnidade(u, t[k]); });
     cap.no = copia; cap.traduzida = true;
   }
   // a parte aparece no original na hora e troca pela tradução quando fica pronta
   function traduzirCap(meu, i, cap, orig) {
-    function vivo() { return L === meu && meu.trad && meu.caps && meu.caps[i] === cap && cap.no === orig; }
+    var atual = orig;   // muda a cada leva de parágrafos mostrada
+    function vivo() { return L === meu && meu.trad && meu.caps && meu.caps[i] === cap && cap.no === atual; }
     if (!vivo()) return;
     var copia = orig.cloneNode(true), lista = unidades(copia, []);
     if (!lista.length) return;
-    traduzirTextos(meu, lista.map(function (u) { return u.t; }), vivo, function (f) {
+    function mostrar(mapa, fim) {
+      var copia = orig.cloneNode(true);
+      unidades(copia, []).forEach(function (u) { var t = mapa.get(u.t); if (fim || t !== u.t) aplicarUnidade(u, t); });
+      cap.no = atual = copia;
+      var s = window.getSelection && window.getSelection();
+      if (fim || !s || s.isCollapsed || !L.fluxo.contains(s.anchorNode)) redesenharTraducao(meu, i);
+    }
+    traduzirTextos(meu, lista.map(function (u) { return u.t; }), vivo, function (f, mapa) {
+      if (f > 0) mostrar(mapa, false);
       if (meu.cap === i) aviso('Traduzindo… ' + Math.round(f * 100) + '%', 60000);
     }).then(function (mapa) {
-      if (!vivo()) return;
-      lista.forEach(function (u) { aplicarUnidade(u, mapa.get(u.t)); });
-      cap.no = copia; redesenharTraducao(meu, i);
+      if (vivo()) mostrar(mapa, true);
     }).catch(function (e) {
       if (!vivo()) return;
-      var no = orig.cloneNode(true);
+      var no = atual.cloneNode(true);   // o que já foi traduzido fica
       no.insertBefore(h('div', { class: 'lv-semtexto' }, [h('p', { text: 'Trecho não traduzido. ' + ((e && e.message) || '') }), h('button', { type: 'button', class: 'lv-bt', 'data-retraduzir': '1' }, ['Tentar de novo'])]), no.firstChild);
-      cap.no = no; cap.falhou = false; redesenharTraducao(meu, i); cap.falhou = true;
+      cap.no = atual = no; cap.falhou = false; redesenharTraducao(meu, i); cap.falhou = true;
     });
+  }
+  // a tradução muda o tamanho do texto: guarda o parágrafo que está no alto da tela e volta para ele
+  function paragrafos(no) {
+    return Array.prototype.filter.call(no.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,blockquote,td,dt,dd,figcaption'), function (e) { return !e.closest('.lv-semtexto'); });
+  }
+  function inicioDe(no, el) {
+    var nos = nosDeTexto(no), soma = 0;
+    for (var k = 0; k < nos.length && !el.contains(nos[k]); k++) soma += nos[k].length;
+    return soma;
+  }
+  function ancoraDaTela() {
+    var no = L.fluxo && L.fluxo.firstChild;
+    if (!no) return null;
+    var off = deslocamentoVisivel(), lista = paragrafos(no), achada = null;
+    if (!off) return null;
+    for (var k = 0; k < lista.length; k++) {
+      var ini = inicioDe(no, lista[k]);
+      if (ini > off) break;
+      achada = { k: k, parte: Math.min(1, (off - ini) / Math.max(1, lista[k].textContent.length)) };
+    }
+    return achada;
+  }
+  function offDaAncora(a) {
+    var no = L.fluxo.firstChild, el = paragrafos(no)[a.k];
+    return el ? inicioDe(no, el) + Math.floor(a.parte * Math.max(0, el.textContent.length - 1)) : 0;
   }
   function redesenharTraducao(meu, i) {
     if (meu.cap !== i) return;
     U.aviso.hidden = true; U.sel.hidden = true;
-    var v = meu.vista, fr = pref.modo === 'rolagem' ? v.scrollTop / Math.max(1, v.scrollHeight - v.clientHeight) : meu.pagina / Math.max(1, meu.paginas - 1);
-    exibirCapitulo(i, { fracao: fr || 0 }, ++meu.ficha);
+    var a = ancoraDaTela();
+    exibirCapitulo(i, a ? { ancora: a } : { off: 0 }, ++meu.ficha);
   }
   function traduzirTrecho(texto) {
     var meu = L, t = texto.slice(0, 3000);
     U.sel.hidden = true;
     var de = meu.de || N.idiomaDoTexto(t) || 'en';
-    if (!self.Translator && !aceitaNuvem()) return;
-    if (!self.Translator && N.temDocumento(t)) return aviso('Há número de documento no trecho: ele não é enviado.', 6000);
+    if (!autorizar()) return;
+    if ((viaIA() || !self.Translator) && N.temDocumento(t)) return aviso('Há número de documento no trecho: ele não é enviado.', 6000);
     var saida = h('p', { text: 'Traduzindo…', role: 'status' });
     abrirPainel('Tradução', [saida, bot('Copiar', function () { if (navigator.clipboard) navigator.clipboard.writeText(saida.textContent).then(function () { aviso('Copiado.'); }); }), h('p', { class: 'lv-nada', text: t })]);
     motor(de).then(function (traduzir) { return traduzir([t]); }).then(function (r) { saida.textContent = r[0] || t; }, function (e) { saida.textContent = (e && e.message) || 'Não consegui traduzir.'; });
@@ -1972,7 +2081,7 @@
       U.oferta.hidden = false;
       // "Sempre": traduz sozinho quando não precisa de gesto (pacote já baixado, ou envio ao Worker já aceito)
       if (!pref.traduzirSempre) return;
-      var pronto = self.Translator ? self.Translator.availability({ sourceLanguage: de, targetLanguage: 'pt' }).then(function (d) { return d === 'available'; }, function () { return false; }) : Promise.resolve(pref.traduzirNuvem);
+      var pronto = !viaIA() && self.Translator ? self.Translator.availability({ sourceLanguage: de, targetLanguage: 'pt' }).then(function (d) { return d === 'available'; }, function () { return false; }) : Promise.resolve(pref.traduzirNuvem);
       return pronto.then(function (ok) { if (ok && L === meu && !meu.trad) alternarTraducao(); });
     }).catch(function () { /* sem texto legível */ });
   }
@@ -1987,7 +2096,7 @@
     if (!L) return;
     U.oferta.hidden = true;
     if (!L.de) { painelAjustes(); return aviso('Escolha o idioma do livro em Tradução.', 6000); }
-    if (!L.trad && !self.Translator && !aceitaNuvem()) return;   // recusou o envio: fica no original
+    if (!L.trad && !autorizar()) return;   // recusou o envio: fica no original
     if (!L.trad) motor(L.de).catch(function (e) { aviso(e.message, 8000); });   // ainda dentro do gesto
     pararVoz(); fecharAchados(); fecharPainel(); U.sel.hidden = true; U.aviso.hidden = true;
     L.trad = !L.trad; L.b.traduzir = L.trad; L.b.tradDe = L.de; pintarTraducao();
@@ -2004,6 +2113,7 @@
     }
     function refazer() { if (L.trad) recarregarPartes(); }
     filhos.push(grupo('Tradução: idioma do livro', Object.keys(NOMES_IDIOMA).map(function (k) { return [k, NOMES_IDIOMA[k]]; }), L.de, function (v) { L.de = L.b.tradDe = v; motorP = null; pintarTraducao(); refazer(); }));
+    if (endpointPaulus()) filhos.push(grupo('Tradução: qualidade', [['alta', 'Caprichada (IA)'], ['rapida', 'Rápida']], pref.tradQualidade, function (v) { pref.tradQualidade = v; motorP = null; if (autorizar()) refazer(); }));
     filhos.push(grupo('Tradução: mostrar', [[false, 'Só português'], [true, 'Com o original']], pref.bilingue, function (v) { pref.bilingue = v; refazer(); }));
     filhos.push(grupo('Traduzir sozinho', [[false, 'Perguntar'], [true, 'Sempre']], pref.traduzirSempre, function (v) { pref.traduzirSempre = v; }));
     if (L.b.trad) filhos.push(bot('Refazer a tradução deste livro', function () { delete L.b.trad; salvar(); refazer(); fecharPainel(); }));
@@ -2385,14 +2495,42 @@
     });
   }
   function frasesNaTela(frases, semLugar) {
-    return frases.map(function (f) { return h('button', { type: 'button', class: 'lv-item', onclick: function () { irParaTrecho(f.u, f.t); } }, [h('span', { text: f.t }), semLugar ? null : h('small', { text: lugarDe(f.u) })]); });
+    return frases.map(function (f) { return h('button', { type: 'button', class: 'lv-item', onclick: function () { irParaTrecho(f.u, f.orig || f.t); } }, [h('span', { text: f.t }), pref.bilingue && f.orig ? h('small', { class: 'lv-fonte', lang: L.de, text: f.orig }) : null, f.conferir ? h('small', { class: 'lv-alerta', text: 'Confira os números no original.' }) : null, semLugar ? null : h('small', { text: lugarDe(f.u) })]); });
   }
+  // ----- resumo de texto em outra língua: sai em português (ou no original, se a pessoa preferir) -----
+  function resumoTraduz(meu) { return !!meu.de && meu.de !== 'pt' && !pref.resumoOriginal; }
+  function prepararResumoPt(meu) {
+    if (!resumoTraduz(meu) || meu.semEnvio) return false;
+    if (!autorizar()) { meu.semEnvio = true; return false; }
+    motor(meu.de).catch(function () { /* o erro aparece junto do resumo */ });
+    return true;
+  }
+  // chama seguir(tr, traduzido): tr(texto) devolve a tradução, ou o próprio texto quando não há
+  function emPortugues(onde, textos, seguir) {
+    var meu = L, igual = function (t) { return t; };
+    if (!resumoTraduz(meu)) return seguir(igual, false);
+    function original(porque) { seguir(igual, false); onde.insertBefore(h('p', { class: 'lv-nada', role: 'status', text: porque }), onde.firstChild); }
+    if (meu.semEnvio || !autorizar()) { meu.semEnvio = true; return original('Resumo no original: o envio para tradução não foi aceito. Para aceitar, toque em "Em português".'); }
+    function vivo() { return L === meu && onde.isConnected; }
+    var status = onde.appendChild(h('p', { class: 'lv-nada', role: 'status', text: 'Traduzindo o resumo…' }));
+    traduzirTextos(meu, textos.filter(function (t) { return t && N.ehTraduzivel(t); }), vivo, function (f) { status.textContent = 'Traduzindo o resumo… ' + Math.round(f * 100) + '%'; }).then(function (mapa) {
+      if (!vivo()) return;
+      status.remove();
+      seguir(function (t) { return mapa.get(t) || t; }, true);
+    }, function (e) { if (!vivo()) return; status.remove(); original('Não consegui traduzir: ' + ((e && e.message) || 'tente de novo.')); });
+  }
+  function frasesPt(frases, tr) { return frases.map(function (f) { var t = tr(f.t); return t === f.t ? f : { t: t, u: f.u, orig: f.t, conferir: N.numerosSumidos(f.t, t).length > 0 }; }); }
+  function chavesPt(chaves, tr) { return chaves.map(function (c) { return { termo: tr(c.termo), orig: c.termo, vezes: c.vezes }; }); }
+  function textosDe(frases) { return frases.map(function (f) { return f.t; }); }
+  function termosDe(chaves) { return chaves.map(function (c) { return c.termo; }); }
   function subtitulo(t) { return h('h4', { class: 'lv-sub', text: t }); }
   function fichas(chaves) {
-    return h('div', { class: 'lv-linha' }, chaves.map(function (c) { return h('button', { type: 'button', class: 'lv-chip', title: c.vezes + ' vezes', text: c.termo, onclick: function () { painelBusca(c.termo); } }); }));
+    return h('div', { class: 'lv-linha' }, chaves.map(function (c) { return h('button', { type: 'button', class: 'lv-chip', title: c.vezes + ' vezes', text: c.termo, onclick: function () { painelBusca(c.orig || c.termo); } }); }));
   }
-  function acoesDoResumo(nome, secoes) {
+  function acoesDoResumo(nome, secoes, traduzido) {
     var titulo = nome + ' — ' + L.b.titulo, md = E.markdown(titulo, secoes, lugarDe);
+    if (traduzido) md += '\n_Traduzido automaticamente do ' + NOMES_IDIOMA[L.de] + '. Para citar, use o texto original._\n';
+    var lingua = traduzido ? 'pt-BR' : (resumoTraduz(L) ? L.de : L.idioma) || 'pt-BR';
     return h('div', { class: 'lv-linha' }, [
       bot('Copiar', function () { (navigator.clipboard ? navigator.clipboard.writeText(md) : Promise.reject()).then(function () { aviso('Resumo copiado.'); }, function () { aviso('Não consegui copiar. Use Baixar.'); }); }),
       bot('Baixar (.md)', function () { baixar(new Blob([md], { type: 'text/markdown;charset=utf-8' }), titulo.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').slice(0, 80).trim() + '.md'); }),
@@ -2402,50 +2540,66 @@
         secoes.forEach(function (x) {
           [x.nome, x.texto].concat((x.frases || []).map(function (f) { return f.t; }), x.itens || []).forEach(function (t) {
             if (!t) return;
-            N.frases(t).forEach(function (f) { var fala = new SpeechSynthesisUtterance(f.texto); fala.lang = L.idioma || 'pt-BR'; s.speak(fala); });
+            N.frases(t).forEach(function (f) { var fala = new SpeechSynthesisUtterance(f.texto); fala.lang = lingua; s.speak(fala); });
           });
         });
       }) : null
     ]);
   }
   function mostrarArtigo(onde, unidades) {
-    var r = E.resumoArtigo(unidades, { titulo: L.b.titulo }), secoes = [];
-    if (r.autor) secoes.push({ nome: 'Resumo do próprio autor', texto: r.autor });
-    r.partes.forEach(function (p) { secoes.push({ nome: p.nome, frases: p.frases }); });
-    secoes.push({ nome: 'Palavras-chave', texto: r.chavesDoAutor || r.chaves.map(function (c) { return c.termo; }).join('; ') });
-    onde.appendChild(h('p', { class: 'lv-grot', text: r.estat.palavras.toLocaleString('pt-BR') + ' palavras · cerca de ' + r.estat.minutos + ' min de leitura' }));
-    if (!r.partes.length && !r.autor) return onde.appendChild(semTexto());
-    onde.appendChild(acoesDoResumo('Resumo do artigo', secoes));
-    if (r.autor) { onde.appendChild(subtitulo('Resumo do próprio autor')); onde.appendChild(h('p', { class: 'lv-citado', text: r.autor })); }
-    r.partes.forEach(function (p) { onde.appendChild(subtitulo(p.nome)); frasesNaTela(p.frases).forEach(function (x) { onde.appendChild(x); }); });
-    onde.appendChild(subtitulo('Palavras-chave'));
-    if (r.chavesDoAutor) onde.appendChild(h('p', { text: r.chavesDoAutor }));
-    onde.appendChild(fichas(r.chaves));
+    var r = E.resumoArtigo(unidades, { titulo: L.b.titulo });
+    var textos = [r.autor, r.chavesDoAutor].concat(termosDe(r.chaves));
+    r.partes.forEach(function (p) { textos = textos.concat(textosDe(p.frases)); });
+    emPortugues(onde, textos, function (tr, traduzido) {
+      var secoes = [], autor = r.autor && tr(r.autor), doAutor = r.chavesDoAutor && tr(r.chavesDoAutor), chaves = chavesPt(r.chaves, tr);
+      var partes = r.partes.map(function (p) { return { nome: p.nome, frases: frasesPt(p.frases, tr) }; });
+      if (autor) secoes.push({ nome: 'Resumo do próprio autor', texto: autor });
+      partes.forEach(function (p) { secoes.push(p); });
+      secoes.push({ nome: 'Palavras-chave', texto: doAutor || chaves.map(function (c) { return c.termo; }).join('; ') });
+      onde.appendChild(h('p', { class: 'lv-grot', text: r.estat.palavras.toLocaleString('pt-BR') + ' palavras · cerca de ' + r.estat.minutos + ' min de leitura' }));
+      if (!partes.length && !autor) return onde.appendChild(semTexto());
+      onde.appendChild(acoesDoResumo('Resumo do artigo', secoes, traduzido));
+      if (autor) { onde.appendChild(subtitulo('Resumo do próprio autor')); onde.appendChild(h('p', { class: 'lv-citado', text: autor })); }
+      partes.forEach(function (p) { onde.appendChild(subtitulo(p.nome)); frasesNaTela(p.frases).forEach(function (x) { onde.appendChild(x); }); });
+      onde.appendChild(subtitulo('Palavras-chave'));
+      if (doAutor) onde.appendChild(h('p', { text: doAutor }));
+      onde.appendChild(fichas(chaves));
+    });
   }
   function mostrarLivro(onde, unidades, caps) {
     var r = E.resumoLivro(unidades, caps, { titulo: L.b.titulo });
     if (!r.visao.length && !r.capitulos.length) return onde.appendChild(semTexto());
-    var secoes = [{ nome: 'Ideias centrais', frases: r.visao }].concat(r.capitulos.map(function (c) { return { nome: c.titulo, frases: c.frases }; }), [{ nome: 'Palavras-chave', texto: r.chaves.map(function (c) { return c.termo; }).join('; ') }]);
-    onde.appendChild(h('p', { class: 'lv-grot', text: r.estat.palavras.toLocaleString('pt-BR') + ' palavras · cerca de ' + (r.estat.minutos < 60 ? r.estat.minutos + ' min' : String(Math.round(r.estat.minutos / 6) / 10).replace('.', ',') + ' h') + ' de leitura' }));
-    onde.appendChild(acoesDoResumo('Resumo do livro', secoes));
-    onde.appendChild(subtitulo('Ideias centrais'));
-    frasesNaTela(r.visao).forEach(function (x) { onde.appendChild(x); });
-    onde.appendChild(subtitulo('Capítulo por capítulo'));
-    r.capitulos.forEach(function (c) {
-      onde.appendChild(h('details', { class: 'lv-dobra' }, [h('summary', { text: c.titulo })].concat(frasesNaTela(c.frases))));
+    var textos = textosDe(r.visao).concat(termosDe(r.chaves));
+    r.capitulos.forEach(function (c) { textos = textos.concat(c.titulo, textosDe(c.frases)); });
+    emPortugues(onde, textos, function (tr, traduzido) {
+      var visao = frasesPt(r.visao, tr), chaves = chavesPt(r.chaves, tr);
+      var lista = r.capitulos.map(function (c) { return { titulo: tr(c.titulo), frases: frasesPt(c.frases, tr) }; });
+      var secoes = [{ nome: 'Ideias centrais', frases: visao }].concat(lista.map(function (c) { return { nome: c.titulo, frases: c.frases }; }), [{ nome: 'Palavras-chave', texto: chaves.map(function (c) { return c.termo; }).join('; ') }]);
+      onde.appendChild(h('p', { class: 'lv-grot', text: r.estat.palavras.toLocaleString('pt-BR') + ' palavras · cerca de ' + (r.estat.minutos < 60 ? r.estat.minutos + ' min' : String(Math.round(r.estat.minutos / 6) / 10).replace('.', ',') + ' h') + ' de leitura' }));
+      onde.appendChild(acoesDoResumo('Resumo do livro', secoes, traduzido));
+      onde.appendChild(subtitulo('Ideias centrais'));
+      frasesNaTela(visao).forEach(function (x) { onde.appendChild(x); });
+      onde.appendChild(subtitulo('Capítulo por capítulo'));
+      lista.forEach(function (c) {
+        onde.appendChild(h('details', { class: 'lv-dobra' }, [h('summary', { text: c.titulo })].concat(frasesNaTela(c.frases))));
+      });
+      onde.appendChild(subtitulo('Palavras-chave'));
+      onde.appendChild(fichas(chaves));
     });
-    onde.appendChild(subtitulo('Palavras-chave'));
-    onde.appendChild(fichas(r.chaves));
   }
   function mostrarCapitulo(onde, unidades, cap) {
     var r = E.resumoCapitulo(E.semRepeticoes(unidades), cap);
     if (!r.frases.length) return onde.appendChild(semTexto());
-    var secoes = [{ nome: r.titulo, frases: r.frases }, { nome: 'Palavras-chave', texto: r.chaves.map(function (c) { return c.termo; }).join('; ') }];
-    onde.appendChild(h('p', { class: 'lv-grot', text: r.estat.palavras.toLocaleString('pt-BR') + ' palavras · cerca de ' + r.estat.minutos + ' min de leitura' }));
-    onde.appendChild(acoesDoResumo('Resumo do capítulo', secoes));
-    frasesNaTela(r.frases).forEach(function (x) { onde.appendChild(x); });
-    onde.appendChild(subtitulo('Palavras-chave'));
-    onde.appendChild(fichas(r.chaves));
+    var intervalo = /^Páginas? \d/.test(r.titulo);
+    emPortugues(onde, textosDe(r.frases).concat(termosDe(r.chaves), intervalo ? [] : [r.titulo]), function (tr, traduzido) {
+      var frases = frasesPt(r.frases, tr), chaves = chavesPt(r.chaves, tr);
+      var secoes = [{ nome: intervalo ? r.titulo : tr(r.titulo), frases: frases }, { nome: 'Palavras-chave', texto: chaves.map(function (c) { return c.termo; }).join('; ') }];
+      onde.appendChild(h('p', { class: 'lv-grot', text: r.estat.palavras.toLocaleString('pt-BR') + ' palavras · cerca de ' + r.estat.minutos + ' min de leitura' }));
+      onde.appendChild(acoesDoResumo('Resumo do capítulo', secoes, traduzido));
+      frasesNaTela(frases).forEach(function (x) { onde.appendChild(x); });
+      onde.appendChild(subtitulo('Palavras-chave'));
+      onde.appendChild(fichas(chaves));
+    });
   }
   function semTexto() { return h('p', { class: 'lv-nada', text: L.b.tipo === 'pdf' ? 'Não encontrei texto suficiente. Se houver aviso de páginas sem texto no alto deste painel, toque em "Reconhecer o texto".' : 'Não encontrei texto suficiente neste trecho.' }); }
 
@@ -2474,7 +2628,14 @@
     return partes.length ? h('div', { class: 'lv-ocr' }, partes) : null;
   }
 
-  function abaResumo(corpo, unidades) {
+  // o idioma pode ainda não ter sido descoberto quando o pedido veio pelo mascote
+  function descobrirIdioma(meu, unidades) {
+    var achado = N.idiomaDoTexto(unidades.slice(0, 12).map(function (u) { return u.blocos.map(function (b) { return b.t; }).join(' ').slice(0, 2000); }).join(' '));
+    if (NOMES_IDIOMA[achado]) { meu.de = achado; pintarTraducao(); }
+  }
+  function abaResumo(corpo, unidades, gerar) {
+    var meu = L;
+    if (!meu.de) descobrirIdioma(meu, unidades);
     var caps = E.capitulos(unidades, entradasDoSumario(unidades));
     var atual = L.b.tipo === 'pdf' ? L.pag - 1 : L.cap, escolhido = 0;
     caps.forEach(function (c, k) { if (c.ini.u <= atual) escolhido = k; });
@@ -2482,7 +2643,25 @@
     sel.value = String(escolhido);
     var res = h('div', { class: 'lv-lista' });
     var artigo = E.tipoDeDocumento(unidades, L.b.tipo === 'pdf' ? unidades.length : 0) === 'artigo';
-    function fazer(fn) { limpar(res).appendChild(h('p', { class: 'lv-nada', text: 'Resumindo…' })); setTimeout(function () { if (!res.isConnected) return; limpar(res); fn(res); }, 30); }
+    var ultimo = null;
+    // cada pedido ganha a sua caixa: um resumo que ainda está traduzindo não se mistura com o seguinte
+    function fazer(fn) {
+      ultimo = fn;
+      // ainda dentro do toque: é a hora em que o navegador aceita baixar o tradutor
+      prepararResumoPt(meu);
+      var caixa = h('div', { class: 'lv-lista' }, [h('p', { class: 'lv-nada', text: 'Resumindo…' })]);
+      limpar(res).appendChild(caixa);
+      setTimeout(function () { if (!caixa.isConnected) return; limpar(caixa); fn(caixa); }, 30);
+    }
+    if (meu.de && meu.de !== 'pt') {
+      corpo.appendChild(h('div', { class: 'lv-linha', role: 'group', 'aria-label': 'Idioma do resumo' }, [[false, 'Em português'], [true, 'No original']].map(function (o) {
+        return h('button', { type: 'button', class: 'lv-chip', 'data-original': String(o[0]), 'aria-pressed': String(pref.resumoOriginal === o[0]), text: o[1], onclick: function () {
+          pref.resumoOriginal = o[0]; guardarPref(); meu.semEnvio = false;
+          Array.prototype.forEach.call(this.parentNode.children, function (x) { x.setAttribute('aria-pressed', String(x.getAttribute('data-original') === String(o[0]))); });
+          if (ultimo) fazer(ultimo);
+        } });
+      })));
+    }
     corpo.appendChild(h('div', { class: 'lv-linha' }, [
       bot('Artigo', function () { fazer(function (r) { mostrarArtigo(r, unidades); }); }, artigo ? 'lv-forte' : ''),
       bot('Livro inteiro', function () { fazer(function (r) { mostrarLivro(r, unidades, caps); }); }, artigo ? '' : 'lv-forte')
@@ -2500,8 +2679,25 @@
         fazer(function (r) { mostrarCapitulo(r, unidades, { titulo: a === z ? 'Página ' + a : 'Páginas ' + a + ' a ' + z, ini: { u: a - 1, b: 0 }, fim: { u: z, b: 0 } }); });
       })]));
     }
-    corpo.appendChild(h('p', { class: 'lv-grot', text: 'Feito no aparelho: o resumo reúne frases do próprio texto. Toque numa frase para ver onde ela está e confira antes de citar.' }));
+    corpo.appendChild(h('p', { class: 'lv-grot', text: 'O resumo é montado no aparelho com frases do próprio texto; a tradução pode usar a IA. Toque numa frase para ver onde ela está e confira antes de citar.' }));
     corpo.appendChild(res);
+    if (!gerar) return;
+    if (gerar.paginas) {
+      if (L.b.tipo !== 'pdf') return res.appendChild(h('p', { class: 'lv-nada', text: 'Resumo por páginas só em PDF. Escolha o capítulo acima.' }));
+      var a = Math.min(unidades.length, Math.max(1, gerar.paginas[0] || L.pag)), z = Math.min(unidades.length, Math.max(1, gerar.paginas[1] || a));
+      return fazer(function (r) { mostrarCapitulo(r, unidades, { titulo: a === z ? 'Página ' + a : 'Páginas ' + Math.min(a, z) + ' a ' + Math.max(a, z), ini: { u: Math.min(a, z) - 1, b: 0 }, fim: { u: Math.max(a, z), b: 0 } }); });
+    }
+    if (gerar.capitulo !== undefined) {
+      var k = escolhido;
+      if (gerar.capitulo) {
+        var achou = E.irPara('capítulo ' + gerar.capitulo, { total: 0, titulos: caps }).filter(function (x) { return x.tipo === 'titulo'; })[0];
+        if (!achou) return res.appendChild(h('p', { class: 'lv-nada', text: 'Não achei o capítulo ' + gerar.capitulo + '. Escolha na lista acima.' }));
+        k = achou.k;
+      }
+      sel.value = String(k);
+      return fazer(function (r) { mostrarCapitulo(r, unidades, caps[k]); });
+    }
+    fazer(function (r) { if (artigo) mostrarArtigo(r, unidades); else mostrarLivro(r, unidades, caps); });
   }
   function abaIr(corpo, unidades) {
     var pdf = L.b.tipo === 'pdf', caps = E.capitulos(unidades, entradasDoSumario(unidades));
@@ -2524,20 +2720,42 @@
     campo.addEventListener('keydown', function (e) { if (e.key === 'Enter') { var p = res.querySelector('.lv-item'); if (p) p.click(); } });
     corpo.appendChild(campo); corpo.appendChild(res); procurar(); campo.focus();
   }
-  function abaPerguntar(corpo, unidades) {
+  function abaPerguntar(corpo, unidades, pergunta) {
+    var meu = L, pedido = 0;
+    if (!meu.de) descobrirIdioma(meu, unidades);
+    var fora = !!meu.de && meu.de !== 'pt';
     var campo = h('input', { type: 'search', class: 'lv-campo', placeholder: 'O que o texto diz sobre…?', 'aria-label': 'Pergunta sobre o texto' });
     var res = h('div', { class: 'lv-lista' });
+    function mostrar(caixa, r) {
+      if (!r.length) return caixa.appendChild(h('p', { class: 'lv-nada', text: 'Não achei um trecho sobre isso. Tente com as palavras que o autor usaria.' }));
+      emPortugues(caixa, textosDe(r), function (tr) {
+        frasesPt(r, tr).forEach(function (a) { frasesNaTela([a]).forEach(function (x) { caixa.appendChild(x); }); });
+      });
+    }
     function procurar() {
+      var q = campo.value.trim(), meuPedido = ++pedido;
       limpar(res);
-      if (!campo.value.trim()) return;
-      var r = E.perguntar(unidades, campo.value, 6);
-      if (!r.length) return res.appendChild(h('p', { class: 'lv-nada', text: 'Não achei um trecho sobre isso. Tente com as palavras que o autor usaria.' }));
-      r.forEach(function (a) { res.appendChild(h('button', { type: 'button', class: 'lv-item', onclick: function () { irParaTrecho(a.u, a.t); } }, [h('span', { text: a.t }), h('small', { text: lugarDe(a.u) })])); });
+      if (!q) return;
+      var caixa = res.appendChild(h('div', { class: 'lv-lista' }));
+      var direto = E.perguntar(unidades, q, 6);
+      // quem já pergunta na língua do texto não precisa de ida e volta
+      if (!fora || N.idiomaDoTexto(q) === meu.de) return mostrar(caixa, direto);
+      if (!meu.semEnvio && !autorizar()) meu.semEnvio = true;
+      var status = caixa.appendChild(h('p', { class: 'lv-nada', role: 'status', text: 'Traduzindo a pergunta…' }));
+      (meu.semEnvio ? Promise.resolve('') : perguntaNaLingua(meu.de, q)).then(function (na) {
+        if (L !== meu || meuPedido !== pedido || !caixa.isConnected) return;
+        status.remove();
+        if (!na) return mostrar(caixa, direto);
+        var achados = E.perguntar(unidades, na, 6);
+        caixa.appendChild(h('p', { class: 'lv-grot', text: 'Procurei no texto por: “' + na + '”' }));
+        mostrar(caixa, achados.length ? achados : direto);
+      });
     }
     campo.addEventListener('keydown', function (e) { if (e.key === 'Enter') procurar(); });
     corpo.appendChild(campo); corpo.appendChild(bot('Achar trechos', procurar, 'lv-forte'));
-    corpo.appendChild(h('p', { class: 'lv-grot', text: 'Mostra os trechos do texto que mais combinam com a pergunta. Não redige resposta.' }));
-    corpo.appendChild(res); campo.focus();
+    corpo.appendChild(h('p', { class: 'lv-grot', text: 'Mostra os trechos do texto que mais combinam com a pergunta' + (fora ? ', traduzidos (escreva em português)' : '') + '. Não redige resposta.' }));
+    corpo.appendChild(res);
+    if (typeof pergunta === 'string' && pergunta) { campo.value = pergunta; procurar(); } else campo.focus();
   }
   function abaNomes(corpo, unidades) {
     var nomes = E.nomes(unidades), defs = E.conceitos(unidades);
@@ -2587,7 +2805,7 @@
     corpo.appendChild(bot('Copiar todas', function () { copiar(refs.map(function (r) { return r.t; }).join('\n\n')); }));
     refs.slice(0, 400).forEach(function (r) { corpo.appendChild(h('button', { type: 'button', class: 'lv-item', onclick: function () { irParaTrecho(r.u, r.t); } }, [h('span', { text: r.t }), h('small', { text: lugarDe(r.u) })])); });
   }
-  function painelEstudo(aba) {
+  function painelEstudo(aba, gerar) {
     if (!L || !E || (L.b.tipo === 'pdf' ? !L.doc : !L.caps)) return;
     aba = aba || L.abaEstudo || 'resumo'; L.abaEstudo = aba;
     var meu = L;
@@ -2605,7 +2823,7 @@
       if (faixa) corpo.appendChild(faixa);
       // durante o reconhecimento o texto ainda está mudando: as abas voltam quando ele terminar
       if (meu.ocrLote) return;
-      ({ resumo: abaResumo, ir: abaIr, perguntar: abaPerguntar, nomes: abaNomes, ref: abaReferencias })[aba](corpo, unidades);
+      ({ resumo: abaResumo, ir: abaIr, perguntar: abaPerguntar, nomes: abaNomes, ref: abaReferencias })[aba](corpo, unidades, gerar);
     }).catch(function () { if (L === meu && corpo.isConnected) limpar(corpo).appendChild(h('p', { class: 'lv-nada', text: 'Não consegui ler o texto deste arquivo.' })); });
   }
 

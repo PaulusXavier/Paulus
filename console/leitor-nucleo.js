@@ -310,6 +310,22 @@
     if (atual) saida.push(atual);
     return saida;
   }
+  // junta pedaços em pedidos: no máximo n pedaços e teto de caracteres cada um
+  function lotes(fila, n, teto) {
+    var saida = [], atual = [], soma = 0;
+    fila.forEach(function (t) {
+      if (atual.length && (atual.length >= n || soma + t.length > teto)) { saida.push(atual); atual = []; soma = 0; }
+      atual.push(t); soma += t.length;
+    });
+    if (atual.length) saida.push(atual);
+    return saida;
+  }
+  // números do original que não aparecem na tradução (separador decimal e de milhar podem mudar; ordinais ficam de fora)
+  function numerosSumidos(original, traduzido) {
+    function nums(t) { return (String(t).match(/\d+(?:[.,\u00a0\u202f]\d+)*(?![\d]|st\b|nd\b|rd\b|th\b)/g) || []).map(function (n) { return n.replace(/\D/g, ''); }); }
+    var tem = nums(traduzido);
+    return nums(original).filter(function (n) { return n.length > 1 && !tem.some(function (x) { return x.indexOf(n) >= 0; }); });
+  }
   // onde um grifo (guardado pelo texto) está dentro de um texto; com repetição, vale o mais perto de onde foi feito
   function acharTrecho(textoTodo, trecho, perto) {
     var t = String(trecho || '').replace(/(\p{L})- (?=\p{Ll})/gu, '$1');
@@ -595,7 +611,7 @@
     return n < 104857 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',') + ' MB';
   }
 
-  var API = { linhasDoOcr: linhasDoOcr, temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, juntarRets: juntarRets, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
+  var API = { lotes: lotes, numerosSumidos: numerosSumidos, linhasDoOcr: linhasDoOcr, temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, juntarRets: juntarRets, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
   raiz.PaulusLeitorNucleo = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

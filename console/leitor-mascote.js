@@ -25,29 +25,41 @@
     }
     function fazer(fn) { mostrar(false); fn(); }
     var USOS = { abrir: 'Abrir', resumir: 'Resumir', ouvir: 'Ouvir', baixar: 'Baixar', excluir: 'Excluir' };
-    function usar(acao, b) {
+    function usar(acao, b, portugues) {
       fazer(function () {
         if (acao === 'baixar') return p.baixar(b);
         if (acao === 'excluir') return p.detalhes(b);   // o próprio painel do livro pede confirmação antes de apagar
         var aberto = p.atual(), pronto = aberto && aberto.id === b.id ? Promise.resolve() : p.abrir(b.id);
-        pronto.then(function () { if (!p.atual()) return; if (acao === 'resumir') p.resumir(); if (acao === 'ouvir') p.ouvir(); });
+        pronto.then(function () { if (!p.atual()) return; if (acao === 'resumir') p.resumir(portugues); if (acao === 'ouvir') p.ouvir(); });
       });
     }
-    function escolher(acao, nome) {
+    function escolher(acao, nome, portugues) {
       var aberto = p.atual(), q = simples(nome).replace(/^(o |a )?(arquivo|livro|pdf)( |$)/, '');
       if (/^(este|esse|isto|isso|aqui)$/.test(q)) q = '';
-      if (!q && aberto && acao !== 'abrir') return usar(acao, aberto);
+      if (!q && aberto && acao !== 'abrir') return usar(acao, aberto, portugues);
       var achados = p.livros().filter(function (b) { return simples(b.titulo + ' ' + (b.autor || '') + ' ' + b.arquivo).indexOf(q) >= 0; });
       if (!achados.length) return dizer(q ? 'Não achei “' + nome + '” na estante.' : 'A estante está vazia.', [['Adicionar arquivo', function () { fazer(p.adicionar); }]]);
-      if (achados.length === 1 && q) return usar(acao, achados[0]);
+      if (achados.length === 1 && q) return usar(acao, achados[0], portugues);
       dizer(USOS[acao] + ' qual?' + (achados.length > 6 ? ' Escreva parte do título para achar os outros.' : ''),
-        achados.slice(0, 6).map(function (b) { return [b.titulo, function () { usar(acao, b); }]; }));
+        achados.slice(0, 6).map(function (b) { return [b.titulo, function () { usar(acao, b, portugues); }]; }));
     }
     function ultimo() { return p.livros().filter(function (b) { return b.aberto; }).sort(function (a, b) { return b.aberto - a.aberto; })[0]; }
     function continuar() { var b = ultimo(); if (!b) return dizer('Você ainda não abriu nenhum arquivo.'); usar('abrir', b); }
+    // "resumir capítulo 3", "resumir este capítulo", "resumir páginas 3 a 10", "resumir esta página"
+    function parteDoPedido(t) {
+      var m = /^resum\w*(?: e traduz\w*)? (?:o |a |as )?(.*?)(?: em portugues| traduzid[oa]s?)?$/.exec(t);
+      if (!m) return null;
+      var r = m[1];
+      if (/^(este |esse )?capitulo( atual)?$/.test(r)) return { capitulo: '' };
+      if ((m = /^capitulo (\d{1,3}|[ivxl]{1,6})$/.exec(r))) return { capitulo: m[1] };
+      if (/^(esta|essa|a)? ?pagina( atual)?$/.test(r)) return { paginas: [0, 0] };
+      if ((m = /^(?:das? )?(?:paginas?|pags?\.?) (\d+)(?: (?:a|ate|-) (\d+))?$/.exec(r))) return { paginas: [+m[1], +(m[2] || m[1])] };
+      return null;
+    }
     function inicio() {
-      var b = p.atual(), ops = b
-        ? [['Resumir', 'resumir'], ['Ouvir', 'ouvir'], ['Baixar', 'baixar'], ['Excluir', 'excluir']].map(function (o) { return [o[0], function () { usar(o[1], b); }]; })
+      var b = p.atual(), fora = !!b && p.estrangeiro(), ops = b
+        ? [[fora ? 'Resumir em português' : 'Resumir', 'resumir'], ['Ouvir', 'ouvir'], ['Baixar', 'baixar'], ['Excluir', 'excluir']].map(function (o) { return [o[0], function () { usar(o[1], b, fora && o[1] === 'resumir'); }]; })
+          .concat([['Resumir capítulo', function () { fazer(function () { p.resumir(fora, { capitulo: '' }); }); }]])
           .concat([['Procurar', function () { fazer(function () { p.buscar(''); }); }], ['Traduzir', function () { fazer(p.traduzir); }], ['Parar voz', function () { fazer(p.parar); }]])
           .concat([['Biblioteca', function () { fazer(p.biblioteca); }]])
         : [['Adicionar arquivo', function () { fazer(p.adicionar); }]].concat(['abrir', 'resumir', 'baixar', 'excluir'].map(function (a) { return [USOS[a], function () { escolher(a, ''); }]; }));
@@ -56,8 +68,20 @@
     }
     function pedido(texto) {
       var t = simples(texto).replace(/[.!?]+$/, ''), m;
-      if (/^(ajuda|comandos|o que voce faz)$/.test(t)) return dizer('Na estante: “continuar”, “abrir”, “resumir”, “ouvir”, “baixar” ou “excluir” e o nome. Com o arquivo aberto: “buscar palavra”, “página 10”, “próxima”, “quanto falta”, “traduzir”, “grifos”, “marcar”, “noite” ou “claro”.');
+      if (/^(ajuda|comandos|o que voce faz)$/.test(t)) return dizer('Na estante: “continuar”, “abrir”, “resumir”, “ouvir”, “baixar” ou “excluir” e o nome. Com o arquivo aberto: “resumir em português”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “perguntar sobre apego”, “buscar palavra”, “página 10”, “próxima”, “quanto falta”, “traduzir”, “grifos”, “marcar”, “noite” ou “claro”.');
       if (/^continuar( (a )?(ler|leitura))?$/.test(t)) return continuar();
+      if (p.atual()) {
+        var alvo = parteDoPedido(t);
+        if (alvo) return fazer(function () { p.resumir(/portugues|traduz/.test(t), alvo); });
+        if ((m = /^(?:perguntar(?: sobre)?|o que (?:o (?:texto|autor|livro|artigo) )?(?:diz|fala) sobre)\s+(.+)$/.exec(t))) {
+          // a pergunta vai como foi escrita, com os acentos
+          var q = texto.trim().split(/\s+/).slice(-m[1].split(' ').length).join(' ').replace(/[.!?]+$/, '');
+          return fazer(function () { p.perguntar(q); });
+        }
+      }
+      // "resumir em português", "resumo traduzido", "traduzir o resumo", "resumir e traduzir o artigo X"
+      var pt = /^(?:resum\w*(?: e traduz\w*)?|traduz\w* (?:o )?resumo|traduz\w* e resum\w*)(.*)$/.exec(t);
+      if (pt && /traduz|portugues/.test(t)) return escolher('resumir', pt[1].replace(/\b(em|para o|pro) portugues\b|\btraduzid[oa]\b|\bem portugues\b/g, '').trim(), true);
       if ((m = /^(?:buscar|busque|procurar|procure)(?:\s+(.*))?$/i.exec(texto.trim()))) { if (!p.atual()) return dizer('Abra um arquivo para procurar dentro dele.'); return fazer(function () { p.buscar(m[1] || ''); }); }
       if (/^(modo |tema )?(noite|noturno|escuro)$/.test(t)) return fazer(function () { p.tema('noite'); });
       if (/^(modo |tema )?(claro|dia|original)$/.test(t)) return fazer(function () { p.tema('original'); });
