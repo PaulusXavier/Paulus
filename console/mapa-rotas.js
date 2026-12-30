@@ -1144,7 +1144,7 @@ const LIMITE_ROTA_FORA = 120;                       // metros: acima disso, no m
   }
   async function lerPaginasPdf(file, aviso, comNomes) {
     const pdfjs = await carregarPdfJs();
-    const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, enableXfa: false }).promise;
+    const doc = await pdfjs.getDocument({ wasmUrl: String((pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, enableXfa: false }).promise;
     try {
       const paginas = [];
       for (let n = 1; n <= doc.numPages; n++) {

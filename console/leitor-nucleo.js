@@ -355,6 +355,21 @@
     return r.slice();
   }
 
+  // o navegador devolve a caixa do elemento e a do texto, quase iguais: unidas, o grifo não escurece em dobro
+  function juntarRets(rets) {
+    var saida = [];
+    (rets || []).forEach(function (r) {
+      var igual = saida.filter(function (s) {
+        var alto = Math.min(s[1] + s[3], r[1] + r[3]) - Math.max(s[1], r[1]), largo = Math.min(s[0] + s[2], r[0] + r[2]) - Math.max(s[0], r[0]);
+        return largo > 0 && alto > Math.min(s[3], r[3]) * 0.6;
+      })[0];
+      if (!igual) return saida.push(r.slice());
+      var x = Math.min(igual[0], r[0]), y = Math.min(igual[1], r[1]);
+      igual[2] = Math.max(igual[0] + igual[2], r[0] + r[2]) - x; igual[3] = Math.max(igual[1] + igual[3], r[1] + r[3]) - y; igual[0] = x; igual[1] = y;
+    });
+    return saida;
+  }
+
   // ---------- andamento ----------
   function andamento(tamanhos, cap, fracao) {
     var total = 0, antes = 0;
@@ -442,7 +457,7 @@
       }),
       grifos: lista(o.grifos).filter(function (g) { return /^g[a-z0-9]{4,40}$/i.test(g.id || '') && CORES.indexOf(g.cor) >= 0; }).map(function (g) {
         var r = { id: g.id, cor: g.cor, nota: cadeia(g.nota, 20000), texto: cadeia(g.texto, 20000), quando: numero(g.quando) };
-        if (g.pag || (g.pag === 0 && Array.isArray(g.rects))) { r.pag = Math.floor(numero(g.pag, 1)); r.rects = (Array.isArray(g.rects) ? g.rects : []).filter(function (c) { return Array.isArray(c) && c.length === 4 && c.every(function (v) { return typeof v === 'number' && v >= -0.05 && v <= 1.05; }); }); if (numero(g.ini)) r.ini = Math.floor(g.ini); }
+        if (g.pag || (g.pag === 0 && Array.isArray(g.rects))) { r.pag = Math.floor(numero(g.pag, 1)); r.rects = (Array.isArray(g.rects) ? g.rects : []).filter(function (c) { return Array.isArray(c) && c.length === 4 && c.every(function (v) { return typeof v === 'number' && v >= -0.05 && v <= 1.05; }); }); if (numero(g.ini)) r.ini = Math.floor(g.ini); if (g.impressa) r.impressa = cadeia(g.impressa, 20); if (/^g[a-z0-9]{4,40}$/i.test(g.grupo || '')) r.grupo = g.grupo; }
         else { r.cap = Math.floor(numero(g.cap)); r.ini = Math.floor(numero(g.ini)); r.fim = Math.floor(numero(g.fim)); r.cap_titulo = cadeia(g.cap_titulo, 300); }
         return r;
       })
@@ -580,7 +595,7 @@
     return n < 104857 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',') + ' MB';
   }
 
-  var API = { linhasDoOcr: linhasDoOcr, temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
+  var API = { linhasDoOcr: linhasDoOcr, temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, juntarRets: juntarRets, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
   raiz.PaulusLeitorNucleo = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

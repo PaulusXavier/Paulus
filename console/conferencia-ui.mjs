@@ -155,7 +155,7 @@ import { juntarItens, indexar, conferirDocumento, resumo, paraRevisar, podeMarca
     if (arquivo.size > MAX_MB * 1048576) { U.status.textContent = 'O PDF passa de ' + MAX_MB + ' MB.'; return; }
     try {
       U.status.textContent = 'Abrindo o PDF…'; U.resultado.textContent = '';
-      const lib = await carregarPdfjs(), doc = await lib.getDocument({ data: new Uint8Array(await arquivo.arrayBuffer()) }).promise;
+      const lib = await carregarPdfjs(), doc = await lib.getDocument({ wasmUrl: String((lib.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(await arquivo.arrayBuffer()) }).promise;
       if (est !== e) { doc.destroy(); return; }
       if (e.pdf) { try { e.pdf.destroy(); } catch (x) { /* já liberado */ } }
       e.pdf = doc; e.arquivo = arquivo.name;

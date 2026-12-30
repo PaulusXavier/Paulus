@@ -135,10 +135,15 @@
 /* PDF */
 #lv .lv-pdf{touch-action:pan-x pan-y;display:flex;overflow:auto}
 #lv .lv-pdf.lv-rolagem{display:block;overflow-anchor:none}
+#lv .lv-pdf.lv-cabe{touch-action:pan-y}
 #lv .lv-folhas{display:flex;margin:auto;padding:12px;gap:0}
 #lv .lv-coluna{display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px;width:max-content;min-width:100%;box-sizing:border-box;position:relative}
 #lv .lv-folha{position:relative;flex:none;background:#fff;box-shadow:0 2px 14px #0003;overflow:hidden}
 #lv .lv-folha canvas{display:block;width:100%;height:100%}
+#lv .lv-folha canvas.lv-detalhe{position:absolute}
+#lv .lv-vista.lv-preparando{visibility:hidden}
+#lv .textLayer mark.lv-achado.lv-aqui{background:#ff9f0acc;outline:2px solid #c2571a}
+#lv .lv-item[aria-current=location]{box-shadow:inset 3px 0 0 var(--acento);font-weight:700}
 #lv .lv-marcas{position:absolute;inset:0;pointer-events:none;z-index:1}
 #lv .lv-marcas i{position:absolute;mix-blend-mode:multiply}
 #lv[data-tema=papel] .lv-folha{filter:sepia(.35)}
@@ -150,6 +155,9 @@
 #lv .textLayer :is(span,br){color:transparent;position:absolute;white-space:pre;cursor:text;transform-origin:0 0;margin:0;padding:0;letter-spacing:normal}
 #lv .textLayer>:not(.markedContent),#lv .textLayer .markedContent span:not(.markedContent){--font-height:0;--scale-x:1;--rotate:0deg;font-size:calc(var(--text-scale-factor) * var(--font-height));transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv))}
 #lv .textLayer .markedContent{display:contents}
+#lv .textLayer :is(span,br){z-index:1}
+#lv .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:0;cursor:default;user-select:none;-webkit-user-select:none}
+#lv .textLayer.selecionando .endOfContent{top:0}
 #lv .textLayer span.lv-achado{background:#ff9f0a66}
 #lv .textLayer ::selection{background:#2f7cf655}
 #lv .lv-minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px;align-items:end}

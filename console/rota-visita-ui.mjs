@@ -121,7 +121,7 @@ import { resumoVizinhanca } from './visitas.mjs';
 
   async function lerEndereco(item) {
     const pdfjs = await carregarPdfJs();
-    const doc = await pdfjs.getDocument({ data: new Uint8Array(await item.file.arrayBuffer()), isEvalSupported: false, enableXfa: false }).promise;
+    const doc = await pdfjs.getDocument({ wasmUrl: String((pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(await item.file.arrayBuffer()), isEvalSupported: false, enableXfa: false }).promise;
     try {
       const paginas = [];
       for (let n = 1; n <= Math.min(doc.numPages, 3); n++) {

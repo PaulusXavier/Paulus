@@ -215,7 +215,7 @@
     return leitor;
   }
   function pdf(buf) {
-    return carregarLeitor().then(function (lib) { return lib.getDocument({ data: new Uint8Array(buf) }).promise; }).then(function (doc) {
+    return carregarLeitor().then(function (lib) { return lib.getDocument({ wasmUrl: String((lib.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(buf) }).promise; }).then(function (doc) {
       var n = Math.min(doc.numPages, MAX_PAGINAS), paginasComTexto = [], paginasSemTexto = [], i = 1;
       function paginasEscaneadas(lista) {
         var total = Math.min(lista.length, MAX_PAGINAS_OCR), imagens = [], atual = 0;
