@@ -294,3 +294,7 @@
   #lv.lendo .lvm.abaixo .lvm-caixa{bottom:auto;top:50px}
 }
 @media(max-width:380px){#lv .lv-topo .lv-tit{visibility:hidden}}
+#lv .lvm-achado small{display:block;font-size:12px;opacity:.75}
+#lv .lvm-achado mark{background:#2b6f8f;color:#fff;border-radius:2px}
+#lv .lvm-acoes{display:flex;flex-wrap:wrap;gap:6px}
+#lv .lvm-rapida p{font-size:14px;border-left:3px solid #2b6f8f;padding-left:8px}

@@ -111,24 +111,73 @@
     // pesquisa na internet: só o termo pedido sai do aparelho, nunca o texto do arquivo
     function pedirTermo() { dizer('Escreva o termo depois de “pesquisar” e toque em Enter.'); campo.value = 'pesquisar '; campo.focus(); }
     function opcaoWeb(q) { var alvo = C.termo(q); return alvo ? [['Pesquisar na internet', function () { web(alvo); }]] : []; }
-    function web(q, extras, consultaWeb) {
-      if (!q) return pedirTermo();
-      var minha = ++vez;
-      mem.ultima = 'web';
-      dizer('Pesquisando “' + q + '” na internet…'); pensar(true);
-      p.web(consultaWeb || q).then(function (r) {
+    function marcado(texto, q) {   // parágrafo com as palavras procuradas destacadas, sem innerHTML
+      return el('p', {}, String(texto || '').split(/([^0-9A-Za-zÀ-ÿ]+)/).map(function (x) {
+        return x && C.casaTermo(x, q) ? el('mark', { text: x }) : document.createTextNode(x);
+      }));
+    }
+    function botaoWeb(texto, fn) { var b = el('button', { type: 'button', class: 'lv-bt', text: texto }); b.addEventListener('click', fn); return b; }
+    function referencia(x) { return (x.title || x.url) + '. Disponível em: ' + x.url + '. Acesso em: ' + new Date().toLocaleDateString('pt-BR') + '.'; }
+    function copiar(texto, bt, feito) {
+      Promise.resolve().then(function () { return navigator.clipboard.writeText(texto); })
+        .then(function () { bt.textContent = feito; }, function () { window.prompt('Copie o texto:', texto); });
+    }
+    function lerAqui(x, q, voltar) {
+      var minha = ++vez, links = [['Voltar aos resultados', voltar], ['Abrir a página', function () { window.open(x.url, '_blank', 'noopener,noreferrer'); }]];
+      dizer('Lendo a página…'); pensar(true);
+      p.lerPagina(x.url, q).then(function (r) {
         if (minha !== vez) return;
-        var lista = ((r && r.results) || []).filter(function (x) { return /^https?:\/\//i.test(x.url || ''); });
-        if (!lista.length) { dizer('Não achei resultados para “' + q + '”.', extras || []); return reagir('ops'); }
+        var t = C.trechosDaPagina(r && r.text, q);
+        dizer(t.length ? 'Em ' + C.fonte(x.url).site + ', sobre “' + q + '”:' : 'Não achei “' + q + '” no texto que consegui ler desta página.', links, t.map(function (f) {
+          var bt = botaoWeb('Copiar trecho com a fonte', function () { copiar('“' + f + '”\n' + referencia(x), bt, 'Trecho copiado'); });
+          return el('div', { class: 'lvm-achado' }, [marcado(f, q), bt]);
+        }));
+      }).catch(function () { if (minha === vez) { dizer('Não consegui ler esta página.', links); reagir('ops'); } });
+    }
+    function abrirPdf(x, voltar) {
+      var minha = ++vez;
+      dizer('Baixando o PDF…'); pensar(true);
+      p.abrirPdfWeb(x.url, x.title, function () { return minha === vez; }).then(function () { if (minha === vez) mostrar(false); })
+        .catch(function () { if (minha === vez) { dizer('Não consegui trazer este PDF (o limite é 1 MB). Baixe pelo link e use “Adicionar arquivo”.', [['Voltar aos resultados', voltar]]); reagir('ops'); } });
+    }
+    function destaque(lista, q) {
+      var r = C.respostaRapida(lista, q);
+      return r ? [el('div', { class: 'lvm-achado lvm-rapida' }, [marcado(r.frase, q), el('small', { text: 'Do resumo de ' + C.fonte(r.url).site })])] : [];
+    }
+    function cartao(x, q, voltar) {
+      var f = C.fonte(x.url), ref = botaoWeb('Copiar referência', function () { copiar(referencia(x), ref, 'Referência copiada'); });
+      return el('div', { class: 'lvm-achado' }, [
+        el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', class: 'lvm-link', text: x.title || x.url }),
+        el('small', { text: f.site + (f.oficial ? ' (fonte oficial)' : '') + (f.pdf ? ' (PDF)' : '') }),
+        marcado(x.snippet, q),
+        el('div', { class: 'lvm-acoes' }, [f.pdf ? botaoWeb('Abrir no leitor', function () { abrirPdf(x, voltar); }) : botaoWeb('Ler aqui', function () { lerAqui(x, q, voltar); }), ref])
+      ]);
+    }
+    var guardados = {};   // pesquisas já feitas: trocar de filtro e voltar não repete o pedido
+    function web(q, extras, filtro) {
+      if (!q) return pedirTermo();
+      if (p.sensivel(q)) { dizer('Isso parece dado pessoal. Não envio para a internet; pesquise só o assunto, sem nome nem documento.'); return reagir('ops'); }
+      var minha = ++vez, f = filtro || C.FILTROS_WEB[0];
+      mem.ultima = 'web';
+      var filtros = C.FILTROS_WEB.filter(function (o) { return o !== f; }).map(function (o) { return [o[0], function () { web(q, extras, o); }]; });
+      dizer('Pesquisando “' + q + '” na internet…'); pensar(true);
+      var consulta = f[1] ? q + ' ' + f[1] : q;
+      (guardados.hasOwnProperty(consulta) ? Promise.resolve(guardados[consulta]) : p.web(consulta)).then(function (r) {
+        if (minha !== vez) return;
+        var lista = C.arrumarResultados(r && r.results);
+        if (lista.length) guardados[consulta] = r;
+        if (p.atual()) filtros.push(['Procurar no arquivo', function () { fazer(function () { p.buscar(q); }); }]);
+        if (!lista.length) { dizer('Não achei resultados para “' + q + '”. Tente outro filtro.', filtros.concat(extras || [])); return reagir('ops'); }
         (function mostrarDe(k) {
-          dizer('Na internet, sobre “' + q + '” (confira a fonte):', (k + 3 < lista.length ? [['Mais resultados', function () { mostrarDe(k + 3); }]] : []).concat(extras || []), lista.slice(k, k + 3).map(function (x) {
-            var link = el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', class: 'lvm-link', text: x.title || x.url });
-            return el('div', { class: 'lvm-achado' }, [link, el('p', { text: x.snippet || '' })]);
-          }));
+          var voltar = function () { vez++; mostrarDe(k); };
+          var paginas = [];
+          if (k) paginas.push(['Anteriores', function () { mostrarDe(k - 3); }]);
+          if (k + 3 < lista.length) paginas.push(['Mais resultados', function () { mostrarDe(k + 3); }]);
+          dizer(f[0] + ', sobre “' + q + '” (confira a fonte):', filtros.concat(paginas, extras || []), (k ? [] : destaque(lista, q)).concat(lista.slice(k, k + 3).map(function (x) { return cartao(x, q, voltar); })));
         })(0);
       }).catch(function (e) {
         if (minha !== vez) return;
-        dizer(e && e.status ? e.message : 'Não consegui pesquisar agora. Verifique a internet e tente de novo.', extras || []); reagir('ops');
+        dizer(e && e.status ? e.message : navigator.onLine === false ? 'Sem internet. Conecte e toque em “Tentar de novo”.' : 'Não consegui pesquisar agora. Tente de novo.', [['Tentar de novo', function () { web(q, extras, f); }]].concat(extras || [])); reagir('ops');
       });
     }
     function comLugar(x, t) { return { u: t.u, frase: t.frase, lugar: x.lugar(t.u) }; }
@@ -220,7 +269,7 @@
         var gl = r && r.glossario;
         if (!aqui && !gl && !psi && !trechos.length) {
           if (privado) return dizer('Não achei na base. Não envio para a internet o que parece dado pessoal.', ops);
-          return web(q, ops, 'o que é ' + q);
+          return web(q, ops, C.FILTROS_WEB[1]);
         }
         var mais = [];
         var blocos = (gl || psi ? [] : trechos).map(function (x) { return bloco(x.texto, 'Fonte: ' + [x.titulo, x.referencia].filter(Boolean).join(' — ')); });
@@ -475,7 +524,7 @@
     return {
       fechar: function () { mostrar(false); },
       significado: function (q) { posicionar(); significado(C.termo(q), q); },
-      pesquisar: function (q) { posicionar(); web(C.termo(q)); },   // termo selecionado no texto
+      pesquisar: function (q) { posicionar(); web(C.termo(C.limparSelecao(q))); },   // termo selecionado no texto
       falando: function (v) { tudo.classList.toggle('falando', v); }
     };
   }

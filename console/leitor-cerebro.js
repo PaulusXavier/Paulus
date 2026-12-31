@@ -136,7 +136,7 @@
   // o termo dentro do pedido: "o significado de apego" ou "o que é apego?" -> "apego"
   var MOLDURA = /^(?:(?:sobre|o que (?:e|sao|significa)|quem (?:e|foi|sao)|(?:o )?(?:significado|definicao|conceito) (?:de|do|da)|(?:o |a )?(?:termo|palavra|expressao))(?: |$)(?:(?:o|a|os|as|um|uma) )?)+/;
   function termo(frase) {
-    var orig = String(frase || '').replace(/[.!?…"“”]+/g, ' ').split(/\s+/).filter(Boolean), t = orig.map(simples).join(' '), m = MOLDURA.exec(t);
+    var orig = String(frase || '').replace(/(?:\.(?!\d)|[!?…"“”])+/g, ' ').split(/\s+/).filter(Boolean), t = orig.map(simples).join(' '), m = MOLDURA.exec(t);
     if (m) orig.splice(0, m[0].trim().split(' ').length);
     var q = orig.join(' ').slice(0, 200);
     return /^(isso|isto|este termo|esse termo|essa palavra|esta palavra)?$/.test(simples(q)) ? '' : q;
@@ -180,6 +180,48 @@
       return { h: h, achou: achou, nota: nota, tam: f.nome.length };
     }).filter(function (x) { return x.achou === termos.length; }).sort(function (a, b) { return b.nota - a.nota || a.tam - b.tam; });
     return notas.slice(0, max || 6).map(function (x) { return x.h; });
+  }
+
+  // ---------- pesquisa na internet (tudo aqui roda no aparelho) ----------
+  // trecho marcado no PDF vem com hífen de fim de linha: "vulnera-\nbilidade" -> "vulnerabilidade"
+  function limparSelecao(t) { return String(t || '').replace(/\u00ad/g, '').replace(/([a-zà-ÿ])-\s*\n\s*([a-zà-ÿ])/g, '$1$2').replace(/\s+/g, ' ').trim(); }
+  var FILTROS_WEB = [['Tudo', ''], ['Definição', 'conceito definição'], ['Fonte oficial', 'gov.br'], ['Lei ou norma', 'lei decreto resolução'], ['PDF', 'pdf']];
+  function fonte(url) {
+    var m = /^https?:\/\/([^\/?#:]+)/i.exec(String(url || '')), site = m ? m[1].toLowerCase().replace(/^www\./, '') : '';
+    return { site: site, oficial: /(^|\.)(gov|jus|leg|mp|def|edu)\.br$|(^|\.)(cfp\.org\.br|who\.int|paho\.org|un\.org|unicef\.org|scielo\.br)$/.test(site), pdf: /\.pdf($|[?#])/i.test(url) };
+  }
+  // a palavra é uma das procuradas? (palavra longa vale pelo começo: plural e derivada)
+  function casaTermo(palavra, q) {
+    var p = simples(palavra);
+    return palavrasDe(q).some(function (t) { return !SEM_PESO.test(t) && (t.length > 4 ? p.indexOf(t.replace(/s$/, '').slice(0, 7)) === 0 : p === t || p === t + 's'); });
+  }
+  // as frases da página que mais juntam as palavras procuradas, na ordem em que aparecem
+  function trechosDaPagina(texto, q, max) {
+    return String(texto || '').split(/\n+|[.!?]\s+(?=[A-ZÀ-Ú"“])/).map(function (f, i) {
+      var achou = {};
+      f.split(/[^0-9A-Za-zÀ-ÿ]+/).forEach(function (p) { if (p && casaTermo(p, q)) achou[simples(p).slice(0, 7)] = 1; });
+      return { f: f.trim(), i: i, n: Object.keys(achou).length };
+    }).filter(function (x) { return x.n && x.f.length > 30 && x.f.length < 600; })
+      .sort(function (a, b) { return b.n - a.n || a.i - b.i; }).slice(0, max || 4)
+      .sort(function (a, b) { return a.i - b.i; }).map(function (x) { return x.f.replace(/[.!?]?$/, '.'); });
+  }
+
+  // sem repetidos e com as fontes oficiais primeiro
+  function arrumarResultados(lista) {
+    var visto = {};
+    return (lista || []).filter(function (x) {
+      var u = String(x && x.url || ''), k = u.replace(/^https?:\/\/(www\.)?/i, '').replace(/#.*$|\/$/g, '');
+      if (!/^https?:\/\//i.test(u) || visto[k]) return false;
+      return (visto[k] = true);
+    }).sort(function (a, b) { return fonte(b.url).oficial - fonte(a.url).oficial; });
+  }
+  // a frase que melhor responde, tirada dos resumos (a lista já vem com as oficiais na frente)
+  function respostaRapida(lista, q) {
+    for (var i = 0; i < lista.length; i++) {
+      var f = trechosDaPagina(lista[i].snippet, q, 1)[0];
+      if (f && !/(\.\.\.|…)\.?$/.test(f)) return { frase: f, url: lista[i].url };
+    }
+    return null;
   }
 
   // ---------- entender o pedido ----------
@@ -439,7 +481,7 @@
     return saida;
   }
 
-  var API = { simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, ehTermo: ehTermo, acharHabilidades: acharHabilidades, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao };
+  var API = { simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, ehTermo: ehTermo, acharHabilidades: acharHabilidades, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao, limparSelecao: limparSelecao, FILTROS_WEB: FILTROS_WEB, fonte: fonte, casaTermo: casaTermo, trechosDaPagina: trechosDaPagina, arrumarResultados: arrumarResultados, respostaRapida: respostaRapida };
   raiz.PaulusLeitorCerebro = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

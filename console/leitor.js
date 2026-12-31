@@ -158,6 +158,17 @@
       detalhes: function (b) { if (L) fecharLivro(); painelLivro(b); }, // fecha antes: senão o livro aberto seria regravado depois de apagado
       baixar: function (b) { ler('arquivos', b.id).then(function (a) { if (a) baixar(a.blob, b.arquivo); else aviso('O arquivo não está mais no aparelho.'); }); },
       web: function (q) { var P = window.Paulus; return P && P.web ? P.web.pesquisar(q) : Promise.reject(new Error('sem pesquisa')); },
+      lerPagina: function (u, q) { var P = window.Paulus; return P && P.web ? P.web.lerPagina(u, undefined, q) : Promise.reject(new Error('sem leitura')); },
+      abrirPdfWeb: function (u, titulo, vale) {
+        var P = window.Paulus;
+        if (!P || !P.web) return Promise.reject(new Error('sem download'));
+        return P.web.baixarPdf(u).then(function (bytes) {
+          if (!vale()) return;
+          var nome = String(titulo || 'documento').replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'documento';
+          if (L) fecharLivro();
+          return importar([new File([bytes], nome + '.pdf', { type: 'application/pdf' })]);
+        });
+      },
       aqui: function () { return L ? (L.b.tipo === 'pdf' ? L.pag - 1 : L.cap) : -1; }, folha: function () { return !!(L && L.b.tipo === 'pdf'); },
       iaDisponivel: function () { var P = window.Paulus; return !!(P && P.perguntarSobreTexto && P.iaLigada()); },
       iaAceita: function () { return !!pref.raciocinioNuvem; },
