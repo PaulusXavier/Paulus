@@ -16,6 +16,16 @@ O ícone do Paulus flutua na estante e na leitura. Toque para abrir, resumir, ou
 
 ## Ainda sem número de versão
 
+**Leitor: estante tecnológica**
+
+- A tela inicial virou uma estante escura com prateleiras de luz. O trecho aceso sob cada livro mostra quanto já foi lido.
+- Os temas de leitura (Aa) seguem valendo dentro do livro; a estante tem sempre o mesmo visual.
+
+**Leitor: palavras partidas no fim da linha**
+
+- Em PDF, "vincu-/lo", "ba-/se" ou "no-/me" voltam a ser uma palavra só; "torna-/se", "fazê-/lo" e "bem-/estar" mantêm o hífen. Vale para o texto ajustável, a voz, o OCR e os trechos da busca.
+- Os trechos da busca em EPUB não colam mais o fim de um parágrafo no começo do outro.
+
 **Mascote do leitor mais inteligente** (no aparelho, sem IA generativa)
 
 - **Entende do seu jeito:** cortesia ("você pode…"), erro de digitação no pedido e no título, "o último que adicionei", "onde parei", e pedidos juntos ("abrir relatório e resumir").
