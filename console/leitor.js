@@ -160,6 +160,13 @@
         pref.raciocinioNuvem = true; guardarPref(); return true;
       },
       perguntarIA: function (q, texto, historico) { return window.Paulus.perguntarSobreTexto(q, { nome: L.b.titulo, texto: texto }, { historico: historico }); },
+      habilidades: function () {
+        if (!U.habilidades) U.habilidades = fetch('habilidades.json').then(function (r) { if (!r.ok) throw new Error('sem habilidades'); return r.json(); })
+          .catch(function (e) { U.habilidades = null; throw e; });
+        return U.habilidades;
+      },
+      base: function (q) { var P = window.Paulus; return P && P.consultarBase ? P.consultarBase(q) : Promise.reject(new Error('sem base')); },
+      sensivel: function (q) { var P = window.Paulus; return !!(P && P.temDadoPessoal && P.temDadoPessoal(q)); },
       estrangeiro: function () { return !!(L && L.de && L.de !== 'pt'); },
       perguntar: function (q) { if (L) painelEstudo('perguntar', q); },
       texto: function (andou) {
@@ -1086,6 +1093,7 @@
     U.sel.appendChild(bot('Procurar', function () { painelBusca(alvo.texto.slice(0, 60)); }));
     // só um termo curto vai para a internet; trecho longo continua em "Perguntar ao Paulus"
     if (U.mascote && alvo.texto.length <= 80 && alvo.texto.trim().split(/\s+/).length <= 8) U.sel.appendChild(bot('Pesquisar na internet', function () { U.sel.hidden = true; var q = alvo.texto; window.getSelection().removeAllRanges(); U.mascote.pesquisar(q); }));
+    if (U.mascote && alvo.texto.length <= 80 && alvo.texto.trim().split(/\s+/).length <= 8) U.sel.appendChild(bot('O que significa?', function () { U.sel.hidden = true; var q = alvo.texto; window.getSelection().removeAllRanges(); U.mascote.significado(q); }));
     U.sel.appendChild(bot('Perguntar ao Paulus', function () { perguntar(alvo.texto); }));
     if (!ehPdf() && alvo.ini !== undefined && window.speechSynthesis) U.sel.appendChild(bot('Ouvir daqui', function () { U.sel.hidden = true; window.getSelection().removeAllRanges(); iniciarVoz(alvo.ini); }));
     if (g) U.sel.appendChild(bot('Remover', function () { var juntos = mesmoGrifo(g); L.b.grifos = L.b.grifos.filter(function (x) { return juntos.indexOf(x) < 0; }); U.sel.hidden = true; salvarJa(); repintarGrifos(); }, 'lv-perigo'));

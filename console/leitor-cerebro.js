@@ -142,9 +142,44 @@
     return /^(isso|isto|este termo|esse termo|essa palavra|esta palavra)?$/.test(simples(q)) ? '' : q;
   }
 
+  // um termo (até 6 palavras), e não uma pergunta inteira sobre o texto
+  function ehTermo(q) { var t = termo(q); return !!t && t.split(' ').length <= 6 && !/\b(autor|autora|texto|livro|artigo|capitulo|pagina)\b/.test(simples(t)); }
+
   // pergunta que pede raciocínio (motivo, relação, interpretação), e não só achar um trecho
   function pedeRaciocinio(q) {
     return /^(por ?que|como|expli|compare|de que (forma|modo|maneira)|qual (e )?a (relacao|diferenca|importancia|ideia|tese|conclusao)|o que (o autor|o texto|isso) quer|o que (significa|implica) (isso|dizer))\b/.test(simples(q));
+  }
+
+  // habilidades (roteiros de habilidades/*.md): acha pelo nome, pelos gatilhos e pelo conteúdo, sem IA
+  var SEM_PESO = /^(a|o|as|os|um|uma|de|da|do|das|dos|e|em|no|na|para|pra|com|que|como|sobre|fazer|faco|se|ao)$/;
+  function palavrasDe(t) { return simples(t).split(/[^a-z0-9]+/).filter(Boolean); }
+  var fichasHab = typeof WeakMap === 'function' ? new WeakMap() : null;   // cada roteiro é separado em palavras uma vez só
+  function fichaHab(h) {
+    var f = fichasHab && fichasHab.get(h);
+    if (!f) { f = { nome: palavrasDe(h.nome), gat: [].concat.apply([], h.gatilhos || []), corpo: palavrasDe(h.instrucoes) }; if (fichasHab) fichasHab.set(h, f); }
+    return f;
+  }
+  function acharHabilidades(lista, q, max) {
+    var termos = palavrasDe(q).filter(function (p) { return !SEM_PESO.test(p); }).map(function (p) {
+      // palavra curta (CRAS, SUS, R) vale inteira; a longa vale pelo começo, para achar plural e derivada
+      return p.length > 4 ? { x: p.replace(/s$/, '').slice(0, 7), comeco: true } : { x: p, comeco: false };
+    });
+    if (!termos.length) return [];
+    function tem(ps, t) { return ps.some(function (p) { return t.comeco ? p.indexOf(t.x) === 0 : p === t.x || p === t.x + 's'; }); }
+    var frase = ' ' + palavrasDe(q).join(' ') + ' ';
+    var notas = (lista || []).map(function (h) {
+      var f = fichaHab(h), nota = 0, achou = 0;
+      var nome = ' ' + f.nome.join(' ') + ' ';
+      termos.forEach(function (t) {
+        var n = (tem(f.nome, t) ? 5 : 0) + (f.gat.some(function (g) { return g === t.x || (g.length >= 4 && (t.x.indexOf(g) === 0 || g.indexOf(t.x) === 0)); }) ? 3 : 0) + (tem(f.corpo, t) ? 1 : 0);
+        if (n) achou++;
+        nota += n;
+      });
+      // o roteiro com o próprio nome pedido vem primeiro; depois os que trazem a expressão inteira no nome
+      if (nome === frase) nota += 100; else if (nome.indexOf(frase) >= 0) nota += 20;
+      return { h: h, achou: achou, nota: nota, tam: f.nome.length };
+    }).filter(function (x) { return x.achou === termos.length; }).sort(function (a, b) { return b.nota - a.nota || a.tam - b.tam; });
+    return notas.slice(0, max || 6).map(function (x) { return x.h; });
   }
 
   // ---------- entender o pedido ----------
@@ -168,6 +203,10 @@
     // "pense: …" manda a pergunta para a IA; depois de uma resposta dela, "e …" continua o raciocínio
     if (ctx.aberto && (m = /^(?:pense|raciocine|pergunte (?:a|pra|para a) ia|com a ia)[,:]? (?:sobre )?(.+)$/.exec(t))) return r('ia', { q: c.orig.split(' ').slice(-m[1].split(' ').length).join(' ') });
     if (ctx.aberto && ctx.ultima === 'ia' && /^e /.test(t)) return r('ia', { q: c.orig });
+    // as habilidades do aplicativo: "habilidade visita domiciliar", "me ensine sobre crase", "o que você sabe sobre PAIF"
+    if (/^(?:(?:quais |ver |minhas |as )?(?:habilidades|roteiros)|o que (?:voce )?aprendeu)$/.test(t)) return r('habilidade', { q: '' });
+    if ((m = /^(?:(?:habilidades?|roteiros?)(?: (?:sobre|de|do|da|para))?|(?:me ensin[ae]|ensine-me)(?: (?:sobre|a|como))?|o que (?:voce )?(?:sabe|aprendeu) sobre) (.+)$/.exec(t))) return r('habilidade', { q: c.orig.split(' ').slice(-m[1].split(' ').length).join(' ') });
+    if (/^((meus|ver( os)? meus) termos|meu glossario|termos (que )?(eu )?(ja )?(pesquisei|procurei))$/.test(t)) return r('termos');
     // continuação da conversa
     if (ctx.opcoes && (m = /^(?:o |a )?(?:numero )?(\d|um|uma|primeir[oa]|dois|duas|segund[oa]|tres|terceir[oa]|quatro|quart[oa]|cinco|quint[oa]|seis|sext[oa]|ultim[oa])$/.exec(t))) {
       var i = /^ultim/.test(m[1]) ? ctx.opcoes : /^\d$/.test(m[1]) ? +m[1] : NUMEROS[m[1]];
@@ -228,9 +267,12 @@
       if (diretas.hasOwnProperty(t)) return r('direta', { acao: diretas[t] });
       // com o arquivo aberto, qualquer outra pergunta é sobre o texto
       var bruto = String(texto).trim();
+      if ((m = /^(?:o que quer dizer|(?:qual (?:e )?)?(?:o )?significado d[eao]|nao sei o que (?:e|significa))(?: (?:o|a|os|as|um|uma))? (.+)$/.exec(t))) return r('consulta', { q: fim(m[1].split(' ').length), definir: true });
       if ((m = /^(?:o que (?:e|sao|significa)|quem (?:e|foi|sao)|explique(?:-me)?|explica|defina|definicao de|conceito de)(?: (?:o|a|os|as|um|uma))? (.+)$/.exec(t))) return r('consulta', { q: fim(m[1].split(' ').length), definir: true });
       if (/^(como|por que|porque|qual|quais|quando|onde|quem|o que|para que|existe|ha )/.test(t) || /\?$/.test(bruto)) return r('consulta', { q: c.orig });
     }
+    // termo desconhecido, mesmo sem arquivo aberto
+    if ((m = /^(?:o que (?:e|significa|quer dizer)|(?:qual (?:e )?)?(?:o )?significado d[eao]|nao sei o que (?:e|significa))(?: (?:o|a|os|as|um|uma))? (.+)$/.exec(t))) return r(ctx.aberto ? 'consulta' : 'significado', ctx.aberto ? { q: fim(m[1].split(' ').length), definir: true } : { q: fim(m[1].split(' ').length) });
     return r('nada', { q: c.orig });
   }
 
@@ -397,7 +439,7 @@
     return saida;
   }
 
-  var API = { simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao };
+  var API = { simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, ehTermo: ehTermo, acharHabilidades: acharHabilidades, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao };
   raiz.PaulusLeitorCerebro = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

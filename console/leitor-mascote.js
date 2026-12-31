@@ -95,7 +95,7 @@
       var blocos = lista.map(trechoEl);
       if (r.definicao && !mem.pos) blocos = [trechoEl({ u: r.definicao.u, frase: r.definicao.frase, lugar: r.definicao.lugar })].concat(blocos.filter(function (b, k) { return r.definicao.frase !== lista[k].frase; }).slice(0, 1));
       dizer((mem.pos ? 'Mais trechos:' : (r.definicao ? 'O texto define assim. ' : '') + C.explicar(r)) + (r.aviso && !mem.pos ? ' ' + r.aviso : ''),
-        (mais > 0 ? [['Mais ' + mais, function () { mem.pos += 2; mostrarAchados(); }]] : []).concat(opcaoIA(r.pergunta), opcaoWeb(r.pergunta)), blocos);
+        (mais > 0 ? [['Mais ' + mais, function () { mem.pos += 2; mostrarAchados(); }]] : []).concat(opcaoIA(r.pergunta), opcaoHabilidade(r.pergunta), opcaoWeb(r.pergunta)), blocos);
     }
     // lê o arquivo aberto e entrega ao raciocínio; um pedido mais novo ou a caixa fechada cancelam a resposta
     function ler(fn) {
@@ -111,24 +111,24 @@
     // pesquisa na internet: só o termo pedido sai do aparelho, nunca o texto do arquivo
     function pedirTermo() { dizer('Escreva o termo depois de “pesquisar” e toque em Enter.'); campo.value = 'pesquisar '; campo.focus(); }
     function opcaoWeb(q) { var alvo = C.termo(q); return alvo ? [['Pesquisar na internet', function () { web(alvo); }]] : []; }
-    function web(q) {
+    function web(q, extras, consultaWeb) {
       if (!q) return pedirTermo();
       var minha = ++vez;
       mem.ultima = 'web';
       dizer('Pesquisando “' + q + '” na internet…'); pensar(true);
-      p.web(q).then(function (r) {
+      p.web(consultaWeb || q).then(function (r) {
         if (minha !== vez) return;
         var lista = ((r && r.results) || []).filter(function (x) { return /^https?:\/\//i.test(x.url || ''); });
-        if (!lista.length) { dizer('Não achei resultados para “' + q + '”.'); return reagir('ops'); }
+        if (!lista.length) { dizer('Não achei resultados para “' + q + '”.', extras || []); return reagir('ops'); }
         (function mostrarDe(k) {
-          dizer('Na internet, sobre “' + q + '” (confira a fonte):', k + 3 < lista.length ? [['Mais resultados', function () { mostrarDe(k + 3); }]] : [], lista.slice(k, k + 3).map(function (x) {
+          dizer('Na internet, sobre “' + q + '” (confira a fonte):', (k + 3 < lista.length ? [['Mais resultados', function () { mostrarDe(k + 3); }]] : []).concat(extras || []), lista.slice(k, k + 3).map(function (x) {
             var link = el('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', class: 'lvm-link', text: x.title || x.url });
             return el('div', { class: 'lvm-achado' }, [link, el('p', { text: x.snippet || '' })]);
           }));
         })(0);
       }).catch(function (e) {
         if (minha !== vez) return;
-        dizer(e && e.status ? e.message : 'Não consegui pesquisar agora. Verifique a internet e tente de novo.'); reagir('ops');
+        dizer(e && e.status ? e.message : 'Não consegui pesquisar agora. Verifique a internet e tente de novo.', extras || []); reagir('ops');
       });
     }
     function comLugar(x, t) { return { u: t.u, frase: t.frase, lugar: x.lugar(t.u) }; }
@@ -155,6 +155,93 @@
         }).catch(function () { if (minha === vez) { dizer('A IA não respondeu agora. Tente de novo.'); reagir('ops'); } });
       });
     }
+    // consulta às habilidades: roteiros do próprio aplicativo, lidos no aparelho
+    function opcaoHabilidade(q) { return [['Ver nas habilidades', function () { habilidade(C.termo(q) || q); }]]; }
+    function abrirHabilidade(h, voltar) {
+      vez++; mem.ultima = 'habilidade'; caixa.scrollTop = 0;
+      dizer(h.nome + '\n\n' + String(h.instrucoes).replace(/\*\*|`/g, '').replace(/^- /gm, '• '), voltar ? [['Voltar à lista', voltar]] : []);
+    }
+    function pedirHabilidade() { dizer('Escreva o assunto depois de “habilidade” e toque em Enter.'); campo.value = 'habilidade '; campo.focus(); }
+    function habilidade(q) {
+      var minha = ++vez;
+      dizer('Consultando as habilidades…'); pensar(true);
+      p.habilidades().then(function (lista) {
+        if (minha !== vez) return;
+        if (!q) { dizer('Conheço ' + lista.length + ' habilidades do aplicativo. Sobre qual assunto?'); campo.value = 'habilidade '; campo.focus(); return; }
+        var todas = C.acharHabilidades(lista, q, lista.length), achadas = todas.slice(0, 60);
+        if (!achadas.length) return dizer('Não achei habilidade sobre “' + q + '”. Tente com outras palavras.', [['Outro assunto', pedirHabilidade]]);
+        (function mostrarDe(k) {
+          if (achadas.length === 1) return abrirHabilidade(achadas[0]);
+          dizer(todas.length + ' habilidades sobre “' + q + '”' + (todas.length > achadas.length ? '; mostro as ' + achadas.length + ' mais próximas. Qual?' : '. Qual?'), achadas.slice(k, k + 6).map(function (h) {
+            return [h.nome, function () { abrirHabilidade(h, function () { mostrarDe(k); }); }];
+          }).concat(k + 6 < achadas.length ? [['Mais', function () { mostrarDe(k + 6); }]] : []));
+        })(0);
+      }).catch(function () { if (minha === vez) { dizer('Não consegui carregar as habilidades. Na primeira vez é preciso internet.'); reagir('ops'); } });
+    }
+    // lista dos termos já procurados: fica só neste aparelho, para rever e estudar depois
+    var CHAVE_TERMOS = 'paulus-leitor-termos';
+    function lerTermos() { try { var l = JSON.parse(localStorage.getItem(CHAVE_TERMOS)); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+    function guardarTermo(t, texto, origem) {
+      var resumo = String(texto || '').replace(/\s+/g, ' ').slice(0, 300);
+      var lista = [{ t: t, d: resumo, o: origem }].concat(lerTermos().filter(function (x) { return simples(x.t) !== simples(t); })).slice(0, 100);
+      try { localStorage.setItem(CHAVE_TERMOS, JSON.stringify(lista)); } catch (e) { /* sem espaço: segue sem guardar */ }
+    }
+    function meusTermos(k) {
+      var lista = lerTermos(); k = k || 0; vez++; mem.ultima = 'termos'; pensar(false); caixa.scrollTop = 0;
+      if (!lista.length) return dizer('Você ainda não procurou nenhum termo. Selecione uma palavra no texto e toque em “O que significa?”.');
+      var ops = lista.slice(k, k + 8).map(function (x) { return [x.t, function () {
+        dizer(x.t + (x.d ? '\n\n' + x.d : '') + (x.o ? '\n\nFonte: ' + x.o : ''), [['Procurar de novo', function () { significado(x.t); }], ['Voltar aos termos', function () { meusTermos(k); }]]);
+      }]; });
+      if (k + 8 < lista.length) ops.push(['Mais', function () { meusTermos(k + 8); }]);
+      ops.push(['Apagar a lista', function () { dizer('Apagar os ' + lista.length + ' termos guardados?', [['Sim, apagar', function () { try { localStorage.removeItem(CHAVE_TERMOS); } catch (e) { /* ok */ } meusTermos(); }], ['Não', function () { meusTermos(k); }]]); }]);
+      dizer(lista.length + (lista.length === 1 ? ' termo procurado:' : ' termos procurados:'), ops);
+    }
+    function bloco(frase, fonte) { return el('div', { class: 'lvm-achado' }, [el('p', { text: frase }), el('p', { text: fonte })]); }
+    // a definição que o próprio arquivo aberto dá; sem arquivo, sem texto ou em outra língua, nada
+    function noTexto(q) {
+      if (!p.atual() || p.estrangeiro()) return Promise.resolve(null);
+      return p.texto(function () {}).then(function (x) {
+        if (!x || x.estrangeiro) return null;
+        var r = C.consultar(E(), x.unidades, 'o que é ' + q);
+        return r.definicao ? { frase: r.definicao.frase, lugar: x.lugar(r.definicao.u) } : null;
+      }).catch(function () { return null; });
+    }
+    // termo desconhecido: a definição do próprio texto e a base do Paulus (no aparelho); se não houver nada, a internet (só o termo sai)
+    function significado(q, bruto) {
+      if (!q) return dizer('Escreva “o que é” seguido do termo.');
+      var minha = ++vez, privado = p.sensivel(bruto || q) || p.sensivel(q);
+      mem.ultima = 'significado';
+      dizer('Procurando “' + q + '”…'); pensar(true);
+      var ops = (p.atual() ? [['Ver neste texto', function () { consulta(q, false, true); }]] : []).concat([['Ver nas habilidades', function () { habilidade(q); }]]);
+      Promise.all([noTexto(q), p.base(q).catch(function () { return null; })]).then(function (res) {
+        if (minha !== vez) return;
+        var aqui = res[0], r = res[1];
+        var trechos = (r && r.trechos) || [], psi = String((r && r.psicologia) || '').replace(/\n*Tem mais neste tema[^\n]*/, '').replace(/\*\*|^_|_$/gm, '');
+        var gl = r && r.glossario;
+        if (!aqui && !gl && !psi && !trechos.length) {
+          if (privado) return dizer('Não achei na base. Não envio para a internet o que parece dado pessoal.', ops);
+          return web(q, ops, 'o que é ' + q);
+        }
+        var mais = [];
+        var blocos = (gl || psi ? [] : trechos).map(function (x) { return bloco(x.texto, 'Fonte: ' + [x.titulo, x.referencia].filter(Boolean).join(' — ')); });
+        // o que o próprio arquivo diz vem primeiro, acima do roteiro ou da base
+        var doTexto = aqui ? 'Neste texto, ' + aqui.lugar + ':\n' + aqui.frase : '';
+        if (!privado) {
+          if (aqui) guardarTermo(q, aqui.frase, 'o texto lido, ' + aqui.lugar);
+          else if (gl) guardarTermo(q, gl.texto, 'glossário do Paulus');
+          else if (psi) guardarTermo(q, psi, 'roteiros do Paulus');
+          else guardarTermo(q, trechos[0].texto, [trechos[0].titulo, trechos[0].referencia].filter(Boolean).join(' — '));
+        }
+        var principal = gl ? gl.termo + '\n' + gl.texto + '\n(glossário do Paulus)' : psi || (trechos.length ? 'Na base, sobre “' + q + '”:' : '');
+        // com definição direta, os roteiros e trechos ficam atrás de um botão
+        if (gl && (psi || trechos.length)) mais = [['Mais sobre isso', function () {
+          dizer(psi || 'Na base, sobre “' + q + '”:', ops.concat(opcaoWeb(q)), (psi ? [] : trechos).map(function (x) { return bloco(x.texto, 'Fonte: ' + [x.titulo, x.referencia].filter(Boolean).join(' — ')); }));
+          caixa.scrollTop = 0;
+        }]];
+        dizer([doTexto, principal].filter(Boolean).join('\n\n'), mais.concat(ops, opcaoWeb(q), [['Meus termos', function () { meusTermos(); }]]), blocos);
+        caixa.scrollTop = 0;
+      });
+    }
     function consulta(q, solta, local) {
       // depois do primeiro aceite, pergunta de motivo ou relação vai direto para a IA
       if (!local && p.iaAceita() && p.iaDisponivel() && C.pedeRaciocinio(q)) return ia(q);
@@ -173,7 +260,7 @@
     }
     function duvida(q) {
       var ops = [['Perguntar ao texto', function () { consulta(q); }], ['Procurar a palavra', function () { fazer(function () { p.buscar(q); }); }]];
-      dizer('Não tenho certeza do que fazer com “' + q + '”. Foi isto?', ops.concat(opcaoIA(q), opcaoWeb(q)));
+      dizer('Não tenho certeza do que fazer com “' + q + '”. Foi isto?', ops.concat(opcaoIA(q), opcaoHabilidade(q), opcaoWeb(q)));
     }
     function assunto() {
       ler(function (x) {
@@ -287,13 +374,15 @@
           .concat([['Procurar', function () { fazer(function () { p.buscar(''); }); }], ['Traduzir', function () { fazer(p.traduzir); }], ['Parar voz', function () { fazer(p.parar); }]])
           .concat([['Biblioteca', function () { fazer(p.biblioteca); }]])
         : [['Adicionar arquivo', function () { fazer(p.adicionar); }]].concat(['abrir', 'resumir', 'baixar', 'excluir'].map(function (a) { return [USOS[a], function () { escolher(a, ''); }]; }));
+      ops.push(['Habilidades', pedirHabilidade]);
+      if (lerTermos().length) ops.push(['Meus termos', function () { meusTermos(); }]);
       if (b) ops.unshift(['Me ajude nesta ' + (p.folha() ? 'página' : 'parte'), aqui]);
       if (!b && p.livros().length) ops.unshift(['O que ler agora?', recomendar]);
       if (!b && ultimo()) ops.unshift(['Continuar lendo', function () { continuar(); }]);
       dizer(observacao(b), ops);
     }
 
-    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: “me ajude nesta página”, “não entendi”, “pense: por que o autor diz isso?” (usa a IA), pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “pesquisar apego” (na internet), “resumo rápido”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
+    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: “me ajude nesta página”, “não entendi”, “pense: por que o autor diz isso?” (usa a IA), pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “o que significa resiliência” (procura no texto e na base; se não achar, na internet), “meus termos” (os que você já procurou), “habilidade visita domiciliar” (os roteiros do aplicativo), “pesquisar apego” (na internet), “resumo rápido”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
     function pedido(texto) {
       vez++;
       var passos = C.passos(texto);
@@ -314,6 +403,7 @@
       if (i.tipo !== 'nada') { mem.ultimoPedido = texto; mem.ultima = i.tipo; }
       if (i.tipo === 'web') return web(i.q);
       if (i.tipo === 'ia') return ia(i.q);
+      if (i.tipo === 'habilidade') return habilidade(i.q);
       if (i.tipo === 'aqui') return aqui();
       if (i.tipo === 'ajuda') return dizer(AJUDA);
       if (i.tipo === 'continuar') return continuar(depois);
@@ -327,6 +417,9 @@
       if (i.tipo === 'falta') return dizer(p.falta());
       if (i.tipo === 'prazo') return prazo(i.min);
       if (i.tipo === 'assunto') return assunto();
+      if (i.tipo === 'termos') return meusTermos();
+      if (i.tipo === 'significado') return significado(C.termo(i.q), texto);
+      if (i.tipo === 'consulta' && i.definir && C.ehTermo(i.q) && !/^quem\b/.test(simples(texto))) return significado(C.termo(i.q), texto);
       if (i.tipo === 'consulta') return consulta(i.q);
       if (i.tipo === 'estante') return estante(i.q);
       if (i.tipo === 'comparar') return comparar(i.a, i.b);
@@ -381,6 +474,7 @@
     tudo.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') { mostrar(false); botao.focus(); } });   // setas e atalhos do leitor não agem enquanto se escreve
     return {
       fechar: function () { mostrar(false); },
+      significado: function (q) { posicionar(); significado(C.termo(q), q); },
       pesquisar: function (q) { posicionar(); web(C.termo(q)); },   // termo selecionado no texto
       falando: function (v) { tudo.classList.toggle('falando', v); }
     };
