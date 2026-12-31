@@ -30,6 +30,15 @@ O ícone do Paulus flutua na estante e na leitura. Toque para abrir, resumir, ou
 - Grifo que atravessa duas páginas fica nas duas; arrastar até a margem não seleciona mais o resto da página; o grifo não escurece em dobro.
 - Senha pedida dentro do leitor, em campo oculto. Chegar ao fim na rolagem marca como concluído, e ampliar na rolagem não deixa a tela em branco.
 
+## 0.154.0
+
+**Leitor: grifos e notas dentro do PDF**
+
+- Novo disquete no alto do leitor (só em PDF): escolha o mesmo PDF no computador e os grifos e notas passam a ser gravados dentro dele. Abrem no Adobe, no Chrome e em outros leitores.
+- Gravar no arquivo original precisa de Chrome ou Edge no computador. Nos demais, **Baixar cópia anotada**.
+- Um PDF anotado pelo Paulus, aberto em outro computador, volta com os grifos editáveis.
+- PDF com senha não é gravado; PDF com assinatura digital não é alterado (só a cópia).
+
 ## 0.153.0
 
 **Leitor, tradução mais confiável**
