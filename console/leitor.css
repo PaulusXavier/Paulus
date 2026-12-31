@@ -120,6 +120,9 @@
 #lv .lv-lista{display:flex;flex-direction:column}
 #lv .lv-item{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:11px 12px;border-bottom:1px solid var(--linha);border-radius:0;overflow-wrap:anywhere;width:100%}
 #lv .lv-item small{color:var(--fraco)}
+#lv .lv-item.lv-mais{align-items:center;color:var(--acento);font-weight:600;flex:none}
+#lv .lv-mais[hidden]{display:none}
+#lv .lv-conta{margin:8px}
 #lv .lv-item.lv-trecho,#lv blockquote.lv-trecho{border-left:5px solid var(--g,#e0342b);background:transparent}
 #lv blockquote.lv-trecho{margin:0;padding:2px 12px;font-family:Charter,Georgia,serif;max-height:30vh;overflow:auto}
 #lv .lv-grupo{display:flex;flex-direction:column;gap:6px}
@@ -281,3 +284,13 @@
 #lv .lv-painel:not([hidden]) ~ .lvm{display:none}
 /* gravar no arquivo é coisa de computador: no celular o disquete tomava o lugar do título (segue em Grifos e notas) */
 @media (max-width:600px){#lv .lv-topo .lv-bt-pdf{display:none}}
+
+/* lendo em tela pequena: o mascote encolhe, encosta na borda e deixa o texto aparecer por trás */
+@media(max-width:600px),(max-height:500px){
+  #lv.lendo .lvm{right:4px;width:40px;height:40px}
+  #lv.lendo .lvm-botao{width:40px;height:40px}
+  #lv.lendo .lvm-botao[aria-expanded="false"]{opacity:.55;animation:none}
+  #lv.lendo .lvm-caixa{bottom:50px}
+  #lv.lendo .lvm.abaixo .lvm-caixa{bottom:auto;top:50px}
+}
+@media(max-width:380px){#lv .lv-topo .lv-tit{visibility:hidden}}

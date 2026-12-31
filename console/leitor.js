@@ -66,9 +66,14 @@
   function apagar(loja, id) { return op(loja, 'readwrite', function (s) { if (s) return s.delete(id); delete memoria[loja][id]; return null; }); }
 
   // ---------- preferências ----------
-  var PADRAO = { voz: '', dormir: 0, tema: 'original', fonte: 'serifa', tam: 19, linha: 1.55, margem: 1, modo: 'paginas', justificar: true, pdfModo: 'paginas', ordem: 'recentes', pdfAjuste: 'pagina', pdfCores: false, pdfCortar: false, acesa: true, brilho: 1, traduzirSempre: false, traduzirNuvem: false, bilingue: false, tradQualidade: 'alta', resumoOriginal: false };
-  var pref = (function () { var p = {}; try { p = JSON.parse(localStorage.getItem('paulus-leitor-pref') || '{}') || {}; } catch (e) { /* ok */ } return Object.assign({}, PADRAO, p); })();
+  var PADRAO = { voz: '', dormir: 0, tema: 'original', fonte: 'serifa', tam: 19, linha: 1.55, margem: 1, modo: 'paginas', justificar: true, pdfModo: 'paginas', ordem: 'recentes', pdfAjuste: 'pagina', pdfCores: false, pdfCortar: false, pdfMargens: 'auto', pdfEncaixe: 'auto', acesa: true, brilho: 1, traduzirSempre: false, traduzirNuvem: false, bilingue: false, tradQualidade: 'alta', resumoOriginal: false };
+  var pref = (function () { var p = {}; try { p = JSON.parse(localStorage.getItem('paulus-leitor-pref') || '{}') || {}; } catch (e) { /* ok */ } // quem já tinha escolhido Cortar ou Largura da tela mantém a escolha
+    if (!p.pdfMargens && p.pdfCortar) p.pdfMargens = true; if (!p.pdfEncaixe && p.pdfAjuste === 'largura') p.pdfEncaixe = 'largura';
+    return Object.assign({}, PADRAO, p); })();
   function guardarPref() { try { localStorage.setItem('paulus-leitor-pref', JSON.stringify(pref)); } catch (e) { /* ok */ } }
+  // no automático a tela decide: pequena corta as margens brancas; deitada e baixa usa a largura
+  function cortaMargens() { return pref.pdfMargens === 'auto' ? U.palco.clientWidth < 600 || U.palco.clientHeight < 500 : !!pref.pdfMargens; }
+  function encaixeDoPdf() { var p = U.palco; return pref.pdfEncaixe === 'auto' ? (p.clientHeight < 500 && p.clientWidth > p.clientHeight ? 'largura' : 'pagina') : pref.pdfEncaixe; }
   var FONTES = { serifa: 'Charter,"Iowan Old Style","Palatino Linotype",Georgia,serif', georgia: 'Georgia,"Times New Roman",serif', sem: 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', legivel: 'Verdana,"Atkinson Hyperlegible",Tahoma,sans-serif', mono: 'ui-monospace,Menlo,Consolas,monospace' };
   var NOMES_FONTE = { serifa: 'Charter', georgia: 'Georgia', sem: 'Sem serifa', legivel: 'Verdana', mono: 'Máquina' };
   var TEMAS = { auto: 'Automático', original: 'Original', quieto: 'Quieto', papel: 'Papel', negrito: 'Negrito', calmo: 'Calmo', noite: 'Noite' };
@@ -1416,28 +1421,49 @@
     function procurar() {
       var t = campo.value, minha = ++vez, meu = L; limpar(res);
       if (t.trim().length < 2) return;
-      var total = 0, achados = [];
-      function mostrarAchados(lista, rotulo, fn) {
-        lista.forEach(function (a, k) {
-          if (total >= 200) return;
-          a.k = k;
-          total++;
-          var i = achados.push(function () { fn(a); }) - 1;
-          res.appendChild(h('button', { type: 'button', class: 'lv-item', onclick: function () { guardarSalto(); fecharPainel(); irAchado(achados, i); } }, [h('span', {}, [a.antes, h('mark', { text: a.achado }), a.depois]), h('small', { text: rotulo })]));
-        });
+      // todas as ocorrências entram na navegação; a lista abre aos poucos, para chegar até o fim do livro
+      var total = 0, lugares = 0, linhas = 0, limite = 200, achados = [], espera = [];
+      var conta = h('p', { class: 'lv-nada lv-conta', role: 'status', hidden: true });
+      var mais = h('button', { type: 'button', class: 'lv-item lv-mais', text: 'Mostrar mais resultados', hidden: true, onclick: function () { limite += 200; encher(); } });
+      res.appendChild(conta);
+      function encher() {
+        while (espera.length && linhas < limite) { res.insertBefore(espera.shift()(), mais.parentNode === res ? mais : null); linhas++; }
+        mais.hidden = !espera.length;
       }
-      function fim() { if (!total) res.appendChild(h('p', { class: 'lv-nada', text: L.b.tipo === 'pdf' && !L.texto ? 'Nada encontrado. Em PDF escaneado, abra as Ferramentas de estudo e toque em Reconhecer o texto.' : 'Nada encontrado.' })); }
+      function mostrarAchados(lista, rotulo, fn) {
+        if (!lista.length) return;
+        var itens = lista.map(function (a, k) {
+          a.k = k;
+          var i = achados.push(function () { fn(a); }) - 1;
+          return function () { return h('button', { type: 'button', class: 'lv-item', onclick: function () { guardarSalto(); fecharPainel(); irAchado(achados, i); } }, [h('span', {}, [a.antes, h('mark', { text: a.achado }), a.depois]), h('small', { text: rotulo })]); };
+        });
+        total += itens.length; lugares++;
+        // de cada página ou capítulo, 5 à vista; o resto abre no botão
+        var resto = itens.splice(5);
+        if (resto.length) itens.push(function () {
+          var b = h('button', { type: 'button', class: 'lv-item lv-mais', text: 'Ver mais ' + resto.length + ' (' + rotulo + ')', onclick: function () {
+            resto.forEach(function (f) { res.insertBefore(f(), b); }); b.remove();
+          } });
+          return b;
+        });
+        espera = espera.concat(itens); encher();
+        conta.textContent = total + (total === 1 ? ' resultado' : ' resultados'); conta.hidden = false;
+      }
+      function fim() {
+        if (!total) return res.appendChild(h('p', { class: 'lv-nada', text: L.b.tipo === 'pdf' && !L.texto ? 'Nada encontrado. Em PDF escaneado, abra as Ferramentas de estudo e toque em Reconhecer o texto.' : 'Nada encontrado.' }));
+        conta.textContent += ' em ' + lugares + ' ' + (pdf || L.texto ? (lugares === 1 ? 'página' : 'páginas') : (lugares === 1 ? 'parte' : 'partes'));
+      }
       var pdf = ehPdf(), ultima = pdf ? L.doc.numPages : L.caps.length;
       var p = 1;
-      var andando = h('p', { class: 'lv-nada', text: 'Procurando…' }); res.appendChild(andando);
+      var andando = h('p', { class: 'lv-nada', text: 'Procurando…' }); res.appendChild(andando); res.appendChild(mais);
       (function proxima() {
         if (minha !== vez || L !== meu) return;
-        if (p > ultima || total >= 200) { andando.remove(); return fim(); }
+        if (p > ultima || total >= 5000) { andando.remove(); return fim(); }
         var n = p++;
         (pdf ? textoDaPagina(n) : textoDoCapitulo(n - 1)).then(function (txt) {
           if (minha !== vez || L !== meu) return;
-          if (pdf) mostrarAchados(N.buscar(txt, t, 50), 'Página ' + nomeDaPagina(n), function (a) { irOcorrencia(t, n, a.k); });
-          else mostrarAchados(N.buscar(txt, t, 200), tituloDoCapitulo(n - 1) || (L.texto ? 'Página ' : 'Parte ') + n, function (a) { montarCapitulo(n - 1, { achado: a }); });
+          if (pdf) mostrarAchados(N.buscar(txt, t, 1000), 'Página ' + nomeDaPagina(n), function (a) { irOcorrencia(t, n, a.k); });
+          else mostrarAchados(N.buscar(txt, t, 1000), tituloDoCapitulo(n - 1) || (L.texto ? 'Página ' : 'Parte ') + n, function (a) { montarCapitulo(n - 1, { achado: a }); });
           andando.textContent = 'Procurando… ' + (pdf || L.texto ? 'página ' : 'parte ') + n + ' de ' + ultima;
           if (n % 8) proxima(); else setTimeout(proxima, 0);
         }, function () { setTimeout(proxima, 0); });
@@ -1476,8 +1502,8 @@
     }))]));
     if (pdf) {
       filhos.push(grupo('Exibição', [['paginas', 'Página a página'], ['rolagem', 'Rolagem']], pref.pdfModo, function (v) { pref.pdfModo = v; }));
-      if (pref.pdfModo === 'paginas') filhos.push(grupo('Encaixe', [['pagina', 'Página inteira'], ['largura', 'Largura da tela']], pref.pdfAjuste, function (v) { pref.pdfAjuste = v; }));
-      if (pref.pdfModo === 'paginas') filhos.push(grupo('Margens brancas', [[false, 'Mostrar'], [true, 'Cortar']], pref.pdfCortar, function (v) { pref.pdfCortar = v; }));
+      if (pref.pdfModo === 'paginas') filhos.push(grupo('Encaixe', [['auto', 'Automático'], ['pagina', 'Página inteira'], ['largura', 'Largura da tela']], pref.pdfEncaixe, function (v) { pref.pdfEncaixe = v; }));
+      if (pref.pdfModo === 'paginas') filhos.push(grupo('Margens brancas', [['auto', 'Automático'], [false, 'Mostrar'], [true, 'Cortar']], pref.pdfMargens, function (v) { pref.pdfMargens = v; }));
       filhos.push(grupo('Cores da página', [[false, 'Seguir o tema'], [true, 'Originais']], pref.pdfCores, function (v) { pref.pdfCores = v; }));
       filhos.push(h('div', { class: 'lv-grupo' }, [h('span', { class: 'lv-grot', text: 'Ampliação: ' + Math.round(L.zoom * 100) + '%' }), h('div', { class: 'lv-linha' }, [bot('−', function () { L.ancora = ancorar(); ampliar(1 / 1.25); aplicar(); }), bot('Ajustar', function () { L.zoom = L.b.zoom = 1; salvar(); aplicar(); }), bot('+', function () { L.ancora = ancorar(); ampliar(1.25); aplicar(); })])]));
       filhos.push(h('div', { class: 'lv-grupo' }, [h('span', { class: 'lv-grot', text: 'Giro: ' + L.giro + '°' }), h('div', { class: 'lv-linha' }, [bot('Girar 90°', function () { girar(); U.painel.hidden = true; painelAjustes(); })])]));
@@ -1716,7 +1742,7 @@
       if (n.nodeType === 3) { nos.push({ no: n, ini: t.length }); t += n.nodeValue; } else if (n.tagName === 'BR') t += '\n';
     }
     var um = soUm && N.acharTrecho(t, termo);
-    var achados = soUm ? (um ? [um] : []) : N.ocorrencias(t, termo, 50), primeiro = null;
+    var achados = soUm ? (um ? [um] : []) : N.ocorrencias(t, termo, 1000), primeiro = null;
     nos.reverse().forEach(function (x) {
       var tam = x.no.length;
       achados.slice().reverse().forEach(function (o, j) {
@@ -1730,7 +1756,7 @@
   }
   function corteDaPagina(n) {
     var inteira = [0, 0, 1, 1], meu = L;
-    if (!pref.pdfCortar) return Promise.resolve(inteira);
+    if (!cortaMargens()) return Promise.resolve(inteira);
     meu.cortes = meu.cortes || {};
     if (meu.cortes[n]) return Promise.resolve(meu.cortes[n]);
     return meu.doc.getPage(n).then(function (pg) {
@@ -1818,7 +1844,7 @@
         if (L !== meu || meu.vista !== vista) return;
         var somaW = cs.reduce(function (t, c, i) { return t + c[2] * tamDe(ps[i]).w; }, 0);
         var alto = Math.max.apply(null, cs.map(function (c, i) { return c[3] * tamDe(ps[i]).h; }));
-        var esc = (pref.pdfAjuste === 'largura' ? W / somaW : Math.min(W / somaW, H / alto)) * L.zoom;
+        var esc = (encaixeDoPdf() === 'largura' ? W / somaW : Math.min(W / somaW, H / alto)) * L.zoom;
         var linha = h('div', { class: 'lv-folhas' }, ps.map(function (n) { return folha(n, esc); }));
         vista.appendChild(linha);
         var prontas = Array.prototype.map.call(linha.children, function (el, i) { return desenharPagina(el, esc, cs[i]); });
