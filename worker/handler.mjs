@@ -634,7 +634,8 @@ export function criarManipulador({ base, apps, indice: indicePronto, habilidades
         catch (e) { return json({ erro: 'A pesquisa Web não está disponível neste momento.' }, 502); }
       }
       if (typeof dados.url !== 'string') return json({ erro: 'Informe a URL pública HTTPS.' }, 400);
-      try { return json(await lerPaginaWeb(dados.url, { maxChars: 18000 })); }
+      const sobre = typeof dados.query === 'string' ? dados.query.trim().slice(0, 200) : '';
+      try { return json(await lerPaginaWeb(dados.url, { maxChars: 18000, consulta: sobre && !temDadoPessoal(sobre) ? sobre : '' })); }
       catch (e) { return json({ erro: 'Não foi possível ler esta página pública. Confirme a URL HTTPS e tente outra fonte.' }, 400); }
     }
     if (rota === '/investigacao') {
