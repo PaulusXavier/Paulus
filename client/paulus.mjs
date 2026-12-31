@@ -24,6 +24,7 @@ import { criarRegistro } from '../shared/pseudonimo.mjs';
 import { docPreparar } from '../shared/documento.mjs';
 import { detectarCrise } from '../shared/crise.mjs';
 import { pslResponder } from '../shared/psicologia-local.mjs';
+import { glossarioAchar } from '../shared/glossario-termos.mjs';
 import { respostaLocalDeIdioma, paraBusca, idiomaDoPedido, avisoPessoalNoIdioma } from '../shared/idioma.mjs';
 import { normalizar, tokenizar, criarIndice, criarIndiceEmFatias, buscarFontes, fonteDe, vigenciaTexto, K_PADRAO } from '../shared/busca.mjs';
 import { semSentido, respostaSemSentido, consultaLocal } from '../shared/interpretacao-local.mjs';
@@ -2625,7 +2626,67 @@ async function perguntarSobreTexto(pergunta, documento, opcoes) {
   }
 }
 
-const Paulus = { comandos: comandos, instrucoes: instrucoes, init, perguntar, perguntarSobreTexto, vigenciaTexto,
+// Frases da base que DEFINEM o termo ("X é …", "entende-se por X") e, quando é sigla, o nome por extenso. Aceita o termo digitado sem acento.
+function definicoesNaBase(termo) {
+  const acentos = { a: '[aáàâã]', e: '[eéê]', i: '[ií]', o: '[oóôõ]', u: '[uúü]', c: '[cç]' };
+  const alvo = normalizar(termo).split(' ').filter(Boolean).map(function (p) {
+    return (p.length > 4 ? p.replace(/s$/, '') : p).replace(/[^a-z0-9]/g, '').replace(/[aeiouc]/g, function (l) { return acentos[l]; }) + 's?';
+  }).join('[\\s-]+');
+  if (alvo.length < 3) return [];
+  const define = new RegExp('(?:^|[.!?;:\\n]\\s*)(?:(?:o|a|os|as|um|uma)\\s+)?' + alvo + '(?:\\s*\\([^)\\n]{1,60}\\))?\\s+(?:é|são|significa[m]?|consiste[m]?|refere[m]?-se|diz respeito|corresponde[m]?|designa[m]?)(?![\\p{L}])|(?:entende-se por|define-se(?: como)?|chama(?:m)?-se(?: de)?)\\s+(?:(?:o|a|um|uma)\\s+)?' + alvo + '(?![\\p{L}])', 'iu');
+  const sigla = /^\p{L}{2,8}$/u.test(termo) ? new RegExp('((?:\\p{Lu}[\\p{L}-]*(?:\\s+(?:de|da|do|das|dos|e|em|à|ao|a|para|com))*\\s+){2,9})\\(\\s*' + alvo + '\\s*\\)', 'u') : null;
+  const siglaQualquer = sigla ? new RegExp(sigla.source, 'iu') : null;
+  const saida = [];
+  let extenso = '';
+  for (const x of estado.base) {
+    const texto = String(x.texto || '');
+    if (siglaQualquer && !extenso && siglaQualquer.test(texto)) {
+      // o nome por extenso começa em maiúscula: a regra sem distinção de caixa só serve para achar o parêntese
+      const m = new RegExp(sigla.source.replace(alvo, termo.toUpperCase()), 'u').exec(texto) || new RegExp(sigla.source.replace(alvo, termo.charAt(0).toUpperCase() + termo.slice(1).toLowerCase()), 'u').exec(texto);
+      if (m) extenso = m[1].trim().replace(/^(?:[OA]s?|Um|Uma|No|Na|Do|Da) /, '');
+    }
+    if (saida.length < 2) {
+      const m = define.exec(texto);
+      if (m) {
+        const inicio = m.index + (/^[.!?;:\n]/.test(m[0]) ? 1 : 0);
+        let corte = texto.slice(inicio, inicio + 420).replace(/\*\*|^#+ /gm, '').trim();
+        const fim = corte.search(/[.!?](?:\s|$)/);
+        corte = fim > 30 ? corte.slice(0, fim + 1) : corte.replace(/\s\S*$/, '') + '…';
+        if (corte.length >= 30) saida.push({ titulo: String(x.titulo || ''), referencia: String(x.referencia || x.norma || ''), texto: corte });
+      }
+    }
+    if (saida.length >= 2 && (!sigla || extenso)) break;
+  }
+  if (extenso) saida.unshift({ titulo: 'nome por extenso encontrado na base', referencia: '', texto: termo.toUpperCase() + ': ' + extenso });
+  return saida;
+}
+
+// Significado de um termo na base do aparelho (mascote do leitor): roteiro de psicologia e trechos da base que citam o termo. Sem IA; nada sai do aparelho.
+async function consultarBase(termo) {
+  const t = String(termo || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!t) return { psicologia: '', trechos: [] };
+  if (estado.iniciarBase) estado.iniciarBase();
+  if (estado.pronto) await estado.pronto;
+  const psi = pslResponder('o que é ' + t);
+  // só vale o trecho que traz todas as palavras do termo: a busca por aproximação não serve para explicar uma palavra
+  const palavras = normalizar(t).split(' ').filter(function (p) { return p.length > 2 && !/^(das|dos|uma|com|por|para)$/.test(p); });
+  if (!palavras.length) palavras.push(normalizar(t));
+  const cita = function (s) { const n = ' ' + normalizar(s) + ' '; return palavras.every(function (p) { return n.indexOf(' ' + (p.length > 4 ? p.replace(/s$/, '') : p + ' ')) >= 0; }); };
+  const trechos = definicoesNaBase(t);
+  buscarFontes(estado.indice, t, { k: 8 }).forEach(function (r) {
+    const x = r.trecho;
+    if (trechos.length >= 3 || /^Diretório de endereços/i.test(x.titulo) || !cita(x.titulo + ' ' + x.texto)) return;
+    const frases = String(x.texto).replace(/\*\*|^#+ /gm, '').split(/(?<=[.!?])\s+|\n+/);
+    const i = Math.max(0, frases.findIndex(cita));
+    let corte = frases.slice(i, i + 2).join(' ').trim();
+    if (corte.length > 360) corte = corte.slice(0, 357).replace(/\s\S*$/, '') + '…';
+    if (trechos.some(function (y) { return y.texto.indexOf(corte.slice(0, 60)) >= 0; })) return;
+    trechos.push({ titulo: String(x.titulo || ''), referencia: String(x.referencia || x.norma || ''), texto: corte });
+  });
+  return { glossario: glossarioAchar(t), psicologia: psi && psi.tipo === 'psicologia' && psi.texto ? String(psi.texto) : '', trechos: trechos };
+}
+
+const Paulus = { consultarBase: consultarBase, comandos: comandos, instrucoes: instrucoes, init, perguntar, perguntarSobreTexto, vigenciaTexto,
   // Boa Vista no aparelho (v0.101.0): responder(texto, { extras }) -> { texto, fontes, avisos, tipoBoaVista } ou null; resumo() -> o que o Paulus sabe da cidade (contagens).
   boaVista: { responder: function (texto, opcoes) { const o = opcoes || {}; return respostaDeBoaVista(String(texto || ''), { base: estado.base, extras: o.extras || {} }); }, resumo: function (opcoes) { return bvResumoDoQueSei({ base: estado.base, extras: (opcoes || {}).extras || {} }); } },
   mapa: { consultar: consultarMapa },
