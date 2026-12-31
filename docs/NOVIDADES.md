@@ -2,6 +2,14 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.155.0
+
+**Leitor de PDF e EPUB**
+
+- **PDF no celular:** as margens brancas são cortadas sozinhas e, com o aparelho deitado, a página usa a largura. Em **Aa** dá para voltar a mostrar as margens ou a página inteira.
+- **Procurar no livro:** a busca vai até o fim (antes parava em 200 resultados), mostra o total e abre os resultados de cada página aos poucos.
+- **Tela pequena:** o mascote fica menor e translúcido durante a leitura.
+
 ## Mascote no leitor
 
 O ícone do Paulus flutua na estante e na leitura. Toque para abrir, resumir, ouvir, baixar ou excluir arquivos, por botões ou pedidos curtos ("abrir relatório", "página 10"). Arraste para mudar de lugar. Excluir continua pedindo confirmação.
