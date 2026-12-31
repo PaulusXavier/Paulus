@@ -289,8 +289,11 @@ async function pesquisarWeb(consulta, sinal) {
   const r = await pedidoAuxiliar('/pesquisa', { query: String(consulta || '').slice(0, 500) }, { signal: sinal });
   return r.json();
 }
-async function lerPaginaWeb(url, sinal) {
-  const r = await pedidoAuxiliar('/pesquisa/pagina', { url: String(url || '').slice(0, 2048) }, { signal: sinal });
+async function lerPaginaWeb(url, sinal, consulta) {
+  const corpo = { url: String(url || '').slice(0, 2048) };
+  const q = String(consulta || '').slice(0, 200);
+  if (q && !temDadoPessoal(q)) corpo.query = q;   // o Worker escolhe, na página inteira, os trechos sobre o termo
+  const r = await pedidoAuxiliar('/pesquisa/pagina', corpo, { signal: sinal });
   return r.json();
 }
 async function baixarPdfPublico(url, sinal) {
