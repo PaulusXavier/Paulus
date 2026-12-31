@@ -266,7 +266,7 @@
   }
   function cartao(b, grande) {
     return h('div', { class: 'lv-livro' + (grande ? ' lv-atual' : '') }, [
-      h('button', { type: 'button', class: 'lv-abrir', 'aria-label': 'Abrir ' + b.titulo, onclick: function () { abrirLivro(b.id); } }, [capaDe(b), grande ? h('span', { class: 'lv-info' }, [h('small', { text: 'CONTINUAR LENDO' }), h('strong', { text: b.titulo }), h('span', { text: b.autor || '' }), h('span', { text: andamentoTexto(b) }), h('progress', { max: '1', value: String(b.prog || 0) })]) : null]),
+      h('button', { type: 'button', class: 'lv-abrir', style: '--lido:' + (b.estado === 'concluido' ? 1 : Math.min(1, Math.max(0, b.prog || 0))), 'aria-label': 'Abrir ' + b.titulo, onclick: function () { abrirLivro(b.id); } }, [capaDe(b), grande ? h('span', { class: 'lv-info' }, [h('small', { text: 'Continuar lendo' }), h('strong', { text: b.titulo }), h('span', { text: b.autor || '' }), h('span', { text: andamentoTexto(b) }), h('progress', { max: '1', value: String(b.prog || 0) })]) : null]),
       grande ? null : h('div', { class: 'lv-pe' }, [h('span', { class: 'lv-pct', text: andamentoTexto(b) }), botIcone('mais', 'Opções de ' + b.titulo, function () { painelLivro(b); })]),
       grande ? null : h('div', { class: 'lv-nome', text: b.titulo })
     ]);
@@ -1422,7 +1422,16 @@
     L.textosCap = L.textosCap || {};
     if (L.textosCap[i] !== undefined) return Promise.resolve(L.textosCap[i]);
     var meu = L;
-    return corpoDoCap(meu, i).then(function (no) { return (meu.textosCap[i] = no.textContent); });
+    return corpoDoCap(meu, i).then(function (no) {
+      var w = document.createTreeWalker(no, NodeFilter.SHOW_TEXT), t, pos = 0, antes = null, cortes = [];
+      while ((t = w.nextNode())) {
+        var bloco = t.parentElement && t.parentElement.closest('p,div,li,h1,h2,h3,h4,h5,h6,td,th,blockquote,figcaption,dt,dd,pre,section');
+        if (pos && bloco !== antes) cortes.push(pos);
+        antes = bloco; pos += t.length;
+      }
+      (meu.cortesCap = meu.cortesCap || {})[i] = cortes;
+      return (meu.textosCap[i] = no.textContent);
+    });
   }
   function painelBusca(inicial) {
     if (!L) return;
@@ -1474,7 +1483,7 @@
         (pdf ? textoDaPagina(n) : textoDoCapitulo(n - 1)).then(function (txt) {
           if (minha !== vez || L !== meu) return;
           if (pdf) mostrarAchados(N.buscar(txt, t, 1000), 'Página ' + nomeDaPagina(n), function (a) { irOcorrencia(t, n, a.k); });
-          else mostrarAchados(N.buscar(txt, t, 1000), tituloDoCapitulo(n - 1) || (L.texto ? 'Página ' : 'Parte ') + n, function (a) { montarCapitulo(n - 1, { achado: a }); });
+          else mostrarAchados(N.buscar(txt, t, 1000, L.cortesCap && L.cortesCap[n - 1]), tituloDoCapitulo(n - 1) || (L.texto ? 'Página ' : 'Parte ') + n, function (a) { montarCapitulo(n - 1, { achado: a }); });
           andando.textContent = 'Procurando… ' + (pdf || L.texto ? 'página ' : 'parte ') + n + ' de ' + ultima;
           if (n % 8) proxima(); else setTimeout(proxima, 0);
         }, function () { setTimeout(proxima, 0); });

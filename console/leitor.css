@@ -298,3 +298,46 @@
 #lv .lvm-achado mark{background:#2b6f8f;color:#fff;border-radius:2px}
 #lv .lvm-acoes{display:flex;flex-wrap:wrap;gap:6px}
 #lv .lvm-rapida p{font-size:14px;border-left:3px solid #2b6f8f;padding-left:8px}
+
+/* ---------- estante tecnológica: vale só para a tela da biblioteca; a leitura segue os temas ---------- */
+#lv:not(.lendo){--fundo:#06111c;--papel:#0b1b2a;--tinta:#e8f4fb;--fraco:#8fb0c4;--linha:#1d4157;--vidro:#10273a;--acento:#37e6ff;color-scheme:dark;
+  background:radial-gradient(120% 55% at 50% 0,#10324a 0,transparent 70%),var(--fundo)}
+#lv:not(.lendo) .lv-forte{background:var(--acento);color:#04131c}
+#lv:not(.lendo) .lv-perigo{color:#ff8178}
+#lv:not(.lendo) .lv-chip{border:1px solid var(--linha);background:transparent}
+#lv:not(.lendo) .lv-chip[aria-pressed=true]{background:var(--acento);border-color:var(--acento);color:#04131c;font-weight:700}
+#lv .lv-bib .lv-cab h2{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:300;letter-spacing:.01em}
+#lv .lv-bib .lv-campo{background:#0b1b2acc}
+#lv .lv-bib progress{-webkit-appearance:none;appearance:none;border:0;border-radius:3px;overflow:hidden;background:var(--linha)}
+#lv .lv-bib progress::-webkit-progress-bar{background:var(--linha)}
+#lv .lv-bib progress::-webkit-progress-value{background:var(--acento)}
+#lv .lv-bib progress::-moz-progress-bar{background:var(--acento)}
+
+/* prateleiras: cada livro traz o seu pedaço de trilho; sem vão entre as colunas, formam uma só */
+#lv .lv-bib .lv-estante{padding:18px 8px 24px}
+#lv .lv-bib .lv-grade{column-gap:0;row-gap:30px;padding-top:6px}
+#lv .lv-grade .lv-abrir{position:relative;padding:0 9px 14px;box-sizing:border-box;border-radius:0}
+#lv .lv-grade .lv-abrir::after{content:"";position:absolute;left:0;right:0;bottom:0;height:12px;pointer-events:none;
+  background:linear-gradient(#8ff3ff 0,#8ff3ff 1px,#1b4b66 1px,#0d2638 7px,#071623 100%);
+  box-shadow:0 14px 16px -10px #37e6ff80}
+#lv .lv-grade .lv-abrir::before{content:"";position:absolute;z-index:1;left:9px;bottom:4px;height:4px;border-radius:2px;width:calc((100% - 18px) * var(--lido,0));background:var(--acento);box-shadow:0 0 8px var(--acento);pointer-events:none}
+#lv .lv-grade .lv-pe,#lv .lv-grade .lv-nome{padding:0 9px}
+#lv .lv-grade .lv-pe{margin-top:8px}
+#lv .lv-grade .lv-pe .lv-pct{font-variant-numeric:tabular-nums}
+#lv .lv-bib .lv-capa{border-radius:2px 5px 5px 2px;box-shadow:0 0 0 1px #8fdcff33,0 10px 18px #000a,inset 4px 0 6px -3px #0009;transition:transform .18s ease,box-shadow .18s ease}
+#lv .lv-grade .lv-abrir:hover .lv-capa,#lv .lv-grade .lv-abrir:focus-visible .lv-capa{transform:translateY(-6px);box-shadow:0 0 0 1px var(--acento),0 0 22px #37e6ff66,0 14px 22px #000a}
+#lv .lv-bib .lv-semcapa{border-left:4px solid #8ff3ff99}
+#lv .lv-bib .c0{background:linear-gradient(160deg,#8a3f52,#35172a)}
+#lv .lv-bib .c1{background:linear-gradient(160deg,#2465a0,#0e2747)}
+#lv .lv-bib .c2{background:linear-gradient(160deg,#1c7a70,#0b302f)}
+#lv .lv-bib .c3{background:linear-gradient(160deg,#64499c,#241a45)}
+#lv .lv-bib .c4{background:linear-gradient(160deg,#94682a,#3a2810)}
+#lv .lv-bib .c5{background:linear-gradient(160deg,#48606f,#1a252d)}
+
+/* o livro em uso fica numa base própria, acima das prateleiras */
+#lv .lv-bib .lv-atual{margin:0 9px 24px}
+#lv .lv-bib .lv-atual .lv-abrir{background:linear-gradient(120deg,#12354d,#0b1b2a 70%);border:1px solid #2b6f8f;border-radius:6px 18px 6px 18px;box-shadow:0 0 24px #37e6ff22,inset 0 1px 0 #8ff3ff33}
+#lv .lv-bib .lv-info small{color:var(--acento);letter-spacing:normal;font-size:13px}
+
+#lv .lv-bib .lv-vazio::before{content:"";width:min(320px,80vw);height:12px;margin-bottom:18px;background:linear-gradient(#8ff3ff 0,#8ff3ff 1px,#1b4b66 1px,#071623 100%);box-shadow:0 0 12px #37e6ff66,0 16px 24px -6px #37e6ff44}
+@media(prefers-reduced-motion:reduce){#lv .lv-bib .lv-capa{transition:none}#lv .lv-grade .lv-abrir:hover .lv-capa,#lv .lv-grade .lv-abrir:focus-visible .lv-capa{transform:none}}

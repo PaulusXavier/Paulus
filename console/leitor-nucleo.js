@@ -207,6 +207,41 @@
     if (/\p{Ll}/u.test(sem) || !/\p{Lu}{4}/u.test(sem) || /\d{3}/.test(sem)) return '';
     return sem === s ? 'caixa' : 'nome';
   }
+  // ---------- palavra partida no fim da linha ----------
+  // Palavras comuns que terminam como um pronome (ba-se, no-me, esti-lo) e compostos que levam hífen.
+  var INTEIRAS = ' análise catálise diálise crise frase fase base tese síntese ênfase quase classe posse interesse nome sobrenome pronome regime volume filme firme uniforme enxame exame vexame perfume costume legume ciúme estame menos planos humanos urbanos meninos maranos fenômenos términos detalhe detalhes entalhe estilo estilos sigilo quilo quilos asilo tranquilo tranquila tranquilos tranquilas mochila mochilas apostila apostilas argila pupila axila fila filas vila vilas hipótese antítese prótese diocese neurose psicose simbiose dose anamnese diagnose hipnose osmose glicose metamorfose overdose cirrose esclerose trombose psicanálise catequese pose forme informe conforme crime time regime sublime ';
+  var COMPOSTOS = ' bem-estar mal-estar bem-vindo bem-vinda bem-vindos auto-estima guarda-chuva decreto-lei matéria-prima médico-hospitalar ';
+  // true quando o hífen de "antes-/depois" faz parte da palavra. vistas: texto do mesmo documento, para tirar a dúvida
+  function mantemHifen(antes, depois, vistas) {
+    var a = String(antes || '').toLowerCase(), d = String(depois || '').toLowerCase();
+    if (!a || !d) return false;
+    if (vistas) {
+      if (vistas.indexOf(' ' + a + '-' + d + ' ') >= 0) return true;
+      if (vistas.indexOf(' ' + a + d + ' ') >= 0) return false;
+    }
+    var junta = ' ' + a + d + ' ';
+    if (COMPOSTOS.indexOf(' ' + a + '-' + d + ' ') >= 0) return true;
+    if (/^(pré|pós|pró|recém|além|aquém|vice)$/.test(a)) return true;
+    if (!/^(se|me|nos|lhes?|los?|las?)$/.test(d) || INTEIRAS.indexOf(junta) >= 0) return false;
+    // -lo/-la só vêm depois de infinitivo sem o r: fazê-lo, amá-la, garanti-los
+    if (/^las?$|^los?$/.test(d)) return /[áêéôó]$/.test(a) || (a.length > 3 && /i$/.test(a));
+    if (a.length < 3) return /^(é|dá|dê|vê|lê|há|vá|ri|vi|deu|vê)$/.test(a);
+    // "alu-nos" e "terre-nos" são muito mais comuns que o pronome: só depois de "informou", "deram"
+    if (d === 'nos') return /(ou|iu|eu|m)$/.test(a);
+    return /([aeiouáéêíóôúãõ]|[mrz]|pôs|quis)$/.test(a);
+  }
+  // as palavras do texto que não estão partidas, em minúsculas e separadas por um espaço
+  function palavrasVistas(t) {
+    var semPartidas = String(t || '').toLowerCase().replace(/[\p{L}-]+[-\u00ad][ \t]*\n\s*\p{L}+/gu, ' ');
+    return ' ' + (semPartidas.match(/\p{L}+(-\p{L}+)*/gu) || []).join(' ') + ' ';
+  }
+  // junta o fim de uma linha (que termina em hífen) com o começo da outra
+  function emendarHifen(cima, baixo, vistas) {
+    if (/\u00ad$/.test(cima)) return cima.slice(0, -1) + baixo;
+    var a = (cima.slice(0, -1).match(/[\p{L}-]+$/u) || [''])[0], d = (baixo.match(/^\p{L}+/u) || [''])[0];
+    return (mantemHifen(a, d, vistas) ? cima : cima.slice(0, -1)) + baixo;
+  }
+
   // ---------- texto ajustável do PDF: os pedaços que o pdf.js entrega viram linhas e as linhas, parágrafos ----------
   // A ordem do próprio PDF é mantida (é o que preserva as colunas). Devolve [{ t, titulo }].
   function paragrafosDoPdf(itens) {
@@ -236,6 +271,7 @@
     var passos = []; for (var k = 1; k < linhas.length; k++) { var d = linhas[k - 1].y - linhas[k].y; if (d > 0 && d < corpo * 3) passos.push(d); }
     var passo = mediana(passos) || corpo * 1.2;
     var largura = mediana(linhas.map(function (x) { return x.fim - x.x; }));
+    var vistas = palavrasVistas(linhas.map(function (x) { return x.t; }).join('\n'));
     var saida = [], p = null, ant = null;
     linhas.forEach(function (x) {
       var cab = tituloDeLinha(x.t), titulo = x.alt > corpo * 1.18 || !!cab, novo = !p;
@@ -250,8 +286,8 @@
       }
       if (novo) { p = { t: x.t, titulo: titulo }; if (cab) Object.defineProperty(p, 'cab', { value: cab }); saida.push(p); }
       else if (/\p{L}[-\u00ad]$/u.test(p.t) && /^\p{Ll}/u.test(x.t)) {
-        // "torna-/se" mantém o hífen; "cuida-/dosa" volta a ser uma palavra só
-        p.t = (/^(se|lhes?|los?|las?|me|nos)(?![\p{L}])/u.test(x.t) && /-$/.test(p.t) ? p.t : p.t.slice(0, -1)) + x.t;
+        // "torna-/se" mantém o hífen; "cuida-/dosa" e "vincu-/lo" voltam a ser uma palavra só
+        p.t = emendarHifen(p.t, x.t, vistas);
       } else p.t += ' ' + x.t;
       ant = x;
     });
@@ -310,7 +346,7 @@
     var fim = ps[ps.length - 1], depois = (proxima || [])[0];
     if (segueNaOutra(fim, depois)) {
       var resto = frasesInteiras(depois.t)[0];
-      fim.t = /\p{L}[-\u00ad]$/u.test(fim.t) ? fim.t.slice(0, -1) + resto : fim.t + ' ' + resto;
+      fim.t = /\p{L}[-\u00ad]$/u.test(fim.t) ? emendarHifen(fim.t, resto, palavrasVistas(fim.t + ' ' + depois.t)) : fim.t + ' ' + resto;
     }
     return ps;
   }
@@ -372,15 +408,28 @@
     while (saida.length < (max || 200) && (m = re.exec(s))) saida.push({ ini: m.index, fim: m.index + m[0].length });
     return saida;
   }
-  function buscar(textoTodo, termo, max) {
+  // cortes: posições onde começa outro bloco (parágrafo, título) sem espaço no texto
+  function buscar(textoTodo, termo, max, cortes) {
     if (semAcento(termo).trim().length < 2) return [];
+    function pedaco(a, b) {
+      var s = '', i = a;
+      (cortes || []).forEach(function (c) { if (c > i && c < b) { s += textoTodo.slice(i, c) + ' '; i = c; } });
+      return textoCorrido(s + textoTodo.slice(i, b)).replace(/\s+/g, ' ');
+    }
     return ocorrencias(textoTodo, termo, max).map(function (o) {
       var a = Math.max(0, o.ini - 40), b = Math.min(textoTodo.length, o.fim + 60);
-      return { ini: o.ini, fim: o.fim, antes: (a ? '…' : '') + textoTodo.slice(a, o.ini).replace(/\s+/g, ' '), achado: textoTodo.slice(o.ini, o.fim).replace(/\s+/g, ' '), depois: textoTodo.slice(o.fim, b).replace(/\s+/g, ' ') + (b < textoTodo.length ? '…' : '') };
+      return { ini: o.ini, fim: o.fim, antes: (a ? '…' : '') + pedaco(a, o.ini), achado: pedaco(o.ini, o.fim), depois: pedaco(o.fim, b) + (b < textoTodo.length ? '…' : '') };
     });
   }
   // texto do PDF para ler em voz alta: junta a palavra partida no fim da linha
-  function textoCorrido(t) { return String(t || '').replace(/(\p{L})[-\u00ad][ \t]*\n\s*(?=\p{Ll})/gu, '$1').replace(/\n/g, ' '); }
+  function textoCorrido(t) {
+    var s = String(t || ''), vistas = null;
+    return s.replace(/([\p{L}-]*\p{L})([-\u00ad])[ \t\r]*\n\s*(?=(\p{Ll}+))/gu, function (tudo, a, hifen, d) {
+      if (hifen === '\u00ad') return a;
+      if (vistas === null) vistas = palavrasVistas(s);
+      return mantemHifen(a, d, vistas) ? a + '-' : a;
+    }).replace(/\n/g, ' ');
+  }
   // retângulo [x, y, largura, altura] em frações da página, girado no sentido horário
   function girarRet(r, graus) {
     var g = ((graus % 360) + 360) % 360;
@@ -630,7 +679,7 @@
     return n < 104857 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',') + ' MB';
   }
 
-  var API = { emendarPaginas: emendarPaginas, lotes: lotes, numerosSumidos: numerosSumidos, linhasDoOcr: linhasDoOcr, temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, girarRet: girarRet, juntarRets: juntarRets, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
+  var API = { emendarPaginas: emendarPaginas, lotes: lotes, numerosSumidos: numerosSumidos, linhasDoOcr: linhasDoOcr, temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, mantemHifen: mantemHifen, girarRet: girarRet, juntarRets: juntarRets, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
   raiz.PaulusLeitorNucleo = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
