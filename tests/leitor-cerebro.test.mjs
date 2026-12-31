@@ -158,3 +158,40 @@ test('mascote: reconhece pergunta que pede raciocínio e o pedido direto à IA',
   assert.deepEqual(i('pense: o autor tem razão?', { aberto: true }), { tipo: 'ia', q: 'o autor tem razão' });
   assert.equal(i('e na escola?', { aberto: true, ultima: 'ia' }).tipo, 'ia');
 });
+
+test('mascote: entende o pedido de habilidade e acha os roteiros do aplicativo', async () => {
+  const { lerTodas } = await import('../scripts/build-habilidades.mjs');
+  const lista = lerTodas();
+  for (const [frase, q] of [['habilidade visita domiciliar', 'visita domiciliar'], ['me ensine sobre crase', 'crase'], ['o que você sabe sobre PAIF?', 'PAIF'], ['habilidades', '']]) assert.deepEqual(i(frase, { aberto: true }), { tipo: 'habilidade', q }, frase);
+  assert.match(C.acharHabilidades(lista, 'crase')[0].nome, /crase/i);
+  assert.ok(C.acharHabilidades(lista, 'visita domiciliar').length > 0);
+  assert.equal(C.acharHabilidades(lista, 'xyzzyqw').length, 0);
+  assert.equal(C.acharHabilidades(lista, 'visita domiciliar')[0].nome, 'Visita domiciliar');
+  assert.deepEqual(lista.filter(h => !C.acharHabilidades(lista, h.nome, lista.length).some(x => x.id === h.id)).map(h => h.id), []);
+});
+
+test('mascote: termo desconhecido é procurado na base do aparelho', async () => {
+  for (const frase of ['o que significa resiliência?', 'significado de resiliência', 'não sei o que é resiliência']) {
+    assert.equal(i(frase, { aberto: false }).tipo, 'significado', frase);
+    assert.deepEqual(i(frase, aberto), { tipo: 'consulta', q: 'resiliência', definir: true }, frase);
+  }
+  assert.ok(C.ehTermo('matriciamento'));
+  assert.ok(!C.ehTermo('a tese do autor sobre o tema'));
+  const Paulus = (await import('../client/paulus.mjs')).default;
+  const outros = ['acolhida', 'visita', 'benefício', 'território', 'registro', 'escola', 'moradia', 'trabalho'].map((w, k) => ({ id: 'o' + k, doc: 'd' + k, titulo: 'Outro ' + w, texto: 'Orientação geral sobre ' + w + ' no serviço.' }));
+  Paulus.init({ conhecimento: [{ id: 'a', doc: 'd', titulo: 'Guia', referencia: 'Guia, p. 1', texto: 'Matriciamento é o apoio especializado às equipes.' }].concat(outros) });
+  const r = await Paulus.consultarBase('matriciamento');
+  assert.match(r.trechos[0].texto, /apoio especializado/);
+  assert.equal((await Paulus.consultarBase('xyzzyqw')).trechos.length, 0);
+  Paulus.init({ conhecimento: [
+    { id: 'a', doc: 'd', titulo: 'Rede', texto: 'A reunião tratou de matriciamento com a equipe.' },
+    { id: 'b', doc: 'e', titulo: 'Guia', texto: 'Introdução. O matriciamento é o apoio especializado às equipes de referência.' },
+    { id: 'c', doc: 'f', titulo: 'Norma', texto: 'O Serviço de Proteção e Atendimento Integral à Família (PAIF) é ofertado no CRAS.' }].concat(outros) });
+  assert.match((await Paulus.consultarBase('matriciamento')).trechos[0].texto, /^O matriciamento é o apoio/);
+  assert.equal((await Paulus.consultarBase('paif')).trechos[0].texto, 'PAIF: Serviço de Proteção e Atendimento Integral à Família');
+  assert.equal(i('meus termos', aberto).tipo, 'termos');
+  const { glossarioAchar } = await import('../shared/glossario-termos.mjs');
+  for (const t of ['CadÚnico', 'cadunico', 'condicionalidades', 'Apoio Matricial', 'paif']) assert.ok(glossarioAchar(t), t);
+  assert.equal(glossarioAchar('xyzzyqw'), null);
+  assert.equal((await Paulus.consultarBase('CadÚnico')).glossario.termo, 'CadÚnico');
+});
