@@ -279,3 +279,5 @@
 #lv.imerso .lvm{display:none}
 #lv.imerso .lvm:has(.lvm-caixa:not([hidden])){display:block}
 #lv .lv-painel:not([hidden]) ~ .lvm{display:none}
+/* gravar no arquivo é coisa de computador: no celular o disquete tomava o lugar do título (segue em Grifos e notas) */
+@media (max-width:600px){#lv .lv-topo .lv-bt-pdf{display:none}}

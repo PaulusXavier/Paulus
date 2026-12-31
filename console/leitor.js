@@ -3,7 +3,7 @@
 // O arquivo nunca é carregado inteiro: PDF e EPUB são lidos por partes, direto do disco (ver docs/NOVIDADES.md).
 (function () {
   'use strict';
-  var N = window.PaulusLeitorNucleo, E = window.PaulusLeitorEstudo;
+  var N = window.PaulusLeitorNucleo, E = window.PaulusLeitorEstudo, A = window.PaulusLeitorAnotar;
   if (!N || typeof document === 'undefined') return;
 
   // ---------- utilidades ----------
@@ -23,6 +23,7 @@
   var ICONES = {
     voltar: 'M15 5l-7 7 7 7', fechar: 'M6 6l12 12M18 6L6 18', lista: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
     busca: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.5 16.5L21 21', marca: 'M6 3h12v18l-6-4-6 4z', mais: 'M5 12h.01M12 12h.01M19 12h.01',
+    disco: 'M5 3h11l3 3v15H5zM8 3v6h7V3M8 21v-7h8v7',
     estudo: 'M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a1 1 0 0 0 1 1h14v-3M8 7h7M8 11h5',
     ant: 'M15 5l-7 7 7 7', prox: 'M9 5l7 7-7 7',
     tocar: 'M8 5l11 7-11 7z', pausar: 'M8 5v14M16 5v14', voz: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11'
@@ -111,13 +112,14 @@
     U.titulo = h('div', { class: 'lv-tit' });
     U.btMarca = botIcone('marca', 'Marcar esta página', alternarMarca, 'lv-marcar');
     U.btAa = h('button', { type: 'button', class: 'lv-ib lv-aa', title: 'Temas e ajustes', 'aria-label': 'Temas e ajustes', onclick: painelAjustes, text: 'Aa' });
+    U.btPdf = botIcone('disco', 'Salvar grifos e notas no PDF', function () { if (L) painelSalvarPdf(L.b); }, 'lv-bt-pdf'); U.btPdf.hidden = true;
     U.btTexto = h('button', { type: 'button', class: 'lv-ib lv-txt', onclick: alternarTexto, text: 'Txt', hidden: true });
     U.btTrad = h('button', { type: 'button', class: 'lv-ib lv-txt', onclick: alternarTraducao, text: 'PT', title: 'Traduzir para português', 'aria-label': 'Traduzir para português', 'aria-pressed': 'false', hidden: true });
     U.ofertaTexto = h('span');
     U.oferta = h('div', { class: 'lv-achados lv-oferta', hidden: true, role: 'status' }, [U.ofertaTexto, bot('Traduzir', alternarTraducao, 'lv-forte'), bot('Sempre', function () { pref.traduzirSempre = true; guardarPref(); alternarTraducao(); }), botIcone('fechar', 'Agora não', function () { U.oferta.hidden = true; })]);
     U.topo = h('div', { class: 'lv-topo' }, [
       botIcone('voltar', 'Voltar à biblioteca', fecharLivro), botIcone('lista', 'Sumário, marcadores e grifos', function () { painelIndice(); }),
-      U.titulo, E ? botIcone('estudo', 'Resumo e ferramentas de estudo', function () { painelEstudo(); }, 'lv-bt-estudo') : null, botIcone('voz', 'Ler em voz alta', iniciarVoz), botIcone('busca', 'Procurar no livro', painelBusca), U.btTrad, U.btTexto, U.btAa, U.btMarca
+      U.titulo, E ? botIcone('estudo', 'Resumo e ferramentas de estudo', function () { painelEstudo(); }, 'lv-bt-estudo') : null, botIcone('voz', 'Ler em voz alta', iniciarVoz), botIcone('busca', 'Procurar no livro', painelBusca), U.btTrad, U.btTexto, U.btAa, U.btPdf, U.btMarca
     ]);
     U.palco = h('div', { class: 'lv-palco' });
     U.barra = h('input', { type: 'range', min: '0', max: '1000', value: '0', class: 'lv-range', 'aria-label': 'Posição no livro', oninput: function () { previaBarra(); }, onchange: function () { irFracao(U.barra.value / 1000); } });
@@ -307,6 +309,7 @@
         return h('button', { type: 'button', class: 'lv-chip', 'aria-pressed': String(b.estado === e[0]), text: e[1], onclick: function () { b.estado = b.estado === e[0] ? '' : e[0]; gravar('livros', b).then(desenharEstante); painelLivro(b); } });
       })),
       (b.grifos || []).length ? bot('Baixar grifos e notas (' + b.grifos.length + ')', function () { exportarNotas(b); }) : null,
+      A && b.tipo === 'pdf' ? bot('Salvar grifos e notas no PDF', function () { painelSalvarPdf(b); }) : null,
       bot('Baixar o arquivo', function () { ler('arquivos', b.id).then(function (a) { if (a) baixar(a.blob, b.arquivo); }); }),
       excluir
     ]);
@@ -314,6 +317,177 @@
   function baixar(blob, nome) { var u = URL.createObjectURL(blob), a = h('a', { href: u, download: nome }); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
   function rotuloGrifo(b, g) { return g.pag ? 'página ' + (g.impressa || g.pag) : (g.cap_titulo || 'capítulo ' + (g.cap + 1)); }
   function exportarNotas(b) { baixar(new Blob([N.notasEmTexto(b, function (g) { return rotuloGrifo(b, g); })], { type: 'text/markdown;charset=utf-8' }), 'Notas de ' + b.titulo.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').slice(0, 60).trim() + '.md'); }
+
+  // ---------- grifos e notas dentro do PDF do computador ----------
+  var GRAVA_ARQUIVO = typeof window.showOpenFilePicker === 'function', TETO_PDF = 200 * 1048576;
+  var filaPdf = Promise.resolve(), esperaPdf = {};
+  function pdfLib() { return carregarScript('pdf-lib.min.js', 'PDFLib'); }
+  function livroAtual(id) { return L && L.b.id === id ? Promise.resolve(L.b) : ler('livros', id); }
+  // grifo feito no texto ajustável não tem posição na folha: procura o trecho na página
+  function comPosicao(blob, grifos) {
+    var soltos = grifos.filter(function (g) { return g.pag > 0 && !(g.rects && g.rects.length) && g.texto; });
+    if (!soltos.length) return Promise.resolve(grifos);
+    var achados = {};
+    return pdfjs().then(function (pj) {
+      var t = tarefaPdf(pj, blob);
+      return t.promise.then(function (doc) {
+        return soltos.reduce(function (p, g) {
+          return p.then(function () {
+            if (g.pag > doc.numPages) return null;
+            return doc.getPage(g.pag).then(function (pg) {
+              return pg.getTextContent().then(function (c) { achados[g.id] = A.retsDoTexto(c.items, g.texto, pg.getViewport({ scale: 1 }), N.acharTrecho); });
+            });
+          });
+        }, Promise.resolve());
+      }).then(function () { t.destroy(); }, function (e) { t.destroy(); throw e; });
+    }).then(function () { return grifos.map(function (g) { return achados[g.id] ? Object.assign({}, g, { rects: achados[g.id] }) : g; }); });
+  }
+  // o que está no arquivo e ainda não está no aparelho veio de outro computador; o que foi apagado aqui não volta
+  function trazerDoArquivo(b, doArquivo) {
+    var aqui = {}, jaGravados = {};
+    (b.grifos || []).forEach(function (g) { aqui[g.id] = 1; });
+    (b.noPdf || []).forEach(function (id) { jaGravados[id] = 1; });
+    var novos = doArquivo.filter(function (g) { return g && !aqui[g.id] && !jaGravados[g.id]; });
+    var limpos = N.livroSeguro({ id: b.id, tipo: 'pdf', grifos: novos });
+    if (limpos && limpos.grifos.length) b.grifos = (b.grifos || []).concat(limpos.grifos);
+    return limpos ? limpos.grifos.length : 0;
+  }
+  function montarAnotado(b, blob, conferir) {
+    if (blob.size > TETO_PDF) return Promise.reject(new Error('PDF grande demais para gravar dentro dele (mais de 200 MB). Use "Baixar grifos e notas".'));
+    return Promise.all([pdfLib(), blob.arrayBuffer()]).then(function (r) { return A.abrir(r[0], new Uint8Array(r[1])); }).then(function (doc) {
+      if (conferir) conferir(doc);
+      var trazidos = trazerDoArquivo(b, doc.grifos);
+      return comPosicao(blob, b.grifos || []).then(function (gs) { return doc.gravar(gs, b.id); }).then(function (r) { r.trazidos = trazidos; r.assinado = doc.assinado; return r; });
+    });
+  }
+  function resultadoDoPdf(r, onde) {
+    var n = r.semLugar.length;
+    return 'Gravado ' + onde + ': ' + r.feitos.length + (r.feitos.length === 1 ? ' grifo.' : ' grifos.') +
+      (n ? ' ' + n + (n === 1 ? ' não foi localizado' : ' não foram localizados') + ' na página e ficou só no Paulus.' : '') +
+      (r.trazidos ? ' Trouxe ' + r.trazidos + ' que já estava no arquivo.' : '');
+  }
+  function gravarNoArquivo(id, destino) {
+    var passo = filaPdf.then(function () {
+      return livroAtual(id).then(function (b) {
+        if (!b) return null;
+        var feito = b.pdfMudou || 0;
+        return destino.getFile().then(function (f) {
+          return identificar(f).then(function (hash) {
+            return montarAnotado(b, f, function (doc) {
+              if (doc.livro ? doc.livro !== id : hash !== id && b.paginas && doc.paginas !== b.paginas) throw new Error('O arquivo "' + f.name + '" não é mais este livro. Ligue o arquivo certo.');
+              if (doc.assinado) throw new Error('Este PDF tem assinatura digital, que seria invalidada. Use "Baixar cópia anotada".');
+            });
+          });
+        }).then(function (r) {
+          // createWritable só troca o arquivo quando fecha: se algo falhar, o original fica inteiro
+          return destino.createWritable().then(function (w) { return w.write(r.bytes).then(function () { return w.close(); }, function (e) { w.abort(); throw e; }); }).then(function () {
+            return livroAtual(id).then(function (agora) {
+              agora = agora || b;
+              if (agora !== b && r.trazidos) trazerDoArquivo(agora, b.grifos);
+              agora.noPdf = r.feitos;
+              if ((agora.pdfMudou || 0) === feito) agora.pdfMudou = 0;
+              return gravar('livros', agora).then(function () {
+                aviso(resultadoDoPdf(r, 'em "' + destino.name + '"'), 6000);
+                if (r.trazidos && L && L.b.id === id) repintarGrifos();
+              });
+            });
+          });
+        });
+      });
+    });
+    filaPdf = passo.catch(function (e) {
+      aviso(e && e.name === 'NotFoundError' ? 'O arquivo mudou de lugar. Ligue de novo em "Grifos e notas".'
+        : e && (e.name === 'NoModificationAllowedError' || e.name === 'NotReadableError') ? 'Não consegui gravar: feche o PDF no outro programa e tente de novo.'
+        : 'Não gravei no PDF: ' + ((e && e.message) || 'erro desconhecido.'), 10000);
+    });
+    return filaPdf;
+  }
+  function permitir(destino) {
+    var modo = { mode: 'readwrite' };
+    return destino.queryPermission(modo).then(function (s) { return s === 'granted' ? s : destino.requestPermission(modo); }).then(function (s) { return s === 'granted'; });
+  }
+  // chamado no próprio toque de grifar/anotar/remover: é quando o navegador aceita pedir a permissão
+  function notasMudaram() {
+    if (!L || L.b.tipo !== 'pdf') return;
+    var id = L.b.id, destino = L.destino;
+    L.b.pdfMudou = (L.b.pdfMudou || 0) + 1; salvarJa();
+    if (!destino) return;
+    permitir(destino).then(function (ok) {
+      if (!ok) return aviso('Sem permissão para gravar no arquivo. O grifo ficou guardado no Paulus.', 6000);
+      clearTimeout(esperaPdf[id]); esperaPdf[id] = setTimeout(function () { gravarNoArquivo(id, destino); }, 1200);
+    }).catch(function () { aviso('O grifo ficou guardado no Paulus. Toque no disquete, no alto, para gravar no arquivo.', 7000); });
+  }
+  function guardarDestino(id, destino) {
+    return ler('arquivos', id).then(function (a) {
+      if (!a) return null;
+      // a cópia guardada não pode depender do arquivo que vai ser regravado: passa a ser feita dos próprios bytes
+      return (destino && a.blob.size <= TETO_PDF ? a.blob.arrayBuffer().then(function (x) { return new Blob([x], { type: 'application/pdf' }); }) : Promise.resolve(a.blob)).then(function (blob) {
+        var o = { id: id, blob: blob };
+        if (destino) o.destino = destino;
+        if (L && L.b.id === id) { L.destino = destino; L.blob = blob; }
+        return gravar('arquivos', o);
+      });
+    });
+  }
+  function ligarArquivo(b) {
+    return window.showOpenFilePicker({ types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }], multiple: false }).then(function (escolhidos) {
+      var destino = escolhidos[0];
+      return permitir(destino).then(function (ok) {
+        if (!ok) return aviso('Sem permissão para gravar neste arquivo.', 6000);
+        aviso('Conferindo o arquivo…', 60000);
+        return destino.getFile().then(function (f) {
+          return Promise.all([identificar(f), pdfLib(), f.arrayBuffer()]).then(function (r) {
+            return A.abrir(r[1], new Uint8Array(r[2])).then(function (doc) {
+              if (r[0] !== b.id && doc.livro !== b.id) return aviso('"' + f.name + '" não é o mesmo arquivo deste livro. Escolha o PDF que você abriu aqui.', 9000);
+              return guardarDestino(b.id, destino).then(function () { return gravarNoArquivo(b.id, destino); });
+            });
+          });
+        });
+      });
+    }).catch(function (e) { if (!e || e.name !== 'AbortError') aviso('Não consegui ligar o arquivo: ' + ((e && e.message) || 'erro desconhecido.'), 9000); });
+  }
+  function baixarAnotado(b) {
+    aviso('Montando o PDF…', 60000);
+    return Promise.all([livroAtual(b.id), ler('arquivos', b.id)]).then(function (x) {
+      var atual = x[0] || b;
+      if (!x[1]) throw new Error('o arquivo não está mais no aparelho.');
+      return montarAnotado(atual, x[1].blob).then(function (r) {
+        baixar(new Blob([r.bytes], { type: 'application/pdf' }), String(atual.arquivo || 'livro.pdf').replace(/(\.pdf)?$/i, ' (anotado).pdf'));
+        atual.pdfMudou = 0;
+        return gravar('livros', atual).then(function () { aviso(resultadoDoPdf(r, 'numa cópia, na pasta de downloads') + (r.assinado ? ' A assinatura digital não vale na cópia.' : ''), 9000); });
+      });
+    }).catch(function (e) { aviso('Não consegui montar o PDF: ' + ((e && e.message) || 'erro desconhecido.'), 9000); });
+  }
+  function painelSalvarPdf(b) {
+    return ler('arquivos', b.id).then(function (a) {
+      var destino = a && a.destino, filhos = [];
+      if (destino) {
+        filhos.push(h('p', { class: 'lv-grot', text: 'Ligado a "' + destino.name + '". Cada grifo ou nota é gravado nele.' }),
+          bot('Gravar agora', function () { fecharPainel(); permitir(destino).then(function (ok) { if (ok) return gravarNoArquivo(b.id, destino); aviso('Sem permissão para gravar.', 5000); }); }, 'lv-forte'),
+          bot('Ligar outro arquivo', function () { fecharPainel(); ligarArquivo(b); }),
+          bot('Desligar do arquivo', function () { guardarDestino(b.id, null).then(function () { fecharPainel(); aviso('Desligado. O que já foi gravado continua no arquivo.', 5000); }); }));
+      } else if (GRAVA_ARQUIVO) {
+        filhos.push(h('p', { class: 'lv-grot', text: 'Escolha no computador o mesmo PDF. Os grifos e notas são gravados dentro dele, agora e nas próximas vezes.' }),
+          bot('Escolher o arquivo e gravar', function () { fecharPainel(); ligarArquivo(b); }, 'lv-forte'));
+      } else {
+        filhos.push(h('p', { class: 'lv-grot', text: 'Este navegador não deixa alterar o arquivo original (use Chrome ou Edge no computador). Você pode baixar uma cópia com os grifos e notas dentro.' }));
+      }
+      filhos.push(bot('Baixar cópia anotada', function () { fecharPainel(); baixarAnotado(b); }, GRAVA_ARQUIVO ? '' : 'lv-forte'));
+      abrirPainel('Salvar no PDF', filhos);
+    });
+  }
+  // PDF que já vem anotado pelo Paulus: os grifos voltam a ser editáveis e a cópia guardada fica sem eles
+  function anotadoPeloPaulus(f) {
+    return pdfjs().then(function (pj) {
+      var t = tarefaPdf(pj, f);
+      return t.promise.then(function (doc) { return doc.getMetadata(); }).then(function (m) { t.destroy(); return !!(m && m.info && m.info.Custom && m.info.Custom.PaulusLivro); }, function () { t.destroy(); return false; });
+    }).then(function (tem) {
+      if (!tem || f.size > TETO_PDF) return null;
+      return Promise.all([pdfLib(), f.arrayBuffer()]).then(function (r) { return A.abrir(r[0], new Uint8Array(r[1])); }).then(function (d) {
+        return d.limpar().then(function (bytes) { return { livro: d.livro, paginas: d.paginas, grifos: d.grifos, blob: new Blob([bytes], { type: 'application/pdf' }) }; });
+      });
+    }).catch(function () { return null; });   // sem isso o PDF entra como qualquer outro
+  }
 
   // ---------- importação ----------
   function carregarScript(src, global) {
@@ -384,15 +558,25 @@
       var tipo = N.tipoDe(f.name, f.type);
       if (!tipo) { erros.push(f.name + ': formato não aceito (use EPUB, PDF ou TXT).'); return Promise.resolve(); }
       aviso('Adicionando ' + f.name + '…', 60000);
-      return identificar(f).then(function (id) {
+      return (tipo === 'pdf' && A ? anotadoPeloPaulus(f) : Promise.resolve(null)).then(function (marcado) {
+        return identificar(f).then(function (hash) {
+        var id = marcado && /^[a-z0-9]{6,64}$/i.test(marcado.livro) ? marcado.livro : hash;
         return Promise.all([ler('livros', id), ler('arquivos', id)]).then(function (r) {
-          if (r[0] && r[1]) { ultimo = id; feitos++; return null; }
+          // o mesmo número com outra quantidade de páginas é outro documento
+          if (marcado && r[0] && r[0].paginas && r[0].paginas !== marcado.paginas) { id = hash; r = []; }
+          if (r[0] && r[1]) {
+            ultimo = id; feitos++;
+            if (!marcado || !trazerDoArquivo(r[0], marcado.grifos)) return null;
+            return gravar('livros', r[0]);
+          }
           var b = r[0] || { id: id, tipo: tipo, arquivo: f.name, titulo: N.tituloDoArquivo(f.name), autor: '', capa: '', adicionado: Date.now(), aberto: 0, prog: 0, estado: '', pos: null, marcas: [], grifos: [] };
           b.bytes = f.size;
-          var blob = f.slice(0, f.size, f.type);   // o navegador copia para o disco sem passar pela memória da página
+          var blob = marcado ? marcado.blob : f.slice(0, f.size, f.type);   // o navegador copia para o disco sem passar pela memória da página
+          if (marcado) { b.bytes = blob.size; trazerDoArquivo(b, marcado.grifos); b.noPdf = marcado.grifos.map(function (g) { return g.id; }); }
           var dados = tipo === 'epub' ? dadosEpub(b, blob) : tipo === 'pdf' ? dadosPdf(b, blob) : Promise.resolve();
           return dados.then(function () { return gravar('arquivos', { id: id, blob: blob }); })
             .then(function () { return gravar('livros', b); }).then(function () { ultimo = id; feitos++; });
+        });
         });
       }).catch(function (e) { erros.push(f.name + ': ' + (e && e.name === 'QuotaExceededError' ? 'sem espaço no aparelho.' : (e && e.message) || 'não consegui ler.')); });
     }
@@ -580,6 +764,8 @@
         U.btTexto.hidden = b.tipo !== 'pdf'; U.btTrad.hidden = true; U.oferta.hidden = true; U.titulo.textContent = b.titulo; U.palco.setAttribute('lang', 'pt-BR'); U.retorno.hidden = true; aplicarTema(); limpar(U.palco);
         empilhar(voltarDoLivro);
         if (!b.bytes) b.bytes = a.blob.size;
+        L.destino = a.destino || null;
+        U.btPdf.hidden = !A || b.tipo !== 'pdf';
         if (b.tipo === 'pdf') return abrirPdf(a.blob);
         if (b.tipo === 'txt') return a.blob.arrayBuffer().then(function (buf) { abrirTxt(buf); prepararTraducao(L); return montarEpubNaTela(); });
         return abrirZip(a.blob).then(function (e) {
@@ -599,6 +785,7 @@
       });
     }).then(function () {
       U.aviso.hidden = true; abrindo = false;
+      if (L.destino && L.b.pdfMudou) aviso('Há grifos ou notas que ainda não foram para o arquivo. Toque no disquete, no alto.', 7000);
       L.b.aberto = Date.now(); if (!L.b.estado) L.b.estado = 'lendo';
       salvar(); raiz.focus({ preventScroll: true }); ultimoGesto = Date.now(); telaDeLeitura();
     }).catch(function (e) {
@@ -1096,7 +1283,7 @@
     if (U.mascote && alvo.texto.length <= 80 && alvo.texto.trim().split(/\s+/).length <= 8) U.sel.appendChild(bot('O que significa?', function () { U.sel.hidden = true; var q = alvo.texto; window.getSelection().removeAllRanges(); U.mascote.significado(q); }));
     U.sel.appendChild(bot('Perguntar ao Paulus', function () { perguntar(alvo.texto); }));
     if (!ehPdf() && alvo.ini !== undefined && window.speechSynthesis) U.sel.appendChild(bot('Ouvir daqui', function () { U.sel.hidden = true; window.getSelection().removeAllRanges(); iniciarVoz(alvo.ini); }));
-    if (g) U.sel.appendChild(bot('Remover', function () { var juntos = mesmoGrifo(g); L.b.grifos = L.b.grifos.filter(function (x) { return juntos.indexOf(x) < 0; }); U.sel.hidden = true; salvarJa(); repintarGrifos(); }, 'lv-perigo'));
+    if (g) U.sel.appendChild(bot('Remover', function () { var juntos = mesmoGrifo(g); L.b.grifos = L.b.grifos.filter(function (x) { return juntos.indexOf(x) < 0; }); U.sel.hidden = true; repintarGrifos(); notasMudaram(); }, 'lv-perigo'));
     U.sel.appendChild(bot('Traduzir', function () { traduzirTrecho(alvo.texto); }));
     posicionarMenu(rect);
   }
@@ -1123,7 +1310,7 @@
     }
     pendente = null; U.sel.hidden = true;
     window.getSelection().removeAllRanges();
-    salvarJa(); repintarGrifos();
+    repintarGrifos(); salvarJa(); notasMudaram();
     return g;
   }
   function repintarGrifos() {
@@ -1136,7 +1323,7 @@
     U.sel.hidden = true;
     var campo = h('textarea', { class: 'lv-campo', rows: '6', placeholder: 'Escreva sua nota', 'aria-label': 'Nota' });
     campo.value = g.nota || '';
-    abrirPainel('Nota', [h('blockquote', { class: 'lv-trecho ' + g.cor, text: g.texto }), campo, bot('Salvar nota', function () { g.nota = campo.value.trim(); salvarJa(); fecharPainel(); repintarGrifos(); }, 'lv-forte')]);
+    abrirPainel('Nota', [h('blockquote', { class: 'lv-trecho ' + g.cor, text: g.texto }), campo, bot('Salvar nota', function () { g.nota = campo.value.trim(); fecharPainel(); repintarGrifos(); salvarJa(); notasMudaram(); }, 'lv-forte')]);
     campo.focus();
   }
 
@@ -1185,6 +1372,7 @@
     } else if (aba === 'grifos') {
       var gs = (L.b.grifos || []).slice().sort(function (a, b) { return (a.pag || a.cap) - (b.pag || b.cap) || (a.ini || 0) - (b.ini || 0); });
       if (!gs.length) return nada('Selecione um trecho do texto para grifar ou anotar.');
+      if (A && L.b.tipo === 'pdf') corpo.appendChild(bot('Salvar no PDF do computador', function () { painelSalvarPdf(L.b); }, 'lv-forte'));
       corpo.appendChild(bot('Baixar grifos e notas (.md)', function () { exportarNotas(L.b); }));
       gs.forEach(function (g) { corpo.appendChild(item(g.texto.slice(0, 180), rotuloGrifo(L.b, g) + (g.nota ? ' · Nota: ' + g.nota : ''), function () { irMarca(g); }, 'lv-trecho ' + g.cor)); });
     } else miniaturas(corpo);
@@ -1342,7 +1530,9 @@
   function abrirPdf(blob) {
     return pdfjs().then(function (pj) {
       L.pj = pj;
-      var t = L.tarefa = tarefaPdf(pj, blob);
+      var vivo = L; vivo.blob = blob;
+      // o pdf.js lê por partes: se a cópia guardada for trocada (ao ligar o arquivo), passa a ler da nova
+      var t = L.tarefa = tarefaPdf(pj, { size: blob.size, slice: function (i, f) { return vivo.blob.slice(i, f); } });
       var meu = L;
       return new Promise(function (ok, falha) {
         t.onPassword = function (dar, motivo) {
