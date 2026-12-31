@@ -168,3 +168,22 @@ test('leitor: grifo de PDF salvo sem página (versões antigas) continua sendo d
 test('leitor: OCR vira parágrafos', () => {
   assert.deepEqual(N.paragrafosDoOcr('um cuida-\ndo\n\ndois').map((p) => p.t), ['um cuidado', 'dois']);
 });
+
+test('leitor: hífen de fim de linha só fica quando é pronome ou composto', () => {
+  const linha = (s, y) => ({ str: s, transform: [11, 0, 0, 11, 50, y], width: 200, height: 11 });
+  const junta = (w) => { const [a, b] = w.split('/'); return N.paragrafosDoPdf([linha('um texto ' + a + '-', 700), linha(b + ' segue aqui', 686)])[0].t.split(' ')[2]; };
+  for (const w of ['vincu/lo', 'mode/los', 'pe/las', 'ba/se', 'análi/se', 'clas/se', 'hipóte/se', 'no/me', 'me/nos', 'alu/nos', 'par/te', 'deta/lhe']) assert.equal(junta(w), w.replace('/', ''), w);
+  for (const w of ['torna/se', 'trata/se', 'fazê/lo', 'garanti/los', 'informou/nos', 'dá/se', 'tornar/se', 'bem/estar', 'pós/graduação']) assert.equal(junta(w), w.replace('/', '-'), w);
+  // voz e OCR seguem a mesma regra
+  assert.equal(N.textoCorrido('o vincu-\nlo torna-\nse forte'), 'o vinculo torna-se forte');
+  // o próprio texto tira a dúvida
+  assert.equal(N.textoCorrido('o contra-turno e o contra-\nturno'), 'o contra-turno e o contra-turno');
+});
+
+test('leitor: o trecho da busca não mostra palavra partida nem blocos colados', () => {
+  const t = 'o acompanhamento fami-\nliar no território.Capítulo 2';
+  const [r] = N.buscar(t, 'familiar', 10, [t.indexOf('Capítulo')]);
+  assert.equal(r.achado, 'familiar');
+  assert.equal(t.slice(r.ini, r.fim), 'fami-\nliar');
+  assert.ok(r.depois.includes('território. Capítulo 2'), r.depois);
+});
