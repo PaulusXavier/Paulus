@@ -1,19 +1,23 @@
 {
- "versao": "0.144.0",
- "build": "439751069789",
+ "versao": "0.155.0",
+ "build": "3caa85a28757",
  "commit": null,
  "arquivos": {
   "paulus.v1.js": {
-   "sha256": "e17893d6e1f3a9ec",
-   "bytes": 4226191
+   "sha256": "311dc0a81dde9a55",
+   "bytes": 4240406
+  },
+  "habilidades.json": {
+   "sha256": "9466184051ffa7af",
+   "bytes": 1693965
   },
   "conhecimento.json": {
-   "sha256": "7376e7ee91c591cb",
-   "bytes": 13943433
+   "sha256": "70fa8ecc093a769b",
+   "bytes": 13915430
   },
   "conhecimento-geral.json": {
-   "sha256": "b7af209ff39db436",
-   "bytes": 5556899
+   "sha256": "da80a1c9c9083e72",
+   "bytes": 5528896
   },
   "conhecimento-psicologia.json": {
    "sha256": "7b8655b682e0cdb5",
@@ -220,24 +224,40 @@
    "bytes": 9237
   },
   "docs.js": {
-   "sha256": "56320dd9e22e9414",
-   "bytes": 29054
+   "sha256": "601ce999fa1368d4",
+   "bytes": 29167
   },
   "camera.js": {
    "sha256": "904e6fba8131427d",
    "bytes": 7057
   },
   "leitor.css": {
-   "sha256": "753132a476b37404",
-   "bytes": 18288
+   "sha256": "d5f29d15d9468887",
+   "bytes": 25005
   },
   "leitor-nucleo.js": {
-   "sha256": "0269397fca4fc8a9",
-   "bytes": 30882
+   "sha256": "c1c32108c3351620",
+   "bytes": 39554
+  },
+  "leitor-estudo.js": {
+   "sha256": "c5acf8a57cc60fc6",
+   "bytes": 34415
+  },
+  "leitor-anotar.js": {
+   "sha256": "8b0d99cf3d7924fc",
+   "bytes": 9010
+  },
+  "leitor-cerebro.js": {
+   "sha256": "97328480ab28f006",
+   "bytes": 40390
+  },
+  "leitor-mascote.js": {
+   "sha256": "d3fcfb3bd5f7b3d7",
+   "bytes": 40581
   },
   "leitor.js": {
-   "sha256": "727fbb21c9493724",
-   "bytes": 117481
+   "sha256": "04fe9ef91ba4dede",
+   "bytes": 213530
   },
   "artigos.js": {
    "sha256": "4ae4549307b86cbe",
@@ -292,8 +312,8 @@
    "bytes": 8669
   },
   "mapa-rotas.js": {
-   "sha256": "51d5aaaa6ad92eb1",
-   "bytes": 156193
+   "sha256": "9b5469fe2bf4268c",
+   "bytes": 156308
   },
   "mapa-ui.js": {
    "sha256": "de4ab2a08be58975",
@@ -324,16 +344,16 @@
    "bytes": 11100
   },
   "conferencia-ui.mjs": {
-   "sha256": "80a83f3fbe7f6280",
-   "bytes": 19836
+   "sha256": "728f3ccca547a53c",
+   "bytes": 19949
   },
   "rota-folhas.mjs": {
    "sha256": "a43f52369265d77b",
    "bytes": 17442
   },
   "rota-visita-ui.mjs": {
-   "sha256": "67206557ccce165f",
-   "bytes": 18695
+   "sha256": "aed25416a3ed36dd",
+   "bytes": 18810
   },
   "planilhas-mds.mjs": {
    "sha256": "ba62c0af43931008",
@@ -352,8 +372,8 @@
    "bytes": 425020
   },
   "index.html": {
-   "sha256": "e55e1a1026d3849c",
-   "bytes": 219073
+   "sha256": "cf92b8315f06e09a",
+   "bytes": 219469
   }
  }
 }

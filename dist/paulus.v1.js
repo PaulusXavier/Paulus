@@ -1378,6 +1378,63 @@ function limparMarcacao(texto) {
   return atual.trim();
 }
 
+// ---- shared/glossario-termos.mjs ----
+// Glossário curto do mascote do leitor: definição direta dos termos mais comuns no trabalho no SUAS e na psicologia.
+// Texto escrito para o Paulus, em linguagem simples, sem número de lei nem valor (isso vem das normas). REVISAR.
+// Cada linha: [nomes aceitos separados por |, definição]. O primeiro nome é o que aparece na tela.
+
+const GLT_TERMOS = [
+  ['SUAS|Sistema Único de Assistência Social', 'Sistema que organiza a assistência social no Brasil, com responsabilidades divididas entre União, estados e municípios e serviços em dois níveis de proteção: básica e especial.'],
+  ['CRAS|Centro de Referência de Assistência Social', 'Unidade pública que é a porta de entrada da proteção social básica. Fica no território, atende famílias e oferta o PAIF.'],
+  ['CREAS|Centro de Referência Especializado de Assistência Social', 'Unidade pública da proteção social especial de média complexidade. Atende famílias e pessoas com direitos violados, como em situações de violência e negligência.'],
+  ['PAIF|Serviço de Proteção e Atendimento Integral à Família', 'Trabalho social continuado com famílias, ofertado no CRAS, para fortalecer vínculos, prevenir a ruptura deles e ampliar o acesso a direitos.'],
+  ['PAEFI|Serviço de Proteção e Atendimento Especializado a Famílias e Indivíduos', 'Serviço do CREAS de apoio e acompanhamento a famílias e pessoas em situação de ameaça ou violação de direitos.'],
+  ['SCFV|Serviço de Convivência e Fortalecimento de Vínculos', 'Serviço em grupos, organizado por idade ou ciclo de vida, que complementa o trabalho com as famílias e estimula a convivência.'],
+  ['CadÚnico|Cadastro Único|CadUnico', 'Cadastro do governo federal que registra as famílias de baixa renda e é usado para selecionar quem acessa programas e benefícios sociais. Estar cadastrado não garante o benefício.'],
+  ['BPC|Benefício de Prestação Continuada', 'Benefício assistencial mensal para a pessoa idosa ou com deficiência que cumpra os critérios de renda. Não é aposentadoria e não exige contribuição ao INSS.'],
+  ['Bolsa Família|Programa Bolsa Família|PBF', 'Programa federal de transferência de renda para famílias em situação de pobreza, ligado a compromissos nas áreas de saúde e educação.'],
+  ['condicionalidades|condicionalidade', 'Compromissos de saúde e educação ligados ao Bolsa Família. O descumprimento deve acionar o acompanhamento da família, para entender e enfrentar o que dificulta o acesso.'],
+  ['benefícios eventuais|benefício eventual', 'Apoios temporários da assistência social para situações como nascimento, morte, vulnerabilidade temporária e calamidade.'],
+  ['busca ativa', 'Procura intencional, no território, por famílias e pessoas que precisam do serviço e ainda não chegaram até ele.'],
+  ['acolhida', 'Primeiro contato e postura de recepção: escutar sem julgar, entender a demanda, informar direitos e combinar os próximos passos.'],
+  ['escuta qualificada', 'Escuta atenta e sem julgamento, que busca compreender a situação e o contexto da pessoa para orientar o cuidado ou o encaminhamento.'],
+  ['referenciamento|família referenciada', 'Vínculo das famílias de um território com a unidade, como o CRAS, que responde por acolhê-las e acompanhá-las.'],
+  ['contrarreferência', 'Retorno que o serviço que recebeu um encaminhamento dá a quem encaminhou, para o cuidado continuar articulado.'],
+  ['matriciamento|apoio matricial', 'Apoio de uma equipe especializada a outra, com discussão de casos e cuidado compartilhado, sem apenas transferir a pessoa de um serviço para outro.'],
+  ['PTS|Projeto Terapêutico Singular', 'Plano de cuidado construído pela equipe junto com a pessoa, e quando possível a família, com metas, responsáveis e revisão.'],
+  ['PAF|Plano de Acompanhamento Familiar', 'Plano construído com a família no acompanhamento, com objetivos, ações, responsabilidades e prazos para revisão.'],
+  ['CAPS|Centro de Atenção Psicossocial', 'Serviço do SUS, de base comunitária, para pessoas em sofrimento mental intenso, incluindo o relacionado a álcool e outras drogas.'],
+  ['RAPS|Rede de Atenção Psicossocial', 'Rede do SUS que articula atenção básica, CAPS, urgência, hospital e outros pontos para o cuidado em saúde mental.'],
+  ['redução de danos', 'Abordagem que busca diminuir riscos e prejuízos ligados ao uso de drogas, respeitando a escolha da pessoa, sem exigir abstinência como condição para cuidar.'],
+  ['vulnerabilidade social|vulnerabilidade', 'Condição de fragilidade diante da falta de renda, de acesso a direitos e serviços ou de vínculos de apoio. É produzida por desigualdades, não é um traço da pessoa.'],
+  ['risco social', 'Situação em que há ameaça ou ocorrência de dano ou violação de direitos.'],
+  ['território', 'O lugar vivido: além do mapa, as relações, os recursos, os conflitos e a história de quem mora ali.'],
+  ['intersetorialidade', 'Ação conjunta de diferentes políticas, como assistência, saúde e educação, diante de um mesmo problema.'],
+  ['protagonismo', 'Participação da pessoa como sujeito que decide e age, e não apenas como quem recebe o serviço.'],
+  ['resiliência', 'Processo de enfrentar adversidades e se reorganizar, que depende também de apoios, vínculos e condições de vida.'],
+  ['anamnese', 'Entrevista que levanta a história da pessoa: queixa, desenvolvimento, saúde, família e contexto.'],
+  ['psicodiagnóstico', 'Tipo de avaliação psicológica, com tempo delimitado, para compreender o funcionamento psicológico de uma pessoa e orientar o encaminhamento.'],
+  ['estudo social', 'Levantamento e análise da situação da família e do seu contexto, para fundamentar o acompanhamento ou um parecer.'],
+  ['SATEPSI|Sistema de Avaliação de Testes Psicológicos', 'Sistema do Conselho Federal de Psicologia que informa quais testes psicológicos têm parecer favorável para uso.'],
+  ['LGPD|Lei Geral de Proteção de Dados Pessoais', 'Lei que regula a coleta e o uso de dados pessoais. Dados como os de saúde são sensíveis e pedem cuidado maior.'],
+  ['ECA|Estatuto da Criança e do Adolescente', 'Lei que trata crianças e adolescentes como sujeitos de direitos, com prioridade absoluta e proteção integral.'],
+  ['capacitismo', 'Discriminação contra pessoas com deficiência, inclusive ao tratá-las como incapazes ou dignas de pena.'],
+  ['estigma', 'Marca social negativa que desqualifica uma pessoa ou grupo e leva à discriminação.']
+];
+
+let gltIndice = null;
+const gltChave = function (t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };
+
+// { termo, texto } ou null. Aceita sem acento, em qualquer caixa e no plural simples.
+function glossarioAchar(termo) {
+  if (!gltIndice) {
+    gltIndice = {};
+    GLT_TERMOS.forEach(function (l) { const nomes = l[0].split('|'); nomes.forEach(function (n) { gltIndice[gltChave(n)] = { termo: nomes[0], texto: l[1] }; }); });
+  }
+  const k = gltChave(termo);
+  return gltIndice[k] || gltIndice[k.replace(/s$/, '')] || null;
+}
+
 // ---- shared/pseudonimo.mjs ----
 // Leitura de nome, CPF e NIS NO APARELHO (v0.34.0; NIS desde v0.43.0).
 // A pessoa pode escrever "Maria Souza, CPF 123.456.789-09, NIS 123.45678.90-1, faltou": o aparelho troca nome, CPF e NIS por marcadores (PESSOA_1, CPF_1, NIS_1) ANTES de
@@ -42399,7 +42456,7 @@ async function unirComIndice(deps, arquivos, opc) {
 // ------------------------------------------------------------------ dividir pelos marcadores
 async function dividirPorMarcadores(deps, bytes, nome) {
   if (!deps.pdfjs) return pexFalha('O leitor de PDF não está disponível neste aparelho.');
-  var doc = await pexAbrir(deps, bytes), js = await deps.pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+  var doc = await pexAbrir(deps, bytes), js = await deps.pdfjs.getDocument({ wasmUrl: String((deps.pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(bytes), isEvalSupported: false }).promise;
   var itens = (await js.getOutline()) || [], cortes = [];
   for (var i = 0; i < itens.length; i++) {
     try {
@@ -42540,7 +42597,7 @@ async function maisEmbutirImagem(doc, bytes) {
 async function maisAbrirJs(deps, bytes) {
   if (!deps || !deps.pdfjs) throw maisErro('O leitor de PDF não está disponível neste aparelho.');
   var doc;
-  try { doc = await deps.pdfjs.getDocument({ data: maisCopia(bytes), isEvalSupported: false }).promise; }
+  try { doc = await deps.pdfjs.getDocument({ wasmUrl: String((deps.pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: maisCopia(bytes), isEvalSupported: false }).promise; }
   catch (e) { throw maisErro(e && e.name === 'PasswordException' ? 'Este PDF tem senha. Use "Remover senha" na Central de PDF (você precisa saber a senha) e envie de novo.' : 'Não consegui abrir este PDF (arquivo danificado?).'); }
   if (doc.numPages > MAIS_MAX_PAGINAS) throw maisErro('PDF com páginas demais (limite ' + MAIS_MAX_PAGINAS + ').');
   return doc;
@@ -43325,7 +43382,7 @@ async function maisReconstruirPorImagem(deps, b) {
 
 async function maisConfereSaida(deps, bytes) {
   if (!deps.pdfjs) return true;
-  try { var d = await deps.pdfjs.getDocument({ data: maisCopia(bytes), isEvalSupported: false }).promise; var n = d.numPages; try { d.destroy(); } catch (e) { /* segue */ } return n > 0; } catch (e) { return false; }
+  try { var d = await deps.pdfjs.getDocument({ wasmUrl: String((deps.pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: maisCopia(bytes), isEvalSupported: false }).promise; var n = d.numPages; try { d.destroy(); } catch (e) { /* segue */ } return n > 0; } catch (e) { return false; }
 }
 
 async function repararPdf(deps, bytes, nome) {
@@ -43335,7 +43392,7 @@ async function repararPdf(deps, bytes, nome) {
   if (maisAchaCabecalho(b) < 0) return { ok: false, texto: 'Isto não parece um PDF: não achei o começo do arquivo (%PDF). Confira se não é outro tipo de arquivo com a extensão trocada ou se o download terminou.', arquivos: [] };
   var abriaAntes = false;
   if (deps.pdfjs) {
-    try { var d0 = await deps.pdfjs.getDocument({ data: maisCopia(b), isEvalSupported: false }).promise; abriaAntes = d0.numPages > 0; try { d0.destroy(); } catch (e) { /* segue */ } }
+    try { var d0 = await deps.pdfjs.getDocument({ wasmUrl: String((deps.pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: maisCopia(b), isEvalSupported: false }).promise; abriaAntes = d0.numPages > 0; try { d0.destroy(); } catch (e) { /* segue */ } }
     catch (e) { if (e && e.name === 'PasswordException') throw maisErroSenhaReparo(); }
   }
   var r = null;
@@ -48071,6 +48128,7 @@ function respostaDeMiniApp(texto) {
 
 
 
+
 const AVISO_PESSOAL = 'Para proteger as famílias, não consigo analisar mensagens com nome, documento, telefone ou endereço residencial. Reescreva a pergunta sem identificar ninguém.';
 
 // Igual ao limite do Worker (worker/prompt.mjs). Antes eram 5 aqui, e o Argo mandava até 10 (lista de bairros, "liste todos").
@@ -48246,8 +48304,11 @@ async function pesquisarWeb(consulta, sinal) {
   const r = await pedidoAuxiliar('/pesquisa', { query: String(consulta || '').slice(0, 500) }, { signal: sinal });
   return r.json();
 }
-async function lerPaginaWeb(url, sinal) {
-  const r = await pedidoAuxiliar('/pesquisa/pagina', { url: String(url || '').slice(0, 2048) }, { signal: sinal });
+async function lerPaginaWeb(url, sinal, consulta) {
+  const corpo = { url: String(url || '').slice(0, 2048) };
+  const q = String(consulta || '').slice(0, 200);
+  if (q && !temDadoPessoal(q)) corpo.query = q;   // o Worker escolhe, na página inteira, os trechos sobre o termo
+  const r = await pedidoAuxiliar('/pesquisa/pagina', corpo, { signal: sinal });
   return r.json();
 }
 async function baixarPdfPublico(url, sinal) {
@@ -49338,7 +49399,7 @@ function pdfCarregarOcr() {
 function pdfRenderizador(pdfjs, bytes) {
   let docP = null;
   return async function (indice, op) {
-    if (!docP) docP = pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+    if (!docP) docP = pdfjs.getDocument({ wasmUrl: String((pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(bytes), isEvalSupported: false }).promise;
     const doc = await docP, pg = await doc.getPage(indice + 1), vp = pg.getViewport({ scale: op.escala || 2 });
     const c = document.createElement('canvas');
     c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
@@ -49377,7 +49438,7 @@ const PDF_OPS_COM_TEXTO = { pdfParaWord: 1, ocr: 1, texto: 1, buscar: 1, trechos
 async function pdfLigarOcr(deps, bytes, pedido) {
   if (!pedido || !PDF_OPS_COM_TEXTO[pedido.op] || !deps.pdfjs) return;
   try {
-    const doc = await deps.pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
+    const doc = await deps.pdfjs.getDocument({ wasmUrl: String((deps.pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(bytes), isEvalSupported: false }).promise;
     let escaneada = false;
     for (let i = 1; i <= doc.numPages && !escaneada; i++) {
       const c = await (await doc.getPage(i)).getTextContent();
@@ -49590,7 +49651,7 @@ function pdfAbrirComSenha(pdfjs) {
   return async function (bytes, senha) {
     let doc;
     try {
-      doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), password: senha || undefined, isEvalSupported: false }).promise;
+      doc = await pdfjs.getDocument({ wasmUrl: String((pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(bytes), password: senha || undefined, isEvalSupported: false }).promise;
     } catch (e) {
       const er = new Error('abrir');
       if (e && e.name === 'PasswordException') er.codigo = e.code === 2 ? 'senha-incorreta' : 'senha-necessaria';
@@ -49647,7 +49708,7 @@ async function pdfCentralInfo(arquivos) {
   try {
     const pdfjs = await pdfCarregarJs();
     let doc;
-    try { doc = await pdfjs.getDocument({ data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e0) { if (e0 && e0.name === 'PasswordException') { info.protegido = true; return info; } info.danificado = true; throw e0; }   // o leitor não abriu: sugere Reparar
+    try { doc = await pdfjs.getDocument({ wasmUrl: String((pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e0) { if (e0 && e0.name === 'PasswordException') { info.protegido = true; return info; } info.danificado = true; throw e0; }   // o leitor não abriu: sugere Reparar
     const total = doc.numPages, olhar = Math.min(total, 40);
     let com = 0;
     for (let i = 1; i <= olhar; i++) {
@@ -49674,7 +49735,7 @@ async function pdfCentralMiniaturas(arquivos) {
   if (!pdfs.length) throw new Error('sem pdf');
   const pdfjs = await pdfCarregarJs(), urls = [];
   let doc;
-  try { doc = await pdfjs.getDocument({ data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e) {
+  try { doc = await pdfjs.getDocument({ wasmUrl: String((pdfjs.GlobalWorkerOptions || {}).workerSrc || '').replace(/[^\/]*$/, 'pdfjs-wasm/') || undefined, data: new Uint8Array(pdfs[0].bytes), isEvalSupported: false }).promise; } catch (e) {
     const er = new Error('abrir'); if (e && e.name === 'PasswordException') er.codigo = 'senha'; throw er;
   }
   let aberto = true;
@@ -50562,7 +50623,88 @@ const comandos = {
   listar: function (texto) { return cmdListar(cfg.app, texto); },
   montar: function (o) { return cmdMontar(Object.assign({ app: cfg.app }, o)); }
 };
-const Paulus = { comandos: comandos, instrucoes: instrucoes, init, perguntar, vigenciaTexto,
+// Leitor: pergunta sobre o arquivo aberto, respondida pela IA só com os trechos dele. Sem os atalhos locais do chat e sem entrar no histórico da conversa;
+// o socorro e o filtro de dado pessoal continuam valendo sobre a pergunta, e os trechos passam pela mesma limpeza de documento anexado.
+async function perguntarSobreTexto(pergunta, documento, opcoes) {
+  const o = opcoes || {};
+  const t = String(pergunta == null ? '' : pergunta).replace(/\s+/g, ' ').trim().slice(0, 1000);
+  if (!t) return { tipo: 'erro', texto: 'Escreva uma pergunta.' };
+  const crise = detectarCrise(t);
+  if (crise) return crise;
+  if (temDadoPessoal(t)) return { tipo: 'bloqueio', texto: AVISO_PESSOAL };
+  if (!iaLigada() || iaPausada()) return { tipo: 'erro', texto: 'A IA não está disponível agora (sem internet, sem login ou com a cota do dia esgotada).' };
+  try {
+    const r = await pedirIA(t + ' (Responda pelo documento anexado, explique o porquê e cite a página. Se o texto não disser, avise.)',
+      { documento: documento, fichas: [], historico: Array.isArray(o.historico) ? o.historico : [] });
+    retomarIA();
+    return r;
+  } catch (e) {
+    if (e && e.cota) pausarIA(e.aviso);
+    return { tipo: 'erro', texto: (e && e.motivo) || 'A IA não respondeu agora. Tente de novo em instantes.' };
+  }
+}
+
+// Frases da base que DEFINEM o termo ("X é …", "entende-se por X") e, quando é sigla, o nome por extenso. Aceita o termo digitado sem acento.
+function definicoesNaBase(termo) {
+  const acentos = { a: '[aáàâã]', e: '[eéê]', i: '[ií]', o: '[oóôõ]', u: '[uúü]', c: '[cç]' };
+  const alvo = normalizar(termo).split(' ').filter(Boolean).map(function (p) {
+    return (p.length > 4 ? p.replace(/s$/, '') : p).replace(/[^a-z0-9]/g, '').replace(/[aeiouc]/g, function (l) { return acentos[l]; }) + 's?';
+  }).join('[\\s-]+');
+  if (alvo.length < 3) return [];
+  const define = new RegExp('(?:^|[.!?;:\\n]\\s*)(?:(?:o|a|os|as|um|uma)\\s+)?' + alvo + '(?:\\s*\\([^)\\n]{1,60}\\))?\\s+(?:é|são|significa[m]?|consiste[m]?|refere[m]?-se|diz respeito|corresponde[m]?|designa[m]?)(?![\\p{L}])|(?:entende-se por|define-se(?: como)?|chama(?:m)?-se(?: de)?)\\s+(?:(?:o|a|um|uma)\\s+)?' + alvo + '(?![\\p{L}])', 'iu');
+  const sigla = /^\p{L}{2,8}$/u.test(termo) ? new RegExp('((?:\\p{Lu}[\\p{L}-]*(?:\\s+(?:de|da|do|das|dos|e|em|à|ao|a|para|com))*\\s+){2,9})\\(\\s*' + alvo + '\\s*\\)', 'u') : null;
+  const siglaQualquer = sigla ? new RegExp(sigla.source, 'iu') : null;
+  const saida = [];
+  let extenso = '';
+  for (const x of estado.base) {
+    const texto = String(x.texto || '');
+    if (siglaQualquer && !extenso && siglaQualquer.test(texto)) {
+      // o nome por extenso começa em maiúscula: a regra sem distinção de caixa só serve para achar o parêntese
+      const m = new RegExp(sigla.source.replace(alvo, termo.toUpperCase()), 'u').exec(texto) || new RegExp(sigla.source.replace(alvo, termo.charAt(0).toUpperCase() + termo.slice(1).toLowerCase()), 'u').exec(texto);
+      if (m) extenso = m[1].trim().replace(/^(?:[OA]s?|Um|Uma|No|Na|Do|Da) /, '');
+    }
+    if (saida.length < 2) {
+      const m = define.exec(texto);
+      if (m) {
+        const inicio = m.index + (/^[.!?;:\n]/.test(m[0]) ? 1 : 0);
+        let corte = texto.slice(inicio, inicio + 420).replace(/\*\*|^#+ /gm, '').trim();
+        const fim = corte.search(/[.!?](?:\s|$)/);
+        corte = fim > 30 ? corte.slice(0, fim + 1) : corte.replace(/\s\S*$/, '') + '…';
+        if (corte.length >= 30) saida.push({ titulo: String(x.titulo || ''), referencia: String(x.referencia || x.norma || ''), texto: corte });
+      }
+    }
+    if (saida.length >= 2 && (!sigla || extenso)) break;
+  }
+  if (extenso) saida.unshift({ titulo: 'nome por extenso encontrado na base', referencia: '', texto: termo.toUpperCase() + ': ' + extenso });
+  return saida;
+}
+
+// Significado de um termo na base do aparelho (mascote do leitor): roteiro de psicologia e trechos da base que citam o termo. Sem IA; nada sai do aparelho.
+async function consultarBase(termo) {
+  const t = String(termo || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!t) return { psicologia: '', trechos: [] };
+  if (estado.iniciarBase) estado.iniciarBase();
+  if (estado.pronto) await estado.pronto;
+  const psi = pslResponder('o que é ' + t);
+  // só vale o trecho que traz todas as palavras do termo: a busca por aproximação não serve para explicar uma palavra
+  const palavras = normalizar(t).split(' ').filter(function (p) { return p.length > 2 && !/^(das|dos|uma|com|por|para)$/.test(p); });
+  if (!palavras.length) palavras.push(normalizar(t));
+  const cita = function (s) { const n = ' ' + normalizar(s) + ' '; return palavras.every(function (p) { return n.indexOf(' ' + (p.length > 4 ? p.replace(/s$/, '') : p + ' ')) >= 0; }); };
+  const trechos = definicoesNaBase(t);
+  buscarFontes(estado.indice, t, { k: 8 }).forEach(function (r) {
+    const x = r.trecho;
+    if (trechos.length >= 3 || /^Diretório de endereços/i.test(x.titulo) || !cita(x.titulo + ' ' + x.texto)) return;
+    const frases = String(x.texto).replace(/\*\*|^#+ /gm, '').split(/(?<=[.!?])\s+|\n+/);
+    const i = Math.max(0, frases.findIndex(cita));
+    let corte = frases.slice(i, i + 2).join(' ').trim();
+    if (corte.length > 360) corte = corte.slice(0, 357).replace(/\s\S*$/, '') + '…';
+    if (trechos.some(function (y) { return y.texto.indexOf(corte.slice(0, 60)) >= 0; })) return;
+    trechos.push({ titulo: String(x.titulo || ''), referencia: String(x.referencia || x.norma || ''), texto: corte });
+  });
+  return { glossario: glossarioAchar(t), psicologia: psi && psi.tipo === 'psicologia' && psi.texto ? String(psi.texto) : '', trechos: trechos };
+}
+
+const Paulus = { consultarBase: consultarBase, comandos: comandos, instrucoes: instrucoes, init, perguntar, perguntarSobreTexto, vigenciaTexto,
   // Boa Vista no aparelho (v0.101.0): responder(texto, { extras }) -> { texto, fontes, avisos, tipoBoaVista } ou null; resumo() -> o que o Paulus sabe da cidade (contagens).
   boaVista: { responder: function (texto, opcoes) { const o = opcoes || {}; return respostaDeBoaVista(String(texto || ''), { base: estado.base, extras: o.extras || {} }); }, resumo: function (opcoes) { return bvResumoDoQueSei({ base: estado.base, extras: (opcoes || {}).extras || {} }); } },
   mapa: { consultar: consultarMapa },
@@ -50603,7 +50745,7 @@ const Paulus = { comandos: comandos, instrucoes: instrucoes, init, perguntar, vi
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.144.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.155.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
