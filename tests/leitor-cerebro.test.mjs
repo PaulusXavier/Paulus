@@ -195,3 +195,18 @@ test('mascote: termo desconhecido é procurado na base do aparelho', async () =>
   assert.equal(glossarioAchar('xyzzyqw'), null);
   assert.equal((await Paulus.consultarBase('CadÚnico')).glossario.termo, 'CadÚnico');
 });
+
+test('pesquisa na internet: limpeza, fonte e trechos', () => {
+  assert.equal(C.limparSelecao('vulnera-\nbilidade'), 'vulnerabilidade');
+  assert.equal(C.termo('o que é a Lei 14.601?'), 'Lei 14.601');
+  assert.equal(C.fonte('https://www.gov.br/a.pdf').oficial, true);
+  assert.equal(C.fonte('https://gov.br.exemplo.com/').oficial, false);
+  assert.deepEqual(C.trechosDaPagina('Menu.\nA busca ativa identifica famílias ainda não atendidas.', 'busca ativa'), ['A busca ativa identifica famílias ainda não atendidas.']);
+});
+
+test('pesquisa na internet: sem repetidos, oficial primeiro e resposta rápida', () => {
+  const l = C.arrumarResultados([{ url: 'https://x.com/a', snippet: 'x' }, { url: 'https://www.gov.br/p/', snippet: 'A busca ativa identifica famílias ainda não atendidas.' }, { url: 'https://gov.br/p', snippet: 'y' }, { url: 'javascript:1' }]);
+  assert.deepEqual(l.map((x) => C.fonte(x.url).site), ['gov.br', 'x.com']);
+  assert.equal(C.respostaRapida(l, 'busca ativa').url, 'https://www.gov.br/p/');
+  assert.equal(C.respostaRapida([{ url: 'https://x.com', snippet: 'A busca ativa é uma estratégia usada para...' }], 'busca ativa'), null);
+});
