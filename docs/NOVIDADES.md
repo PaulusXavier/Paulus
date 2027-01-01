@@ -2,6 +2,22 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.157.0
+
+**Leitor de PDF**
+
+- **Texto ajustável:** o cabeçalho corrido e o número da página deixam de entrar no meio das frases.
+- **Palavras-chave do resumo:** saem expressões de ligação como "além disso" e "observou-se".
+
+## 0.156.0
+
+**Leitor de PDF**
+
+- **Ampliação à vista:** no computador, botões − / % / + no canto da página (o % volta a 100%).
+- **Procurar no livro:** **Enter** vai direto ao primeiro resultado.
+- **Duas páginas lado a lado:** folha deitada (tabela, organograma) aparece sozinha.
+- **Livro em português:** o botão **PT** sai do alto da tela e sobra espaço para o título. A tradução continua em **Aa**.
+
 ## 0.155.0
 
 **Leitor de PDF e EPUB**
