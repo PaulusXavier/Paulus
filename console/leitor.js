@@ -1381,9 +1381,8 @@
     function irMarca(m) { guardarSalto(); fecharPainel(); if (m.pag) irPdf(m.pag, m.ini !== undefined && L.texto ? { off: m.ini } : null); else montarCapitulo(m.cap, { off: m.off !== undefined ? m.off : m.ini }); }
     if (aba === 'sumario') {
       if (!(L.sumario || []).length) {
-        nada('Este arquivo não tem sumário. Use as miniaturas ou a busca.');
-        if (E) corpo.appendChild(bot('Montar pelos títulos do texto', function () { painelEstudo('ir'); }, 'lv-forte'));
-        return;
+        if (E && L.b.tipo === 'pdf') return sumarioPelosTitulos(corpo);
+        return nada('Este arquivo não tem sumário. Use a busca.');
       }
       var aqui = L.b.tipo === 'pdf' ? secaoAtual() : null, atual = null;
       L.sumario.forEach(function (s) {
@@ -1403,6 +1402,26 @@
       corpo.appendChild(bot('Baixar grifos e notas (.md)', function () { exportarNotas(L.b); }));
       gs.forEach(function (g) { corpo.appendChild(item(g.texto.slice(0, 180), rotuloGrifo(L.b, g) + (g.nota ? ' · Nota: ' + g.nota : ''), function () { irMarca(g); }, 'lv-trecho ' + g.cor)); });
     } else miniaturas(corpo);
+  }
+  // PDF sem sumário (artigo, apostila, documento de escritório): monta a lista com os títulos achados no texto
+  function sumarioPelosTitulos(corpo) {
+    var meu = L, status = corpo.appendChild(h('p', { class: 'lv-nada', role: 'status', text: 'Procurando os títulos no texto…' }));
+    function vivo() { return L === meu && corpo.isConnected; }
+    coletarTexto(function (i, total) { if (vivo()) status.textContent = 'Procurando os títulos no texto… página ' + i + ' de ' + total; }).then(function (unidades) {
+      if (!vivo()) return;
+      // sem título nenhum, a lista viria como "Páginas 1 a 10": isso as miniaturas já fazem melhor
+      var caps = E.capitulos(unidades, []).filter(function (c) { return !/^Páginas \d+ a \d+$/.test(c.titulo); });
+      if (!caps.length) { status.textContent = 'Este arquivo não tem sumário nem títulos que eu reconheça. Use as miniaturas ou a busca.'; return; }
+      status.textContent = 'O arquivo não traz sumário: estes são os títulos achados no texto.';
+      var atual = null;
+      caps.forEach(function (c) {
+        var bloco = unidades[c.ini.u].blocos[c.ini.b];
+        var b = item(c.titulo, nomeDaPagina(c.ini.u + 1), function () { irParaTrecho(c.ini.u, bloco ? bloco.t : ''); });
+        if (c.ini.u < meu.pag) atual = b;
+        corpo.appendChild(b);
+      });
+      if (atual) { atual.setAttribute('aria-current', 'location'); atual.scrollIntoView({ block: 'center' }); }
+    }, function () { if (vivo()) status.textContent = 'Não consegui ler o texto deste arquivo.'; });
   }
   function irAchado(lista, i) {
     L.achados = { lista: lista, i: (i + lista.length) % lista.length };
@@ -3024,7 +3043,8 @@
     if (!meu.de) descobrirIdioma(meu, unidades);
     var caps = E.capitulos(unidades, entradasDoSumario(unidades));
     var atual = L.b.tipo === 'pdf' ? L.pag - 1 : L.cap, escolhido = 0;
-    caps.forEach(function (c, k) { if (c.ini.u <= atual) escolhido = k; });
+    // o que está sendo lido: o primeiro título desta página; sem nenhum nela, o último que veio antes
+    caps.forEach(function (c, k) { if (c.ini.u < atual || (c.ini.u === atual && caps[escolhido].ini.u !== atual)) escolhido = k; });
     var sel = h('select', { class: 'lv-campo', 'aria-label': 'Capítulo a resumir' }, caps.map(function (c, k) { return h('option', { value: String(k), text: new Array(Math.min(c.nivel, 3) + 1).join('· ') + c.titulo.slice(0, 90) }); }));
     sel.value = String(escolhido);
     var res = h('div', { class: 'lv-lista' });

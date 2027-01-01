@@ -279,10 +279,14 @@
       var cab = tituloDeLinha(x.t), titulo = x.alt > corpo * 1.18 || !!cab, novo = !p;
       // título que continua na linha de baixo (maiúsculas, sem número novo) fica junto
       if (!novo && cab === 'caixa' && p.cab === 'caixa' && ant.y - x.y > 0 && ant.y - x.y <= passo * 1.45) { p.t += ' ' + x.t; ant = x; return; }
+      // sigla sozinha na segunda linha de um título grande ("… um estudo no / CRAS") continua o título
+      if (!novo && cab === 'caixa' && !p.cab && x.alt > corpo * 1.18 && Math.abs(x.alt - ant.alt) <= corpo * 0.18 && ant.y - x.y > 0 && ant.y - x.y <= x.alt * 1.5) { p.t += ' ' + x.t; ant = x; return; }
       if (!novo && (cab || p.cab)) novo = true;
       if (!novo) {
         var dy = ant.y - x.y, fechou = /[.!?…:]["'”»)\]]*$/.test(ant.t);
-        novo = titulo !== p.titulo || Math.abs(x.alt - ant.alt) > corpo * 0.18 || dy > passo * 1.45 ||
+        novo = titulo !== p.titulo || Math.abs(x.alt - ant.alt) > corpo * 0.18 ||
+          // título grande em duas linhas tem entrelinha maior que a do corpo
+          dy > (titulo && p.titulo ? Math.max(passo, x.alt * 1.2) : passo) * 1.45 ||
           (dy < 0 && fechou) || /^([•▪‣●–—]|\d{1,2}[.)]\s|[a-z]\)\s)/.test(x.t) ||
           (fechou && (x.x - ant.x > corpo * 0.9 || ant.fim - ant.x < largura * 0.8));
       }
@@ -413,7 +417,7 @@
     if (!t) return saida;
     var c = t.split('');
     c.forEach(function (x, i) {
-      if (i && x !== ' ' && c[i - 1] !== ' ') fonte += '(?:\\u00ad|-[ \\t\\r]*\\n\\s*)?';
+      if (i && x !== ' ' && c[i - 1] !== ' ') fonte += '(?:\\u00ad(?:[ \\t\\r]*\\n\\s*)?|-[ \\t\\r]*\\n\\s*)?';
       fonte += x === ' ' ? '\\s+' : (x === '-' ? '-\\s*' : x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     });
     var re = new RegExp(fonte, 'g'), s = semAcento(textoTodo);
