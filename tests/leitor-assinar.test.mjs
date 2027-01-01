@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import '../console/leitor-assinar.js';
+import { carregarPDFLib } from './pdflib-carregar.mjs';
 const S = globalThis.PaulusLeitorAssinar;
-const require = createRequire(import.meta.url);
-const PDFLib = require('pdf-lib');
+const PDFLib = carregarPDFLib();
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 test('leitor: texto fora do alfabeto latino não derruba a gravação', () => {
