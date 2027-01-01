@@ -235,3 +235,17 @@ test('mascote: ajuste da busca de artigos não vira assunto novo', () => {
   assert.equal(j('baixar ris').acao, 'ris');
   for (const frase of ['e vínculo?', 'e a revisão de literatura no SUAS', 'português instrumental', 'artigos sobre inglês']) assert.equal(j(frase), null, frase);
 });
+
+test('mascote: acha causa e conclusão pelas pistas do texto', () => {
+  const ab = { aberto: true, opcoes: 0, ultima: '' };
+  assert.equal(C.interpretar('qual a conclusão?', ab).modo, 'conclusao');
+  assert.deepEqual([C.interpretar('por que a evasão cresce?', ab).modo, C.interpretar('por que a evasão cresce?', ab).q], ['causa', 'a evasão cresce']);
+});
+
+test('mascote: mapa do texto e continuação no mesmo assunto', () => {
+  assert.equal(C.interpretar('quais os pontos principais?', { aberto: true }).tipo, 'mapa');
+  assert.equal(C.interpretar('e as consequências?', { aberto: true, ultima: 'raciocinio' }).herdar, true);
+  assert.equal(C.interpretar('o que a pobreza causa?', { aberto: true }).q, 'pobreza');
+  const m = C.mapa(E, [{ i: 0, blocos: [{ t: 'O objetivo deste estudo é analisar a evasão escolar. Conclui-se que o acompanhamento contínuo reduz a evasão.' }] }]);
+  assert.deepEqual(m.map(x => !!x.achado), [true, true, false]);
+});
