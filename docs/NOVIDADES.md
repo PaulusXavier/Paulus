@@ -2,6 +2,15 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.158.0
+
+**Leitor de PDF**
+
+- **PDF sem sumário:** o painel **Sumário** já mostra os títulos achados no texto, com a página de cada um.
+- **Título em duas linhas:** aparece inteiro no sumário e no resumo.
+- **Resumir capítulo:** a lista começa no primeiro título da página aberta.
+- **Busca:** acha também a palavra partida no fim da linha com hífen invisível.
+
 ## 0.157.0
 
 **Leitor de PDF**
