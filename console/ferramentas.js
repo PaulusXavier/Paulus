@@ -611,6 +611,7 @@
     }, function () { falha('Não consegui criar o ZIP neste aparelho. Os arquivos originais não foram alterados.'); });
   }
 
+  function irParaConversa() { fecharDialogo(pdf.m.dlg); if (pdf.aoVerConversa) { pdf.aoVerConversa(); pdf.aoVerConversa = null; } }
   function pdfResultado(t, r, arq, estado, res) {
     var c = C(), p = P();
     if (!r) { estado.textContent = 'Sem resposta.'; estado.className = 'ft-estado erro'; return; }
@@ -618,11 +619,11 @@
     if (!c) { estado.textContent = 'A conversa ainda não abriu. Entre no Paulus e tente de novo.'; estado.className = 'ft-estado erro'; return; }
     if (r.senha) {
       c.resultado('Central de PDF: ' + t.rotulo, { tipo: 'pdf', ok: true, texto: 'Para proteger com senha (AES-256), digite a senha no campo abaixo. Ela fica só neste aparelho e não aparece na conversa.', arquivos: [], requerSenha: true, precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] }, arq);
-      fecharDialogo(pdf.m.dlg); return;
+      irParaConversa(); return;
     }
     if (r.senhaAbrir) {
       c.resultado('Central de PDF: ' + t.rotulo, { tipo: 'pdf', ok: true, texto: 'Para remover a senha, digite a senha de abrir no campo abaixo. Ela fica só neste aparelho e não aparece na conversa. Não adivinho nem quebro senha; deixe em branco se o PDF abre sem senha.', arquivos: [], requerSenhaAbrir: true, precisaArquivo: false, campos: [], naoSuporta: [], avisos: [], fontes: [], pergunta: '', docs: [] }, arq);
-      fecharDialogo(pdf.m.dlg); return;
+      irParaConversa(); return;
     }
     c.resultado('Central de PDF: ' + t.rotulo, r, null, arq.map(function (f) { return f.name; }));
     var feitos = r.arquivos || [];
@@ -652,11 +653,17 @@
         try { pdf.m.corpo.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { pdf.m.corpo.scrollTop = 0; }
       } } }));
     }
-    linha.appendChild(h('button', { type: 'button', class: 'ft-btn peq', text: 'Ver na conversa', on: { click: function () { fecharDialogo(pdf.m.dlg); } } }));
+    linha.appendChild(h('button', { type: 'button', class: 'ft-btn peq', text: 'Ver na conversa', on: { click: function () { irParaConversa(); } } }));
+    var soPdf = feitos.filter(function (a) { return /\.pdf$/i.test(a.nome || ''); });
+    if (soPdf.length === 1 && window.PaulusLeitor) linha.appendChild(h('button', { type: 'button', class: 'ft-btn peq', text: 'Abrir no leitor', on: { click: function () {
+      fecharDialogo(pdf.m.dlg); window.PaulusLeitor.importar([new File([soPdf[0].bytes], soPdf[0].nome, { type: 'application/pdf' })]);
+    } } }));
     box.appendChild(linha); res.appendChild(box);
   }
 
-  function abrirPdf(arquivos) {
+  // opcoes (usadas pelo leitor): ferramenta já escolhida e o que fazer ao voltar para a conversa
+  function abrirPdf(arquivos, opcoes) {
+    pdf.aoVerConversa = (opcoes && opcoes.aoVerConversa) || null;
     if (!pdfApi()) {
       aviso(P() ? 'O editor de PDF ainda não carregou. Aguarde um instante.'
         : 'O Paulus não carregou (falta o arquivo paulus.v1.js). Abra o site publicado ou rode "npm run build" e use a pasta dist/.');
@@ -671,6 +678,7 @@
     }
     pdfAtualizarArquivos();
     abrirDialogo(pdf.m.dlg);
+    if (opcoes && opcoes.ferramenta) { pdfEscolher(opcoes.ferramenta); return; }
     setTimeout(function () { try { pdf.m.corpo.scrollTop = 0; } catch (e) { /* segue */ } }, 0);
   }
 

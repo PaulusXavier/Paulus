@@ -350,3 +350,29 @@
   #lv .lv-zoom .lv-zpct{font-size:12px;min-width:50px}
   #lv.imerso .lv-zoom{display:none}
 }
+
+/* Ferramentas do PDF: preencher, assinar e imprimir */
+dialog.lv-as{--s:#fff;--t:#1d1d1f;--b:#d9d9de;box-sizing:border-box;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:8px;border:0;background:var(--s);color:var(--t);font:15px/1.4 system-ui,sans-serif;flex-direction:column;gap:8px}
+dialog.lv-as[open]{display:flex}
+dialog.lv-as.as-pequeno{width:min(560px,96vw);height:auto;margin:auto;border:1px solid var(--b);border-radius:14px;padding:14px}
+.lv-as .as-linha{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}
+.lv-as .as-topo{justify-content:space-between}
+.lv-as .as-bt{min-height:40px;min-width:40px;padding:6px 12px;border:1px solid var(--b);border-radius:9px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.lv-as .as-forte{background:#c2571a;border-color:#c2571a;color:#fff}
+.lv-as .as-dica{margin:0;text-align:center;font-size:13px}
+.lv-as .as-rolo{flex:1;overflow:auto;background:#8a8a90;padding:8px;min-height:0}
+.lv-as .as-folha{position:relative;width:max-content;margin:0 auto}
+.lv-as .as-folha canvas{display:block;height:auto}
+.lv-as .as-item{position:absolute;touch-action:none;cursor:move;color:#0d0d33;white-space:nowrap;font-family:Helvetica,Arial,sans-serif;outline:1px dashed #c2571a88}
+.lv-as .as-item.as-sel{outline:2px solid #c2571a;background:#c2571a18}
+.lv-as .as-item img{display:block;width:100%;height:100%;pointer-events:none}
+.lv-as .as-quadro{width:100%;height:auto;aspect-ratio:3/1;background:#fff;border:1px dashed #888;border-radius:10px;touch-action:none}
+@media (prefers-color-scheme:dark){dialog.lv-as{--s:#1c1c1e;--t:#f2f2f4;--b:#47474c}}
+#lv-impressao{display:none}
+@media print{
+  body.lv-imprimindo>*:not(#lv-impressao){display:none!important}
+  body.lv-imprimindo{background:#fff!important;margin:0!important;height:auto!important;overflow:visible!important}
+  body.lv-imprimindo #lv-impressao{display:block}
+  #lv-impressao img{display:block;width:100%;max-height:100vh;object-fit:contain;break-after:page}
+}
+#lv .lv-ferr .lv-linha .lv-bt{flex:0 1 auto;text-align:left}
