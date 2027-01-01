@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../console/leitor-estudo.js';
 import '../console/leitor-cerebro.js';
+import '../console/artigos.js';
 
 const C = globalThis.PaulusLeitorCerebro, E = globalThis.PaulusLeitorEstudo;
 const i = (t, ctx) => C.interpretar(t, ctx);
@@ -209,4 +210,28 @@ test('pesquisa na internet: sem repetidos, oficial primeiro e resposta rápida',
   assert.deepEqual(l.map((x) => C.fonte(x.url).site), ['gov.br', 'x.com']);
   assert.equal(C.respostaRapida(l, 'busca ativa').url, 'https://www.gov.br/p/');
   assert.equal(C.respostaRapida([{ url: 'https://x.com', snippet: 'A busca ativa é uma estratégia usada para...' }], 'busca ativa'), null);
+});
+
+test('mascote: pedido de revistas científicas', () => {
+  const p = (t, ctx = aberto) => C.pedidoArtigos(t, globalThis.PaulusArtigos, ctx);
+  for (const [frase, assunto] of [['artigos sobre apego', 'apego'], ['pesquisar em revistas científicas sobre luto infantil', 'luto infantil'], ['buscar artigos científicos sobre resiliência na internet', 'resiliência']]) {
+    assert.equal(p(frase)?.assunto, assunto, frase);
+  }
+  assert.equal(p('artigos salvos').salvos, true);
+  assert.equal(p('e vínculo?', { aberto: true, ultima: 'artigos' }).assunto, 'vínculo');
+  for (const frase of ['quais artigos falam de apego', 'artigo 5 da LOAS', 'pesquisar apego', 'e vínculo?']) assert.equal(p(frase), null, frase);
+});
+
+test('mascote: ajuste da busca de artigos não vira assunto novo', () => {
+  const j = (t) => C.ajusteArtigos(t, 2027);
+  for (const [frase, filtros] of [['só em português', { idioma: 'pt' }], ['e mais recentes?', { ordem: 'recentes' }], ['e em inglês?', { idioma: 'en' }],
+    ['apenas revisões', { revisao: true }], ['só os abertos', { aberto: true }], ['últimos 3 anos', { de: 2024 }], ['desde 2020', { de: 2020 }]]) {
+    assert.deepEqual(j(frase)?.filtros, filtros, frase);
+    assert.equal(C.pedidoArtigos(frase, globalThis.PaulusArtigos, { aberto: true, ultima: 'artigos' }), null, frase);
+  }
+  assert.equal(j('só da scielo').scielo, true);
+  assert.equal(j('sem filtros').acao, 'limpar');
+  assert.equal(j('copiar as referências').acao, 'refs');
+  assert.equal(j('baixar ris').acao, 'ris');
+  for (const frase of ['e vínculo?', 'e a revisão de literatura no SUAS', 'português instrumental', 'artigos sobre inglês']) assert.equal(j(frase), null, frase);
 });
