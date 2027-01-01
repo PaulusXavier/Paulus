@@ -2,6 +2,14 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.159.0
+
+**Leitor de PDF: ferramentas**
+
+- Botão "Ferramentas do PDF": preencher e assinar na folha (assinatura desenhada, texto, data, ✓ e ✗), imprimir (até 60 páginas), compartilhar e todas as ferramentas da Central de PDF com o arquivo já carregado.
+- Central de PDF: "Abrir no leitor" no resultado.
+- A assinatura desenhada não tem validade de assinatura digital. Não edita o texto que já existe no PDF.
+
 ## 0.158.0
 
 **Leitor de PDF**
