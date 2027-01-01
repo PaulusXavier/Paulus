@@ -10,19 +10,34 @@
     (filhos || []).forEach(function (f) { e.appendChild(f); });
     return e;
   }
+  // o Paulus em vetor: texto fixo do próprio código, lido como SVG (sem innerHTML); o sufixo separa os ids de cada cópia
+  var AVATAR = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 200\" class=\"lvm-av\" aria-hidden=\"true\" focusable=\"false\"><defs><radialGradient id=\"fd@\" cx=\".4\" cy=\".3\" r=\".8\"><stop offset=\"0\" stop-color=\"#5fa9a6\"/><stop offset=\"1\" stop-color=\"#0b2733\"/></radialGradient><linearGradient id=\"pl@\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#f6bd8d\"/><stop offset=\"1\" stop-color=\"#d98d62\"/></linearGradient><linearGradient id=\"cb@\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#3b4152\"/><stop offset=\"1\" stop-color=\"#0c0e15\"/></linearGradient><clipPath id=\"cl@\"><circle cx=\"100\" cy=\"100\" r=\"98\"/></clipPath></defs><circle cx=\"100\" cy=\"100\" r=\"98\" fill=\"url(#fd@)\"/><g clip-path=\"url(#cl@)\"><path d=\"M30 205c2-38 30-52 70-52s68 14 70 52z\" fill=\"#1d2b36\"/><path d=\"M74 157q26 22 52 0\" fill=\"none\" stroke=\"#37e6ff\" stroke-width=\"5\"/><g class=\"av-cabeca\"><path d=\"M84 132h32v28q-16 12-32 0z\" fill=\"#d08a60\"/><ellipse cx=\"46\" cy=\"103\" rx=\"10\" ry=\"14\" fill=\"#e6a276\"/><path d=\"M48 82c0-36 22-52 52-52s52 16 52 52v18c0 32-27 52-52 52s-52-20-52-52z\" fill=\"url(#pl@)\"/><path d=\"M44 98C30 52 58 22 94 24c6-10 30-14 40-4-8 0-12 2-14 5 28 3 46 31 36 73l-8-2c0-14-2-23-9-31-22 5-50 1-63-12-4 12-12 19-22 22-3 7-4 13-3 22z\" fill=\"url(#cb@)\"/><path d=\"M66 44q24-18 56-10\" fill=\"none\" stroke=\"#7b86a3\" stroke-width=\"3\" stroke-linecap=\"round\" opacity=\".6\"/><g class=\"av-sobr\" fill=\"none\" stroke=\"#2a1a16\" stroke-width=\"5\" stroke-linecap=\"round\"><path d=\"M64 81q12-8 25-2\"/><path d=\"M111 74q13-7 27 2\"/></g><g class=\"av-olho\"><g class=\"av-pisca\"><ellipse cx=\"77\" cy=\"100\" rx=\"12\" ry=\"14\" fill=\"#fff\"/><g class=\"av-iris\"><circle cx=\"78\" cy=\"101\" r=\"8\" fill=\"#5a2f1c\"/><circle cx=\"78\" cy=\"101\" r=\"4\" fill=\"#150a06\"/><circle cx=\"81\" cy=\"97\" r=\"3\" fill=\"#fff\"/></g></g></g><path class=\"av-riso\" d=\"M66 103q11-14 22 0\" fill=\"none\" stroke=\"#2a1a16\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M146 88q14 4 12 24-2 20-26 25\" fill=\"none\" stroke=\"#dfeaf2\" stroke-width=\"5\" stroke-linecap=\"round\"/><circle cx=\"132\" cy=\"138\" r=\"5\" fill=\"#37e6ff\"/><rect x=\"144\" y=\"86\" width=\"16\" height=\"32\" rx=\"8\" fill=\"#dfeaf2\"/><circle cx=\"123\" cy=\"100\" r=\"22\" fill=\"#0d3b52\" stroke=\"#dfeaf2\" stroke-width=\"5\"/><circle class=\"av-aro\" cx=\"123\" cy=\"100\" r=\"15\" fill=\"none\" stroke=\"#37e6ff\" stroke-width=\"3\" stroke-dasharray=\"18 6\"/><g class=\"av-iris\"><circle class=\"av-nucleo\" cx=\"123\" cy=\"100\" r=\"8\" fill=\"#37e6ff\"/><circle cx=\"123\" cy=\"100\" r=\"3.5\" fill=\"#eaffff\"/></g><path d=\"M99 104q-3 12 4 13\" fill=\"none\" stroke=\"#b56f4a\" stroke-width=\"3\" stroke-linecap=\"round\"/><g fill=\"#ee7d6b\" opacity=\".35\"><ellipse cx=\"68\" cy=\"120\" rx=\"9\" ry=\"5\"/><ellipse cx=\"132\" cy=\"128\" rx=\"8\" ry=\"4\"/></g><path class=\"av-sorriso\" d=\"M80 125q20 22 41 0q-20 7-41 0z\" fill=\"#fff\" stroke=\"#7a2f28\" stroke-width=\"3\" stroke-linejoin=\"round\"/><g class=\"av-aberta\"><ellipse cx=\"100\" cy=\"132\" rx=\"11\" ry=\"10\" fill=\"#6d211f\"/><path d=\"M93 138q7-6 14 0-7 6-14 0\" fill=\"#ee7d6b\"/></g><path class=\"av-duvida\" d=\"M87 133q8-5 14 0t13-2\" fill=\"none\" stroke=\"#7a2f28\" stroke-width=\"4\" stroke-linecap=\"round\"/></g></g><path d=\"M28 70q18-46 66-54\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\" stroke-linecap=\"round\" opacity=\".22\"/></svg>";
+  function avatar(s) {
+    return document.importNode(new DOMParser().parseFromString(AVATAR.replace(/@/g, s), 'image/svg+xml').documentElement, true);
+  }
+
   function montar(raiz, p) {
-    var img = el('img', { src: 'icon-192.png', alt: '', draggable: 'false' });
-    var botao = el('button', { type: 'button', class: 'lvm-botao', 'aria-label': 'Falar com o Paulus', 'aria-expanded': 'false', title: 'Paulus (arraste para mudar de lugar)' }, [img]);
+    var botao = el('button', { type: 'button', class: 'lvm-botao', 'aria-label': 'Falar com o Paulus', 'aria-expanded': 'false', title: 'Paulus (arraste para mudar de lugar)' }, [avatar('b')]);
     var fala = el('p', { class: 'lvm-fala', role: 'status' }), opcoes = el('div', { class: 'lvm-opcoes' }), achadosEl = el('div', {});
     var campo = el('input', { class: 'lv-campo', placeholder: 'Pergunte ou peça algo', 'aria-label': 'Pedido ao Paulus' });
-    var caixa = el('div', { class: 'lvm-caixa', role: 'dialog', 'aria-label': 'Paulus' }, [fala, achadosEl, opcoes, campo]);
+    var estado = el('small', { text: 'Pronto para ajudar' }), fecharBt = el('button', { type: 'button', class: 'lvm-fechar', 'aria-label': 'Fechar', text: '×' });
+    var topo = el('div', { class: 'lvm-topo' }, [avatar('t'), el('div', {}, [el('strong', { text: 'Paulus' }), estado]), fecharBt]);
+    var enviar = el('button', { type: 'button', class: 'lvm-enviar', 'aria-label': 'Enviar', text: '↑' });
+    fecharBt.addEventListener('click', function () { mostrar(false); botao.focus(); });
+    enviar.addEventListener('click', function () { campo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); campo.focus(); });
+    var caixa = el('div', { class: 'lvm-caixa', role: 'dialog', 'aria-label': 'Paulus' }, [topo, fala, achadosEl, opcoes, el('div', { class: 'lvm-entrada' }, [campo, enviar])]);
     var tudo = el('div', { class: 'lvm' }, [caixa, botao]);
     caixa.hidden = true; raiz.appendChild(tudo);
+    // o olhar acompanha o ponteiro (ou o toque)
+    raiz.addEventListener('pointermove', function (e) {
+      var r = botao.getBoundingClientRect(), dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2, d = Math.hypot(dx, dy) || 1;
+      tudo.style.setProperty('--olhar-x', (dx / d * 3.5).toFixed(1) + 'px'); tudo.style.setProperty('--olhar-y', (dy / d * 3).toFixed(1) + 'px');
+    }, { passive: true });
 
     // o que ficou da conversa: as opções na tela, o último pedido e os achados da última pergunta
     var mem = { opcoes: [], ultimoPedido: '', ultima: '', consulta: null, pos: 0 }, vez = 0;
     // animações (leitor.css): flutua parado, anel enquanto lê e um gesto curto ('oi', 'feliz', 'ops') em resposta a quem usa
-    function pensar(v) { tudo.classList.toggle('pensando', v); }
+    function pensar(v) { tudo.classList.toggle('pensando', v); estado.textContent = v ? 'Lendo o texto…' : 'Pronto para ajudar'; }
     function reagir(gesto) {
       botao.classList.remove('oi', 'feliz', 'ops');
       void botao.offsetWidth;   // reinicia a animação quando o mesmo gesto se repete
@@ -30,8 +45,9 @@
     }
     botao.addEventListener('animationend', function () { botao.classList.remove('oi', 'feliz', 'ops'); });
     function mostrar(v) { caixa.hidden = !v; botao.setAttribute('aria-expanded', String(v)); if (!v) { vez++; pensar(false); } }
+    function humor(h) { if (h) tudo.setAttribute('data-humor', h); else tudo.removeAttribute('data-humor'); }
     function dizer(texto, lista, trechos) {
-      pensar(false);
+      pensar(false); humor('');
       fala.textContent = texto; opcoes.textContent = ''; achadosEl.textContent = '';
       mem.opcoes = lista || [];
       mem.opcoes.forEach(function (o) { var b = el('button', { type: 'button', class: 'lv-bt', text: o[0] }); b.addEventListener('click', o[1]); opcoes.appendChild(b); });
@@ -486,6 +502,30 @@
         mostrarAchados();
       });
     }
+    // causa, conclusão, ressalva, exemplo: sem pista no texto, cai na pergunta comum
+    function raciocinio(modo, q, frase) {
+      if (q) mem.assunto = q;
+      if (q && p.iaAceita() && p.iaDisponivel() && C.pedeRaciocinio(frase)) return ia(frase);
+      if (p.estrangeiro()) return fazer(function () { p.perguntar(frase); });
+      ler(function (x) {
+        if (x.estrangeiro) return fazer(function () { p.perguntar(frase); });
+        var r = C.raciocinar(E(), x.unidades, modo, q);
+        if (!r.trechos.length && q) return consulta(frase);
+        dizer(r.texto + (x.aviso ? ' ' + x.aviso : ''), opcaoIA(frase), r.trechos.slice(0, 3).map(function (a) { return trechoEl(comLugar(x, a)); }));
+        humor(r.trechos.length ? 'achou' : 'nao-achou');
+      });
+    }
+    function mapa() {
+      if (p.estrangeiro()) return fazer(function () { p.perguntar('quais os pontos principais'); });
+      ler(function (x) {
+        var partes = C.mapa(E(), x.unidades), achadas = partes.filter(function (m) { return m.achado; });
+        var faltam = partes.filter(function (m) { return !m.achado; }).map(function (m) { return m.nome.toLowerCase(); });
+        if (!achadas.length) return rapido();
+        dizer('Mapa do texto, pelas pistas do autor.' + (faltam.length ? ' Sem sinal de: ' + faltam.join(', ') + '.' : '') + (x.aviso ? ' ' + x.aviso : ''), [['Me teste', revisar]],
+          achadas.map(function (m) { var c = trechoEl(comLugar(x, m.achado)); c.insertBefore(el('strong', { text: m.nome }), c.firstChild); return c; }));
+        humor('achou');
+      });
+    }
     function duvida(q) {
       var ops = [['Perguntar ao texto', function () { consulta(q); }], ['Procurar a palavra', function () { fazer(function () { p.buscar(q); }); }]];
       dizer('Não tenho certeza do que fazer com “' + q + '”. Foi isto?', ops.concat(opcaoIA(q), opcaoHabilidade(q), opcaoWeb(q)));
@@ -597,6 +637,8 @@
       var b = p.atual(), fora = !!b && p.estrangeiro(), ops = b
         ? [[fora ? 'Resumir em português' : 'Resumir', 'resumir'], ['Ouvir', 'ouvir'], ['Baixar', 'baixar'], ['Excluir', 'excluir']].map(function (o) { return [o[0], function () { usar(o[1], b, fora && o[1] === 'resumir'); }]; })
           .concat([['Resumir capítulo', function () { fazer(function () { p.resumir(fora, { capitulo: '' }); }); }]])
+          .concat([['Mapa do texto', mapa]])
+          .concat([['Conclusão', function () { raciocinio('conclusao', '', 'qual a conclusão'); }], ['Ressalvas', function () { raciocinio('ressalva', '', 'quais as ressalvas'); }]])
           .concat([['Do que se trata?', assunto], ['Resumo rápido', rapido], ['Me teste', revisar]])
           .concat([['Pesquisar na internet', pedirTermo]])
           .concat([['Procurar', function () { fazer(function () { p.buscar(''); }); }], ['Traduzir', function () { fazer(p.traduzir); }], ['Parar voz', function () { fazer(p.parar); }]])
@@ -611,7 +653,7 @@
       dizer(observacao(b), ops);
     }
 
-    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: “me ajude nesta página”, “não entendi”, “pense: por que o autor diz isso?” (usa a IA), pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “o que significa resiliência” (procura no texto e na base; se não achar, na internet), “meus termos” (os que você já procurou), “habilidade visita domiciliar” (os roteiros do aplicativo), “pesquisar apego” (na internet), “artigos sobre apego” (em revistas científicas), “artigos salvos” (depois da busca: “só em português”, “mais recentes”, “últimos 3 anos”, “sem filtros”, “copiar referências”, “baixar ris”), “resumo rápido”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
+    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: “me ajude nesta página”, “não entendi”, “pense: por que o autor diz isso?” (usa a IA), pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “o que significa resiliência” (procura no texto e na base; se não achar, na internet), “meus termos” (os que você já procurou), “habilidade visita domiciliar” (os roteiros do aplicativo), “pesquisar apego” (na internet), “artigos sobre apego” (em revistas científicas), “artigos salvos” (depois da busca: “só em português”, “mais recentes”, “últimos 3 anos”, “sem filtros”, “copiar referências”, “baixar ris”), “resumo rápido”, “qual a conclusão”, “quais as ressalvas”, “pontos principais”, “causas da evasão” (depois: “e as consequências?”), “exemplos de cuidado”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
     function pedido(texto) {
       vez++;
       if (ajustarArtigos(texto)) return;
@@ -658,6 +700,11 @@
       if (i.tipo === 'comparar') return comparar(i.a, i.b);
       if (i.tipo === 'contar') return contar(i.q);
       if (i.tipo === 'rapido') return rapido();
+      if (i.tipo === 'mapa') return mapa();
+      if (i.tipo === 'raciocinio') {
+        if (i.herdar && !mem.assunto) return dizer('Sobre qual assunto? Escreva, por exemplo, “causas da evasão”.');
+        return raciocinio(i.modo, i.herdar ? mem.assunto : i.q, i.herdar ? texto + ' ' + mem.assunto : i.frase || texto);
+      }
       if (i.tipo === 'revisar') return revisar();
       if (i.tipo === 'resumirParte') return fazer(function () { p.resumir(i.portugues, i.alvo); });
       if (i.tipo === 'pagina') {
@@ -681,7 +728,7 @@
     }
     var toque = null, arrastou = false;
     // lembra onde a pessoa deixou o ícone, sempre dentro da tela
-    function por(d, b) { tudo.style.right = Math.max(8, Math.min(innerWidth - 64, d)) + 'px'; tudo.style.bottom = Math.max(8, Math.min(innerHeight - 64, b)) + 'px'; }
+    function por(d, b) { tudo.style.right = Math.max(8, Math.min(innerWidth - 80, d)) + 'px'; tudo.style.bottom = Math.max(8, Math.min(innerHeight - 64, b)) + 'px'; }
     function lugar() { try { var l = JSON.parse(localStorage.getItem('paulus-leitor-mascote')); if (l) por(l.d, l.b); } catch (e) { /* ok */ } }
     lugar(); window.addEventListener('resize', lugar);
     raiz.addEventListener('pointerdown', function (e) { if (!tudo.contains(e.target)) mostrar(false); }, true);

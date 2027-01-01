@@ -311,6 +311,21 @@
     if (ctx.aberto && /^(quanto falta|quanto tempo falta|falta muito)/.test(t)) return r('falta');
     if (ctx.aberto && /^(do que|sobre o que)( (este|esse|o) (texto|livro|artigo|arquivo|pdf))? (se )?(trata|fala)$|^(qual (e )?o (assunto|tema)|(quais )?(os )?(temas|assuntos|palavras[- ]chaves?))( principais)?( (deste|desse|do) (texto|livro|artigo|arquivo|pdf))?$/.test(t)) return r('assunto');
 
+    // "e as consequências?" continua no assunto da pergunta anterior
+    if (ctx.aberto && ctx.ultima === 'raciocinio' && (m = /^e (?:as |os |a |o |quais (?:as |os )?)?(causas?|consequencias?|efeitos?|exemplos?)\??$/.exec(t))) return r('raciocinio', { modo: /^caus/.test(m[1]) ? 'causa' : /^exem/.test(m[1]) ? 'exemplo' : 'efeito', q: '', herdar: true });
+    if (ctx.aberto && /^(?:(?:quais (?:sao )?)?(?:os )?(?:pontos|ideias) principais|mapa do texto|(?:faca |monte )?(?:um )?(?:mapa|roteiro) (?:do texto|de leitura|de estudo))(?: (?:do|deste|desse) (?:texto|artigo|livro))?\??$/.test(t)) return r('mapa');
+    if (ctx.aberto && (m = /^o que (?:o |a |os |as )?(.+?) (?:causa|provoca|gera)m?\??$/.exec(t))) return r('raciocinio', { modo: 'efeito', q: c.orig.replace(/\?+$/, '').split(' ').slice(-m[1].split(' ').length - 1, -1).join(' '), frase: c.orig });
+    if (ctx.aberto) {
+      var de = '(?: (?:do|da|deste|desse|desta|dessa) (?:texto|autor|autora|estudo|artigo|livro|pesquisa))?\\??$';
+      var fixos = [['conclusao', '^(?:(?:qual (?:e |foi )?)?(?:a |as )?(?:conclusao|conclusoes)|o que (?:o autor |o texto )?conclui)'], ['objetivo', '^(?:qual (?:e )?)?(?:o )?objetivo'],
+        ['ressalva', '^(?:quais (?:sao )?)?(?:as |os )?(?:ressalvas|limitacoes|criticas|contrapontos)'], ['exemplo', '^(?:(?:quais (?:sao )?|me de |tem )(?:os |um |uns |algum )?)?exemplos?']];
+      for (var f = 0; f < fixos.length; f++) if (new RegExp(fixos[f][1] + de).test(t)) return r('raciocinio', { modo: fixos[f][0], q: '' });
+      var comAlvo = [['causa', /^(?:por que|porque|(?:qual (?:e )?|quais (?:sao )?)?(?:a |as )?causas? d[eoa]s?|o que causa) (.+?)\??$/],
+        ['efeito', /^(?:(?:qual (?:e )?|quais (?:sao )?)?(?:a |as )?consequencias? d[eoa]s?) (.+?)\??$/],
+        ['exemplo', /^exemplos? (?:de|do|da|sobre) (.+?)\??$/]];
+      for (var g = 0; g < comAlvo.length; g++) if ((m = comAlvo[g][1].exec(t))) return r('raciocinio', { modo: comAlvo[g][0], q: fim(m[1].split(' ').length).replace(/\?+$/, ''), frase: c.orig });
+    }
+
     // pergunta para a estante inteira
     if ((m = /^(?:(?:em )?(?:qual|quais|que)(?: dos (?:meus )?)? (?:livros?|arquivos?|pdfs?|artigos?|textos?) (?:que )?(?:fala[m]?|trata[m]?|tem|cita[m]?|menciona[m]?)(?: (?:de|sobre|do|da|a|o))?|(?:buscar|busque|procurar|procure) (?:na estante|em tudo|em todos(?: os (?:livros|arquivos|pdfs))?)(?: (?:por|sobre))?) (.+)$/.exec(t))) return r('estante', { q: fim(m[1].split(' ').length) });
     if ((m = /^(?:buscar|busque|procurar|procure) (.+) (?:na estante|em tudo|em todos(?: os (?:livros|arquivos|pdfs))?)$/.exec(t))) return r('estante', { q: c.orig.split(' ').slice(1, 1 + m[1].split(' ').length).join(' ') });
@@ -519,7 +534,46 @@
     return saida;
   }
 
-  var API = { simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, ehTermo: ehTermo, acharHabilidades: acharHabilidades, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao, limparSelecao: limparSelecao, FILTROS_WEB: FILTROS_WEB, fonte: fonte, casaTermo: casaTermo, trechosDaPagina: trechosDaPagina, arrumarResultados: arrumarResultados, respostaRapida: respostaRapida, pedidoArtigos: pedidoArtigos, ajusteArtigos: ajusteArtigos };
+  // Raciocínio por marcadores: acha as frases em que o autor sinaliza causa, conclusão, ressalva etc.
+  // Não interpreta: mostra a frase e a pista que levou a ela.
+  var PISTAS = {
+    causa: ['causas', /\b(porque|pois|devido a[os]?|em razao d[eao]|por causa d[eao]|decorre(m)? d[eao]|em virtude d[eao]|uma vez que|ja que|provocad[oa]s? por)\b/],
+    efeito: ['consequências', /\b(por isso|portanto|consequentemente|como consequencia|resulta(m)? em|leva(m)? a|gera(m)?|provoca(m)?|acarreta(m)?|de modo que)\b/],
+    conclusao: ['conclusões', /\b(conclui-se|concluimos|em conclusao|conclusao|portanto|em suma|em sintese|por fim|dessa forma|desse modo|assim sendo)\b/],
+    objetivo: ['objetivos', /\b(objetivo|objetiva|tem por finalidade|pretende|busca analisar|visa)\b/],
+    exemplo: ['exemplos', /\b(por exemplo|como exemplo|a exemplo d[eao]|exemplifica|tais como|ilustra)\b/],
+    ressalva: ['ressalvas', /\b(porem|contudo|entretanto|no entanto|todavia|apesar d[eao]|embora|limitac\w+|ressalva)\b/]
+  };
+  function raciocinar(E, unidades, tipo, q) {
+    var r = q ? reconhecer(E, unidades, q) : null, quer = r ? E.termos(r.usados.join(' ')) : [];
+    var nome = PISTAS[tipo][0], lista = [];
+    if (!(r && (r.ausentes.length || !quer.length))) frasesDoTexto(E, unidades).forEach(function (f, k) {
+      var m = PISTAS[tipo][1].exec(simples(f.t));
+      if (!m) return;
+      var ts = E.termos(f.t), n = quer.filter(function (w) { return ts.indexOf(w) >= 0; }).length;
+      if (quer.length && !n) return;
+      lista.push({ u: f.u, frase: f.t, pista: m[0], n: n, k: k });
+    });
+    // mais termos da pergunta primeiro; conclusões costumam estar no fim do texto
+    lista.sort(function (a, b) { return b.n - a.n || (tipo === 'conclusao' ? b.k - a.k : a.k - b.k); });
+    var pistas = lista.map(function (x) { return x.pista; }).filter(function (p, i, v) { return v.indexOf(p) === i; }).slice(0, 3);
+    var texto = (r ? avisos(r) : []).concat(lista.length
+      ? ['Procurei ' + nome + (quer.length ? ' ligadas a ' + r.usados.join(', ') : '') + ' pelas pistas “' + pistas.join('”, “') + '”: ' + lista.length + (lista.length === 1 ? ' frase.' : ' frases.') + ' Confira no texto se a relação é essa.']
+      : ['Não achei ' + nome + ' sinalizadas no texto.']).join(' ');
+    return { texto: texto, trechos: lista };
+  }
+
+  // o esqueleto do texto: objetivo, conclusão e ressalva, uma frase de cada, sem repetir
+  function mapa(E, unidades) {
+    var usadas = {};
+    return [['objetivo', 'Objetivo'], ['conclusao', 'Conclusão'], ['ressalva', 'Ressalva']].map(function (x) {
+      var a = raciocinar(E, unidades, x[0], '').trechos.filter(function (f) { return !usadas[f.frase]; })[0];
+      if (a) usadas[a.frase] = 1;
+      return { nome: x[1], achado: a || null };
+    });
+  }
+
+  var API = { mapa: mapa, raciocinar: raciocinar, simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, ehTermo: ehTermo, acharHabilidades: acharHabilidades, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao, limparSelecao: limparSelecao, FILTROS_WEB: FILTROS_WEB, fonte: fonte, casaTermo: casaTermo, trechosDaPagina: trechosDaPagina, arrumarResultados: arrumarResultados, respostaRapida: respostaRapida, pedidoArtigos: pedidoArtigos, ajusteArtigos: ajusteArtigos };
   raiz.PaulusLeitorCerebro = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

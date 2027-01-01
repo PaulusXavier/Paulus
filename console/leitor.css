@@ -384,3 +384,65 @@ dialog.lv-as.as-pequeno{width:min(560px,96vw);height:auto;margin:auto;border:1px
 #lv .lvm-achado details{margin:4px 0;font-size:13px}
 #lv .lvm-achado .lvm-acoes{align-items:center}
 #lv .lvm-achado p.lvm-texto{white-space:pre-wrap}
+
+/* mascote: halo, cabeçalho com estado, balão e campo de envio */
+#lv .lvm-botao{box-shadow:0 0 0 2px #07131d,0 0 0 4px #37e6ff,0 6px 22px rgba(55,230,255,.4)}
+#lv .lvm-botao:focus-visible{outline:3px solid #fff;outline-offset:6px}
+#lv .lvm-caixa{width:min(360px,calc(100vw - 32px));max-height:min(60vh,520px);padding:0 14px 14px;border-radius:20px;border-color:#1d4d66;background:#081722;box-shadow:0 18px 48px rgba(0,0,0,.5)}
+#lv .lvm-topo{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:10px;margin:0 -14px 12px;padding:10px 14px;background:#0f2a3d;border-bottom:1px solid #1d4d66}
+#lv .lvm-topo img{width:38px;height:38px;border-radius:50%}
+#lv .lvm-topo div{flex:1;line-height:1.25}
+#lv .lvm-topo small{display:block;color:#7fd6f5;font-size:12px}
+#lv .lvm-fechar{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:inherit;font-size:22px;cursor:pointer}
+#lv .lvm-fala{padding:10px 12px;border-radius:4px 14px 14px 14px;background:#123247}
+#lv .lvm-achado{padding:10px 12px;border:0;border-left:3px solid #37e6ff;border-radius:0 12px 12px 0;background:#0d2130}
+#lv .lvm-caixa .lvm-opcoes .lv-bt{border-radius:999px;font-size:13px}
+#lv .lvm-caixa .lvm-opcoes .lv-bt:hover{background:#37e6ff;color:#04131c}
+#lv .lvm-entrada{display:flex;gap:8px}
+#lv .lvm-entrada .lv-campo{flex:1;min-width:0;border-radius:999px}
+#lv .lvm-enviar{width:40px;height:40px;flex:none;border:0;border-radius:50%;background:#37e6ff;color:#04131c;font-size:20px;cursor:pointer}
+
+/* mascote: selo de resposta, pontinhos de leitura e entrada da caixa */
+#lv .lvm[data-humor]::before{position:absolute;right:-4px;top:-4px;z-index:1;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:700 13px/1 system-ui,sans-serif;pointer-events:none}
+#lv .lvm[data-humor=achou]::before{content:"✓";background:#3ddc97;color:#04231a}
+#lv .lvm[data-humor=nao-achou]::before{content:"?";background:#ffc857;color:#2b1d00}
+#lv .lvm.pensando .lvm-fala::after{content:"";display:inline-block;width:6px;height:6px;margin-left:8px;border-radius:50%;background:#37e6ff;box-shadow:10px 0 #37e6ff,20px 0 #37e6ff;animation:lvm-pontos 1s ease-in-out infinite alternate}
+#lv .lvm-caixa:not([hidden]){animation:lvm-abre .18s ease-out}
+#lv .lvm-achado strong{display:block;margin-bottom:4px;color:#7fd6f5}
+@keyframes lvm-pontos{from{opacity:.25}to{opacity:1}}
+@keyframes lvm-abre{from{opacity:0;transform:translateY(8px) scale(.97)}}
+@media(prefers-reduced-motion:reduce){#lv .lvm-caixa:not([hidden]),#lv .lvm.pensando .lvm-fala::after{animation:none}}
+
+/* mascote em vetor: tamanho, olhar, piscada e expressões */
+#lv .lvm,#lv .lvm-botao{width:72px;height:72px}
+#lv .lvm-caixa{bottom:84px}
+#lv .lvm.abaixo .lvm-caixa{top:84px}
+#lv .lvm-av{display:block;width:100%;height:100%;pointer-events:none}
+#lv .lvm-topo .lvm-av{width:48px;height:48px;flex:none}
+#lv .lvm-av .av-iris{transform:translate(var(--olhar-x,0),var(--olhar-y,0));transition:transform .15s}
+#lv .lvm-av .av-pisca,#lv .lvm-av .av-aro,#lv .lvm-av .av-nucleo,#lv .lvm-av .av-aberta,#lv .lvm-av .av-cabeca{transform-box:fill-box;transform-origin:center}
+#lv .lvm-av .av-pisca{animation:av-pisca 4.5s infinite}
+#lv .lvm-av .av-nucleo{animation:av-brilho 2.4s ease-in-out infinite alternate}
+#lv .lvm-av .av-cabeca{animation:av-respira 4s ease-in-out infinite}
+#lv .lvm-av .av-sobr{transition:transform .2s}
+#lv .lvm-av :is(.av-riso,.av-aberta,.av-duvida){display:none}
+/* lendo: olha para cima e a lente gira */
+#lv .lvm.pensando .av-iris{transform:translate(2px,-5px)}
+#lv .lvm.pensando .av-aro{animation:lvm-gira 1s linear infinite}
+#lv .lvm.pensando .av-sobr{transform:translateY(-4px)}
+/* falando */
+#lv .lvm.falando .av-sorriso{display:none}
+#lv .lvm.falando .av-aberta{display:inline;animation:av-boca .28s ease-in-out infinite alternate}
+/* achou: olho sorrindo */
+#lv .lvm[data-humor=achou] .av-olho{display:none}
+#lv .lvm[data-humor=achou] .av-riso{display:inline}
+/* não achou: boca torta e sobrancelhas levantadas */
+#lv .lvm[data-humor=nao-achou] .av-sorriso{display:none}
+#lv .lvm[data-humor=nao-achou] .av-duvida{display:inline}
+#lv .lvm[data-humor=nao-achou] .av-sobr{transform:translateY(-6px) rotate(-3deg)}
+@keyframes av-pisca{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.08)}}
+@keyframes av-brilho{from{opacity:.65}to{opacity:1}}
+@keyframes av-respira{50%{transform:translateY(2px)}}
+@keyframes av-boca{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
+@media(max-width:600px),(max-height:500px){#lv.lendo .lvm,#lv.lendo .lvm-botao{width:46px;height:46px}#lv.lendo .lvm-caixa{bottom:56px}#lv.lendo .lvm.abaixo .lvm-caixa{top:56px}}
+@media(prefers-reduced-motion:reduce){#lv .lvm .lvm-av *{animation:none!important;transition:none}}
