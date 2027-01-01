@@ -2,6 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../console/leitor-nucleo.js';
 
+test('leitor: rodapé escrito antes do texto não entra na frase, e cabeçalho repetido sai', () => {
+  const N = globalThis.PaulusLeitorNucleo;
+  const it = (str, y) => ({ str, transform: [12, 0, 0, 12, 60, y], width: str.length * 5, height: 12 });
+  const ps = N.paragrafosDoPdf([it('Revista de Teste, v. 1', 800), it('102', 30), it('planejamento das ações da equipe.', 760)]);
+  assert.deepEqual(ps.map((p) => p.t), ['Revista de Teste, v. 1', 'planejamento das ações da equipe.']);
+  const outra = [{ t: 'Revista de Teste, v. 2' }, { t: 'Outro parágrafo qualquer.' }];
+  assert.deepEqual(N.semCabecalho(ps, [outra]).map((p) => p.t), ['planejamento das ações da equipe.']);
+  assert.equal(N.semCabecalho(ps, [[{ t: 'Texto diferente no alto.' }]]).length, 2);
+});
+
 const N = globalThis.PaulusLeitorNucleo;
 
 test('leitor: resolve caminhos internos do EPUB', () => {
