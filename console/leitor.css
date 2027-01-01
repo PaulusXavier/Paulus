@@ -376,3 +376,8 @@ dialog.lv-as.as-pequeno{width:min(560px,96vw);height:auto;margin:auto;border:1px
   #lv-impressao img{display:block;width:100%;max-height:100vh;object-fit:contain;break-after:page}
 }
 #lv .lv-ferr .lv-linha .lv-bt{flex:0 1 auto;text-align:left}
+#lv .lv-bib .lv-bt-fer{display:inline-flex;align-items:center;gap:6px}
+#lv .lv-bt-fer svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#lv .lv-bt-fer svg{flex:none}
+#lv .lv-bib .lv-cab h2{min-width:0}
+@media(max-width:420px){#lv .lv-bib .lv-cab{gap:6px;padding-left:8px;padding-right:10px}#lv .lv-bib .lv-cab h2{font-size:21px}#lv .lv-bib .lv-cab .lv-bt{flex:none;padding-left:11px;padding-right:11px}}

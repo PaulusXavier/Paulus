@@ -110,7 +110,7 @@
     U.meta = h('button', { type: 'button', class: 'lv-meta', onclick: painelMeta });
     U.copia = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: function () { if (U.copia.files[0]) restaurar(U.copia.files[0]); U.copia.value = ''; } });
     U.bib = h('div', { class: 'lv-bib' }, [
-      h('div', { class: 'lv-cab' }, [botIcone('fechar', 'Fechar o leitor', function () { mostrar(false); }), h('h2', { text: 'Biblioteca' }), bot('Adicionar', function () { U.entrada.click(); }, 'lv-forte')]),
+      h('div', { class: 'lv-cab' }, [botIcone('fechar', 'Fechar o leitor', function () { mostrar(false); }), h('h2', { text: 'Biblioteca' }), h('button', { type: 'button', class: 'lv-bt lv-bt-fer', title: 'Ferramentas de PDF', 'aria-label': 'Ferramentas de PDF', onclick: function () { painelFerramentas(); } }, [icone('ferramentas'), h('span', { text: 'PDF' })]), bot('Adicionar', function () { U.entrada.click(); }, 'lv-forte')]),
       h('div', { class: 'lv-barra-bib' }, [U.procura, U.ordem]), U.filtros, U.meta, U.estante, U.espaco, U.copia
     ]);
 
@@ -119,14 +119,13 @@
     U.btMarca = botIcone('marca', 'Marcar esta página', alternarMarca, 'lv-marcar');
     U.btAa = h('button', { type: 'button', class: 'lv-ib lv-aa', title: 'Temas e ajustes', 'aria-label': 'Temas e ajustes', onclick: painelAjustes, text: 'Aa' });
     U.btPdf = botIcone('disco', 'Salvar grifos e notas no PDF', function () { if (L) painelSalvarPdf(L.b); }, 'lv-bt-pdf'); U.btPdf.hidden = true;
-    U.btFer = botIcone('ferramentas', 'Ferramentas do PDF', function () { if (L) painelFerramentas(L.b); }, 'lv-bt-fer'); U.btFer.hidden = true;
     U.btTexto = h('button', { type: 'button', class: 'lv-ib lv-txt', onclick: alternarTexto, text: 'Txt', hidden: true });
     U.btTrad = h('button', { type: 'button', class: 'lv-ib lv-txt', onclick: alternarTraducao, text: 'PT', title: 'Traduzir para português', 'aria-label': 'Traduzir para português', 'aria-pressed': 'false', hidden: true });
     U.ofertaTexto = h('span');
     U.oferta = h('div', { class: 'lv-achados lv-oferta', hidden: true, role: 'status' }, [U.ofertaTexto, bot('Traduzir', alternarTraducao, 'lv-forte'), bot('Sempre', function () { pref.traduzirSempre = true; guardarPref(); alternarTraducao(); }), botIcone('fechar', 'Agora não', function () { U.oferta.hidden = true; })]);
     U.topo = h('div', { class: 'lv-topo' }, [
       botIcone('voltar', 'Voltar à biblioteca', fecharLivro), botIcone('lista', 'Sumário, marcadores e grifos', function () { painelIndice(); }),
-      U.titulo, E ? botIcone('estudo', 'Resumo e ferramentas de estudo', function () { painelEstudo(); }, 'lv-bt-estudo') : null, botIcone('voz', 'Ler em voz alta', iniciarVoz), botIcone('busca', 'Procurar no livro', painelBusca), U.btTrad, U.btTexto, U.btAa, U.btPdf, U.btFer, U.btMarca
+      U.titulo, E ? botIcone('estudo', 'Resumo e ferramentas de estudo', function () { painelEstudo(); }, 'lv-bt-estudo') : null, botIcone('voz', 'Ler em voz alta', iniciarVoz), botIcone('busca', 'Procurar no livro', painelBusca), U.btTrad, U.btTexto, U.btAa, U.btPdf, U.btMarca
     ]);
     U.palco = h('div', { class: 'lv-palco' });
     U.barra = h('input', { type: 'range', min: '0', max: '1000', value: '0', class: 'lv-range', 'aria-label': 'Posição no livro', oninput: function () { previaBarra(); }, onchange: function () { irFracao(U.barra.value / 1000); } });
@@ -334,6 +333,7 @@
       })),
       (b.grifos || []).length ? bot('Baixar grifos e notas (' + b.grifos.length + ')', function () { exportarNotas(b); }) : null,
       A && b.tipo === 'pdf' ? bot('Salvar grifos e notas no PDF', function () { painelSalvarPdf(b); }) : null,
+      b.tipo === 'pdf' ? bot('Ferramentas deste PDF', function () { painelFerramentas(b); }) : null,
       bot('Baixar o arquivo', function () { ler('arquivos', b.id).then(function (a) { if (a) baixar(a.blob, b.arquivo); }); }),
       excluir
     ]);
@@ -512,7 +512,7 @@
     var S = window.PaulusLeitorAssinar;
     comArquivo(b, function (f) {
       return Promise.all([pdfjs(), pdfLib()]).then(function (r) {
-        S.preencher({ pj: r[0], PDFLib: r[1], blob: f, nome: f.name, pagina: L && L.b.id === b.id ? L.pag : 1,
+        S.preencher({ pj: r[0], PDFLib: r[1], blob: f, nome: f.name, pagina: (b.pos && b.pos.pag) || 1,
           falha: function (m) { aviso(m, 8000); },
           pronto: function (novo) { baixar(novo, novo.name); window.PaulusLeitor.importar([novo]); } });
       });
@@ -524,16 +524,24 @@
       baixar(f, f.name); aviso('Este navegador não compartilha arquivos: baixei uma cópia.', 6000);
     });
   }
+  // aberto pela Biblioteca: age sobre um PDF da estante (o último lido, se nenhum for indicado)
   function painelFerramentas(b) {
+    var pdfs = livros.filter(function (x) { return x.tipo === 'pdf'; }).sort(function (a, c) { return (c.aberto || c.adicionado) - (a.aberto || a.adicionado); });
+    b = b || pdfs[0];
     var P = window.Paulus, C = P && P.pdf && P.pdf.centralLocal, FT = window.PaulusFerramentas;
     function grupoDe(rotulo, botoes) { return h('div', { class: 'lv-grupo' }, [h('span', { class: 'lv-grot', text: rotulo }), h('div', { class: 'lv-linha' }, botoes)]); }
-    var filhos = [grupoDe('Neste arquivo', [
+    var escolha = h('select', { class: 'lv-campo', onchange: function () { painelFerramentas(pdfs.filter(function (x) { return x.id === escolha.value; })[0]); } },
+      pdfs.map(function (x) { return h('option', { value: x.id, text: x.titulo }); }));
+    if (b) escolha.value = b.id;
+    var filhos = b ? [h('label', { class: 'lv-lab' }, ['Arquivo', escolha]), grupoDe('Neste arquivo', [
       bot('Preencher e assinar', function () { fecharPainel(); preencherEAssinar(b); }, 'lv-forte'),
       bot('Imprimir', function () { fecharPainel(); comArquivo(b, function (f) { return pdfjs().then(function (pj) { return window.PaulusLeitorAssinar.imprimir(pj, f, function (m) { aviso(m, 7000); }); }); }); }),
       bot('Compartilhar', function () { fecharPainel(); compartilhar(b); }),
       bot('Salvar grifos no PDF', function () { painelSalvarPdf(b); })
-    ])];
-    if (C && FT) {
+    ])] : [h('p', { class: 'lv-grot', text: 'Não há PDF na estante. Adicione um para preencher, assinar, imprimir ou usar as outras ferramentas.' }),
+      bot('Adicionar PDF', function () { fecharPainel(); U.entrada.click(); }, 'lv-forte'),
+      FT ? bot('Abrir a Central de PDF', function () { fecharPainel(); FT.abrirPdf([], { aoVerConversa: function () { mostrar(false); } }); }) : null];
+    if (b && C && FT) {
       C.grupos.forEach(function (g) {
         filhos.push(grupoDe(g.rotulo, C.ferramentas.filter(function (t) { return t.grupo === g.id; }).map(function (t) {
           return bot(t.rotulo, function () {
@@ -542,9 +550,9 @@
           });
         })));
       });
-    } else filhos.push(h('p', { class: 'lv-grot', text: 'As ferramentas da Central de PDF ainda não carregaram. Feche e abra este painel.' }));
-    filhos.push(h('p', { class: 'lv-grot', text: 'As ferramentas geram arquivos novos, sem os grifos do leitor. O original não muda.' }));
-    abrirPainel('Ferramentas do PDF', filhos, 'lv-ferr');
+    } else if (b) filhos.push(h('p', { class: 'lv-grot', text: 'As ferramentas da Central de PDF ainda não carregaram. Feche e abra este painel.' }));
+    if (b) filhos.push(h('p', { class: 'lv-grot', text: 'As ferramentas geram arquivos novos, sem os grifos do leitor. O original não muda.' }));
+    abrirPainel('Ferramentas de PDF', filhos, 'lv-ferr');
   }
 
   // PDF que já vem anotado pelo Paulus: os grifos voltam a ser editáveis e a cópia guardada fica sem eles
@@ -837,7 +845,6 @@
         if (!b.bytes) b.bytes = a.blob.size;
         L.destino = a.destino || null;
         U.btPdf.hidden = !A || b.tipo !== 'pdf';
-        U.btFer.hidden = !window.PaulusLeitorAssinar || b.tipo !== 'pdf';
         if (b.tipo === 'pdf') return abrirPdf(a.blob);
         if (b.tipo === 'txt') return a.blob.arrayBuffer().then(function (buf) { abrirTxt(buf); prepararTraducao(L); return montarEpubNaTela(); });
         return abrirZip(a.blob).then(function (e) {
