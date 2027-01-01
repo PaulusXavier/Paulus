@@ -2,6 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../console/leitor-nucleo.js';
 
+test('leitor: título grande em duas linhas fica num bloco só', () => {
+  const N = globalThis.PaulusLeitorNucleo;
+  const it = (str, y, alt) => ({ str, transform: [alt, 0, 0, alt, 60, y], width: str.length * 6, height: alt });
+  const corpo = [0, 1, 2, 3, 4].map((i) => it('linha comum do corpo do texto, sem nada especial ' + i, 700 - i * 12, 10));
+  const ps = N.paragrafosDoPdf([it('Acompanhamento familiar: um estudo no', 770, 18), it('CRAS', 748, 18), ...corpo]);
+  assert.equal(ps[0].t, 'Acompanhamento familiar: um estudo no CRAS');
+});
+
+test('leitor: busca acha palavra partida no fim da linha com hífen invisível', () => {
+  const N = globalThis.PaulusLeitorNucleo;
+  assert.equal(N.buscar('a vincu\u00ad\nlação das famílias', 'vinculação', 10).length, 1);
+});
+
 test('leitor: rodapé escrito antes do texto não entra na frase, e cabeçalho repetido sai', () => {
   const N = globalThis.PaulusLeitorNucleo;
   const it = (str, y) => ({ str, transform: [12, 0, 0, 12, 60, y], width: str.length * 5, height: 12 });
