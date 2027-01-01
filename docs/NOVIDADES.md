@@ -2,6 +2,13 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.160.0
+
+**Leitor de PDF: ferramentas na Biblioteca**
+
+- O botão **PDF** (chave de boca) fica no alto da Biblioteca e saiu da barra de leitura.
+- No painel, escolha o arquivo da estante; o último lido já vem selecionado. Os detalhes de cada PDF também têm **Ferramentas deste PDF**.
+
 ## 0.159.0
 
 **Leitor de PDF: ferramentas**
