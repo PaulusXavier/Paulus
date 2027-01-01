@@ -192,6 +192,7 @@
       },
       base: function (q) { var P = window.Paulus; return P && P.consultarBase ? P.consultarBase(q) : Promise.reject(new Error('sem base')); },
       sensivel: function (q) { var P = window.Paulus; return !!(P && P.temDadoPessoal && P.temDadoPessoal(q)); },
+      crise: function (q) { var P = window.Paulus; return !!(P && P.detectarCrise && P.detectarCrise(q)); },
       estrangeiro: function () { return !!(L && L.de && L.de !== 'pt'); },
       perguntar: function (q) { if (L) painelEstudo('perguntar', q); },
       texto: function (andou) {

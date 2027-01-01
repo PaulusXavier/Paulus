@@ -224,6 +224,44 @@
     return null;
   }
 
+  // ---------- revistas científicas ----------
+  // A é o PaulusArtigos (artigos.js). Devolve { assunto, scielo, filtros?, salvos? } ou null.
+  // "quais artigos falam de apego" continua sendo procura na estante da pessoa.
+  function pedidoArtigos(texto, A, ctx) {
+    if (!A) return null;
+    var t = String(texto || '').replace(/\s+/g, ' ').trim().replace(/[?.!]+$/, '').replace(/ (?:na|no) (?:internet|web|google)$/i, '');
+    if (interpretar(t, ctx).tipo === 'estante') return null;
+    var p = A.interpretar(t);
+    if (p) return p;
+    var m = /^(?:(?:pesquisar|pesquise|pesquisa|buscar|busque|procurar|procure) (?:(?:em|nas|nos) )?)?(?:revistas(?: cient[íi]ficas)?|artigos)(?: (?:sobre|por))? (.{3,})$/i.exec(t);
+    if (m) return { assunto: m[1].slice(0, 200), scielo: false };
+    // depois de uma busca de artigos, "e resiliência?" busca o próximo assunto
+    if (ctx && ctx.ultima === 'artigos' && !ajusteArtigos(t) && (m = /^e (?:sobre |o |a )?(.{3,})$/i.exec(t))) return { assunto: m[1].slice(0, 200), scielo: false };
+    return null;
+  }
+
+  // ---------- ajustar a busca de artigos já feita ----------
+  // Só vale logo depois dos resultados. A frase inteira precisa ser o ajuste: "em português" filtra, não vira assunto.
+  // Devolve { acao: 'filtros'|'limpar'|'refs'|'ris', filtros?, scielo? } ou null.
+  var AJUSTES = [
+    [/^(?:em )?portugu[êe]s$/, { idioma: 'pt' }], [/^(?:em )?ingl[êe]s$/, { idioma: 'en' }], [/^(?:em )?espanhol$/, { idioma: 'es' }],
+    [/^(?:(?:com|de) )?acesso aberto$|^(?:os )?(?:abertos|gratuitos|gr[áa]tis)$/, { aberto: true }],
+    [/^(?:as |de )?revis(?:[õo]es|[ãa]o)(?: sistem[áa]ticas?)?$/, { revisao: true }],
+    [/^(?:os )?mais citados$/, { ordem: 'citados' }], [/^(?:os )?mais (?:recentes|novos)$/, { ordem: 'recentes' }]
+  ];
+  function ajusteArtigos(texto, ano) {
+    var t = String(texto || '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[?.!]+$/, ''), m;
+    if (/^(?:copi(?:ar|a|e) )(?:(?:todas )?as )?refer[êe]ncias$/.test(t)) return { acao: 'refs' };
+    if (/^(?:baix(?:ar|a|e) |export(?:ar|a|e) )?(?:o )?(?:arquivo )?(?:\.?ris|(?:para o |pro )?zotero)$/.test(t)) return { acao: 'ris' };
+    if (/^(?:sem filtros?|(?:tir(?:ar|a|e)|limp(?:ar|a|e)) (?:(?:todos )?os )?filtros?)$/.test(t)) return { acao: 'limpar' };
+    t = t.replace(/^(?:e )?(?:agora )?(?:(?:s[óo]|somente|apenas) )?(?:(?:os|as) )?(?:(?:s[óo]|somente|apenas) )?/, '').replace(/^artigos /, '');
+    for (var i = 0; i < AJUSTES.length; i++) if (AJUSTES[i][0].test(t)) return { acao: 'filtros', filtros: AJUSTES[i][1] };
+    if ((m = /^(?:d?os )?(?:[úu]ltimos (\d{1,2}) anos)$/.exec(t))) return { acao: 'filtros', filtros: { de: (ano || new Date().getFullYear()) - +m[1] } };
+    if ((m = /^(?:desde|a partir de) ((?:19|20)\d\d)$/.exec(t))) return { acao: 'filtros', filtros: { de: +m[1] } };
+    if (/^(?:(?:da|na|do) )?scielo(?: brasil)?$/.test(t)) return { acao: 'filtros', scielo: true };
+    return null;
+  }
+
   // ---------- entender o pedido ----------
   // ctx: { aberto: há arquivo aberto, opcoes: quantas opções numeradas estão na tela, ultima: última intenção }
   // Devolve { tipo, ... }. tipo 'nada' quando não entendeu.
@@ -481,7 +519,7 @@
     return saida;
   }
 
-  var API = { simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, ehTermo: ehTermo, acharHabilidades: acharHabilidades, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao, limparSelecao: limparSelecao, FILTROS_WEB: FILTROS_WEB, fonte: fonte, casaTermo: casaTermo, trechosDaPagina: trechosDaPagina, arrumarResultados: arrumarResultados, respostaRapida: respostaRapida };
+  var API = { simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, ehTermo: ehTermo, acharHabilidades: acharHabilidades, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao, limparSelecao: limparSelecao, FILTROS_WEB: FILTROS_WEB, fonte: fonte, casaTermo: casaTermo, trechosDaPagina: trechosDaPagina, arrumarResultados: arrumarResultados, respostaRapida: respostaRapida, pedidoArtigos: pedidoArtigos, ajusteArtigos: ajusteArtigos };
   raiz.PaulusLeitorCerebro = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

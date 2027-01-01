@@ -1,5 +1,5 @@
 // Mascote do leitor: o ícone do Paulus flutua na estante e na leitura; por ele se mexe nos arquivos.
-// Botões e pedidos escritos, tudo no aparelho; o raciocínio está em leitor-cerebro.js. Sem innerHTML; a única saída para a rede é a pesquisa de um termo, quando a pessoa pede. As ações vêm do leitor.js (ponte).
+// Botões e pedidos escritos, tudo no aparelho; o raciocínio está em leitor-cerebro.js. Sem innerHTML; para a rede só saem o termo ou o assunto de artigos, quando a pessoa pede. As ações vêm do leitor.js (ponte).
 (function (g) {
   'use strict';
   var C = g.PaulusLeitorCerebro, simples = C.simples;
@@ -108,6 +108,185 @@
         fn(x);
       }).catch(function () { if (minha === vez) { dizer('Não consegui ler o texto deste arquivo.'); reagir('ops'); } });
     }
+    // ---------- revistas científicas (artigos.js) ----------
+    // Sai do aparelho só o assunto, nunca o texto do arquivo. A busca e as referências são as mesmas do chat.
+    var art = null;   // { assunto, scielo, filtros, res, k, painel }
+    var FILTROS_ART = [
+      ['Em português', function (a) { return a.filtros.idioma === 'pt'; }, function (a) { if (a.filtros.idioma === 'pt') delete a.filtros.idioma; else a.filtros.idioma = 'pt'; }],
+      ['Acesso aberto', function (a) { return !!a.filtros.aberto; }, function (a) { a.filtros.aberto = !a.filtros.aberto; }],
+      ['Últimos 5 anos', function (a) { return a.filtros.de === new Date().getFullYear() - 5 && !a.filtros.ate; }, function (a) { var de = new Date().getFullYear() - 5; if (a.filtros.de === de && !a.filtros.ate) delete a.filtros.de; else { a.filtros.de = de; delete a.filtros.ate; } }],
+      ['Revisões', function (a) { return !!a.filtros.revisao; }, function (a) { a.filtros.revisao = !a.filtros.revisao; }],
+      ['Mais citados', function (a) { return a.filtros.ordem === 'citados'; }, function (a) { a.filtros.ordem = a.filtros.ordem === 'citados' ? '' : 'citados'; }],
+      ['Mais recentes', function (a) { return a.filtros.ordem === 'recentes'; }, function (a) { a.filtros.ordem = a.filtros.ordem === 'recentes' ? '' : 'recentes'; }],
+      ['SciELO Brasil', function (a) { return a.scielo; }, function (a) { a.scielo = !a.scielo; }]
+    ];
+    function formatoRef() { try { return localStorage.getItem('paulus.artigos.formato') === 'apa' ? 'apa' : 'abnt'; } catch (e) { return 'abnt'; } }
+    function refArtigo(a) { return g.PaulusArtigos[formatoRef()](a); }
+    function linksArtigos(q) {
+      return el('div', { class: 'lvm-achado lvm-acoes' }, [el('small', { text: 'Abrir a busca no site:' })].concat(g.PaulusArtigos.links(q).map(function (l) {
+        return el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', class: 'lvm-link', text: l.nome });
+      })));
+    }
+    function cartaoArtigo(a, voltar) {
+      var A = g.PaulusArtigos, salvo = A.lerSalvos().some(function (s) { return s.url === a.url; });
+      var ref = botaoWeb('Copiar referência', function () { copiar(refArtigo(a), ref, 'Referência copiada'); });
+      var guardar = botaoWeb(salvo ? 'Tirar dos salvos' : 'Salvar', function () {
+        if (!A.alternarSalvo(a)) { guardar.textContent = 'Não consegui salvar'; return; }
+        salvo = !salvo; guardar.textContent = salvo ? 'Tirar dos salvos' : 'Salvar';
+      });
+      var acoes = [];
+      if (a.pdf) acoes.push(botaoWeb('Abrir no leitor', function () { abrirPdf({ url: a.pdf, title: a.titulo }, voltar); }));
+      var fora = a.pdf || a.texto;
+      if (fora) acoes.push(el('a', { href: fora, target: '_blank', rel: 'noopener noreferrer', class: 'lvm-link', text: a.pdf ? 'PDF' : 'Texto completo' }));
+      var partes = [
+        a.retratado ? el('p', { text: 'ARTIGO RETRATADO, não cite.' }) : null,
+        el('a', { href: a.url, target: '_blank', rel: 'noopener noreferrer', class: 'lvm-link', text: a.titulo }),
+        el('small', { text: [a.autores, a.revista, a.ano, a.citacoes ? a.citacoes + (a.citacoes > 1 ? ' citações' : ' citação') : '', a.aberto ? 'acesso aberto' : ''].filter(Boolean).join(' · ') }),
+        a.resumo ? el('details', {}, [el('summary', { text: 'Resumo' }), el('p', { text: a.resumo })]) : null,
+        el('div', { class: 'lvm-acoes' }, acoes.concat([ref, guardar]))
+      ];
+      return el('div', { class: 'lvm-achado' }, partes.filter(Boolean));
+    }
+    function opcaoFormato(depois) {
+      return ['Referência: ' + formatoRef().toUpperCase(), function () {
+        try { localStorage.setItem('paulus.artigos.formato', formatoRef() === 'apa' ? 'abnt' : 'apa'); } catch (e) { /* sem espaço */ }
+        depois();
+      }];
+    }
+    // referências de uma vez (copiar ou .ris), sem os artigos retratados
+    function validos(l) { return l.filter(function (a) { return !a.retratado; }); }
+    function copiarTodas(l) {
+      var v = validos(l), texto = v.map(refArtigo).sort(function (a, b) { return a.localeCompare(b, 'pt'); }).join('\n\n');
+      if (!v.length) { fala.textContent = 'Não há referência para copiar.'; return; }
+      Promise.resolve().then(function () { return navigator.clipboard.writeText(texto); })
+        .then(function () { fala.textContent = v.length + (v.length === 1 ? ' referência copiada' : ' referências copiadas') + ' em ' + formatoRef().toUpperCase() + '.'; }, function () { window.prompt('Copie o texto:', texto); });
+    }
+    function baixarRis(l) {
+      var v = validos(l);
+      if (!v.length) { fala.textContent = 'Não há artigo para exportar.'; return; }
+      var u = URL.createObjectURL(new Blob([g.PaulusArtigos.ris(v)], { type: 'application/x-research-info-systems' })), a = el('a', { href: u, download: 'artigos.ris' });
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000);
+      fala.textContent = 'Arquivo artigos.ris gerado (Zotero, Mendeley, EndNote).';
+    }
+    function opcoesExportar(l) { return l.length ? [['Copiar referências', function () { copiarTodas(l); }], ['Baixar .ris', function () { baixarRis(l); }]] : []; }
+    // pedidos curtos depois dos resultados: "só em português", "e mais recentes?", "copiar referências"
+    function ajustarArtigos(texto) {
+      var salvos = mem.ultima === 'artigos-salvos';
+      if (!g.PaulusArtigos || !(salvos || (mem.ultima === 'artigos' && art && art.res))) return false;
+      var j = C.ajusteArtigos(texto);
+      if (!j) return false;
+      if (j.acao === 'refs' || j.acao === 'ris') {
+        var l = salvos ? g.PaulusArtigos.lerSalvos() : art.res.itens.slice(0, art.k + 3);
+        (j.acao === 'refs' ? copiarTodas : baixarRis)(l);
+        return true;
+      }
+      if (salvos) return false;
+      if (j.acao === 'limpar') { art.filtros = {}; art.scielo = false; } else {
+        Object.keys(j.filtros || {}).forEach(function (k) { art.filtros[k] = j.filtros[k]; });
+        if (j.filtros && j.filtros.de) delete art.filtros.ate;
+        if (j.scielo) art.scielo = true;
+      }
+      rodarArtigos();
+      return true;
+    }
+    function opcoesFiltro() {
+      return FILTROS_ART.map(function (f) { var ligado = f[1](art); return [(ligado ? '✓ ' : '') + f[0], function () { f[2](art); rodarArtigos(); }]; });
+    }
+    function mostrarArtigos(k) {
+      var a = art, itens = a.res.itens;
+      vez++; a.k = k; mem.ultima = 'artigos';
+      var voltar = function () { mostrarArtigos(k); };
+      var ops = [];
+      if (k) ops.push(['Anteriores', function () { mostrarArtigos(k - 3); }]);
+      if (k + 3 < itens.length) ops.push(['Mais artigos', function () { mostrarArtigos(k + 3); }]);
+      else if (itens.length) ops.push(['Buscar mais nas bases', function () { rodarArtigos(a.res); }]);
+      ops.push([a.painel ? 'Esconder filtros' : 'Filtros', function () { a.painel = !a.painel; mostrarArtigos(k); }]);
+      if (a.painel) ops = ops.concat(opcoesFiltro());
+      if (itens.length > 1) ops.push(['Juntar os achados', function () { achadosArtigos(voltar); }]);
+      ops = ops.concat(opcoesExportar(itens.slice(0, k + 3)));
+      ops.push(opcaoFormato(voltar), ['Meus artigos', function () { artigosSalvos(); }], ['Outro assunto', pedirArtigos]);
+      var falhas = a.res.falhas.length ? ' Sem resposta agora: ' + a.res.falhas.map(function (b) { return g.PaulusArtigos.NOMES[b]; }).join(', ') + '.' : '';
+      var texto = itens.length
+        ? 'Artigos sobre “' + a.assunto + '” (' + (k + 1) + ' a ' + Math.min(k + 3, itens.length) + ' de ' + itens.length + '). Confira no original antes de citar.' + falhas
+        : 'Não achei artigos sobre “' + a.assunto + '” com esses filtros. Mude os filtros ou tente um dos sites.' + falhas;
+      var cartoes = itens.slice(k, k + 3).map(function (x) { return cartaoArtigo(x, voltar); });
+      if (!itens.length || k + 3 >= itens.length) cartoes.push(linksArtigos(a.assunto));
+      dizer(texto, ops, cartoes);
+      caixa.scrollTop = 0;
+    }
+    function rodarArtigos(anterior) {
+      var A = g.PaulusArtigos, a = art, minha = ++vez, chave = '';
+      try { chave = localStorage.getItem('paulus.artigos.openalex') || ''; } catch (e) { /* ok */ }
+      mem.ultima = 'artigos';
+      dizer('Consultando as revistas sobre “' + a.assunto + '”…'); pensar(true);
+      var filtros = {}; Object.keys(a.filtros).forEach(function (k) { filtros[k] = a.filtros[k]; });
+      A.buscar(a.assunto, { scielo: a.scielo, filtros: filtros, chave: chave }, undefined, anterior).then(function (res) {
+        if (minha !== vez) return;
+        var antes = anterior ? anterior.itens.length : 0;
+        a.res = res;
+        if (anterior && res.itens.length === antes) return dizer('As bases não trouxeram mais artigos.', [['Voltar aos resultados', function () { mostrarArtigos(a.k); }]], [linksArtigos(a.assunto)]);
+        mostrarArtigos(anterior ? antes : 0);
+        if (!res.itens.length) reagir('ops');
+      }).catch(function () {
+        if (minha !== vez) return;
+        dizer(navigator.onLine === false ? 'Sem internet. Conecte e toque em “Tentar de novo”.' : 'Nenhuma base respondeu agora.', [['Tentar de novo', function () { rodarArtigos(anterior); }], ['Meus artigos', function () { artigosSalvos(); }]], [linksArtigos(a.assunto)]);
+        reagir('ops');
+      });
+    }
+    function artigos(pedidoArt, bruto) {
+      if (!g.PaulusArtigos) return dizer('A busca de artigos não carregou. Recarregue o aplicativo.');
+      if (pedidoArt.salvos) return artigosSalvos();
+      var q = pedidoArt.assunto, texto = bruto || q;
+      if (p.crise(texto)) {
+        vez++;
+        return dizer('Não mandei isso para as bases de artigos. Se é sobre você e está difícil agora, ligue 188 (CVV, gratuito, 24 horas) ou 192 em emergência.', [['Levar para a conversa', function () { fazer(function () { p.conversar(texto); }); }]]);
+      }
+      if (p.sensivel(texto) || p.sensivel(q)) { vez++; dizer('Isso parece dado pessoal. Não envio; busque só o assunto, sem nome nem documento.'); return reagir('ops'); }
+      var filtros = {}; Object.keys(pedidoArt.filtros || {}).forEach(function (k) { filtros[k] = pedidoArt.filtros[k]; });
+      art = { assunto: q, scielo: !!pedidoArt.scielo, filtros: filtros, res: null, k: 0, painel: false };
+      rodarArtigos();
+    }
+    // sem assunto: pede um e, com arquivo em português aberto, sugere os termos dele (só vai o que a pessoa tocar)
+    function pedirArtigos() {
+      function perguntar(extras) {
+        dizer('Sobre qual assunto? Escreva depois de “artigos sobre” e toque em Enter.' + (extras.length ? ' Ou toque num termo deste arquivo.' : ''), extras.concat([['Meus artigos', function () { artigosSalvos(); }]]));
+        campo.value = 'artigos sobre '; campo.focus();
+      }
+      mem.ultima = 'artigos';
+      if (!p.atual() || p.estrangeiro()) { vez++; return perguntar([]); }
+      ler(function (x) {
+        var e = E(), temas = x.estrangeiro ? [] : C.temas(e, e.frasesDe(e.marcarPartes(e.semRepeticoes(x.unidades))), 5);
+        perguntar(temas.filter(function (t) { return !p.sensivel(t); }).map(function (t) { return [t, function () { campo.value = ''; artigos({ assunto: t }); }]; }));
+      });
+    }
+    function achadosArtigos(voltar) {
+      var A = g.PaulusArtigos, s = A.sinteseLocal(art.res.itens, art.assunto);
+      vez++;
+      if (!s.usados.length) return dizer('Esses artigos não trazem resumo para juntar.', [['Voltar aos resultados', voltar]]);
+      var texto = A.secoesLocais(s).map(function (x) { return x.nome + '\n' + x.linhas.map(function (l) { return '• ' + l; }).join('\n'); }).join('\n\n');
+      var refs = s.usados.map(function (u) { return '[' + u.codigo + '] ' + refArtigo(u.artigo); }).join('\n');
+      var cp = botaoWeb('Copiar com as referências', function () { copiar(texto + '\n\n' + refs, cp, 'Copiado'); });
+      dizer('Frases tiradas dos resumos de ' + s.usados.length + ' artigos, no aparelho e sem IA. Não substitui a leitura.', [['Voltar aos resultados', voltar]], [
+        el('div', { class: 'lvm-achado' }, [el('p', { class: 'lvm-texto', text: texto }), el('div', { class: 'lvm-acoes' }, [cp])]),
+        el('div', { class: 'lvm-achado' }, s.usados.map(function (u) { return el('a', { href: u.artigo.url, target: '_blank', rel: 'noopener noreferrer', class: 'lvm-link', text: '[' + u.codigo + '] ' + u.artigo.titulo }); }))
+      ]);
+      caixa.scrollTop = 0;
+    }
+    function artigosSalvos(k) {
+      var l = g.PaulusArtigos ? g.PaulusArtigos.lerSalvos() : [];
+      vez++; mem.ultima = 'artigos-salvos'; pensar(false);
+      k = Math.max(0, Math.min(k || 0, l.length - 1));
+      if (!l.length) return dizer('Você ainda não salvou nenhum artigo.', [['Buscar artigos', pedirArtigos]]);
+      var voltar = function () { artigosSalvos(k); }, ops = [];
+      if (k) ops.push(['Anteriores', function () { artigosSalvos(k - 3); }]);
+      if (k + 3 < l.length) ops.push(['Mais', function () { artigosSalvos(k + 3); }]);
+      ops = ops.concat(opcoesExportar(l));
+      ops.push(opcaoFormato(voltar), ['Buscar artigos', pedirArtigos]);
+      dizer(l.length + (l.length === 1 ? ' artigo salvo neste aparelho:' : ' artigos salvos neste aparelho:'), ops, l.slice(k, k + 3).map(function (a) { return cartaoArtigo(a, voltar); }));
+      caixa.scrollTop = 0;
+    }
+    function opcaoArtigos(q) { var alvo = C.termo(q); return alvo && g.PaulusArtigos ? [['Artigos científicos', function () { artigos({ assunto: alvo }); }]] : []; }
+
     // pesquisa na internet: só o termo pedido sai do aparelho, nunca o texto do arquivo
     function pedirTermo() { dizer('Escreva o termo depois de “pesquisar” e toque em Enter.'); campo.value = 'pesquisar '; campo.focus(); }
     function opcaoWeb(q) { var alvo = C.termo(q); return alvo ? [['Pesquisar na internet', function () { web(alvo); }]] : []; }
@@ -159,7 +338,7 @@
       if (p.sensivel(q)) { dizer('Isso parece dado pessoal. Não envio para a internet; pesquise só o assunto, sem nome nem documento.'); return reagir('ops'); }
       var minha = ++vez, f = filtro || C.FILTROS_WEB[0];
       mem.ultima = 'web';
-      var filtros = C.FILTROS_WEB.filter(function (o) { return o !== f; }).map(function (o) { return [o[0], function () { web(q, extras, o); }]; });
+      var filtros = C.FILTROS_WEB.filter(function (o) { return o !== f; }).map(function (o) { return [o[0], function () { web(q, extras, o); }]; }).concat(opcaoArtigos(q));
       dizer('Pesquisando “' + q + '” na internet…'); pensar(true);
       var consulta = f[1] ? q + ' ' + f[1] : q;
       (guardados.hasOwnProperty(consulta) ? Promise.resolve(guardados[consulta]) : p.web(consulta)).then(function (r) {
@@ -261,7 +440,7 @@
       var minha = ++vez, privado = p.sensivel(bruto || q) || p.sensivel(q);
       mem.ultima = 'significado';
       dizer('Procurando “' + q + '”…'); pensar(true);
-      var ops = (p.atual() ? [['Ver neste texto', function () { consulta(q, false, true); }]] : []).concat([['Ver nas habilidades', function () { habilidade(q); }]]);
+      var ops = (p.atual() ? [['Ver neste texto', function () { consulta(q, false, true); }]] : []).concat([['Ver nas habilidades', function () { habilidade(q); }]], privado ? [] : opcaoArtigos(q));
       Promise.all([noTexto(q), p.base(q).catch(function () { return null; })]).then(function (res) {
         if (minha !== vez) return;
         var aqui = res[0], r = res[1];
@@ -423,6 +602,7 @@
           .concat([['Procurar', function () { fazer(function () { p.buscar(''); }); }], ['Traduzir', function () { fazer(p.traduzir); }], ['Parar voz', function () { fazer(p.parar); }]])
           .concat([['Biblioteca', function () { fazer(p.biblioteca); }]])
         : [['Adicionar arquivo', function () { fazer(p.adicionar); }]].concat(['abrir', 'resumir', 'baixar', 'excluir'].map(function (a) { return [USOS[a], function () { escolher(a, ''); }]; }));
+      ops.push(['Artigos científicos', pedirArtigos]);
       ops.push(['Habilidades', pedirHabilidade]);
       if (lerTermos().length) ops.push(['Meus termos', function () { meusTermos(); }]);
       if (b) ops.unshift(['Me ajude nesta ' + (p.folha() ? 'página' : 'parte'), aqui]);
@@ -431,9 +611,13 @@
       dizer(observacao(b), ops);
     }
 
-    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: “me ajude nesta página”, “não entendi”, “pense: por que o autor diz isso?” (usa a IA), pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “o que significa resiliência” (procura no texto e na base; se não achar, na internet), “meus termos” (os que você já procurou), “habilidade visita domiciliar” (os roteiros do aplicativo), “pesquisar apego” (na internet), “resumo rápido”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
+    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: “me ajude nesta página”, “não entendi”, “pense: por que o autor diz isso?” (usa a IA), pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “o que significa resiliência” (procura no texto e na base; se não achar, na internet), “meus termos” (os que você já procurou), “habilidade visita domiciliar” (os roteiros do aplicativo), “pesquisar apego” (na internet), “artigos sobre apego” (em revistas científicas), “artigos salvos” (depois da busca: “só em português”, “mais recentes”, “últimos 3 anos”, “sem filtros”, “copiar referências”, “baixar ris”), “resumo rápido”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
     function pedido(texto) {
       vez++;
+      if (ajustarArtigos(texto)) return;
+      var pa = C.pedidoArtigos(texto, g.PaulusArtigos, { aberto: !!p.atual(), opcoes: mem.opcoes.length, ultima: mem.ultima });
+      if (pa) { mem.ultimoPedido = texto; return artigos(pa, texto); }
+      if (mem.ultima === 'artigos' && art && art.res && /^(mais|tem mais)$/i.test(texto.trim())) return art.k + 3 < art.res.itens.length ? mostrarArtigos(art.k + 3) : rodarArtigos(art.res);
       var passos = C.passos(texto);
       if (passos.length > 1) return executar(passos);
       executar([texto]);
@@ -444,7 +628,7 @@
       var i = C.interpretar(texto, { aberto: !!p.atual(), opcoes: mem.opcoes.length, ultima: mem.ultima });
       function seguir() { if (depois.length) executar(depois); }
       if (i.tipo === 'opcao') return mem.opcoes[i.i][1]();
-      if (i.tipo === 'repetir') return mem.ultimoPedido ? executar([mem.ultimoPedido]) : dizer('Ainda não há um pedido para repetir.');
+      if (i.tipo === 'repetir') return mem.ultimoPedido ? pedido(mem.ultimoPedido) : dizer('Ainda não há um pedido para repetir.');
       if (i.tipo === 'mais') {
         if (!mem.consulta || mem.pos + 2 >= mem.consulta.achados.length) return dizer('Não há mais trechos sobre isso.');
         mem.pos += 2; return mostrarAchados();

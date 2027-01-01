@@ -735,6 +735,6 @@
     return rodar();
   }
 
-  root.PaulusArtigos = { interpretar: interpretar, emIngles: emIngles, endereco: endereco, pedir: pedir, juntar: juntar, filtrar: filtrar, ordenar: ordenar,
+  root.PaulusArtigos = { NOMES: NOMES, interpretar: interpretar, emIngles: emIngles, endereco: endereco, pedir: pedir, juntar: juntar, filtrar: filtrar, ordenar: ordenar,
     buscar: buscar, abnt: abnt, lerSalvos: lerSalvos, alternarSalvo: alternarSalvo, dossie: dossie, conferirCodigos: conferirCodigos, perguntaSintese: perguntaSintese, sinteseLocal: sinteseLocal, secoesLocais: secoesLocais, apa: apa, ris: ris, links: links, painel: painel };
 })(typeof self !== 'undefined' ? self : globalThis);

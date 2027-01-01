@@ -381,3 +381,6 @@ dialog.lv-as.as-pequeno{width:min(560px,96vw);height:auto;margin:auto;border:1px
 #lv .lv-bt-fer svg{flex:none}
 #lv .lv-bib .lv-cab h2{min-width:0}
 @media(max-width:420px){#lv .lv-bib .lv-cab{gap:6px;padding-left:8px;padding-right:10px}#lv .lv-bib .lv-cab h2{font-size:21px}#lv .lv-bib .lv-cab .lv-bt{flex:none;padding-left:11px;padding-right:11px}}
+#lv .lvm-achado details{margin:4px 0;font-size:13px}
+#lv .lvm-achado .lvm-acoes{align-items:center}
+#lv .lvm-achado p.lvm-texto{white-space:pre-wrap}
