@@ -17,7 +17,8 @@
    'cada todo toda todos todas outro outra outros outras mesmo mesma proprio tal tais tanto segundo conforme forma parte vez vezes ' +
    'the of and to in is are was were be been being that this these those for with as by on at from or an it its their his her they them we our you your he she ' +
    'not but if than then so such can could may might will would should have has had do does did into over between also which who whom whose what when where how ' +
-   'el la los las del y en que por con una uno para se es son fue al lo su sus como pero mas este esta estos estas ese esa')
+   'el la los las del y en que por con una uno para se es son fue al lo su sus como pero mas este esta estos estas ese esa ' +
+   'alem disso atraves dentre partir ademais outrossim entanto portanto')
     .split(' ').forEach(function (p) { VAZIAS[p] = 1; });
 
   // plural simples, para "famílias" e "família" contarem juntas
@@ -180,7 +181,7 @@
       var ps = f.t.match(/\p{L}+(?:-\p{L}+)*/gu) || [], ant = '', antOrig = '';
       ps.forEach(function (p) {
         var s = semAcento(p);
-        if (s.length < 3 || VAZIAS[s]) { if (!/^(de|da|do|das|dos|e|of)$/.test(s)) ant = ''; else if (ant && antOrig.indexOf(' ') < 0) antOrig += ' ' + p.toLowerCase(); return; }
+        if (s.length < 3 || VAZIAS[s] || /-se$/.test(s)) { if (!/^(de|da|do|das|dos|e|of)$/.test(s)) ant = ''; else if (ant && antOrig.indexOf(' ') < 0) antOrig += ' ' + p.toLowerCase(); return; }
         var r = raizDe(s);
         um[r] = (um[r] || 0) + 1;
         if (!forma[r]) forma[r] = p.toLowerCase();

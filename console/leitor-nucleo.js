@@ -261,10 +261,12 @@
       if (i.hasEOL && l && !m) l = null;
     });
     linhas.forEach(function (x) { x.t = x.t.replace(/\s+/g, ' ').trim(); });
-    // número de página sozinho no alto ou no pé
+    // número de página sozinho no alto ou no pé. Vale o lugar na folha, não a ordem no arquivo: muitos PDFs escrevem o rodapé antes do texto
     var numeroSo = /^(\d{1,4}|[ivxl]{1,6})$/i;
-    if (linhas.length > 1 && numeroSo.test(linhas[linhas.length - 1].t)) linhas.pop();
-    if (linhas.length > 1 && numeroSo.test(linhas[0].t)) linhas.shift();
+    if (linhas.length > 1) {
+      var ys = linhas.map(function (x) { return x.y; }), alto = Math.max.apply(null, ys), pe = Math.min.apply(null, ys);
+      linhas = linhas.filter(function (x) { return !(numeroSo.test(x.t) && (x.y === alto || x.y === pe)); });
+    }
     if (!linhas.length) return [];
     function mediana(v) { v = v.slice().sort(function (a, b) { return a - b; }); return v.length ? v[Math.floor(v.length / 2)] : 0; }
     var corpo = mediana(linhas.map(function (x) { return x.alt; }));
@@ -321,6 +323,16 @@
       if (/^downloaded from\s+https?:/i.test(p.t)) return false;
       return !(i === 0 && !p.titulo && ps.length > 1 && p.t.length < 70 && /^\d{1,4}\s+\D+$|^\D+\s\d{1,4}$/.test(p.t) && !/^\d+\.\d/.test(p.t));
     });
+  }
+  // cabeçalho e rodapé corridos: a mesma linha curta, na mesma beira, em folha vizinha (os números podem mudar)
+  function semCabecalho(ps, vizinhas) {
+    function chave(p) { return p && p.t.length >= 8 && p.t.length < 120 ? p.t.toLowerCase().replace(/\d+/g, '#') : ''; }
+    var saida = (ps || []).slice();
+    [function (l) { return 0; }, function (l) { return l.length - 1; }].forEach(function (beira) {
+      var c = saida.length > 1 ? chave(saida[beira(saida)]) : '';
+      if (c && (vizinhas || []).some(function (v) { return v.length && chave(v[beira(v)]) === c; })) saida.splice(beira(saida), 1);
+    });
+    return saida;
   }
   // número de documento nunca sai do aparelho (mesma regra do Worker)
   function temDocumento(t) { return /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b(?:cpf|nis|rg|cns)\b[^\d\n]{0,15}\d[\d.\-\/\s]{4,}\d/i.test(String(t || '')); }
@@ -679,7 +691,7 @@
     return n < 104857 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',') + ' MB';
   }
 
-  var API = { emendarPaginas: emendarPaginas, lotes: lotes, numerosSumidos: numerosSumidos, linhasDoOcr: linhasDoOcr, temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, mantemHifen: mantemHifen, girarRet: girarRet, juntarRets: juntarRets, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
+  var API = { semCabecalho: semCabecalho, emendarPaginas: emendarPaginas, lotes: lotes, numerosSumidos: numerosSumidos, linhasDoOcr: linhasDoOcr, temDocumento: temDocumento, ehTraduzivel: ehTraduzivel, chaveTexto: chaveTexto, idiomaDoTexto: idiomaDoTexto, semMoldura: semMoldura, pedacos: pedacos, paragrafosDoPdf: paragrafosDoPdf, paragrafosDoOcr: paragrafosDoOcr, acharTrecho: acharTrecho, abrirZipBlob: abrirZipBlob, montarZip: montarZip, crc32: crc32, tamanhoLegivel: tamanhoLegivel, frases: frases, minutos: minutos, chaveDia: chaveDia, sequencia: sequencia, livroSeguro: livroSeguro, juntar: juntar, caixaDoConteudo: caixaDoConteudo, resolver: resolver, externo: externo, temEsquema: temEsquema, lerContainer: lerContainer, lerPacote: lerPacote, sumarioDoNav: sumarioDoNav, sumarioDoNcx: sumarioDoNcx, temDrm: temDrm, estilosDoCss: estilosDoCss, montar: montar, paragrafos: paragrafos, semAcento: semAcento, ocorrencias: ocorrencias, textoCorrido: textoCorrido, mantemHifen: mantemHifen, girarRet: girarRet, juntarRets: juntarRets, buscar: buscar, andamento: andamento, localizar: localizar, tipoDe: tipoDe, tituloDoArquivo: tituloDoArquivo, notasEmTexto: notasEmTexto };
   raiz.PaulusLeitorNucleo = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
