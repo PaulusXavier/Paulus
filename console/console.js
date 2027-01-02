@@ -328,12 +328,20 @@
     var al = cel(linhas[1]).map(function (c) { return /^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : ''; });
     var tr = h('tr'); cab.forEach(function (c, k) { var th = h('th'); if (al[k]) th.style.textAlign = al[k]; inline(th, c); tr.appendChild(th); }); t.appendChild(h('thead', {}, [tr]));
     var tbd = h('tbody');
-    linhas.slice(2).forEach(function (l) { var r = h('tr'); cel(l).forEach(function (c, k) { var td = h('td'); if (al[k]) td.style.textAlign = al[k]; inline(td, c); r.appendChild(td); }); tbd.appendChild(r); });
+    linhas.slice(2).forEach(function (l) { var r = h('tr'); cel(l).forEach(function (c, k) { var td = h('td'); td.setAttribute('data-r', String(cab[k] || '').replace(/\*\*|`/g, '')); if (al[k]) td.style.textAlign = al[k]; inline(td, c); r.appendChild(td); }); tbd.appendChild(r); });
     t.appendChild(tbd);
-    return h('div', { class: 'tw', tabindex: '0', role: 'region', 'aria-label': 'Tabela' }, [t]);
+    return h('div', { class: cab.length > 2 ? 'tw empilha' : 'tw', tabindex: '0', role: 'region', 'aria-label': 'Tabela' }, [t]);
   }
   var RE_ITEM = /^(\s*)([-*•+]|\d+[.)])\s+(.*)$/;
   var RE_QUEBRA = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
+  // Parágrafo que começa com "Atenção:", "Dica:", "Exemplo:", "Em resumo:"... vira um destaque (só o visual; o texto não muda).
+  var RE_NOTA = /^\s*(?:\*\*)?(aten[cç][aã]o|importante|cuidado|prazo|dica|na pr[aá]tica|exemplo|em resumo|resumindo|resumo|em poucas palavras|conclus[aã]o)(?:\*\*)?(?:\s[^:\n.]{0,30})?:/i;
+  function tipoNota(l) {
+    var m = RE_NOTA.exec(l); if (!m) return '';
+    var t = m[1].toLowerCase();
+    return /^(aten|import|cuida|prazo)/.test(t) ? 'atencao' : /^exemplo/.test(t) ? 'exemplo' : /^(em |resum|conclus)/.test(t) ? 'resumo' : 'dica';
+  }
+  var RE_FONTES = /^[\s#>*_]*(fontes?|refer[eê]ncias?)\b[^\n]{0,40}$/i;
   function recuo(s) { return s.replace(/\t/g, '    ').length; }
   function lista(ls, i) {
     var m0 = RE_ITEM.exec(ls[i]), base = recuo(m0[1]), ord = /\d/.test(m0[2]);
@@ -390,11 +398,17 @@
         while (i < ls.length && /^\s*\|/.test(ls[i])) tl.push(ls[i++]);
         raiz.appendChild(tabela(tl)); continue;
       }
-      if (RE_ITEM.test(l)) { var r = lista(ls, i); raiz.appendChild(r.el); i = r.i; continue; }
+      if (RE_ITEM.test(l)) {
+        var ant = i - 1; while (ant >= 0 && !ls[ant].trim()) ant--;
+        var r = lista(ls, i); if (ant >= 0 && RE_FONTES.test(ls[ant])) r.el.className = 'fontes'; raiz.appendChild(r.el); i = r.i; continue;
+      }
       var par = [];
       while (i < ls.length && ls[i].trim() && !/^(\s{0,3}(```|~~~)|#{1,4}\s|\s*[-*•+]\s|\s*\d+[.)]\s|\s*\||\s{0,3}>)/.test(ls[i]) && !RE_QUEBRA.test(ls[i])) par.push(ls[i++]);
       if (!par.length) { par.push(ls[i++]); }
-      var p = h('p');
+      // um destaque começa o próprio parágrafo, mesmo sem linha em branco antes
+      for (var k2 = 1; k2 < par.length; k2++) if (tipoNota(par[k2])) { i -= par.length - k2; par.length = k2; break; }
+      var p = h('p'), nota = tipoNota(par[0]);
+      if (nota) p.className = 'nota n-' + nota;
       par.forEach(function (x, k) { if (k) p.appendChild(h('br')); inline(p, x); });
       raiz.appendChild(p);
     }
@@ -663,6 +677,7 @@
       ac.appendChild(bUtil); ac.appendChild(bNao);
       ac.appendChild(h('span', { class: 'sep', 'aria-hidden': 'true' }));
       if (ultimoPedido) { var perg = ultimoPedido; ac.appendChild(bi('Refazer', 'refazer', function () { enviar(perg); }, 'Perguntar de novo')); }
+      ac.appendChild(bi('Mais simples', 'curto', function () { enviar('explique mais simples, com um exemplo'); }, 'Explicar em palavras mais fáceis, com exemplo'));
       ac.appendChild(bi('Mais curto', 'curto', function () { try { P.avaliar(r, 'mais_curto'); } catch (e) { /* segue */ } enviar('responda de forma mais curta'); }, 'Pedir uma resposta mais curta'));
       ac.appendChild(bi('Mais detalhe', 'longo', function () { try { P.avaliar(r, 'mais_detalhe'); } catch (e) { /* segue */ } enviar('explique com mais detalhe'); }, 'Pedir mais detalhe'));
     }
@@ -1093,6 +1108,8 @@
     raiz.appendChild(atualizarF);
     return raiz;
   }
+  // "2**3" é potência, não negrito: o ** de abertura não pode vir colado em número, letra ou parêntese.
+  function temMarcacao(t) { return /(^|[^\w)*])\*\*(?=[^\s*])[^*\n]*[^\s*]\*\*(?!\w)|^#{1,4}\s|^\|.*\|\s*\n\|?\s*:?-{2,}/m.test(String(t || '')); }
   function desenhar(x, r) {
     var corpo = x.corpo;
     fimPensando(x);
@@ -1104,6 +1121,7 @@
     legenda('');
     if (r.tipo === 'crise') x.m.classList.add('alerta');
     if (r.tipo === 'ia' || r.tipo === 'norma' || r.tipo === 'revisao' || r.tipo === 'psicometria' || r.tipo === 'logica' || r.tipo === 'grafico' || r.tipo === 'tabela' || r.tipo === 'consulta' || r.tipo === 'espanhol' || r.tipo === 'ingles' || r.tipo === 'psicologia') pintar(corpo, r.texto);
+    else if (r.tipo !== 'crise' && temMarcacao(r.texto)) pintar(corpo, r.texto);   // resposta do aparelho com **negrito**, título ou tabela: nada de asteriscos soltos
     else corpo.textContent = r.texto || '';
     if (r.noticias && r.noticias.itens && r.noticias.itens.length) { try { var cn = cartoesNoticias(r.noticias); corpo.textContent = ''; corpo.appendChild(cn); } catch (e) { /* fica o texto */ } }
     if (r.filmes && r.filmes.filmes && r.filmes.filmes.length) { try { var cf = cartoesFilmes(r.filmes); corpo.textContent = ''; corpo.appendChild(cf); } catch (e) { /* fica o texto */ } }

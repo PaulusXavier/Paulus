@@ -1,0 +1,53 @@
+/* =====================================================================
+   PAULUS · LEITURA (v1) — as respostas do chat pensadas para entender.
+   Carregada por último. Não vale para a resposta de socorro (.alerta), que mantém o visual próprio.
+   Para voltar ao visual anterior, apague o <link rel="stylesheet" href="leitura.css"> do index.html.
+   ===================================================================== */
+
+/* tamanho: obedece a Aparência → Tamanho do texto (antes ficava fixo em 17,5 px) */
+#log .m.p .mc{font-size:calc(var(--fs) + 1px)}
+@media(max-width:700px){#log .m.p .mc{font-size:calc(var(--fs) + .5px)}}
+
+/* o último tópico de uma resposta é conteúdo, não rodapé: só a lista de fontes fica menor */
+#log .m.p .mc ul:last-child li{font-family:var(--leitura);font-size:inherit;color:inherit}
+#log .m.p .mc ul.fontes li{font-family:var(--hud);font-size:.82em;color:var(--txt-suave)}
+
+/* 1. a abertura é a resposta direta: um pouco maior */
+#log .m.p:not(.alerta):is([data-k=ia],[data-k=norma]) .mc>p:first-child:not(.nota):not(:only-child){font-size:1.08em;line-height:1.65}
+
+/* 2. seções separadas, com marca de cor no título */
+#log .m.p:not(.alerta) .mc :is(h3,h4){margin:1.35em 0 .6em;padding-left:11px;border-left:4px solid var(--c);line-height:1.3;color:var(--t)}
+#log .m.p:not(.alerta) .mc h3{font-size:1.1em}
+#log .m.p:not(.alerta) .mc h4{font-size:1em;border-left-width:3px}
+#log .m.p:not(.alerta) .mc>:first-child{margin-top:0}
+
+/* 3. passo a passo: número em círculo */
+#log .m.p:not(.alerta) .mc ol{list-style:none;padding-left:0}
+#log .m.p:not(.alerta) .mc ol>li{position:relative;padding-left:2.35em;margin:.6em 0;min-height:1.7em}
+#log .m.p:not(.alerta) .mc ol>li::before{content:counter(list-item);position:absolute;left:0;top:.12em;width:1.65em;height:1.65em;border-radius:50%;
+  display:grid;place-items:center;font:700 .82em/1 var(--hud);color:var(--c2);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+/* o ::before usa fonte menor: o left/top são medidos nela */
+#log .m.p:not(.alerta) .mc ul>li::marker{color:var(--c)}
+
+/* 4. destaques: atenção, dica, exemplo, resumo */
+#log .m.p:not(.alerta) .mc p.nota{--n:var(--c);margin:1em 0;padding:11px 14px;border-radius:10px;border-left:4px solid var(--n);background:color-mix(in srgb,var(--n) 11%,transparent)}
+#log .m.p:not(.alerta) .mc p.nota strong:first-child{color:var(--t)}
+#log .m.p:not(.alerta) .mc p.n-atencao{--n:var(--a)}
+#log .m.p:not(.alerta) .mc p.n-exemplo{--n:var(--mut)}
+#log .m.p:not(.alerta) .mc p.n-resumo{--n:var(--ok)}
+#log .m.p:not(.alerta) .mc blockquote>p.nota:only-child{margin:0}
+#log .m.p:not(.alerta) .mc blockquote:has(>p.nota:only-child){border:0;padding:0;background:none}
+
+/* 5. tabelas: primeira coluna em destaque; no celular, cada linha vira um cartão (nada fica fora da tela) */
+#log .m.p .mc .tw td:first-child{font-weight:600}
+@media(max-width:600px){
+  #log .m.p .mc .tw.empilha{overflow:visible;border:0;background:none}
+  #log .m.p .mc .tw.empilha table{display:block;width:100%;border:0;overflow:visible;margin:10px 0}
+  #log .m.p .mc .tw.empilha thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #log .m.p .mc .tw.empilha :is(tbody,tr,td){display:block;width:auto;min-width:0}
+  #log .m.p .mc .tw.empilha tr{margin:0 0 10px;border:1px solid var(--bd2);border-radius:12px;overflow:hidden}
+  #log .m.p .mc .tw.empilha td{padding:8px 13px;text-align:left!important;white-space:normal;overflow-wrap:anywhere;border:0}
+  #log .m.p .mc .tw.empilha td:first-child{background:color-mix(in srgb,var(--c) 14%,transparent);font-size:1.02em}
+  #log .m.p .mc .tw.empilha td+td::before{content:attr(data-r);display:block;font:700 .72em/1.3 var(--hud);letter-spacing:.04em;text-transform:uppercase;color:var(--txt-suave)}
+}
+@media print{#log .m.p .mc p.nota{border-left:3px solid #888;background:none}}
