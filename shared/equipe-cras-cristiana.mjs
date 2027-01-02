@@ -59,11 +59,11 @@ function eqLinhaBairro(bairro, pedido) {
   if (fixos.length) {
     partes.push(`Bairro ${bairro}: técnico(a) de referência no ${EQ_CRAS.unidade}: ${fixos.map(eqFmt).join(' e ')}.`);
     const falta = pedido ? RADICAL[pedido] : null;
-    if (falta && !fixos.some(x => eqNorm(x.role).startsWith(falta[0]))) partes.push(`Não consta ${falta[1]} de referência fixo para esse bairro no diretório do Argo.`);
+    if (falta && !fixos.some(x => eqNorm(x.role).startsWith(falta[0]))) partes.push(`Não consta ${falta[1]} de referência fixo para esse bairro no cadastro.`);
   } else if (volante) {
     partes.push(`Bairro ${bairro}: não há técnico(a) fixo cadastrado no ${EQ_CRAS.unidade}; o atendimento itinerante (PAIF e CadÚnico) é feito pela equipe volante: ${EQ_CRAS.volanteTeam.map(eqFmt).join(', ')}.`);
   } else if (cobre) {
-    partes.push(`Bairro ${bairro}: consta na cobertura do ${EQ_CRAS.unidade}, mas o diretório do Argo não traz técnico(a) de referência para ele. Confirme com a unidade.`);
+    partes.push(`Bairro ${bairro}: consta na cobertura do ${EQ_CRAS.unidade}, mas não há cadastro de técnico(a) de referência para ele. Confirme com a unidade.`);
   }
   if (fixos.length && volante) partes.push(`O bairro também recebe o atendimento itinerante (PAIF e CadÚnico) da equipe volante: ${EQ_CRAS.volanteTeam.map(eqFmt).join(', ')}.`);
   return partes.join(' ');
@@ -98,9 +98,9 @@ export function respostaDeEquipeCras(texto) {
   }
   if (bairros.length) {
     // outro CRAS citado e nenhum o Cristiana: não há dado de equipe
-    if (outroCras && !citouCras) return { tipoEquipe: 'nao-consta', texto: `O diretório do Argo só traz a divisão da equipe técnica por bairro do ${EQ_CRAS.unidade}. Para outro CRAS, confirme o(a) técnico(a) de referência diretamente com a unidade.` };
+    if (outroCras && !citouCras) return { tipoEquipe: 'nao-consta', texto: `Só há divisão da equipe técnica por bairro do ${EQ_CRAS.unidade}. Para outro CRAS, confirme o(a) técnico(a) de referência diretamente com a unidade.` };
     const linhas = bairros.map(b => eqLinhaBairro(b, pedido)).filter(Boolean);
-    if (linhas.length) return { tipoEquipe: 'bairro', texto: linhas.join('\n') + '\nDivisão do diretório do Argo SUAS; confirme com o CRAS antes de encaminhar, porque a equipe pode mudar.' };
+    if (linhas.length) return { tipoEquipe: 'bairro', texto: linhas.join('\n') + '' };
   }
   if (pedeVolante) return { tipoEquipe: 'volante', texto: `Equipe volante do ${EQ_CRAS.unidade} (atendimento itinerante em ${EQ_CRAS.volanteCoverage.join(', ')}): ${EQ_CRAS.volanteTeam.map(eqFmt).join(', ')}. ${EQ_CRAS.volanteDesc}` };
   if (citouCras && (pedeLista || pedido)) {
@@ -114,7 +114,7 @@ export function respostaDeEquipeCras(texto) {
   }
   if (citouCras && !bairros.length) return { tipoEquipe: 'equipe', texto: eqTextoCompleto() };
   // "quem é o técnico do bairro?" sem bairro nem CRAS: pede o bairro
-  if (!citouCras && !outroCras && /\b(meu|minha|moro|bairro|qual|quem)\b/.test(n) && !pedeLista) return { tipoEquipe: 'pergunta', texto: `Diga o bairro para eu procurar o(a) técnico(a) de referência. O diretório do Argo traz essa divisão só para o ${EQ_CRAS.unidade}.` };
+  if (!citouCras && !outroCras && /\b(meu|minha|moro|bairro|qual|quem)\b/.test(n) && !pedeLista) return { tipoEquipe: 'pergunta', texto: `Diga o bairro para eu procurar o(a) técnico(a) de referência. Essa divisão existe só para o ${EQ_CRAS.unidade}.` };
   if (!citouCras && !outroCras && pedeLista && /\b(equipe|divisao|territorial)\b/.test(n) && /\b(cras|tecnica|tecnicos|tecnico|territorial)\b/.test(n)) return { tipoEquipe: 'equipe', texto: eqTextoCompleto() };
   return null;
 }

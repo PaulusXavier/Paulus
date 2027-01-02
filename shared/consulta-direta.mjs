@@ -69,18 +69,18 @@ export function respostaDiretaDaFicha(pergunta, fichas) {
   const linhas = [];
   if (querTel) {
     const tel = naoInformado(f.telefones) ? '' : limpo(f.telefones);
-    linhas.push(['Telefone', tel || 'não informado na ficha do Argo']);
+    linhas.push(['Telefone', tel || 'não informado']);
   }
   if (querEnd) {
     const end = naoInformado(f.endereco) ? '' : limpo(f.endereco);
-    let t = end || 'não informado na ficha do Argo';
+    let t = end || 'não informado';
     // Endereço sem número nem "s/n": o diretório só traz bairro ou rodovia. Avisa, para ninguém mandar a pessoa a um lugar errado.
     if (end && !/\d/.test(end) && !/\bs\/?n\b/i.test(end)) t += ' (a ficha só informa o bairro ou a rodovia; confirme o endereço completo com a unidade)';
     linhas.push(['Endereço', t]);
   }
   if (querHor) {
     const hor = naoInformado(f.horario) ? '' : limpo(f.horario);
-    linhas.push(['Horário', hor || 'não informado na ficha do Argo']);
+    linhas.push(['Horário', hor || 'não informado']);
   }
 
   let texto;
@@ -91,6 +91,5 @@ export function respostaDiretaDaFicha(pergunta, fichas) {
   } else {
     texto = '**' + nome + '**\n' + linhas.map(([r, v]) => '- ' + r + ': ' + fim(v)).join('\n');
   }
-  texto += '\nTelefone, endereço e horário mudam: confirme com a unidade antes de orientar a pessoa.';
   return { texto: texto, unidade: nome };
 }

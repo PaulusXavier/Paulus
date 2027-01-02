@@ -1,5 +1,6 @@
 // Territórios CAPS e cobertura psicológica em UBS de Boa Vista, espelhados das listas explícitas do Argo SUAS.
 // Não inventa cobertura: a macroárea 8 não tem UBS com atendimento psicológico identificada no cadastro consultado.
+import { DIRETORIO_BOA_VISTA } from './diretorio-boa-vista.mjs';
 const MACRO = {
   1:['Cidade Satélite','Murilo Teixeira','Piscicultura','Santa Tereza','Jardim Caranã','União'],
   2:['Aeroporto','Jardim Floresta','Caranã','Cauamé','Said Salomão'],
@@ -41,28 +42,52 @@ const normSaudeMental=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]
 const reBairroSM=b=>new RegExp(`\\b${normSaudeMental(b).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`);
 const acharBairro=n=>Object.values(MACRO).flat().find(b=>reBairroSM(b).test(n))||Object.entries(APELIDOS_BAIRRO).find(([a])=>reBairroSM(a).test(n))?.[1];
 const campoDoBairroSM=b=>UBS_CAMPO.filter(u=>u.bairros.some(x=>normSaudeMental(x)===normSaudeMental(b)));
-function apresentarCampoSM(b){return campoDoBairroSM(b).map(u=>`• ${u.name} — ${u.address} · telefone: ${u.phone} (informação de campo no Argo: a unidade passou a ter psicólogo(a) próprio(a); confirme se há atendimento e agenda)`).join('\n');}
-function listarTodasUBS(){const bl=Object.entries(MACRO).map(([m,bs])=>{const us=UBS.filter(u=>u.macro===Number(m));return `Macroárea ${m} — bairros: ${bs.join(', ')}\n${us.length?us.map(u=>`   • ${u.name} — ${u.address}`).join('\n'):'   • sem UBS com atendimento psicológico identificada no cadastro do Argo (não indicar outra por proximidade)'}`;}).join('\n\n');
- const campo=UBS_CAMPO.map(u=>`• ${u.name} — ${u.address} (informação de campo; bairros: ${u.bairros.join(', ')}; confirme agenda)`).join('\n');
- return `UBS com atendimento psicológico por bairro (Boa Vista), segundo o Argo:\n\n${bl}\n\nAlém das macroáreas:\n${campo}\n\nA lista não confirma agenda ou disponibilidade atual de profissional; ligue antes de encaminhar.`;}
-function apresentarUBS(m){return UBS.filter(u=>u.macro===m).map(u=>`• ${u.name} — ${u.address} · telefone: ${u.phone}`).join('\n');}
-function apresentarCaps(bairro){const m=Object.entries(MACRO).find(([,bs])=>bs.some(b=>normSaudeMental(b)===normSaudeMental(bairro)))?.[0];if(!m)return null;return CAPS.filter(c=>c.areas.includes(Number(m))).map(c=>`• ${c.name} — ${c.address} · ${c.phone} · ${c.hours}. ${c.note}`).join('\n');}
+const FECHO_PSI='Confirme a agenda com a unidade antes de encaminhar.';
+const fichaSM=(nome,endereco,telefone,extras=[])=>[`**${nome}**`,`- Endereço: ${endereco}`,telefone&&telefone!=='Não consta'?`- Telefone: ${telefone}`:'',...extras].filter(Boolean).join('\n');
+const macroDe=b=>Number(Object.keys(MACRO).find(k=>MACRO[k].some(x=>normSaudeMental(x)===normSaudeMental(b))))||null;
+const fichasPsi=(bairro,m)=>[...UBS.filter(u=>u.macro===m),...campoDoBairroSM(bairro)].map(u=>fichaSM(u.name,u.address,u.phone));
+function listarTodasUBS(){const bl=Object.entries(MACRO).map(([m,bs])=>{const us=UBS.filter(u=>u.macro===Number(m));return `**Macroárea ${m}**\nBairros: ${bs.join(', ')}\n${us.length?us.map(u=>`- ${u.name}: ${u.address}`).join('\n'):'- Nenhuma UBS com atendimento psicológico cadastrada'}`;}).join('\n\n');
+ const campo=UBS_CAMPO.map(u=>`- ${u.name}: ${u.address} (bairros: ${u.bairros.join(', ')})`).join('\n');
+ return `**UBS com atendimento psicológico em Boa Vista**\n\n${bl}\n\n**Além das macroáreas**\n${campo}\n\n${FECHO_PSI}`;}
+function apresentarCaps(bairro){const m=macroDe(bairro);if(!m)return null;return CAPS.filter(c=>c.areas.includes(m)).map(c=>fichaSM(c.name,c.address,c.phone,[`- Horário: ${c.hours}`,`- Observação: ${c.note}`])).join('\n\n');}
+
+// "Qual é a UBS do Centenário?" pede a unidade que FICA no bairro, não a referência em psicologia.
+const UBS_DIR=DIRETORIO_BOA_VISTA.filter(u=>/^UBS\b/.test(u.nome));
+const BAIRROS_UBS=[...new Set([...Object.values(MACRO).flat(),...UBS_DIR.map(u=>u.bairro),'Vila Jardim'])];
+const PALAVRAS_PEDIDO=new Set('a o as os e qual quais que quem onde fica ficam localiza localizada localizado tem existe ha procure procura procurar busque busca buscar ache achar encontre encontrar me mostre mostra diga informe passe quero preciso saber endereco telefone contato numero localizacao unidade basica de saude ubs posto do da dos das no na nos nas em para pra ao bairro daqui favor por ai eh sao la'.split(' '));
+const distanciaSM=(a,b)=>{let ant=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const at=[i];for(let j=1;j<=b.length;j++)at[j]=Math.min(ant[j]+1,at[j-1]+1,ant[j-1]+(a[i-1]===b[j-1]?0:1));ant=at;}return ant[b.length];};
+// Aceita erro de digitação em nome longo de bairro ("centenáio", "centenáior").
+function corrigirBairro(n){const p=n.split(' ');for(const b of BAIRROS_UBS){const alvo=normSaudeMental(b),k=alvo.split(' ').length;if(alvo.length<8)continue;for(let i=0;i+k<=p.length;i++){const trecho=p.slice(i,i+k).join(' ');const d=distanciaSM(trecho,alvo);if(d>0&&d<=2&&trecho[0]===alvo[0])return [...p.slice(0,i),alvo,...p.slice(i+k)].join(' ');}}return n;}
+function ubsDoBairro(n){
+ if(!/\b(ubs|posto de saude|unidade basica)\b/.test(n))return null;
+ const sobra=t=>t.split(' ').filter(w=>w&&!PALAVRAS_PEDIDO.has(w));
+ const ficha=u=>fichaSM(u.nome,u.endereco,u.telefone,u.obs?[`- Atenção: ${u.obs}`]:[]);
+ // nome completo da unidade escrito sem "do/da" ("UBS Dr. Silvio Botelho")
+ const exata=UBS_DIR.find(u=>{const nome=normSaudeMental(u.nome);return new RegExp(`\\b${nome}\\b`).test(n)&&!sobra(n.replace(nome,' ')).length;});
+ if(exata)return {tipoSaude:'ubs-bairro',texto:ficha(exata)};
+ const bairro=[...BAIRROS_UBS].sort((a,b)=>b.length-a.length).find(b=>reBairroSM(b).test(n));
+ if(!bairro||sobra(n.replace(reBairroSM(bairro),' ')).length)return null;
+ const alvo=normSaudeMental(bairro);
+ const noEndereco=alvo==='vila jardim'||alvo==='equatorial';
+ const achadas=UBS_DIR.filter(u=>normSaudeMental(u.bairro)===alvo||(noEndereco&&normSaudeMental(u.endereco).includes(alvo)));
+ if(!achadas.length)return {tipoSaude:'nao-consta',texto:`Não há UBS cadastrada no bairro **${bairro}**.\n\nPara saber a referência em psicologia, pergunte: "psicólogo no ${bairro}".`};
+ return {tipoSaude:'ubs-bairro',texto:`${achadas.map(ficha).join('\n\n')}\n\nPrecisa de atendimento psicológico? Pergunte: "psicólogo no ${bairro}".`};
+}
 export function respostaDeSaudeMentalTerritorio(texto){
- const n=normSaudeMental(texto); const pedeCaps=/\bcaps\b|centro de atencao psicossocial/.test(n); const pedeUbs=/\bubs\b/.test(n); const pedePsi=/psicolog|psicoterapia|saude mental/.test(n);
+ let n=normSaudeMental(texto); const pedeCaps=/\bcaps\b|centro de atencao psicossocial/.test(n); const pedePsi=/psicolog|psicoterapia|saude mental/.test(n); const pedeUbs=/\b(ubs|posto de saude|unidade basica)\b/.test(n);
  if(!pedeCaps&&!pedeUbs&&!pedePsi)return null;
  if(!pedeCaps&&!pedeUbs&&/\bcras\b|tecnic|equipe|referencia tecnica|divisao territorial/.test(n))return null;
+ n=corrigirBairro(n);
+ if(!pedeCaps&&!pedePsi)return /\b(cras|creas)\b/.test(n)?null:ubsDoBairro(n);
  const bairro=acharBairro(n);
- if(!bairro&&!pedeCaps&&(pedeUbs||pedePsi)&&/\b(cada|todos|todas|todo|lista|listar|quais|divisao|dividid[oa]s?)\b/.test(n)&&/\b(bairro|bairros|territorio|macroarea|macroareas|ubs)\b/.test(n))return {tipoSaude:'ubs-psicologia-lista',texto:listarTodasUBS()};
+ if(!bairro&&!pedeCaps&&/\b(cada|todos|todas|todo|lista|listar|quais|divisao|dividid[oa]s?)\b/.test(n)&&/\b(bairro|bairros|territorio|macroarea|macroareas|ubs)\b/.test(n))return {tipoSaude:'ubs-psicologia-lista',texto:listarTodasUBS()};
  const pedidoTerritorial = /\b(bairro|bairros|territorio|macroarea|abrangencia|atende|cobre|referencia)\b/.test(n);
  if(!bairro && !pedidoTerritorial)return null;
- if(pedeCaps){if(bairro){const resp=apresentarCaps(bairro);return resp?{tipoSaude:'caps',texto:`Para o bairro ${bairro}, o diretório do Argo indica estas referências CAPS:\n${resp}\n\nA referência varia conforme o tipo de cuidado; confirme o acesso e o acolhimento diretamente com o serviço.`}:{tipoSaude:'nao-consta',texto:`Não encontrei macroárea cadastrada para ${bairro} nas listas CAPS do Argo. Confirme com a rede municipal/estadual.`};}const lista=CAPS.map(c=>`• ${c.name} — macroáreas ${c.areas.join(', ')}; ${c.address} · ${c.phone}`).join('\n');return {tipoSaude:'caps',texto:`CAPS de Boa Vista cadastrados no Argo:\n${lista}\nInforme o bairro para identificar a referência territorial.`};}
- if(pedeUbs||pedePsi){if(!bairro)return {tipoSaude:'ubs-psicologia',texto:'Diga o bairro de Boa Vista para eu procurar, nas listas do Argo, a UBS com atendimento psicológico que cobre a macroárea.'};
-  const mk=Object.keys(MACRO).find(k=>MACRO[k].some(b=>normSaudeMental(b)===normSaudeMental(bairro)));const m=mk?Number(mk):null;
-  const unidades=m?apresentarUBS(m):'';const campo=apresentarCampoSM(bairro);
-  const aviso='\n\nA lista não confirma agenda ou disponibilidade atual de profissional; ligue antes de encaminhar.';
-  if(unidades||campo)return {tipoSaude:'ubs-psicologia',texto:`Para ${bairro}${m?` (Macroárea ${m})`:''}, o Argo lista estas UBS com atendimento psicológico:\n${[unidades,campo].filter(Boolean).join('\n')}${aviso}`};
-  if(m===8)return {tipoSaude:'nao-consta',texto:`${bairro} consta na Macroárea 8, mas o cadastro do Argo consultado não identifica uma UBS com atendimento psicológico para essa macroárea. Não vou indicar outra UBS por proximidade; confirme com a rede municipal.`};
-  return {tipoSaude:'nao-consta',texto:`Não achei ${bairro} nas listas de UBS com atendimento psicológico do Argo. Confirme com a rede municipal, sem inferir pela proximidade.`};}
- return null;
+ if(pedeCaps){if(bairro){const resp=apresentarCaps(bairro);return resp?{tipoSaude:'caps',texto:`**CAPS de referência para o bairro ${bairro}**\n\n${resp}\n\nA escolha depende do tipo de cuidado.`}:{tipoSaude:'nao-consta',texto:`Não há CAPS de referência cadastrado para o bairro ${bairro}.`};}const lista=CAPS.map(c=>fichaSM(c.name,c.address,c.phone,[`- Macroáreas: ${c.areas.join(', ')}`])).join('\n\n');return {tipoSaude:'caps',texto:`**CAPS de Boa Vista**\n\n${lista}\n\nInforme o bairro para saber a referência.`};}
+ if(!bairro)return {tipoSaude:'ubs-psicologia',texto:'Diga o bairro de Boa Vista para eu indicar a UBS com atendimento psicológico.'};
+ const m=macroDe(bairro);const fichas=fichasPsi(bairro,m);
+ if(fichas.length)return {tipoSaude:'ubs-psicologia',texto:`**Atendimento psicológico para o bairro ${bairro}**${m?` (Macroárea ${m})`:''}\n\n${fichas.join('\n\n')}\n\n${FECHO_PSI}`};
+ if(m===8)return {tipoSaude:'nao-consta',texto:`O bairro ${bairro} é da Macroárea 8, que não tem UBS com atendimento psicológico cadastrada. Confirme com a rede municipal.`};
+ return {tipoSaude:'nao-consta',texto:`Não há UBS com atendimento psicológico cadastrada para o bairro ${bairro}. Confirme com a rede municipal.`};
 }
 export const territoriosSaudeMental={caps:CAPS,macroareas:MACRO,ubs:UBS,ubsCampo:UBS_CAMPO};

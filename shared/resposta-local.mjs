@@ -17,8 +17,8 @@ import { DIRETORIO_BOA_VISTA } from './diretorio-boa-vista.mjs';
 import { MAPA_BAIRROS } from './mapa-bairros.mjs';
 
 const FONTE_DIRETORIO = {
-  documento: 'Diretório de endereços do Argo SUAS',
-  norma: 'Diretório de equipamentos e serviços do app Argo SUAS, cadastrado pela equipe do Argo. Não é cadastro oficial completo: endereço, telefone e bairro mudam',
+  documento: 'Diretório de Boa Vista',
+  norma: 'Diretório de equipamentos e serviços de Boa Vista',
   ano: 2026,
   tipo: 'apoio'
 };
@@ -208,8 +208,8 @@ export function respostaDeContagem(pergunta, diretorio, mapa) {
   const usaMapa = !!mp && (!!cat.osm || !!cat.generica);
   const fontes = [FONTE_DIRETORIO].concat(usaMapa ? [{ documento: 'Mapa de Boa Vista: lugares e serviços por bairro (OpenStreetMap)', norma: 'OpenStreetMap, ' + (mp.data || '') + ' (© colaboradores do OpenStreetMap, ODbL); mapa colaborativo, incompleto; não é cadastro oficial', ano: 2026, tipo: 'referencia' }] : []);
   const rodape = (usaMapa
-    ? 'O mapa é colaborativo e o diretório traz só o que a equipe do Argo cadastrou: nenhum dos dois é cadastro oficial completo, e endereço e bairro mudam.'
-    : 'Fonte: diretório do Argo, cadastro da equipe (não é cadastro oficial completo); endereço e bairro mudam, confirme com a unidade.') + (cat.aviso ? '\n' + cat.aviso : '');
+    ? 'O mapa é colaborativo e pode não estar completo.'
+    : '') + (cat.aviso ? '\n' + cat.aviso : '');
   const resposta = (texto) => ({ texto: texto + '\n' + rodape, fontes: fontes });
   const linhaMapa = (tot) => '- Mapa colaborativo (OpenStreetMap, ' + ate + '): **' + tot + '** ' + (cat.osm && MAPA_ROTULO[cat.osm] ? (tot === 1 ? MAPA_ROTULO[cat.osm].replace(/s$/, '') : MAPA_ROTULO[cat.osm]) : rotulo(tot)) + '.\n';
 
@@ -223,7 +223,7 @@ export function respostaDeContagem(pergunta, diretorio, mapa) {
       base = 'no mapa colaborativo (OpenStreetMap, ' + ate + ')';
     } else {
       ordem = Array.from(indice.bairros.values()).map((b) => [b.nome, b.dir.filter(cat.pred).length]).filter((x) => x[1] > 0);
-      base = 'no diretório do Argo (só entram as unidades com bairro na ficha)';
+      base = 'no diretório (só entram as unidades com bairro na ficha)';
     }
     if (!ordem.length) return null;
     ordem.sort((a, b) => (menos ? a[1] - b[1] : b[1] - a[1]) || a[0].localeCompare(b[0], 'pt-BR'));
@@ -235,7 +235,7 @@ export function respostaDeContagem(pergunta, diretorio, mapa) {
 
   // Bairro que as fontes não conhecem
   if (lugar && lugar.desconhecido) {
-    return resposta('Não encontrei o bairro "' + lugar.desconhecido.replace(/\b[a-z]/g, (c) => c.toUpperCase()) + '" no diretório do Argo nem no mapa, então não consigo contar ' + cat.plural + ' nele. Pode ser grafia diferente ou um bairro sem lugares cadastrados; isso não quer dizer que não exista ' + cat.singular + ' lá.');
+    return resposta('Não encontrei o bairro "' + lugar.desconhecido.replace(/\b[a-z]/g, (c) => c.toUpperCase()) + '" no diretório nem no mapa, então não consigo contar ' + cat.plural + ' nele. Pode ser grafia diferente ou um bairro sem lugares cadastrados; isso não quer dizer que não exista ' + cat.singular + ' lá.');
   }
 
   // Um bairro
@@ -251,18 +251,18 @@ export function respostaDeContagem(pergunta, diretorio, mapa) {
         const grupos = new Map();
         for (const u of b.dir) grupos.set(u.grupo, (grupos.get(u.grupo) || []).concat(u.nome));
         const lim = quer.listar ? 6 : 3;
-        partes.push('- Diretório do Argo: **' + b.dir.length + '** ' + plural(b.dir.length, 'equipamento', 'equipamentos') + ':\n' +
+        partes.push('- Diretório: **' + b.dir.length + '** ' + plural(b.dir.length, 'equipamento', 'equipamentos') + ':\n' +
           Array.from(grupos.entries()).sort((x, y) => y[1].length - x[1].length || x[0].localeCompare(y[0], 'pt-BR'))
             .map(([g, nomes]) => '  - ' + g + ' (' + nomes.length + '): ' + nomes.slice(0, lim).join('; ') + (nomes.length > lim ? '; e mais ' + (nomes.length - lim) : '')).join('\n'));
       }
-      if (!partes.length) return resposta('Não há nenhum lugar cadastrado no bairro **' + b.nome + '** nem no diretório do Argo nem no mapa.');
+      if (!partes.length) return resposta('Não há nenhum lugar cadastrado no bairro **' + b.nome + '** nem no diretório nem no mapa.');
       return resposta('No bairro **' + b.nome + '**:\n' + partes.join('\n'));
     }
     const noMapa = cat.osm && mp ? (b.osm ? (b.osm.c[cat.osm] || 0) : null) : null;
     let t = 'No bairro **' + b.nome + '**:\n';
     if (cat.osm && mp) t += b.osm ? linhaMapa(noMapa) : '- Mapa colaborativo: o bairro não aparece no mapa.\n';
-    t += '- Diretório do Argo: **' + doBairro.length + '** ' + rotulo(doBairro.length) + (doBairro.length && (doBairro.length <= 12 || quer.listar) ? ':\n' + doBairro.slice(0, 20).map((u) => '  - ' + u.nome).join('\n') : '.');
-    if (!doBairro.length && !noMapa) return resposta('Não há registro de ' + cat.singular + ' no bairro **' + b.nome + '** nem no diretório do Argo nem no mapa.' + nota);
+    t += '- Diretório: **' + doBairro.length + '** ' + rotulo(doBairro.length) + (doBairro.length && (doBairro.length <= 12 || quer.listar) ? ':\n' + doBairro.slice(0, 20).map((u) => '  - ' + u.nome).join('\n') : '.');
+    if (!doBairro.length && !noMapa) return resposta('Não há registro de ' + cat.singular + ' no bairro **' + b.nome + '** nem no diretório nem no mapa.' + nota);
     return resposta(t + nota);
   }
 
@@ -274,7 +274,7 @@ export function respostaDeContagem(pergunta, diretorio, mapa) {
     const top = Array.from(grupos.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
     let t = '';
     if (mp) t += '- Mapa colaborativo (OpenStreetMap, ' + ate + '): **' + mp.total + '** lugares com nome em Boa Vista, em ' + Object.keys(mp.categorias).length + ' categorias.\n';
-    t += '- Diretório do Argo: **' + daCategoria.length + '** equipamentos e serviços cadastrados, em ' + grupos.size + ' grupos. Os maiores:\n' + top.map(([g, k]) => '  - ' + g + ': ' + k).join('\n');
+    t += '- Diretório: **' + daCategoria.length + '** equipamentos e serviços cadastrados, em ' + grupos.size + ' grupos. Os maiores:\n' + top.map(([g, k]) => '  - ' + g + ': ' + k).join('\n');
     return resposta('Boa Vista:\n' + t + '\nPara ver um bairro, pergunte por exemplo "quantos equipamentos tem no Centro?".');
   }
   const noMapa = cat.osm && mp ? mp.categorias[cat.osm] : null;
@@ -282,7 +282,7 @@ export function respostaDeContagem(pergunta, diretorio, mapa) {
   const comBairro = daCategoria.filter((u) => u.chave).length;
   let t = 'Em Boa Vista:\n';
   if (noMapa) t += '- Mapa colaborativo (OpenStreetMap, ' + ate + '): **' + noMapa + '** ' + (MAPA_ROTULO[cat.osm] || cat.plural) + '.\n';
-  t += '- Diretório do Argo: **' + daCategoria.length + '** ' + rotulo(daCategoria.length) + (comBairro < daCategoria.length ? ' (' + comBairro + ' com bairro na ficha)' : '') + '.';
+  t += '- Diretório: **' + daCategoria.length + '** ' + rotulo(daCategoria.length) + (comBairro < daCategoria.length ? ' (' + comBairro + ' com bairro na ficha)' : '') + '.';
   if (quer.listar && daCategoria.length <= 25) t += '\n' + daCategoria.map((u) => '  - ' + u.nome + (u.chave ? ' (' + indice.bairros.get(u.chave).nome + ')' : '')).join('\n');
   return resposta(t);
 }
@@ -322,7 +322,7 @@ export function respostaDeUnidade(pergunta, diretorio, mapa) {
     if (!u || !u.nome || ehPainelDeAtendimento(u)) continue;
     const k = normalizar(u.nome); if (vistos.has(k)) continue; vistos.add(k); unicos.push(u);
   }
-  const rodape = '\nFonte: diretório do Argo, cadastro da equipe (não é cadastro oficial completo); endereço e bairro mudam, confirme com a unidade antes de encaminhar alguém.';
+  const rodape = '';
   const fontes = [FONTE_DIRETORIO];
   const linha = (u) => '- **' + un(u.nome) + '**' + (un(u.endereco) ? ' — ' + un(u.endereco) : '') + (un(u.bairro) && !normalizar(u.endereco || '').includes(normalizar(u.bairro)) ? ' (bairro ' + un(u.bairro) + ')' : '');
   const lista = (l, max) => l.slice(0, max).map(linha).join('\n') + (l.length > max ? '\n- e mais ' + (l.length - max) + ' no diretório' : '');
@@ -337,7 +337,7 @@ export function respostaDeUnidade(pergunta, diretorio, mapa) {
     if (dedup.length) return ok('No bairro **' + b.nome + '** há ' + dedup.length + ' ' + plural(dedup.length, cats.singular, cats.plural) + ' no diretório:\n' + lista(dedup, 12) + aviso);
     const todas = unicos.filter(cats.pred);
     if (ref && todas.length && todas.length <= 12) return ok('Não há ' + cats.singular + ' cadastrado no bairro **' + b.nome + '** no diretório, e o diretório não traz qual ' + cats.singular + ' atende cada bairro (território). Para você conferir, estes são os ' + cats.plural + ' cadastrados em Boa Vista:\n' + lista(todas, 12) + '\nNão estimei qual é o mais perto: confirme o território com a gestão.');
-    return ok('Não há ' + cats.singular + ' cadastrado no bairro **' + b.nome + '** no diretório do Argo.' + (todas.length ? ' Em Boa Vista há ' + todas.length + ' ' + plural(todas.length, cats.singular, cats.plural) + ' cadastrados; pergunte "onde ficam os ' + cats.plural + '?" para ver os endereços.' : ''));
+    return ok('Não há ' + cats.singular + ' cadastrado no bairro **' + b.nome + '** no diretório.' + (todas.length ? ' Em Boa Vista há ' + todas.length + ' ' + plural(todas.length, cats.singular, cats.plural) + ' cadastrados; pergunte "onde ficam os ' + cats.plural + '?" para ver os endereços.' : ''));
   }
 
   // 2) unidade pelo nome: "onde fica o CRAS Cristiana?", "endereço do abrigo feminino", "telefone do CREAS"
@@ -348,7 +348,7 @@ export function respostaDeUnidade(pergunta, diretorio, mapa) {
     if (distintivos.length && tokens.length) {
       const hit = unicos.filter((u) => { const nn = normalizar(u.nome); return tokens.every((t) => nn.includes(t) || (t.endsWith('s') && nn.includes(t.slice(0, -1)))); });
       if (hit.length && hit.length <= 4) {
-        const extra = quer.contato ? '\nO diretório do Argo não traz telefone nem horário de funcionamento: só nome, endereço e bairro. Confirme o contato na própria unidade ou no portal da prefeitura.' : '';
+        const extra = quer.contato ? '\nO diretório não traz telefone nem horário de funcionamento: só nome, endereço e bairro. Confirme o contato na própria unidade ou no portal da prefeitura.' : '';
         return ok((hit.length === 1 ? '' : 'Encontrei ' + hit.length + ' unidades com esse nome:\n') + lista(hit, 4) + extra);
       }
       return null;   // nome que o diretório não tem: segue para a IA / base, sem inventar
@@ -357,7 +357,7 @@ export function respostaDeUnidade(pergunta, diretorio, mapa) {
     if (cats && !distintivos.length && (quer.onde || quer.contato)) {
       const todas = unicos.filter(cats.pred);
       if (!todas.length) return null;
-      const extra = quer.contato ? '\nO diretório do Argo não traz telefone nem horário de funcionamento: só nome, endereço e bairro.' : '';
+      const extra = quer.contato ? '\nO diretório não traz telefone nem horário de funcionamento: só nome, endereço e bairro.' : '';
       return ok('Em Boa Vista, no diretório: ' + todas.length + ' ' + plural(todas.length, cats.singular, cats.plural) + ':\n' + lista(todas, 15) + extra);
     }
   }

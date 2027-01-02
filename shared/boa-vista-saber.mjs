@@ -25,7 +25,7 @@ import { MAPA_BAIRROS_GEO } from './mapa-bairros-geo.mjs';
 import { BV_LUGARES, BV_LUGARES_META, BV_ROTEIROS } from './boa-vista-dados.mjs';
 import { territoriosCT } from './territorio-ct.mjs';
 import { distritosPoliciais } from './distrito-policial.mjs';
-import { territoriosSaudeMental } from './saude-mental-territorio.mjs';
+import { territoriosSaudeMental, respostaDeSaudeMentalTerritorio } from './saude-mental-territorio.mjs';
 import { respostaDeContagem, respostaDeUnidade, respostaDeFatoBoaVista, RE_TEMA_SENSIVEL, RE_PEDE_MAIS } from './resposta-local.mjs';
 import { responderPorExtracao } from './resposta-extrativa.mjs';
 import { geoPrepararLugares } from './geo.mjs';
@@ -285,8 +285,8 @@ function bvLugaresDaPergunta(n, lugares) {
 // ------------------------------------------------------------------ montar respostas
 
 const BV_FONTE_DIRETORIO = {
-  documento: 'Diretório de endereços do Argo SUAS',
-  norma: 'Diretório de equipamentos e serviços do app Argo SUAS, mantido pela equipe do Argo. Não é cadastro oficial: endereço, telefone e horário mudam',
+  documento: 'Diretório de Boa Vista',
+  norma: 'Diretório de equipamentos e serviços de Boa Vista',
   ano: 2026, tipo: 'apoio'
 };
 const BV_FONTE_APP = { documento: 'Dados do app que está chamando o Paulus', norma: 'Diretório público passado pelo app anfitrião; confirme com a unidade', ano: 2026, tipo: 'apoio' };
@@ -295,7 +295,7 @@ const BV_FONTE_MAPA_FISICO = {
   norma: 'OpenStreetMap, lido em ' + (BV_LUGARES_META.lido || '') + ' (© colaboradores do OpenStreetMap, ODbL). Mapa colaborativo: incompleto, só vias de 3 classes (rua de bairro não está); os bairros por onde passa foram calculados pelo Paulus com contorno simplificado',
   ano: 2026, tipo: 'apoio'
 };
-const BV_FONTE_TERRITORIO = { documento: 'Territórios de Boa Vista no diretório do Argo SUAS', norma: 'Listas explícitas do Argo (Conselho Tutelar, Distrito Policial, CAPS/UBS, CRAS e CREAS). A gestão define o território: confirme com a unidade', ano: 2026, tipo: 'apoio' };
+const BV_FONTE_TERRITORIO = { documento: 'Territórios de Boa Vista', norma: 'Listas por território (Conselho Tutelar, Distrito Policial, CAPS/UBS, CRAS e CREAS). A gestão define o território: confirme com a unidade', ano: 2026, tipo: 'apoio' };
 
 function bvSaida(texto, fontes, extra) {
   return Object.assign({ texto: texto, fontes: fontes, avisos: [BV_AVISO_LOCAL], via: 'boa-vista-local' }, extra || {});
@@ -316,9 +316,9 @@ function bvFichaTexto(u, n) {
   if (!algum || quer.hor) linhas.push('- Horário: ' + (u.horario || 'não consta no diretório'));
   if ((!algum || quer.serv) && (u.servicos || u.sobre)) linhas.push('- ' + (u.servicos ? 'Serviços/público: ' + u.servicos.slice(0, 420) : '') + (u.servicos && u.sobre ? ' ' : '') + (!u.servicos ? 'Sobre: ' + u.sobre.slice(0, 420) : ''));
   if (quer.terr || (!algum && u.atende)) {
-    linhas.push(u.atende ? '- Bairros e comunidades que atende (lista do Argo): ' + u.atende : '- Território: o diretório não traz a lista de bairros desta unidade.');
+    linhas.push(u.atende ? '- Bairros e comunidades que atende: ' + u.atende : '- Território: o diretório não traz a lista de bairros desta unidade.');
   }
-  if (Number.isFinite(u.lat) && Number.isFinite(u.lng) && (quer.end || !algum)) linhas.push('- Coordenada no diretório: ' + u.lat + ', ' + u.lng);
+  if (Number.isFinite(u.lat) && Number.isFinite(u.lng) && (!u.endereco || /\b(?:coordenadas?|latitude|longitude|gps)\b/.test(n))) linhas.push('- Coordenada no diretório: ' + u.lat + ', ' + u.lng);
   return linhas.join('\n');
 }
 
@@ -335,7 +335,7 @@ function bvRespostaDeFicha(n, unidades, conhecidos) {
   const fontes = [];
   if (ficha.length) fontes.push(BV_FONTE_DIRETORIO);
   if (doApp.length) fontes.push(BV_FONTE_APP);
-  return bvSaida(texto + '\n\nFonte: ' + (ficha.length ? 'diretório do Argo' : 'dados do app') + '; endereço, telefone e horário mudam, confirme com a unidade antes de encaminhar alguém.', fontes, { tipoBoaVista: 'unidade', unidades: achadas.map((u) => u.nome) });
+  return bvSaida(texto + '', fontes, { tipoBoaVista: 'unidade', unidades: achadas.map((u) => u.nome) });
 }
 
 // "Quais UBS/CRAS/... têm telefone?": a categoria sem nome de unidade. Só quando pede contato ou endereço e são poucas.
@@ -364,8 +364,8 @@ function bvRespostaDeCategoriaComContato(n, unidades) {
   const compacto = lista.length > 6;
   const quer = { fone: BV_RE_FONE.test(n), hor: BV_RE_HORARIO.test(n) };
   const linha = (u) => '- **' + u.nome + '**' + (u.endereco && !quer.fone && !quer.hor ? ' — ' + u.endereco : '') + (quer.fone || !quer.hor ? (u.telefone ? ' — ' + u.telefone : '') : '') + (quer.hor ? ' — ' + (u.horario || 'horário não consta') : '') + (quer.fone && u.endereco ? ' — ' + u.endereco : '');
-  const texto = 'Em Boa Vista, no diretório do Argo — ' + cat[0] + ' (' + lista.length + '):\n\n' + (compacto ? lista.map(linha).join('\n') : lista.map((u) => bvFichaTexto(u, n)).join('\n\n'));
-  return bvSaida(texto + '\n\nFonte: diretório do Argo; endereço, telefone e horário mudam, confirme com a unidade antes de encaminhar alguém.', [BV_FONTE_DIRETORIO], { tipoBoaVista: 'categoria', unidades: lista.map((u) => u.nome) });
+  const texto = 'Em Boa Vista — ' + cat[0] + ' (' + lista.length + '):\n\n' + (compacto ? lista.map(linha).join('\n') : lista.map((u) => bvFichaTexto(u, n)).join('\n\n'));
+  return bvSaida(texto + '', [BV_FONTE_DIRETORIO], { tipoBoaVista: 'categoria', unidades: lista.map((u) => u.nome) });
 }
 
 // ------------------------------------------------------------------ lugares físicos
@@ -447,8 +447,34 @@ function bvTerritoriosDoBairro(chave) {
   const dp = distritosPoliciais.find((d) => iguais(d.bairros));
   if (dp) linhas.push('- Distrito Policial ' + dp.id + ': ' + dp.address);
   const macro = Object.entries(territoriosSaudeMental.macroareas || {}).find(([, lista]) => iguais(lista));
-  if (macro) linhas.push('- Macroárea de saúde mental ' + macro[0] + ' (referência de CAPS e UBS com psicólogo no Argo).');
+  if (macro) linhas.push('- Macroárea de saúde mental ' + macro[0] + ' (referência de CAPS e UBS com psicólogo).');
   return linhas;
+}
+
+// Pergunta direta pelo CRAS/CREAS de um bairro: uma ficha por unidade, só do tipo pedido.
+function bvCrasDoBairro(n, nome, atendem) {
+  const tipos = ['CRAS', 'CREAS'].filter((t) => new RegExp('\\b' + t.toLowerCase() + '\\b').test(n));
+  const blocos = tipos.map((tipo) => {
+    const achadas = atendem.filter((u) => u.nome.startsWith(tipo + ' '));
+    if (!achadas.length) return 'Não há ' + tipo + ' cadastrado para o bairro ' + nome + '. Confirme na SEMADS.';
+    return achadas.map((u) => ['**' + u.nome + '**', u.endereco ? '- Endereço: ' + u.endereco : '', u.telefone ? '- Telefone: ' + u.telefone : '', u.horario ? '- Horário: ' + u.horario : ''].filter(Boolean).join('\n')).join('\n\n');
+  });
+  if (/\bubs\b/.test(n)) {
+    const ubs = respostaDeSaudeMentalTerritorio('UBS do ' + nome);
+    if (ubs) blocos.push(ubs.texto.split('\n\nPrecisa de atendimento')[0]);
+  }
+  return bvSaida('**Bairro ' + nome + '**\n\n' + blocos.join('\n\n'), [BV_FONTE_DIRETORIO], { tipoBoaVista: 'bairro', bairro: nome });
+}
+
+// "CRAS do Cidade Satélite" é o CRAS que atende o bairro, não a lista dos CRAS nem a unidade com nome parecido.
+function bvCrasPorBairro(n, unidades) {
+  if (!/\b(?:cras|creas)\b/.test(n)) return null;
+  const doSuas = unidades.filter((u) => u.atende && /^(?:CRAS|CREAS)\b/.test(u.nome));
+  const lista = (u) => u.atende.split(/,\s*/);
+  const nomes = Array.from(new Set(doSuas.flatMap(lista))).sort((a, b) => b.length - a.length);
+  const nome = nomes.find((x) => bvChave(x).length > 2 && !/comunidades|zona rural/.test(bvChave(x)) && new RegExp('\\b(?:do|da|no|na|atende o|atende a|atende|cobre o|para o|bairro) ' + bvChave(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(bvChave(n)));
+  if (!nome) return null;
+  return bvCrasDoBairro(n, nome, doSuas.filter((u) => lista(u).some((x) => bvChave(x) === bvChave(nome))));
 }
 
 let bvTrechosDaZona = [];
@@ -465,15 +491,16 @@ function bvRespostaDoBairro(n, conhecidos, unidades, comCidade, trechos) {
   // "onde fica o aeroporto?" é o aeroporto, não o bairro: nome de bairro que também é lugar comum só vale com a palavra "bairro"
   if (quer && /^(?:aeroporto|uniao|estados|liberdade|centro|operario)$/.test(b.chave) && !/\bbairro\b/.test(n) && !/\b(?:o que tem|o que ha|perfil|panorama|resumo|equipamentos)\b/.test(n)) return null;
   const atendem = unidades.filter((u) => u.atende && /^(?:CRAS|CREAS)\b/.test(u.nome) && u.atende.split(/,\s*/).some((x) => bvChave(x) === b.chave));
-  const perguntaCras = /\b(?:cras|creas)\b/.test(n) && /\b(?:atende|atendem|referencia|qual|quais|territorio|cobre)\b/.test(n);
+  const perguntaCras = /\b(?:cras|creas)\b/.test(n) && (/\b(?:atende|atendem|referencia|qual|quais|territorio|cobre)\b/.test(n) || n.split(' ').length <= 8);
   if (!quer && !perguntaCras) return null;
+  if (perguntaCras && !quer) return bvCrasDoBairro(n, b.nome, atendem);
   const partes = [];
   const fontes = [];
   if (atendem.length) {
-    partes.push('- Unidades do SUAS que listam o bairro no território (lista do Argo): ' + atendem.map((u) => u.nome + (u.telefone ? ' (' + u.telefone + ')' : '')).join('; ') + '.');
+    partes.push('- Unidades do SUAS que listam o bairro no território: ' + atendem.map((u) => u.nome + (u.telefone ? ' (' + u.telefone + ')' : '')).join('; ') + '.');
     fontes.push(BV_FONTE_DIRETORIO);
   } else if (perguntaCras) {
-    partes.push('- O diretório do Argo não lista **' + b.nome + '** entre os bairros de nenhum CRAS ou CREAS; o território é definido pela gestão, confirme na SEMADS.');
+    partes.push('- O diretório não lista **' + b.nome + '** entre os bairros de nenhum CRAS ou CREAS; o território é definido pela gestão, confirme na SEMADS.');
   }
   if (quer) {
     const perfil = respostaDeContagem('quantos equipamentos tem no bairro ' + b.nome + '?');
@@ -482,7 +509,7 @@ function bvRespostaDoBairro(n, conhecidos, unidades, comCidade, trechos) {
       (perfil.fontes || []).forEach((f) => fontes.push(f));
     }
     const terr = bvTerritoriosDoBairro(b.chave);
-    if (terr.length) { partes.push('Territórios que listam o bairro (diretório do Argo):\n' + terr.join('\n')); fontes.push(BV_FONTE_TERRITORIO); }
+    if (terr.length) { partes.push('Territórios que listam o bairro:\n' + terr.join('\n')); fontes.push(BV_FONTE_TERRITORIO); }
     const lug = BV_LUGARES.filter((l) => (l.b || []).some((x) => bvChave(x) === b.chave) && /^(?:praça|parque|igarapé|rio|ponte)$/.test(l.t));
     if (lug.length) {
       const nomes = Array.from(new Set(lug.map((l) => l.n))).slice(0, 10);
@@ -493,7 +520,7 @@ function bvRespostaDoBairro(n, conhecidos, unidades, comCidade, trechos) {
   if (!partes.length) return null;
   const vistos = new Set();
   const fontesUnicas = fontes.filter((f) => { const k = f.documento; if (vistos.has(k)) return false; vistos.add(k); return true; });
-  return bvSaida('No bairro **' + b.nome + '**:\n' + partes.join('\n') + '\n\nDiretório e mapa são colaborativos e incompletos; endereço e território mudam, confirme com a unidade e com a gestão.', fontesUnicas, { tipoBoaVista: 'bairro', bairro: b.nome });
+  return bvSaida('No bairro **' + b.nome + '**:\n' + partes.join('\n') + '', fontesUnicas, { tipoBoaVista: 'bairro', bairro: b.nome });
 }
 
 // Número por bairro que o app não tem (população, renda, beneficiários): diz que não consta, em vez de a IA chutar.
@@ -501,7 +528,7 @@ const BV_RE_DADO_POR_BAIRRO = /\b(?:populacao|habitantes|moradores|renda|benefic
 function bvRespostaDeLacuna(n, conhecidos, comCidade) {
   const b = bvBairroDaPergunta(n, conhecidos, comCidade);
   if (!b || !BV_RE_DADO_POR_BAIRRO.test(n)) return null;
-  return bvSaida('Não tenho esse número por bairro (**' + b.nome + '**): o que o Paulus traz de Boa Vista por bairro é o que existe de equipamento e serviço (diretório do Argo e mapa colaborativo), não população, renda nem beneficiários. A população só aparece para a cidade toda e por zona em 2000 (dado antigo). Para o bairro, consulte o IBGE (Censo 2022, setores censitários) ou a vigilância socioassistencial da SEMADS.',
+  return bvSaida('Não tenho esse número por bairro (**' + b.nome + '**): o que o Paulus traz de Boa Vista por bairro é o que existe de equipamento e serviço (diretório e mapa colaborativo), não população, renda nem beneficiários. A população só aparece para a cidade toda e por zona em 2000 (dado antigo). Para o bairro, consulte o IBGE (Censo 2022, setores censitários) ou a vigilância socioassistencial da SEMADS.',
     [BV_FONTE_DIRETORIO], { tipoBoaVista: 'lacuna', bairro: b.nome });
 }
 
@@ -561,6 +588,15 @@ function bvRespostaDoQueSei(ctx) {
 // ------------------------------------------------------------------ a função principal
 
 // Devolve { texto, fontes, avisos, via, tipoBoaVista } ou null.
+// CRAS ou CREAS que lista o bairro, direto pelo cadastro (nomes como "Nossa Senhora" não passam pelo filtro de pergunta pessoal).
+export function bvSuasDoBairro(tipo, bairro, base) {
+  const alvo = bvChave(bairro);
+  const atendem = bvFichasDaBase(base).filter((u) => u.atende && u.nome.startsWith(tipo + ' ') && u.atende.split(/,\s*/).some((x) => bvChave(x) === alvo));
+  return bvCrasDoBairro(tipo.toLowerCase(), bairro, atendem);
+}
+
+export function bvFichasDaBase(base) { return bvIndiceDaBase(base).fichas; }
+
 export function respostaDeBoaVista(pergunta, ctx) {
   const c = ctx || {};
   const bruto = String(pergunta == null ? '' : pergunta);
@@ -577,6 +613,8 @@ export function respostaDeBoaVista(pergunta, ctx) {
   const unidades = ix.fichas.concat(app.unidades);
   const conhecidos = bvBairrosConhecidos(app.bairros);
 
+  const porBairro = bvCrasPorBairro(n, unidades);
+  if (porBairro) return porBairro;
   // 2) unidade pelo nome (telefone, horário, endereço, serviços, território), com a ficha completa
   const ficha = bvRespostaDeFicha(n, unidades, conhecidos) || bvRespostaDeCategoriaComContato(n, unidades);
   if (ficha) return ficha;
