@@ -229,7 +229,22 @@
     document.addEventListener('keydown', function (e) { if (aberto && L && e.target === document.body) teclas(e); });
     ['pointerup', 'pointercancel'].forEach(function (t) { document.addEventListener(t, function () { Array.prototype.forEach.call(raiz.querySelectorAll('.textLayer.selecionando'), function (c) { c.classList.remove('selecionando'); }); }); });
     document.addEventListener('selectionchange', function () { if (L && aberto) { clearTimeout(U.selT); U.selT = setTimeout(menuDaSelecao, 350); } });
-    window.addEventListener('resize', function () { if (!L || !aberto) return; clearTimeout(redesenhoT); redesenhoT = setTimeout(redesenhar, 200); });
+    window.addEventListener('resize', function () {
+      if (!L || !aberto) return;
+      clearTimeout(redesenhoT); redesenhoT = setTimeout(function () {
+        if (!L) return;
+        if (ehPdf()) {
+          var larg = String(U.palco.clientWidth), f = document.activeElement;
+          if (L.medida === larg + 'x' + U.palco.clientHeight) return;
+          // o teclado do celular só encolhe a altura: não vale redesenhar enquanto se digita
+          if (toque() && f && f.tagName === 'INPUT' && f.type !== 'range' && raiz.contains(f) && String(L.medida).indexOf(larg + 'x') === 0) return;
+          if (L.zoom > 1 && !L.ancora) L.ancora = ancorar();
+        }
+        redesenhar();
+      }, 200);
+    });
+    // o gesto ou o botão voltar do Android tira a tela cheia: os controles voltam junto
+    document.addEventListener('fullscreenchange', function () { if (!document.fullscreenElement && cheia) { cheia = false; raiz.classList.remove('imerso'); } });
     document.addEventListener('visibilitychange', function () { if (document.hidden && L) salvarJa(); else if (L && V && V.tocando) manterAcesa(true); });
   }
 
@@ -621,6 +636,10 @@
   }
   // celular ou aparelho com pouca memória: páginas desenhadas com menos pontos e menos páginas guardadas
   function modesto() { return (navigator.deviceMemory || 8) <= 4 || !!(window.matchMedia && matchMedia('(pointer:coarse)').matches); }
+  function toque() { return !!(window.matchMedia && matchMedia('(pointer:coarse)').matches); }
+  // no celular a tela tem de 2,5 a 3,5 pontos por ponto: com densidade 2 a letra miúda borra. O teto de pontos segue a memória do aparelho.
+  function tetoDensidade() { return toque() ? 3 : modesto() ? 2 : 2.5; }
+  function tetoPontos() { var m = navigator.deviceMemory || 4; return toque() ? (m >= 6 ? 7e6 : m >= 4 ? 6e6 : 4e6) : modesto() ? 4e6 : 8e6; }
   function ocioso(fn) { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 1500 }); else setTimeout(fn, 60); }
   function miniatura(origem, w, alt) {
     var c = document.createElement('canvas'), e = Math.min(1, 300 / w);
@@ -895,6 +914,7 @@
     if (L.obs) L.obs.disconnect();
     Array.prototype.forEach.call(U.palco.querySelectorAll('.lv-folha'), soltarPagina);
     if (L.tarefa) L.tarefa.destroy();
+    sairDaTelaCheia(); raiz.classList.remove('folha-pdf', 'imerso');
     L = null; telaDeLeitura(); fecharPainel(); U.sel.hidden = true; limpar(U.palco);
     U.lei.hidden = true; U.bib.hidden = false; raiz.classList.remove('lendo');
     carregarEstante();
@@ -924,6 +944,7 @@
   // ---------- EPUB na tela ----------
   function montarEpubNaTela() {
     var rolagem = pref.modo === 'rolagem';
+    raiz.classList.remove('folha-pdf');
     L.fluxo = h('div', { class: 'lv-fluxo' });
     L.vista = h('div', { class: 'lv-vista' + (rolagem ? ' lv-rolagem' : '') }, [L.fluxo]);
     limpar(U.palco).appendChild(L.vista);
@@ -1226,23 +1247,75 @@
     return m ? 'Faltam cerca de ' + (m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min') + ' para terminar o livro.' : 'Menos de um minuto para o fim.';
   }
   function temSelecao() { var s = window.getSelection(); return !!s && !s.isCollapsed && String(s).trim().length > 0; }
+  // tela cheia de verdade no celular: some a barra do Android e a página ocupa o espaço dos botões
+  var cheia = false;
+  function imersao(liga) {
+    raiz.classList.toggle('imerso', liga);
+    var d = document.documentElement;
+    if (liga && toque() && ehPdf() && d.requestFullscreen && !document.fullscreenElement) {
+      cheia = true; Promise.resolve(d.requestFullscreen({ navigationUI: 'hide' })).catch(function () { cheia = false; });
+    } else if (!liga) sairDaTelaCheia();
+  }
+  function sairDaTelaCheia() { if (cheia && document.fullscreenElement) document.exitFullscreen().catch(function () { /* ok */ }); cheia = false; }
+  // vira a folha do PDF de uma vez (deslizar o dedo), mesmo ampliada ou mais alta que a tela
+  function passarPagina(d) {
+    if (!L || !L.doc) return false;
+    var v = paginasVisiveis(), n = d > 0 ? v[v.length - 1] + 1 : v[0] - 1;
+    if (n < 1 || n > L.doc.numPages) return false;
+    U.sel.hidden = true;
+    if (V && V.tocando) alternarVoz();
+    L.entra = d; irPdf(n);
+    if (paginasVisiveis().indexOf(L.doc.numPages) >= 0) concluir();
+    return true;
+  }
+  // a folha acompanha o dedo; ampliada, deslizar além da borda passa a página
+  function ligarArrasto(el) {
+    var ini = null;
+    function solta(folhas) { if (folhas && folhas.style.transform) { folhas.style.transition = 'transform .18s ease'; folhas.style.transform = ''; } }
+    el.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) { if (ini) solta(ini.folhas); ini = null; return; }
+      if (!ehPdf() || pref.pdfModo !== 'paginas') return;
+      var t = e.touches[0], sobra = el.scrollWidth - el.clientWidth;
+      ini = { x: t.clientX, y: t.clientY, dx: 0, dy: 0, eixo: '', ampliado: L.zoom > 1, esq: el.scrollLeft <= 2, dir: el.scrollLeft >= sobra - 2, folhas: el.querySelector('.lv-folhas') };
+      if (ini.folhas) ini.folhas.style.transition = '';
+    }, { passive: true });
+    el.addEventListener('touchmove', function (e) {
+      if (!ini || e.touches.length !== 1) return;
+      ini.dx = e.touches[0].clientX - ini.x; ini.dy = e.touches[0].clientY - ini.y;
+      if (!ini.eixo && Math.max(Math.abs(ini.dx), Math.abs(ini.dy)) > 10) ini.eixo = Math.abs(ini.dx) > Math.abs(ini.dy) * 1.5 ? 'x' : 'y';
+      if (ini.eixo !== 'x' || ini.ampliado || !ini.folhas || temSelecao()) return;
+      var v = paginasVisiveis(), ponta = ini.dx < 0 ? v[v.length - 1] >= L.doc.numPages : v[0] <= 1;
+      ini.folhas.style.transform = 'translateX(' + Math.round(ponta ? ini.dx / 4 : ini.dx) + 'px)';
+    }, { passive: true });
+    function fim(e) {
+      var g = ini; ini = null;
+      if (!g || !L) return;
+      if (e.type === 'touchend' && g.ampliado && !pincando && !temSelecao() && g.eixo === 'x' && Math.abs(g.dx) > 60 && (g.dx < 0 ? g.dir : g.esq)) passarPagina(g.dx < 0 ? 1 : -1);
+      else if (!L.entra) solta(g.folhas);
+    }
+    el.addEventListener('touchend', fim, { passive: true }); el.addEventListener('touchcancel', fim, { passive: true });
+  }
   function ligarToques(el) {
-    var x0 = 0, y0 = 0, t0 = 0, ultimoToque = 0;
+    var x0 = 0, y0 = 0, t0 = 0, ultimoToque = 0, esperaToque = 0;
     el.addEventListener('pointerdown', function (e) { x0 = e.clientX; y0 = e.clientY; t0 = Date.now(); });
     el.addEventListener('pointerup', function (e) {
       if (e.button > 0 || e.target.closest('a,button,mark.lv-grifo') || temSelecao() || pincando) return;
       var dx = e.clientX - x0, dy = e.clientY - y0, pag = L && (ehPdf() ? pref.pdfModo : pref.modo) === 'paginas';
       var ampliado = ehPdf() && L.zoom > 1;
-      if (pag && !ampliado && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) return virar(dx < 0 ? 1 : -1);
+      if (pag && !ampliado && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) return ehPdf() ? passarPagina(dx < 0 ? 1 : -1) : virar(dx < 0 ? 1 : -1);
       if (Math.abs(dx) > 8 || Math.abs(dy) > 8 || Date.now() - t0 > 500) return;
       var r = el.getBoundingClientRect(), rel = (e.clientX - r.left) / r.width;
       if (e.target.tagName === 'IMG') return;   // o clique abre a imagem
       if (ehPdf() && (ampliado || (rel >= 0.22 && rel <= 0.78))) {
         var duplo = Date.now() - ultimoToque < 300; ultimoToque = duplo ? 0 : Date.now();
-        if (duplo) { raiz.classList.toggle('imerso'); return zoomPdf(L.zoom > 1 ? 1 / L.zoom : 2 / L.zoom, e.clientX, e.clientY); }
+        var dedo = e.pointerType === 'touch';
+        clearTimeout(esperaToque);
+        if (duplo) { if (!dedo) raiz.classList.toggle('imerso'); return zoomPdf(L.zoom > 1 ? 1 / L.zoom : 2 / L.zoom, e.clientX, e.clientY); }
+        // no dedo, espera para ver se é toque duplo: assim a tela não pisca ao ampliar
+        if (dedo) { var dono = L; esperaToque = setTimeout(function () { if (L === dono) imersao(!raiz.classList.contains('imerso')); }, 300); return; }
       }
       if (pag && !ampliado && rel < 0.22) virar(-1); else if (pag && !ampliado && rel > 0.78) virar(1);
-      else { raiz.classList.toggle('imerso'); }
+      else { imersao(!raiz.classList.contains('imerso')); }
     });
     var roda = 0;
     el.addEventListener('wheel', function (e) {
@@ -1781,9 +1854,9 @@
       if (pref.pdfModo === 'rolagem' && meu.vista && el.offsetTop < meu.vista.scrollTop) meu.vista.scrollTop += el.offsetHeight - antes;
       el.style.setProperty('--total-scale-factor', String(escala)); el.style.setProperty('--scale-factor', String(escala));
       el.style.setProperty('--scale-round-x', '1px'); el.style.setProperty('--scale-round-y', '1px');
-      var fraco = modesto(), dens = Math.min(window.devicePixelRatio || 1, fraco ? 2 : 2.5);
+      var dens = Math.min(window.devicePixelRatio || 1, tetoDensidade());
       var ideal = dens;
-      dens = Math.min(dens, Math.sqrt((fraco ? 4e6 : 8e6) / (vp.width * vp.height)));   // teto de memória
+      dens = Math.min(dens, Math.sqrt(tetoPontos() / (vp.width * vp.height)));   // teto de memória
       el.vp = dens < ideal * 0.9 ? vp : null; el.detalheDe = null;   // teto atingido: o trecho à vista ganha um desenho nítido
       var c = h('canvas', { width: Math.floor(vp.width * dens), height: Math.floor(vp.height * dens) });
       var miolo = h('div', { class: 'lv-miolo', style: 'width:' + Math.floor(vp.width) + 'px;height:' + Math.floor(vp.height) + 'px;left:' + -corte[0] * vp.width + 'px;top:' + -corte[1] * vp.height + 'px' }, [c]);
@@ -1832,7 +1905,7 @@
       if (el.detalheDe === chave) return;
       el.detalheDe = chave;
       if (el.tarefaDetalhe) el.tarefaDetalhe.cancel();
-      var d = Math.min(window.devicePixelRatio || 1, 3, Math.sqrt((modesto() ? 4e6 : 8e6) / (w * a)));
+      var d = Math.min(window.devicePixelRatio || 1, 3, Math.sqrt(tetoPontos() / (w * a)));
       var c = h('canvas', { class: 'lv-detalhe', width: Math.floor(w * d), height: Math.floor(a * d), style: 'left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + a + 'px' });
       var tarefa = el.tarefaDetalhe = el.pg.render({ canvasContext: c.getContext('2d'), canvas: c, viewport: el.vp, transform: [d, 0, 0, d, -x * d, -y * d] });
       tarefa.promise.then(function () {
@@ -1918,7 +1991,7 @@
   function cliqueNoPdf(e) {
     if (temSelecao()) return;
     var achado = Array.prototype.filter.call(U.palco.querySelectorAll('i.lv-grifo,mark.lv-grifo'), function (i) { var r = i.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })[0];
-    if (achado) { raiz.classList.remove('imerso'); menuDoGrifo(achado.getAttribute('data-g'), achado.getBoundingClientRect()); }
+    if (achado) { if (!toque()) raiz.classList.remove('imerso'); menuDoGrifo(achado.getAttribute('data-g'), achado.getBoundingClientRect()); }
   }
   function desenharPdf() {
     if (!L || !L.doc) return Promise.resolve();
@@ -1941,6 +2014,8 @@
     U.palco.appendChild(vista);
     ligarToques(vista);
     ligarPinca(vista);
+    ligarArrasto(vista);
+    raiz.classList.add('folha-pdf');
     ligarNitidez(vista);
     vista.addEventListener('click', cliqueNoPdf);
     var trocado = false, dono = L;
@@ -1952,13 +2027,21 @@
       // sem nada a rolar de lado, o gesto horizontal é nosso (vira a página); senão o navegador o toma
       if (!rolagem) vista.classList.toggle('lv-cabe', vista.scrollWidth <= vista.clientWidth + 1);
       if (!rolagem) { if (ancora) voltarAncora(vista, ancora); else if (aoFim) vista.scrollTop = vista.scrollHeight; }
+      if (dono.entra) {
+        vista.scrollLeft = dono.entra > 0 ? 0 : vista.scrollWidth;
+        if (!rolagem && vista.firstChild) vista.firstChild.classList.add(dono.entra > 0 ? 'lv-entra-d' : 'lv-entra-e');
+        dono.entra = 0;
+      }
       destacarFala(); afiar(vista);
     }
     function trocarQuandoProntas(prontas) {
       Promise.all(prontas).then(trocar, trocar);
       setTimeout(trocar, antiga ? 600 : 0);   // página pesada: não segura a virada
     }
-    var W = U.palco.clientWidth - 24, H = U.palco.clientHeight - 24;
+    // no celular a folga em volta da página é menor: a letra sai maior
+    var folga = U.palco.clientWidth < 600 ? 8 : 24;
+    var W = U.palco.clientWidth - folga, H = U.palco.clientHeight - folga;
+    L.medida = U.palco.clientWidth + 'x' + U.palco.clientHeight;
     if (!rolagem) {
       var ps = paginasVisiveis(), meu = L;
       Promise.all(ps.map(corteDaPagina)).then(function (cs) {
@@ -2671,7 +2754,6 @@
       if (!d0) return;
       d0 = 0;
       if (Math.abs(f - 1) < 0.05) { if (vista.firstChild) vista.firstChild.style.transform = ''; return; }
-      if (vista.firstChild && pref.pdfModo === 'rolagem') vista.firstChild.style.transform = '';
       zoomPdf(f, undefined, undefined, meio);
     }
     vista.addEventListener('touchend', fim, { passive: true }); vista.addEventListener('touchcancel', fim, { passive: true });
@@ -3374,6 +3456,34 @@
   function iniciar() {
     botao = document.getElementById('lvb'); if (!botao) return;
     botao.addEventListener('click', function () { mostrar(); });
+    receberCompartilhados();
+  }
+  // Compartilhar → Paulus (Android): o sw.js guarda o arquivo no aparelho e o leitor o põe na estante depois do login
+  function receberCompartilhados() {
+    var u = new URL(location.href), marca = u.searchParams.get('recebido');
+    if (marca) { u.searchParams.delete('recebido'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); }
+    if (!window.caches) return;
+    function destravado() {
+      return new Promise(function (ok) {
+        if (!document.body.classList.contains('lock')) return ok();
+        var o = new MutationObserver(function () { if (!document.body.classList.contains('lock')) { o.disconnect(); ok(); } });
+        o.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+      });
+    }
+    caches.has('paulus-recebidos').then(function (tem) {
+      if (!tem) { if (marca === 'erro') destravado().then(function () { mostrar(true); aviso('Não consegui receber o arquivo. Use Adicionar.', 8000); }); return; }
+      return destravado().then(function () { return caches.open('paulus-recebidos'); }).then(function (c) {
+        return c.keys().then(function (chaves) {
+          return Promise.all(chaves.map(function (k) {
+            return c.match(k).then(function (r) {
+              return r.blob().then(function (b) { return new File([b], decodeURIComponent(r.headers.get('x-nome') || 'documento.pdf'), { type: b.type }); });
+            });
+          }));
+        });
+      }).then(function (arquivos) {
+        return caches.delete('paulus-recebidos').then(function () { if (arquivos.length) return window.PaulusLeitor.importar(arquivos); });
+      });
+    }).catch(function () { /* sem acesso ao cache: nada a receber */ });
   }
 
   window.PaulusLeitor = { abrir: function () { mostrar(true); }, fechar: function () { mostrar(false); }, importar: function (f) { mostrar(true); if (L) fecharLivro(); return importar(f); } };
