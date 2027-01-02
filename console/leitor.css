@@ -298,6 +298,7 @@
 #lv .lvm-achado small{display:block;font-size:12px;opacity:.75}
 #lv .lvm-achado mark{background:#2b6f8f;color:#fff;border-radius:2px}
 #lv .lvm-acoes{display:flex;flex-wrap:wrap;gap:6px}
+#lv .lvm-achado>.lvm-link{display:block;margin:2px 0 6px;overflow-wrap:anywhere}
 #lv .lvm-rapida p{font-size:14px;border-left:3px solid #2b6f8f;padding-left:8px}
 
 /* ---------- estante tecnológica: vale só para a tela da biblioteca; a leitura segue os temas ---------- */

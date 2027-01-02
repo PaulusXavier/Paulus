@@ -48,7 +48,7 @@
   }
 
   // "abrir relatório e depois resumir o capítulo 2" -> dois passos. Só separa quando o que vem depois é mesmo um pedido.
-  var COMECA = /^(abr[ae]|abrir|resum\w*|ouvir|ouca|ler|leia|baix\w*|busc\w*|pesquis\w*|procur\w*|traduz\w*|marc\w*|ir para|va para|vai para|pagina \d|proxima|grifos|sumario|noite|modo)\b/;
+  var COMECA = /^(investig\w*|abr[ae]|abrir|resum\w*|ouvir|ouca|ler|leia|baix\w*|busc\w*|pesquis\w*|procur\w*|traduz\w*|marc\w*|ir para|va para|vai para|pagina \d|proxima|grifos|sumario|noite|modo)\b/;
   function passos(texto) {
     var c = limpar(texto);
     if (/^(perguntar|o que|quem|como|por que|porque|qual|quais|onde|quando)\b/.test(c.t)) return [c.orig];
@@ -224,6 +224,73 @@
     return null;
   }
 
+  // ---------- pesquisa a fundo: várias buscas, leitura das páginas e cruzamento das fontes, sem IA ----------
+  function variacoesDaBusca(q) {
+    var base = String(q || '').trim();
+    return base ? [base, base + ' gov.br', base + ' conceito definição'] : [];
+  }
+  // junta o que as buscas trouxeram: vale aparecer em várias, estar no alto, ser oficial e citar o assunto
+  function juntarBuscas(listas, q) {
+    var mapa = {}, ordem = [], pedidas = palavrasDe(q).filter(function (p) { return !SEM_PESO.test(p); });
+    (listas || []).forEach(function (lista) {
+      (lista || []).forEach(function (x, pos) {
+        var u = String(x && x.url || ''), k = u.replace(/^https?:\/\/(www\.)?/i, '').replace(/#.*$|\/$/g, '');
+        if (!/^https?:\/\//i.test(u)) return;
+        if (!mapa[k]) { mapa[k] = { x: x, nota: 0 }; ordem.push(mapa[k]); }
+        mapa[k].nota += 1 / (2 + pos);
+      });
+    });
+    ordem.forEach(function (o) {
+      var ficha = simples((o.x.title || '') + ' ' + (o.x.snippet || ''));
+      var achou = pedidas.filter(function (p) { return ficha.indexOf(p.replace(/s$/, '').slice(0, 7)) >= 0; }).length;
+      o.nota *= (1 + (pedidas.length ? achou / pedidas.length : 0)) * (fonte(o.x.url).oficial ? 1.5 : 1);
+    });
+    return ordem.sort(function (a, b) { return b.nota - a.nota; }).map(function (o) { return o.x; });
+  }
+  function numerosDe(t) { return (String(t).match(/\d+(?:[.,]\d+)*/g) || []).filter(function (n) { return n.length > 1 || +n > 1; }); }
+  function conteudo(t) {
+    var v = {};
+    palavrasDe(t).forEach(function (p) { if (p.length > 3 && !/^\d/.test(p)) v[p.slice(0, 6)] = 1; });
+    return Object.keys(v);
+  }
+  function parecidas(a, b) {
+    var em = {}, n = 0;
+    b.forEach(function (p) { em[p] = 1; });
+    a.forEach(function (p) { if (em[p]) n++; });
+    var menor = Math.min(a.length, b.length);
+    return menor >= 4 && n >= 4 && n / menor >= 0.5;
+  }
+  // fontes: [{ url, title, text }]. Devolve as frases que respondem, quantos sites dizem o mesmo e onde os números não batem.
+  function cruzarFontes(fontes, q, max) {
+    var frases = [];
+    (fontes || []).forEach(function (f, ordem) {
+      trechosDaPagina(f.text, q, 6).forEach(function (frase) {
+        var c = conteudo(frase), achou = {};
+        frase.split(/[^0-9A-Za-zÀ-ÿ]+/).forEach(function (p) { if (p && casaTermo(p, q)) achou[simples(p).slice(0, 7)] = 1; });
+        frases.push({ frase: frase, url: f.url, site: fonte(f.url).site, oficial: fonte(f.url).oficial, palavras: c, numeros: numerosDe(frase), cobre: Object.keys(achou).length, ordem: ordem });
+      });
+    });
+    var divergencias = [], vistas = {};
+    frases.forEach(function (a) {
+      var iguais = {};
+      frases.forEach(function (b) {
+        if (a.site === b.site || !parecidas(a.palavras, b.palavras)) return;
+        var difere = a.numeros.length && b.numeros.length && !a.numeros.some(function (n) { return b.numeros.indexOf(n) >= 0; });
+        if (!difere) { iguais[b.site] = 1; return; }
+        var chave = [a.numeros.join(' '), b.numeros.join(' ')].sort().join('|');   // uma vez para cada par de valores
+        if (!vistas[chave] && divergencias.length < 3) { vistas[chave] = 1; divergencias.push({ a: { frase: a.frase, url: a.url, site: a.site }, b: { frase: b.frase, url: b.url, site: b.site } }); }
+      });
+      a.sites = Object.keys(iguais);
+    });
+    frases.sort(function (a, b) { return b.cobre - a.cobre || b.sites.length - a.sites.length || b.oficial - a.oficial || a.ordem - b.ordem; });
+    var pontos = [];
+    frases.forEach(function (f) {
+      if (pontos.length >= (max || 4) || pontos.some(function (p) { return p.frase === f.frase || parecidas(p.palavras, f.palavras); })) return;
+      pontos.push(f);
+    });
+    return { pontos: pontos.map(function (p) { return { frase: p.frase, url: p.url, site: p.site, oficial: p.oficial, apoio: 1 + p.sites.length }; }), divergencias: divergencias };
+  }
+
   // ---------- revistas científicas ----------
   // A é o PaulusArtigos (artigos.js). Devolve { assunto, scielo, filtros?, salvos? } ou null.
   // "quais artigos falam de apego" continua sendo procura na estante da pessoa.
@@ -271,6 +338,12 @@
     function r(tipo, o) { o = o || {}; o.tipo = tipo; return o; }
     function fim(n) { return c.orig.split(' ').slice(-n).join(' '); }
     if (!t) return r('nada');
+    // "investigar …" usa a IA do Worker (várias páginas e citações conferidas); "pesquisar a fundo …" cruza as fontes no aparelho
+    if (/^(?:investig(?:ar|ue|a)|(?:fazer|faca) uma investigacao)(?: (?:a fundo )?(?:sobre )?.*)?$/.test(t) && !/ (?:no texto|no arquivo|no livro|no pdf|na estante)$/.test(t)) return r('investigar', { q: termo(c.orig.replace(/^(?:investig\S+|(?:fazer|fa[çc]a) uma investiga[çc][ãa]o)(?: a fundo)?(?: sobre)?/i, '').replace(/ (?:na|no) (?:internet|web|google)$/i, '')) });
+    if ((m = /^(?:(?:pesquisar|pesquise|pesquisa|buscar|busque) (?:mais )?a fundo|(?:fazer |faca )?(?:uma )?pesquisa (?:profunda|a fundo|completa|aprofundada))(?: (?:sobre )?(.+))?$/.exec(t) || /^(?:pesquisar|pesquise|buscar|busque) (.+) a fundo$/.exec(t))) {
+      var ini = t.indexOf(m[1] || ''), pre = t.slice(0, ini).split(' ').filter(Boolean).length;
+      return r('fundo', { q: m[1] ? termo(c.orig.split(' ').slice(pre, pre + m[1].split(' ').length).join(' ').replace(/ (?:na|no) (?:internet|web|google)$/i, '')) : '' });
+    }
     // pesquisa na internet ("pesquisar apego"); "… no texto" e "… na estante" continuam procurando nos arquivos
     if ((m = /^(?:(?:pesquisar|pesquise|googlar|googla)(?: (?:na|no) (?:internet|web|google))?|pesquisa (?:na|no) (?:internet|web|google)|pesquisa(?= (?:sobre|o termo|a palavra|o que|o significado) )|(?:buscar|busque|procurar|procure)(?=(?: .*)? (?:na|no) (?:internet|web|google)$)|(?:buscar|busque|procurar|procure) (?:na|no) (?:internet|web|google))(?: (.*))?$/.exec(t))) {
       var resto = m[1] || '', alvo = resto ? fim(resto.split(' ').length) : '', corte;
@@ -296,7 +369,12 @@
     if (/^(de novo|repete|repetir|outra vez)$/.test(t)) return r('repetir');
     if (ctx.aberto && (m = /^e (?:o |a )?(capitulo (?:\d+|[ivxl]+|[a-z]+)|paginas? \d+(?: (?:a|ate) \d+)?)$/.exec(t)) && parteDoPedido('resumir ' + m[1])) return r('resumirParte', { alvo: parteDoPedido('resumir ' + m[1]), portugues: false });
     // depois de uma pesquisa, "e resiliência?" pesquisa o próximo termo
-    if (ctx.ultima === 'web' && (m = /^e (?:sobre |o |a )?(.+)$/.exec(t))) return r('web', { q: termo(fim(m[1].split(' ').length)) });
+    if (ctx.ultima === 'web' && (m = /^e (?:sobre |o |a )?(.+)$/.exec(t))) {
+      // "e o prazo?" e "e em Roraima?" continuam o assunto; "e resiliência?" é um assunto novo
+      var novo = termo(fim(m[1].split(' ').length));
+      if (ctx.assuntoWeb && /^(?:(?:qual|quais) (?:e |sao )?)?(?:os? |as? )?(?:prazos?|valor(?:es)?|idade|requisitos?|documentos|regras?|lei|norma|exemplos?|historia|origem|calendario|datas?|em |no |na |para |quem|quando|onde|como|quanto)/.test(m[1])) return r('web', { q: ctx.assuntoWeb + ' ' + novo, assunto: ctx.assuntoWeb });
+      return r('web', { q: novo });
+    }
     if (ctx.aberto && ctx.ultima === 'consulta' && (m = /^e (?:sobre |quanto a |o |a )?(.+)$/.exec(t))) return r('consulta', { q: fim(m[1].split(' ').length) });
 
     // ajuda com o que está na tela; "ajuda" sozinho continua mostrando os exemplos
@@ -573,7 +651,7 @@
     });
   }
 
-  var API = { mapa: mapa, raciocinar: raciocinar, simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, ehTermo: ehTermo, acharHabilidades: acharHabilidades, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao, limparSelecao: limparSelecao, FILTROS_WEB: FILTROS_WEB, fonte: fonte, casaTermo: casaTermo, trechosDaPagina: trechosDaPagina, arrumarResultados: arrumarResultados, respostaRapida: respostaRapida, pedidoArtigos: pedidoArtigos, ajusteArtigos: ajusteArtigos };
+  var API = { mapa: mapa, raciocinar: raciocinar, simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, ehTermo: ehTermo, acharHabilidades: acharHabilidades, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao, limparSelecao: limparSelecao, FILTROS_WEB: FILTROS_WEB, fonte: fonte, casaTermo: casaTermo, trechosDaPagina: trechosDaPagina, arrumarResultados: arrumarResultados, respostaRapida: respostaRapida, pedidoArtigos: pedidoArtigos, ajusteArtigos: ajusteArtigos, variacoesDaBusca: variacoesDaBusca, juntarBuscas: juntarBuscas, cruzarFontes: cruzarFontes };
   raiz.PaulusLeitorCerebro = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

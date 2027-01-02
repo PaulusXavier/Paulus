@@ -802,6 +802,40 @@
     el.textContent = '→ ' + dlabel(p.date, { weekday: 'short', day: '2-digit', month: 'short' }) + (p.time ? ' às ' + p.time : '') + (p.cat ? ' · ' + CATS[p.cat].label : '') + (p.rec ? ' · repete (' + p.rec.dates.length + 'x)' : '') + (p.text ? '' : ' · falta o texto');
   }
   function weekDates(d) { var s = new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay(), 12); return Array.apply(null, Array(7)).map(function (_, i) { return new Date(s.getFullYear(), s.getMonth(), s.getDate() + i, 12); }); }
+  // Despesas e parcela do apartamento no calendário: lidas na hora da aba Despesas (nada é copiado para as anotações,
+  // então não duplica, não vai para a nuvem da agenda e "paga" aparece assim que for marcada lá).
+  var contasMes = {};   // cache por desenho: { 'AAAA-MM': { 'AAAA-MM-DD': [itens] } }
+  function contasDoDia(k) {
+    var mk = k.slice(0, 7);
+    if (!contasMes[mk]) {
+      var por = contasMes[mk] = {};
+      try {
+        var DP = window.PaulusDespesas;
+        if (DP && DP.itensDoMes && DP.estado) DP.itensDoMes(DP.estado(), mk, new Date()).forEach(function (x) {
+          (por[x.vencIso] = por[x.vencIso] || []).push({ nome: x.conta.nome, icone: x.conta.icone || '💸', apto: x.id === 'apto-parcela', valor: x.status === 'paga' ? x.pago : (x.previsto > 0 ? x.previsto : x.estimado), estimado: x.status !== 'paga' && !(x.previsto > 0) && x.estimado > 0, status: x.status, parcela: x.parcela, parcelas: x.parcelas });
+        });
+      } catch (_) { /* sem despesas ou cofre trancado: o calendário segue sem elas */ }
+    }
+    return contasMes[mk][k] || [];
+  }
+  function moedaConta(v) { var p = (Math.round((+v || 0) * 100) / 100).toFixed(2).split('.'); return 'R$ ' + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + p[1]; }
+  function classeConta(c) { return c.status === 'paga' ? 'paga' : c.status === 'atrasada' ? 'atrasada' : c.apto ? 'apto' : 'aberta'; }
+  // na célula: a parcela do apartamento com nome próprio; as outras pelo nome (ou a quantidade, se forem várias)
+  function tagsContas(l) {
+    var outras = l.filter(function (c) { return !c.apto; }), out = '';
+    function tag(c, texto) { return '<span class="ag-tag ag-conta ' + classeConta(c) + '">' + (c.status === 'paga' ? '✓ ' : c.icone + ' ') + esc(texto) + '</span>'; }
+    l.filter(function (c) { return c.apto; }).forEach(function (c) { out += tag(c, 'Apartamento' + (c.parcelas ? ' ' + c.parcela + '/' + c.parcelas : '')); });
+    if (outras.length <= 2) outras.forEach(function (c) { out += tag(c, c.nome); });
+    else out += tag(outras.filter(function (c) { return c.status !== 'paga'; })[0] || outras[0], outras.length + ' contas');
+    return out;
+  }
+  function caixaContas(l) {
+    if (!l.length) return '';
+    var nomes = { paga: 'paga', atrasada: 'em atraso', hoje: 'vence hoje', pendente: 'a vencer' };
+    return '<div class="ag-contas"><b>Contas do dia</b>' + l.map(function (c) {
+      return '<div class="ag-conta-l ' + classeConta(c) + '"><span>' + c.icone + ' ' + esc(c.nome) + (c.parcelas ? ' ' + c.parcela + '/' + c.parcelas : '') + '</span><span>' + (c.valor > 0 ? (c.estimado ? '≈ ' : '') + moedaConta(c.valor) + ' · ' : '') + nomes[c.status] + '</span></div>';
+    }).join('') + (window.PaulusDespesas && window.PaulusDespesas.abrir ? '<button type="button" class="ag-btn" data-abrir-despesas>Abrir Despesas</button>' : '') + '</div>';
+  }
   function cellHtml(d, m, today, sel, wide) {
     var k = key(d), o = official(k), md = mds()[k] || [], all = rows(k), visIdx = all.map(function (e, i) { return i; }).filter(function (i) { return !(view.hideDone && all[i].done) && catOk(all[i]); }), vis = visIdx.map(function (i) { return all[i]; }), ord = order(vis), lim = 999, late = k < today && all.some(function (e) { return !e.done; });
     var pend = all.filter(function (e) { return !e.done; }).length;
@@ -810,14 +844,16 @@
       return '<span class="ag-note' + (e.done ? ' done' : '') + '" draggable="true" data-dragday="' + k + '" data-dragi="' + visIdx[i] + '"' + (c ? ' style="--cat:' + CATS[c].color + '"' : '') + '><button type="button" class="ag-ck" data-cdone="' + visIdx[i] + '" data-day="' + k + '" aria-pressed="' + (!!e.done) + '" aria-label="' + (e.done ? 'Reabrir' : 'Marcar como concluída') + ': ' + esc(e.text) + '" title="' + (e.done ? 'Concluída — clique para reabrir' : 'Marcar como concluída') + '">✓</button>' + (e.time ? '<b>' + esc(e.time) + '</b> ' : '') + esc(e.text) + '</span>';
     }).join('') + (ord.length > lim ? '<span class="ag-more">+' + (ord.length - lim) + '</span>' : '');
     var pendV = vis.filter(function (e) { return !e.done; }).length;
+    var contas = contasDoDia(k);
     if (view.dots && !wide) notes = dotsHtml(vis);
     return '<div class="ag-cell' + (view.dots && !wide && pendV ? ' h' + (pendV > 3 ? 3 : pendV > 1 ? 2 : 1) : '') + (d.getMonth() !== m ? ' out' : '') + (d.getDay() % 6 === 0 ? ' weekend' : '') + (k === today ? ' today' : '') + (k === sel ? ' sel' : '') + (late ? ' late' : '') + '" data-day="' + k + '" role="gridcell" tabindex="' + (k === sel ? 0 : -1) + '" aria-selected="' + (k === sel) + '" aria-label="' +
-      esc(dlabel(d, { weekday: 'long', day: 'numeric', month: 'long' }) + (o ? ', ' + officialName(k) : '') + (pend ? ', ' + pend + ' pendente(s)' : '')) + '"><span class="ag-n" data-wd="' + WEEK[d.getDay()] + '">' + d.getDate() + '</span>' +
+      esc(dlabel(d, { weekday: 'long', day: 'numeric', month: 'long' }) + (o ? ', ' + officialName(k) : '') + (pend ? ', ' + pend + ' pendente(s)' : '') + (contas.length ? ', contas: ' + contas.map(function (c) { return c.nome + (c.status === 'paga' ? ' (paga)' : ''); }).join(', ') : '')) + '"><span class="ag-n" data-wd="' + WEEK[d.getDay()] + '">' + d.getDate() + '</span>' +
       (o ? '<span class="ag-tag ag-' + esc(o[1]) + '">' + esc(officialName(k)) + '</span>' : '') +
-      (md.length ? '<span class="ag-tag ag-mds">MDS' + (md.length > 1 ? ' ×' + md.length : '') + '</span>' : '') + notes + '</div>';
+      (md.length ? '<span class="ag-tag ag-mds">MDS' + (md.length > 1 ? ' ×' + md.length : '') + '</span>' : '') + tagsContas(contas) + notes + '</div>';
   }
   function render() {
     if (!ui) return;
+    contasMes = {};
     var y = month.getFullYear(), m = month.getMonth(), today = key(new Date()), sel = key(chosen), info = yearData(y);
     q('[data-label]').textContent = MONTHS[m]; q('[data-year]').textContent = y; q('[data-select]').value = m;
     q('[data-months]').innerHTML = MONTHS.map(function (n, i) { return '<button type="button" data-m="' + i + '" class="' + (i === m ? 'on' : '') + '" aria-pressed="' + (i === m) + '">' + n.slice(0, 3) + monthDots(y, i, info) + '</button>'; }).join('');
@@ -877,7 +913,7 @@
       var s = mdsSource(it);
       return '<div class="ag-mdsbox"><b>MDS · ' + esc(mdsCat(it)) + '</b> ' + esc(mdsText(it)) + (it.obs ? '<small>' + esc(it.obs) + '</small>' : '') + (s && /^https:\/\//.test(s.url || '') ? '<small><a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.nome) + '</a></small>' : '') + '</div>';
     }).join('');
-    q('[data-day-card]').innerHTML = '<h3>' + esc(dlabel(chosen, { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })) + (relDay(k) ? ' <small class="ag-rel">' + relDay(k) + '</small>' : '') + '</h3>' + (o ? '<span class="ag-tag ag-' + esc(o[1]) + '">' + esc(kindText(k)) + '</span>' : '') + src +
+    q('[data-day-card]').innerHTML = '<h3>' + esc(dlabel(chosen, { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })) + (relDay(k) ? ' <small class="ag-rel">' + relDay(k) + '</small>' : '') + '</h3>' + (o ? '<span class="ag-tag ag-' + esc(o[1]) + '">' + esc(kindText(k)) + '</span>' : '') + src + caixaContas(contasDoDia(k)) +
       progressHtml(all) + (all.filter(function (e) { return !e.done; }).length > 1 ? '<button type="button" class="ag-btn ag-doneall" data-done-all>✓ Concluir todas do dia (' + all.filter(function (e) { return !e.done; }).length + ')</button>' : '') +
       (ord.length ? '<ul class="ag-list">' + ord.map(function (i) { return entryHtml(k, i, all[i], false, i === nextI); }).join('') + '</ul><p class="ag-small ag-swipehint">Deslize a anotação: → conclui · ← adia</p>' : '<p class="ag-small">' + (state.key ? 'Sem anotações neste dia.' : 'Agenda trancada.') + '</p>');
   }
@@ -966,7 +1002,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
 .ag-cell{position:relative;min-width:0;min-height:54px;padding:4px 5px;overflow:hidden;cursor:pointer;border-right:1px solid var(--ln);border-bottom:1px solid var(--ln);background:#06202c66;transition:background .15s}.ag-cell:hover{background:#0d3a4f99}.ag-cell.out{opacity:.38}.ag-cell.weekend{background:#04141d99}\
 .ag-cell.sel{background:#37e6ff1f;box-shadow:inset 0 0 0 1px var(--c),0 0 14px #37e6ff55 inset}.ag-cell.today .ag-n{background:var(--c);color:#02202b;box-shadow:0 0 12px var(--c)}.ag-cell.late::after{content:"";position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--fer);box-shadow:0 0 6px var(--fer)}\
 .ag-n{display:inline-block;min-width:21px;padding:1px 4px;border-radius:2px;text-align:center;font:600 12px var(--mono);color:var(--t)}\
-.ag-tag{display:block;margin-top:2px;padding:1px 5px;border-radius:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 10px var(--hud);border-left:3px solid}.ag-feriado{background:#ff6b5e2b;border-color:var(--fer);color:#ffc2bb}.ag-facultativo{background:#ffb3472b;border-color:var(--fac);color:#ffd9a3}.ag-pagamento{background:#6ee7a82b;border-color:var(--pag);color:#b8f5d3}.ag-extra{background:#6fb6ff2b;border-color:var(--ext);color:#c3e0ff}.ag-mds{background:#b48cff2b;border-color:var(--mds);color:#dcc9ff}\
+.ag-tag{display:block;margin-top:2px;padding:1px 5px;border-radius:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 10px var(--hud);border-left:3px solid}.ag-feriado{background:#ff6b5e2b;border-color:var(--fer);color:#ffc2bb}.ag-facultativo{background:#ffb3472b;border-color:var(--fac);color:#ffd9a3}.ag-pagamento{background:#6ee7a82b;border-color:var(--pag);color:#b8f5d3}.ag-extra{background:#6fb6ff2b;border-color:var(--ext);color:#c3e0ff}.ag-mds{background:#b48cff2b;border-color:var(--mds);color:#dcc9ff}.ag-conta{background:#ffd16626;border-color:#ffd166;color:#ffe6a8}.ag-conta.apto{background:#37e6ff26;border-color:#37e6ff;color:#bff6ff}.ag-conta.atrasada{background:#ff6b5e38;border-color:#ff6b5e;color:#ffc2bb}.ag-conta.paga{background:#6ee7a81f;border-color:#6ee7a8;color:#b8f5d3;opacity:.75}.ag-contas{margin:8px 0;padding:8px;border-left:3px solid #ffd166;background:#ffd16614}.ag-conta-l{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;padding:3px 0}.ag-conta-l.paga{opacity:.65}.ag-conta-l.atrasada{color:#ff9d93}\
 .ag-note{display:block;margin-top:2px;padding:1px 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;border-left:3px solid var(--cat,#7fb7c4);background:#0c3347;border-radius:0 2px 2px 0}.ag-grid.wk .ag-note{white-space:normal;font-size:12px;padding:3px 6px}.ag-note b{font:600 10px var(--mono);color:var(--c2)}.ag-note.done{opacity:.5;text-decoration:line-through}.ag-more{display:block;margin-top:2px;font:10px var(--mono);color:var(--mut)}\
 .ag-grid.full{grid-template-rows:none;grid-auto-rows:minmax(min-content,max-content);align-content:start}.ag-grid.full .ag-cell{overflow:visible}.ag-grid.full .ag-note{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.3;font-size:11.5px;padding:2px 6px}.ag-grid.full .ag-tag{white-space:normal;overflow:visible;text-overflow:clip;max-height:none;overflow-wrap:anywhere}\
 .ag-legend{display:flex;gap:6px;flex-wrap:wrap;padding:7px 0 0}.ag-lg{padding:2px 8px;border-radius:2px;font:600 10px var(--mono);border-left:3px solid;letter-spacing:.04em}\
@@ -1272,7 +1308,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     'body.claro .ag-chip{background:#ffffffd0}body.claro .ag-chip.late{color:#a32d20}body.claro .ag-chip.mds{color:#5a2fb0}body.claro .ag-status{background:none}body.claro .ag-status.ag-bad{color:#b3261e}',
     'body.claro .ag-months button{background:#ffffffa8}body.claro .ag-months .on{background:#0b7a9124;box-shadow:none}',
     'body.claro .ag-cell{background:#ffffffb8}body.claro .ag-cell:hover{background:#dff0f5}body.claro .ag-cell.weekend{background:#e4eef2}body.claro .ag-cell.sel{background:#0b7a9126;box-shadow:inset 0 0 0 2px var(--c)}body.claro .ag-cell.today .ag-n{color:#fff;box-shadow:none}body.claro .ag-cell.late::after{box-shadow:none}',
-    'body.claro .ag-feriado{background:#c0392b22;color:#8a241a}body.claro .ag-facultativo{background:#a85a0022;color:#7a4200}body.claro .ag-pagamento{background:#17794a22;color:#0f5c37}body.claro .ag-extra{background:#1f5fa822;color:#174a85}body.claro .ag-mds{background:#6b3fc422;color:#4f2c99}',
+    'body.claro .ag-feriado{background:#c0392b22;color:#8a241a}body.claro .ag-facultativo{background:#a85a0022;color:#7a4200}body.claro .ag-pagamento{background:#17794a22;color:#0f5c37}body.claro .ag-extra{background:#1f5fa822;color:#174a85}body.claro .ag-mds{background:#6b3fc422;color:#4f2c99}body.claro .ag-conta{background:#a8780022;color:#6b4c00}body.claro .ag-conta.apto{background:#0b7a9122;color:#075a6b}body.claro .ag-conta.atrasada{background:#c0392b22;color:#8a241a}body.claro .ag-conta.paga{background:#17794a1f;color:#0f5c37}body.claro .ag-conta-l.atrasada{color:#8a241a}',
     'body.claro .ag-note{background:#e1eff3}body.claro .ag-card{background:#fff}body.claro .ag-mdsbox{background:#6b3fc414}body.claro .ag-mdsbox a{color:#4f2c99}body.claro .ag-tabs button.on{background:#0b7a9114}',
     'body.claro .ag-add input,body.claro .ag-search{background:#fff}body.claro .ag-add input::placeholder,body.claro .ag-search::placeholder{color:#7a98a2}body.claro .ag-add input:focus,body.claro .ag-search:focus,body.claro .ag-box input:focus{box-shadow:0 0 0 2px #0b7a9133}',
     'body.claro .ag-add button{background:#0b7a9120}body.claro .ag-add button:hover{background:#0b7a9140}',
@@ -1418,6 +1454,7 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
     q('[data-pdf-mes]').onclick = function () { exportNotesPdf(true); }; q('[data-pdf-tudo]').onclick = function () { exportNotesPdf(false); };
     q('[data-keys]').onclick = function () { status('Atalhos: T hoje · N anotar · / buscar · [ ] mês anterior/próximo · W mês/semana · D ocultar concluídas · V pontos · F filtrar por tipo · + − tamanho · P imprimir · setas movem o dia · arraste uma anotação para outro dia', false); };
     q('[data-day-card]').addEventListener('click', function (e) {
+      if (e.target.closest('[data-abrir-despesas]')) { open(false); window.PaulusDespesas.abrir(true); return; }
       if (!e.target.closest('[data-done-all]')) return;
       var k = key(chosen), l = rows(k).map(function (x) { return Object.assign({}, x, { done: true }); });
       if (l.length) commit([{ k: k, entries: l }], 'Todas as anotações do dia concluídas.');
@@ -2318,9 +2355,9 @@ position:fixed;inset:10px 14px 22px;z-index:80;display:flex;flex-direction:colum
   window.PaulusAgenda = {
     marcar: marcar, desmarcar: desmarcar, datasRepeticao: datasRepeticao,
     sync: function () { var ok = state.sync === 'ok'; return { estado: state.sync, quando: state.lastSync, texto: ok ? 'sincronizada' + (state.lastSync ? ' às ' + pad(state.lastSync.getHours()) + ':' + pad(state.lastSync.getMinutes()) : '') : state.sync === 'connecting' ? 'conectando' : state.sync === 'error' ? 'com erro' : state.code ? 'desconectada' : 'só neste aparelho' }; },
-    abrir: open, init: init, avisosMudaram: pushSync, saudacao: greeting, avisos: openAvisos, dias: allDays, irPara: goTo,
+    abrir: open, init: init, avisosMudaram: function () { contasMes = {}; if (ui) render(); return pushSync(); }, saudacao: greeting, avisos: openAvisos, dias: allDays, irPara: goTo,
     // Ganchos para teste e para o resto do Paulus (somente leitura).
-    _teste: { introTexto: introTexto, extrasHtml: extrasHtml, MAX_TEXTO: MAX_TEXTO, checkAlerts: checkAlerts, dueAlerts: dueAlerts, applyAction: applyAction, quickSet: quickSet, snoozed: snoozed, snoozeSet: snoozeSet, alertId: alertId, weekSummary: weekSummary, dailyText: dailyText, eveText: eveText, inQuiet: inQuiet, pushItens: pushItens, pushAjusta: pushAjusta, notify: notify, prefs: function () { return prefs; }, derive: derive, enc: enc, dec: dec, parseQuick: parseQuick, relDay: relDay, addDays: addDays, dotsHtml: dotsHtml, progressHtml: progressHtml, groupedHtml: groupedHtml, planMove: planMove, cellHtml: cellHtml, setView: function (v) { Object.assign(view, v); }, setDays: function (d) { state.days = d; }, days: function () { return state.days; }, computeYear: computeYear, easter: easter, setKey: function (k) { state.key = k; } },
+    _teste: { introTexto: introTexto, extrasHtml: extrasHtml, MAX_TEXTO: MAX_TEXTO, checkAlerts: checkAlerts, dueAlerts: dueAlerts, applyAction: applyAction, quickSet: quickSet, snoozed: snoozed, snoozeSet: snoozeSet, alertId: alertId, weekSummary: weekSummary, dailyText: dailyText, eveText: eveText, inQuiet: inQuiet, pushItens: pushItens, pushAjusta: pushAjusta, notify: notify, prefs: function () { return prefs; }, derive: derive, enc: enc, dec: dec, parseQuick: parseQuick, relDay: relDay, addDays: addDays, dotsHtml: dotsHtml, caixaContas: caixaContas, contasDoDia: contasDoDia, progressHtml: progressHtml, groupedHtml: groupedHtml, planMove: planMove, cellHtml: cellHtml, setView: function (v) { Object.assign(view, v); }, setDays: function (d) { state.days = d; }, days: function () { return state.days; }, computeYear: computeYear, easter: easter, setKey: function (k) { state.key = k; } },
     pendencias: function (k) { return rows(k || key(new Date())).filter(function (e) { return !e.done; }).map(function (e) { return { texto: e.text, hora: e.time || '', tipo: e.cat || '' }; }); }
   };
 })();

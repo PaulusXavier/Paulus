@@ -176,6 +176,10 @@
           return importar([new File([bytes], nome + '.pdf', { type: 'application/pdf' })]);
         });
       },
+      investigacaoDisponivel: function () { var P = window.Paulus; return !!(P && P.investigacao && P.iaLigada && P.iaLigada()); },
+      aceitarInvestigacao: function (q) { return window.confirm('Investigar com a IA?\n\nSó esta pergunta vai ao seu Worker do Paulus, que pesquisa e lê páginas públicas (gasta a cota diária):\n\n“' + q + '”\n\nNão use nome de pessoa atendida.'); },
+      investigar: function (q) { return window.Paulus.investigacao.iniciar(q); },
+      estadoInvestigacao: function (id) { return window.Paulus.investigacao.estado(id); },
       aqui: function () { return L ? (L.b.tipo === 'pdf' ? L.pag - 1 : L.cap) : -1; }, folha: function () { return !!(L && L.b.tipo === 'pdf'); },
       iaDisponivel: function () { var P = window.Paulus; return !!(P && P.perguntarSobreTexto && P.iaLigada()); },
       iaAceita: function () { return !!pref.raciocinioNuvem; },

@@ -1,5 +1,5 @@
 // Mascote do leitor: o ícone do Paulus flutua na estante e na leitura; por ele se mexe nos arquivos.
-// Botões e pedidos escritos, tudo no aparelho; o raciocínio está em leitor-cerebro.js. Sem innerHTML; para a rede só saem o termo ou o assunto de artigos, quando a pessoa pede. As ações vêm do leitor.js (ponte).
+// Botões e pedidos escritos, tudo no aparelho; o raciocínio está em leitor-cerebro.js. Sem innerHTML; para a rede só saem o termo, a pergunta de investigação ou o assunto de artigos, quando a pessoa pede. As ações vêm do leitor.js (ponte).
 (function (g) {
   'use strict';
   var C = g.PaulusLeitorCerebro, simples = C.simples;
@@ -37,7 +37,7 @@
     // o que ficou da conversa: as opções na tela, o último pedido e os achados da última pergunta
     var mem = { opcoes: [], ultimoPedido: '', ultima: '', consulta: null, pos: 0 }, vez = 0;
     // animações (leitor.css): flutua parado, anel enquanto lê e um gesto curto ('oi', 'feliz', 'ops') em resposta a quem usa
-    function pensar(v) { tudo.classList.toggle('pensando', v); estado.textContent = v ? 'Lendo o texto…' : 'Pronto para ajudar'; }
+    function pensar(v) { tudo.classList.toggle('pensando', v); estado.textContent = v ? 'Trabalhando…' : 'Pronto para ajudar'; }
     function reagir(gesto) {
       botao.classList.remove('oi', 'feliz', 'ops');
       void botao.offsetWidth;   // reinicia a animação quando o mesmo gesto se repete
@@ -306,6 +306,122 @@
     // pesquisa na internet: só o termo pedido sai do aparelho, nunca o texto do arquivo
     function pedirTermo() { dizer('Escreva o termo depois de “pesquisar” e toque em Enter.'); campo.value = 'pesquisar '; campo.focus(); }
     function opcaoWeb(q) { var alvo = C.termo(q); return alvo ? [['Pesquisar na internet', function () { web(alvo); }]] : []; }
+    function opcoesAFundo(q) {
+      return [['Pesquisar a fundo', function () { aFundo(q); }]].concat(p.investigacaoDisponivel() ? [['Investigar com a IA', function () { investigar(q); }]] : []);
+    }
+    // o que não pode ir para a internet: pedido de socorro e dado pessoal
+    // "prevenção do suicídio" é assunto de estudo e pode; frase em primeira pessoa sobre se ferir não vai para buscador
+    var DE_MIM = /\b(me matar|me suicidar|tirar (a )?minha( pr[óo]pria)? vida|quero morrer|me cortar|me machucar|me ferir)\b/i;
+    function barrado(q) {
+      if (DE_MIM.test(q) || (p.crise(q) && /\b(eu|meu|minha|me|mim|quero|vou|estou|to)\b/i.test(q))) { vez++; dizer('Não mandei isso para a internet. Se é sobre você e está difícil agora, ligue 188 (CVV, gratuito, 24 horas) ou 192 em emergência.', [['Levar para a conversa', function () { fazer(function () { p.conversar(q); }); }]]); return true; }
+      if (p.sensivel(q)) { vez++; dizer('Isso parece dado pessoal. Não envio para a internet; pesquise só o assunto, sem nome nem documento.'); reagir('ops'); return true; }
+      return false;
+    }
+    function linkEl(url, texto) { return el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: 'lvm-link', text: texto }); }
+    // várias buscas, leitura das páginas e cruzamento: tudo no aparelho, sem IA
+    function aFundo(q) {
+      if (!q) { dizer('Escreva o assunto depois de “pesquisar a fundo” e toque em Enter.'); campo.value = 'pesquisar a fundo '; campo.focus(); return; }
+      if (barrado(q)) return;
+      var minha = ++vez, falha = null;
+      mem.ultima = 'web'; mem.assuntoWeb = q;
+      dizer('Buscando “' + q + '” de três jeitos…'); pensar(true);
+      Promise.all(C.variacoesDaBusca(q).map(function (consulta) {
+        return p.web(consulta).then(function (r) { return (r && r.results) || []; }).catch(function (e) { falha = e; return []; });
+      })).then(function (listas) {
+        if (minha !== vez) return null;
+        var lista = C.juntarBuscas(listas, q);
+        if (!lista.length) {
+          dizer(falha && falha.status ? falha.message : navigator.onLine === false ? 'Sem internet. Conecte e tente de novo.' : 'Não achei resultados para “' + q + '”.', [['Tentar de novo', function () { aFundo(q); }]]);
+          return reagir('ops');
+        }
+        var alvos = lista.filter(function (x) { return !C.fonte(x.url).pdf; }).slice(0, 4);
+        fala.textContent = 'Lendo ' + alvos.length + ' páginas e comparando…';
+        return Promise.all(alvos.map(function (x) {
+          return p.lerPagina(x.url, q).then(function (r) { return r && r.text ? { url: x.url, title: x.title, text: r.text } : null; }).catch(function () { return null; });
+        })).then(function (lidas) {
+          if (minha !== vez) return;
+          mostrarFundo(q, lista, lidas.filter(Boolean));
+        });
+      }).catch(function () { if (minha === vez) { dizer('Não consegui pesquisar agora. Tente de novo.', [['Tentar de novo', function () { aFundo(q); }]]); reagir('ops'); } });
+    }
+    function mostrarFundo(q, lista, lidas) {
+      // página que não abriu entra pelo resumo do buscador
+      var abriu = {}; lidas.forEach(function (f) { abriu[f.url] = 1; });
+      var r = C.cruzarFontes(lidas.concat(lista.slice(0, 8).filter(function (x) { return !abriu[x.url]; }).map(function (x) { return { url: x.url, title: x.title, text: x.snippet }; })), q, 4);
+      var blocos = r.pontos.map(function (x) {
+        return el('div', { class: 'lvm-achado' }, [marcado(x.frase, q), el('small', { text: (x.apoio > 1 ? '✓ Dito por ' + x.apoio + ' sites' : 'Só em um site') + (x.oficial ? ' · fonte oficial' : '') }), linkEl(x.url, x.site)]);
+      });
+      r.divergencias.forEach(function (d) {
+        blocos.push(el('div', { class: 'lvm-achado' }, [el('strong', { text: '⚠ Os números não batem; confira a data de cada fonte' }), el('p', { text: d.a.frase }), linkEl(d.a.url, d.a.site), el('p', { text: d.b.frase }), linkEl(d.b.url, d.b.site)]));
+      });
+      var usadas = lista.slice(0, 6);
+      blocos.push(el('div', { class: 'lvm-achado' }, [el('strong', { text: 'Fontes' })].concat(usadas.map(function (x) { return linkEl(x.url, x.title || x.url); }))));
+      var texto = r.pontos.map(function (x) { return '• ' + x.frase + ' (' + x.url + ')'; }).join('\n') + '\n\n' + usadas.map(referencia).join('\n');
+      var cp = botaoWeb('Copiar com as fontes', function () { copiar(texto, cp, 'Copiado'); });
+      blocos.push(el('div', { class: 'lvm-acoes' }, [cp]));
+      dizer(r.pontos.length ? 'Sobre “' + q + '”, li ' + lidas.length + (lidas.length === 1 ? ' página' : ' páginas') + ' e comparei. Frases tiradas das fontes, sem IA:' : 'Não achei frase que responda sobre “' + q + '”. Veja as fontes.',
+        (p.investigacaoDisponivel() ? [['Investigar com a IA', function () { investigar(q); }]] : []).concat([['Resultados simples', function () { web(q); }]], opcaoArtigos(q)), blocos);
+      humor(r.pontos.length ? 'achou' : 'nao-achou'); caixa.scrollTop = 0;
+    }
+    // investigação no Worker: a IA planeja as buscas, lê as páginas, responde citando e as citações são conferidas
+    function investigar(q) {
+      if (!q) { dizer('Escreva a pergunta depois de “investigar” e toque em Enter.'); campo.value = 'investigar '; campo.focus(); return; }
+      if (!p.investigacaoDisponivel()) return dizer('A investigação com IA não está disponível agora. Posso pesquisar a fundo sem ela.', [['Pesquisar a fundo', function () { aFundo(q); }]]);
+      if (barrado(q)) return;
+      if (!p.aceitarInvestigacao(q)) return dizer('Certo, nada foi enviado.', [['Pesquisar a fundo sem IA', function () { aFundo(q); }]]);
+      var minha = ++vez;
+      mem.ultima = 'web'; mem.assuntoWeb = q;
+      dizer('Começando a investigação…'); pensar(true);
+      p.investigar(q).then(function (j) {
+        if (!j || !j.id) throw new Error('sem identificador');
+        mem.investigacao = { q: q, id: j.id };
+        if (minha === vez) acompanhar(mem.investigacao, minha);
+      }).catch(function (e) {
+        if (minha !== vez) return;
+        dizer(e && e.status ? e.message : 'Não consegui começar a investigação.', [['Pesquisar a fundo sem IA', function () { aFundo(q); }]]); reagir('ops');
+      });
+    }
+    function retomarInvestigacao() { var inv = mem.investigacao; if (!inv) return; var minha = ++vez; dizer('Buscando o resultado…'); pensar(true); acompanhar(inv, minha); }
+    // o Worker aceita 16 pedidos por minuto: uma consulta a cada 5 s deixa folga
+    function acompanhar(inv, minha) {
+      var inicio = Date.now(), falhas = 0;
+      function desistir(msg) { dizer(msg, [['Pesquisar a fundo sem IA', function () { aFundo(inv.q); }]]); reagir('ops'); }
+      consultar();
+      function consultar() {
+        if (minha !== vez) return;
+        p.estadoInvestigacao(inv.id).then(function (j) {
+          if (minha !== vez) return;
+          falhas = 0;
+          if (j.status === 'complete' && j.output) { mem.investigacao = null; return mostrarInvestigacao(inv.q, j.output); }
+          if (j.status === 'errored' || j.status === 'terminated' || j.erro) { mem.investigacao = null; return desistir(j.erro || 'A investigação falhou.'); }
+          esperar();
+        }).catch(function (e) {
+          if (minha !== vez) return;
+          if (e && e.status === 404) { mem.investigacao = null; return desistir('Essa investigação não está mais disponível.'); }
+          if (++falhas < 4) return esperar();
+          desistir('Sem conexão para buscar o resultado. Abra o Paulus de novo para retomar.');
+        });
+      }
+      function esperar() {
+        var s = Math.round((Date.now() - inicio) / 1000);
+        if (s > 180) { pensar(false); return dizer('Está demorando. Toque para olhar de novo daqui a pouco.', [['Retomar investigação', retomarInvestigacao]]); }
+        fala.textContent = 'Planejando, lendo as fontes e conferindo…' + (s >= 5 ? ' (' + s + ' s)' : '');
+        setTimeout(consultar, 5000);
+      }
+    }
+    function mostrarInvestigacao(q, res) {
+      var fontes = res.sources || [], v = res.verification || {}, texto = String(res.synthesis || 'A investigação terminou sem resposta.').replace(/\*\*|^#+ /gm, '');
+      var blocos = [el('div', { class: 'lvm-achado' }, [el('p', { class: 'lvm-texto', text: texto })])];
+      blocos.push(el('p', { text: v.reliable ? '✓ Citações e números conferidos com as fontes lidas.' : '⚠ Verificação limitada: ' + (v.summary || 'revise as fontes.') }));
+      if (fontes.length) blocos.push(el('div', { class: 'lvm-achado' }, fontes.map(function (f, i) {
+        return linkEl(f.url, '[' + (i + 1) + '] ' + (f.title || f.url) + (f.official ? ' · oficial' : '') + (f.text ? '' : ' · só o resumo'));
+      })));
+      var completo = texto + '\n\nFontes (' + (res.today || '') + '):\n' + fontes.map(function (f, i) { return '[' + (i + 1) + '] ' + (f.title || f.url) + ' — ' + f.url; }).join('\n');
+      var cp = botaoWeb('Copiar com as fontes', function () { copiar(completo, cp, 'Copiado'); });
+      blocos.push(el('div', { class: 'lvm-acoes' }, [cp]));
+      dizer('Investigação sobre “' + q + '”:', [['Pesquisar a fundo sem IA', function () { aFundo(q); }]].concat(opcaoArtigos(q)), blocos);
+      humor('achou'); reagir('feliz'); caixa.scrollTop = 0;
+    }
     function marcado(texto, q) {   // parágrafo com as palavras procuradas destacadas, sem innerHTML
       return el('p', {}, String(texto || '').split(/([^0-9A-Za-zÀ-ÿ]+)/).map(function (x) {
         return x && C.casaTermo(x, q) ? el('mark', { text: x }) : document.createTextNode(x);
@@ -351,13 +467,19 @@
     var guardados = {};   // pesquisas já feitas: trocar de filtro e voltar não repete o pedido
     function web(q, extras, filtro) {
       if (!q) return pedirTermo();
-      if (p.sensivel(q)) { dizer('Isso parece dado pessoal. Não envio para a internet; pesquise só o assunto, sem nome nem documento.'); return reagir('ops'); }
+      if (barrado(q)) return;
       var minha = ++vez, f = filtro || C.FILTROS_WEB[0];
-      mem.ultima = 'web';
+      mem.ultima = 'web'; mem.assuntoWeb = (extras && extras.assunto) || q;
+      if (extras && !Array.isArray(extras)) extras = [];
       var filtros = C.FILTROS_WEB.filter(function (o) { return o !== f; }).map(function (o) { return [o[0], function () { web(q, extras, o); }]; }).concat(opcaoArtigos(q));
       dizer('Pesquisando “' + q + '” na internet…'); pensar(true);
       var consulta = f[1] ? q + ' ' + f[1] : q;
-      (guardados.hasOwnProperty(consulta) ? Promise.resolve(guardados[consulta]) : p.web(consulta)).then(function (r) {
+      (guardados.hasOwnProperty(consulta) ? Promise.resolve(guardados[consulta]) : p.web(consulta).then(function (r) {
+        // veio pouco: busca de outro jeito e junta
+        var primeira = (r && r.results) || [];
+        if (primeira.length >= 4 || f[1]) return r;
+        return p.web(q + ' o que é').then(function (s) { return { results: C.juntarBuscas([primeira, (s && s.results) || []], q) }; }, function () { return r; });
+      })).then(function (r) {
         if (minha !== vez) return;
         var lista = C.arrumarResultados(r && r.results);
         if (lista.length) guardados[consulta] = r;
@@ -368,7 +490,7 @@
           var paginas = [];
           if (k) paginas.push(['Anteriores', function () { mostrarDe(k - 3); }]);
           if (k + 3 < lista.length) paginas.push(['Mais resultados', function () { mostrarDe(k + 3); }]);
-          dizer(f[0] + ', sobre “' + q + '” (confira a fonte):', filtros.concat(paginas, extras || []), (k ? [] : destaque(lista, q)).concat(lista.slice(k, k + 3).map(function (x) { return cartao(x, q, voltar); })));
+          dizer(f[0] + ', sobre “' + q + '” (confira a fonte):', opcoesAFundo(q).concat(filtros, paginas, extras || []), (k ? [] : destaque(lista, q)).concat(lista.slice(k, k + 3).map(function (x) { return cartao(x, q, voltar); })));
         })(0);
       }).catch(function (e) {
         if (minha !== vez) return;
@@ -645,6 +767,7 @@
           .concat([['Biblioteca', function () { fazer(p.biblioteca); }]])
         : [['Adicionar arquivo', function () { fazer(p.adicionar); }]].concat(['abrir', 'resumir', 'baixar', 'excluir'].map(function (a) { return [USOS[a], function () { escolher(a, ''); }]; }));
       ops.push(['Artigos científicos', pedirArtigos]);
+      if (mem.investigacao) ops.unshift(['Retomar investigação', retomarInvestigacao]);
       ops.push(['Habilidades', pedirHabilidade]);
       if (lerTermos().length) ops.push(['Meus termos', function () { meusTermos(); }]);
       if (b) ops.unshift(['Me ajude nesta ' + (p.folha() ? 'página' : 'parte'), aqui]);
@@ -653,7 +776,7 @@
       dizer(observacao(b), ops);
     }
 
-    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: “me ajude nesta página”, “não entendi”, “pense: por que o autor diz isso?” (usa a IA), pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “o que significa resiliência” (procura no texto e na base; se não achar, na internet), “meus termos” (os que você já procurou), “habilidade visita domiciliar” (os roteiros do aplicativo), “pesquisar apego” (na internet), “artigos sobre apego” (em revistas científicas), “artigos salvos” (depois da busca: “só em português”, “mais recentes”, “últimos 3 anos”, “sem filtros”, “copiar referências”, “baixar ris”), “resumo rápido”, “qual a conclusão”, “quais as ressalvas”, “pontos principais”, “causas da evasão” (depois: “e as consequências?”), “exemplos de cuidado”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
+    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: “me ajude nesta página”, “não entendi”, “pense: por que o autor diz isso?” (usa a IA), pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “o que significa resiliência” (procura no texto e na base; se não achar, na internet), “meus termos” (os que você já procurou), “habilidade visita domiciliar” (os roteiros do aplicativo), “pesquisar apego” (na internet; depois “e o prazo?” continua o assunto), “pesquisar a fundo apego” (várias buscas, lê as páginas e compara, sem IA), “investigar apego” (a IA lê as fontes e cita; gasta cota), “artigos sobre apego” (em revistas científicas), “artigos salvos” (depois da busca: “só em português”, “mais recentes”, “últimos 3 anos”, “sem filtros”, “copiar referências”, “baixar ris”), “resumo rápido”, “qual a conclusão”, “quais as ressalvas”, “pontos principais”, “causas da evasão” (depois: “e as consequências?”), “exemplos de cuidado”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
     function pedido(texto) {
       vez++;
       if (ajustarArtigos(texto)) return;
@@ -667,7 +790,7 @@
     // faz o primeiro passo; os que sobram seguem quando o arquivo abrir ou logo depois de uma ação imediata
     function executar(passos) {
       var texto = passos[0], depois = passos.slice(1);
-      var i = C.interpretar(texto, { aberto: !!p.atual(), opcoes: mem.opcoes.length, ultima: mem.ultima });
+      var i = C.interpretar(texto, { aberto: !!p.atual(), opcoes: mem.opcoes.length, ultima: mem.ultima, assuntoWeb: mem.assuntoWeb });
       function seguir() { if (depois.length) executar(depois); }
       if (i.tipo === 'opcao') return mem.opcoes[i.i][1]();
       if (i.tipo === 'repetir') return mem.ultimoPedido ? pedido(mem.ultimoPedido) : dizer('Ainda não há um pedido para repetir.');
@@ -676,7 +799,9 @@
         mem.pos += 2; return mostrarAchados();
       }
       if (i.tipo !== 'nada') { mem.ultimoPedido = texto; mem.ultima = i.tipo; }
-      if (i.tipo === 'web') return web(i.q);
+      if (i.tipo === 'web') return web(i.q, i.assunto ? { assunto: i.assunto } : undefined);
+      if (i.tipo === 'fundo') return aFundo(i.q);
+      if (i.tipo === 'investigar') return investigar(i.q);
       if (i.tipo === 'ia') return ia(i.q);
       if (i.tipo === 'habilidade') return habilidade(i.q);
       if (i.tipo === 'aqui') return aqui();
