@@ -249,3 +249,34 @@ test('mascote: mapa do texto e continuação no mesmo assunto', () => {
   const m = C.mapa(E, [{ i: 0, blocos: [{ t: 'O objetivo deste estudo é analisar a evasão escolar. Conclui-se que o acompanhamento contínuo reduz a evasão.' }] }]);
   assert.deepEqual(m.map(x => !!x.achado), [true, true, false]);
 });
+
+test('mascote: pesquisa a fundo, investigação e continuação do assunto na internet', () => {
+  const aberto = { aberto: true };
+  assert.deepEqual(i('pesquisar a fundo teoria do apego', aberto), { q: 'teoria do apego', tipo: 'fundo' });
+  assert.deepEqual(i('Paulus, faça uma pesquisa profunda sobre o BPC na internet', aberto), { q: 'o BPC', tipo: 'fundo' });
+  assert.deepEqual(i('pesquise resiliência a fundo', aberto), { q: 'resiliência', tipo: 'fundo' });
+  assert.deepEqual(i('investigue o prazo do recurso do Bolsa Família', aberto), { q: 'o prazo do recurso do Bolsa Família', tipo: 'investigar' });
+  assert.deepEqual(i('investigar', aberto), { q: '', tipo: 'investigar' });
+  assert.notEqual(i('investigar apego no texto', aberto).tipo, 'investigar');
+  assert.equal(i('pesquisar apego', aberto).tipo, 'web');
+  const ctx = { aberto: true, ultima: 'web', assuntoWeb: 'BPC' };
+  assert.equal(i('e o prazo?', ctx).q, 'BPC prazo');
+  assert.equal(i('e em Roraima?', ctx).q, 'BPC em Roraima');
+  assert.equal(i('e resiliência?', ctx).q, 'resiliência');
+});
+
+test('mascote: junta as buscas e cruza as fontes, marcando apoio e número que não bate', () => {
+  const a = { url: 'https://blog.exemplo.com/x', title: 'Outro', snippet: '' };
+  const b = { url: 'https://www.gov.br/bpc', title: 'BPC prazo', snippet: 'prazo do BPC' };
+  assert.equal(C.juntarBuscas([[a, b], [b]], 'prazo BPC')[0].url, b.url);
+  assert.equal(C.juntarBuscas([[a, b], [b]], 'prazo BPC').length, 2);
+  const frase = 'O prazo para apresentar o recurso do benefício é de 30 dias contados da notificação.';
+  const r = C.cruzarFontes([
+    { url: 'https://www.gov.br/a', text: frase },
+    { url: 'https://um.org.br/b', text: 'Para apresentar o recurso do benefício, o prazo é de 30 dias a partir da notificação.' },
+    { url: 'https://velho.com/c', text: 'O prazo para apresentar o recurso do benefício é de 45 dias contados da notificação.' }
+  ], 'prazo recurso benefício');
+  assert.equal(r.pontos[0].apoio, 2);
+  assert.ok(r.divergencias.length >= 1);
+  assert.deepEqual(C.cruzarFontes([], 'x').pontos, []);
+});
