@@ -73,3 +73,7 @@ test('categoria inteira com contato: CAPS, CRAS e delegacias', () => {
   assert.ok(r('endereço dos CRAS').unidades.some((x) => /Itinerante/.test(x)));
   assert.ok(r('telefone das delegacias').unidades.length > 6);
 });
+test('CRAS do bairro devolve a unidade que atende, sem listar todos', () => {
+  const r = respostaDeBoaVista('onde fica o CRAS do Cidade Satélite', { base });
+  assert.match(r.texto, /CRAS União/); assert.doesNotMatch(r.texto, /CRAS Pintolândia|Argo/);
+});

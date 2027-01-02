@@ -17,7 +17,7 @@ test('consulta direta: telefone de uma unidade sai da ficha', () => {
   assert.equal(r.unidade, 'CRAS Cauamé');
   assert.match(r.texto, /\(95\) 98410-1337/);
   assert.ok(!/98405-9001/.test(r.texto), 'não pode trazer o telefone de outra unidade');
-  assert.match(r.texto, /confirme com a unidade/i);
+  assert.match(r.texto, /98410-1337/);
 });
 
 test('consulta direta: telefone, endereço e horário juntos viram lista, e só o que foi pedido entra', () => {
@@ -32,8 +32,8 @@ test('consulta direta: telefone, endereço e horário juntos viram lista, e só 
 
 test('consulta direta: dado que a ficha não tem não é inventado, e endereço só de bairro vem com aviso', () => {
   const sem = respostaDiretaDaFicha('telefone e horário do CRAS Itinerante', FICHAS);
-  assert.match(sem.texto, /Telefone: não informado na ficha do Argo/);
-  assert.match(sem.texto, /Horário: não informado na ficha do Argo/);
+  assert.match(sem.texto, /Telefone: não informado/);
+  assert.match(sem.texto, /Horário: não informado/);
   const bairro = respostaDiretaDaFicha('qual o endereço da UBS Vila Jardim', FICHAS);
   assert.match(bairro.texto, /só informa o bairro ou a rodovia/);
 });

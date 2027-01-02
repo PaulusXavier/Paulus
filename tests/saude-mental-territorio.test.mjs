@@ -18,3 +18,11 @@ test('não inventa UBS de psicologia para macroárea sem unidade listada',()=>{
 test('não captura pergunta sem referência de saúde mental',()=>{
  assert.equal(respostaDeSaudeMentalTerritorio('qual o endereço do Centro?'),null);
 });
+test('"UBS do bairro" devolve a unidade do bairro, sem trocar pela referência em psicologia',()=>{
+ for(const q of ['qual é a UBS do Centenário?','procure a ubs do centenáio','UBS do centenáior']){
+  const r=respostaDeSaudeMentalTerritorio(q);
+  assert.equal(r.tipoSaude,'ubs-bairro',q); assert.match(r.texto,/UBS Centenário/); assert.doesNotMatch(r.texto,/Buritis|Argo/);
+ }
+ assert.match(respostaDeSaudeMentalTerritorio('psicólogo no Centenário').texto,/UBS Buritis/);
+ assert.equal(respostaDeSaudeMentalTerritorio('como marcar consulta na UBS do Centenário?'),null);
+});
