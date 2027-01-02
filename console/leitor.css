@@ -461,3 +461,54 @@ dialog.lv-as.as-pequeno{width:min(560px,96vw);height:auto;margin:auto;border:1px
 @keyframes av-boca{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
 @media(max-width:600px),(max-height:500px){#lv.lendo .lvm,#lv.lendo .lvm-botao{width:46px;height:46px}#lv.lendo .lvm-caixa{bottom:56px}#lv.lendo .lvm.abaixo .lvm-caixa{top:56px}}
 @media(prefers-reduced-motion:reduce){#lv .lvm .lvm-av *{animation:none!important;transition:none}}
+
+/* ---------- desenho de "mesa de leitura": a folha em destaque, os controles discretos ---------- */
+#lv .lv-bt{border-radius:999px;transition:filter .15s}
+#lv .lv-bt:hover,#lv .lv-chip:hover{filter:brightness(.95)}
+#lv .lv-ib{border-radius:12px}
+#lv .lv-ib:hover,#lv .lv-ib:active{background:var(--vidro)}
+#lv .lv-topo{padding:6px 8px;border-bottom:1px solid var(--linha);background:var(--papel)}
+#lv .lv-tit{font:600 15px/1.3 Charter,Georgia,serif;color:var(--tinta);padding:0 8px}
+#lv .lv-rodape{padding:6px 10px 8px;border-top:1px solid var(--linha);background:var(--papel)}
+#lv .lv-range{accent-color:var(--acento);height:24px}
+#lv .lv-rotulo{font-variant-numeric:tabular-nums}
+#lv.imerso .lv-topo,#lv.imerso .lv-rodape{border-color:transparent}
+/* mesa um tom abaixo do papel, para a borda da página aparecer em qualquer tema */
+#lv .lv-pdf{background:color-mix(in srgb,var(--fundo) 90%,var(--tinta))}
+#lv .lv-folhas{padding:18px 12px;gap:2px}
+#lv .lv-folha{border-radius:3px;box-shadow:0 1px 2px #0004,0 10px 28px #0003}
+#lv .lv-painel{border-radius:18px}
+#lv .lv-sel{border-radius:18px;gap:6px;box-shadow:0 2px 6px #0003,0 16px 40px #0004}
+/* caixa do mascote: ações em pílulas; ferramentas fixas numa faixa separada */
+#lv .lvm-caixa{width:min(360px,calc(100vw - 24px));max-height:60vh;padding:14px;border-radius:20px;box-shadow:0 18px 48px #0007;overscroll-behavior:contain}
+#lv .lvm-fala{font-size:15px;line-height:1.55}
+#lv .lvm-caixa .lvm-opcoes .lv-bt{padding:7px 12px;font-size:13px;background:#102b3d;color:#e8f4fb;border:1px solid #234e68}
+#lv .lvm-caixa .lvm-ferr{gap:4px;padding-top:8px;border-top:1px solid #1d4056}
+#lv .lvm-caixa .lvm-ferr .lv-bt{background:transparent;border-color:transparent;color:#9ddcf5;padding:5px 8px;font-size:12px}
+@media(prefers-reduced-motion:reduce){#lv .lv-bt{transition:none}}
+
+/* ---------- desenho da leitura: mesa, barras e caixas (segue o tema escolhido) ---------- */
+#lv{--sombra:0 12px 32px rgba(0,0,0,.22)}
+#lv .lv-topo{gap:4px;padding:6px 10px;background:var(--vidro);border-bottom:1px solid var(--linha)}
+#lv .lv-rodape{gap:10px;padding:8px 12px;background:var(--vidro);border-top:1px solid var(--linha)}
+#lv .lv-tit{font-size:15px;color:var(--tinta)}
+#lv .lv-ib{border-radius:12px;color:var(--tinta)}
+#lv .lv-ib:hover{background:color-mix(in srgb,var(--acento) 14%,transparent)}
+#lv .lv-ib:active,#lv .lv-ib[aria-pressed=true]{background:color-mix(in srgb,var(--acento) 22%,transparent);color:var(--acento)}
+#lv .lv-range{accent-color:var(--acento);height:24px}
+#lv .lv-rotulo{font-variant-numeric:tabular-nums}
+#lv .lv-pdf{background:color-mix(in srgb,var(--papel) 88%,var(--tinta))}
+#lv .lv-folhas{padding:18px}
+#lv .lv-folha{border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,.18),var(--sombra)}
+#lv.imerso .lv-topo,#lv.imerso .lv-rodape{background:transparent;border-color:transparent}
+#lv .lv-painel{border-radius:18px;box-shadow:var(--sombra)}
+#lv .lv-sel{border-radius:16px;box-shadow:var(--sombra);gap:6px}
+#lv .lv-sel .lv-bt{border-radius:999px}
+#lv .lvm-caixa{width:min(350px,calc(100vw - 24px));max-height:60vh;padding:14px;border-radius:20px;box-shadow:var(--sombra)}
+#lv .lvm-fala{font-size:14.5px;line-height:1.55}
+#lv .lvm-opcoes .lv-bt{padding:6px 11px;border-radius:999px;font-size:13px;font-weight:500;background:#12293a;color:#e8f4fb}
+#lv .lvm-opcoes .lv-bt:hover{background:#1c3d55}
+/* voltar, ouvir, copiar e traduzir ficam separados das ações da resposta */
+#lv .lvm-opcoes+.lvm-opcoes{padding-top:8px;border-top:1px solid #1f4d66}
+#lv .lvm-opcoes+.lvm-opcoes .lv-bt{background:transparent;border:1px solid #2b6f8f;font-size:12px}
+@media(max-width:480px){#lv .lv-topo{padding:4px 4px;gap:0}#lv .lv-tit{font-size:13px}#lv .lv-folhas{padding:8px}}

@@ -18,14 +18,14 @@
 
   function montar(raiz, p) {
     var botao = el('button', { type: 'button', class: 'lvm-botao', 'aria-label': 'Falar com o Paulus', 'aria-expanded': 'false', title: 'Paulus (arraste para mudar de lugar)' }, [avatar('b')]);
-    var fala = el('p', { class: 'lvm-fala', role: 'status' }), opcoes = el('div', { class: 'lvm-opcoes' }), achadosEl = el('div', {});
+    var fala = el('p', { class: 'lvm-fala', role: 'status' }), opcoes = el('div', { class: 'lvm-opcoes' }), achadosEl = el('div', {}), linhaTrad = el('div', { class: 'lvm-opcoes lvm-ferr' });
     var campo = el('input', { class: 'lv-campo', placeholder: 'Pergunte ou peça algo', 'aria-label': 'Pedido ao Paulus' });
     var estado = el('small', { text: 'Pronto para ajudar' }), fecharBt = el('button', { type: 'button', class: 'lvm-fechar', 'aria-label': 'Fechar', text: '×' });
     var topo = el('div', { class: 'lvm-topo' }, [avatar('t'), el('div', {}, [el('strong', { text: 'Paulus' }), estado]), fecharBt]);
     var enviar = el('button', { type: 'button', class: 'lvm-enviar', 'aria-label': 'Enviar', text: '↑' });
     fecharBt.addEventListener('click', function () { mostrar(false); botao.focus(); });
     enviar.addEventListener('click', function () { campo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); campo.focus(); });
-    var caixa = el('div', { class: 'lvm-caixa', role: 'dialog', 'aria-label': 'Paulus' }, [topo, fala, achadosEl, opcoes, el('div', { class: 'lvm-entrada' }, [campo, enviar])]);
+    var caixa = el('div', { class: 'lvm-caixa', role: 'dialog', 'aria-label': 'Paulus' }, [topo, fala, achadosEl, opcoes, linhaTrad, el('div', { class: 'lvm-entrada' }, [campo, enviar])]);
     var tudo = el('div', { class: 'lvm' }, [caixa, botao]);
     caixa.hidden = true; raiz.appendChild(tudo);
     // o olhar acompanha o ponteiro (ou o toque)
@@ -37,21 +37,85 @@
     // o que ficou da conversa: as opções na tela, o último pedido e os achados da última pergunta
     var mem = { opcoes: [], ultimoPedido: '', ultima: '', consulta: null, pos: 0 }, vez = 0;
     // animações (leitor.css): flutua parado, anel enquanto lê e um gesto curto ('oi', 'feliz', 'ops') em resposta a quem usa
-    function pensar(v) { tudo.classList.toggle('pensando', v); estado.textContent = v ? 'Trabalhando…' : 'Pronto para ajudar'; }
+    function pensar(v) { if (v) carregando = true; tudo.classList.toggle('pensando', v); estado.textContent = v ? 'Trabalhando…' : 'Pronto para ajudar'; }
     function reagir(gesto) {
       botao.classList.remove('oi', 'feliz', 'ops');
       void botao.offsetWidth;   // reinicia a animação quando o mesmo gesto se repete
       botao.classList.add(gesto);
     }
     botao.addEventListener('animationend', function () { botao.classList.remove('oi', 'feliz', 'ops'); });
-    function mostrar(v) { caixa.hidden = !v; botao.setAttribute('aria-expanded', String(v)); if (!v) { vez++; pensar(false); } }
+    function mostrar(v) { caixa.hidden = !v; botao.setAttribute('aria-expanded', String(v)); if (!v) { vez++; calar(); pensar(false); } }
     function humor(h) { if (h) tudo.setAttribute('data-humor', h); else tudo.removeAttribute('data-humor'); }
+    // tradução em todas as telas do mascote: troca o texto no lugar e guarda o original
+    var telaTrad = 0, idiomaTela = 'pt-BR', traduzidos = null, historico = [], carregando = false, ouvindo = false;
+    function textoDaTela() {
+      return [fala].concat(Array.prototype.slice.call(achadosEl.querySelectorAll('p, strong'))).map(function (n) { return n.textContent.trim(); }).filter(Boolean).join('\n');
+    }
+    function calar() { if (ouvindo) { ouvindo = false; p.calar(); } }
+    function livroDaTela() { var b = p.atual(); return b ? b.id : ''; }
+    // guarda a tela que vai sair, já no original; telas de espera não entram
+    function guardarTela() {
+      if (traduzidos) restaurar(traduzidos);
+      if (carregando || !fala.textContent) return;
+      historico.push({ livro: livroDaTela(), fala: fala.textContent, opcoes: Array.prototype.slice.call(opcoes.childNodes), lista: mem.opcoes, achados: Array.prototype.slice.call(achadosEl.childNodes) });
+      if (historico.length > 15) historico.shift();
+    }
+    function voltar() {
+      var t = historico.pop();
+      if (!t) return;
+      vez++; telaTrad++; calar(); pensar(false); humor(''); carregando = false; traduzidos = null; idiomaTela = 'pt-BR';
+      fala.textContent = t.fala; opcoes.textContent = ''; achadosEl.textContent = ''; mem.opcoes = t.lista;
+      t.opcoes.forEach(function (n) { opcoes.appendChild(n); }); t.achados.forEach(function (n) { achadosEl.appendChild(n); });
+      barraTrad(); caixa.scrollTop = 0;
+    }
+    function botaoTrad(texto, fn) { var b = el('button', { type: 'button', class: 'lv-bt', text: texto }); b.addEventListener('click', fn); return b; }
+    function barraTrad(originais, aviso) {
+      linhaTrad.textContent = '';
+      traduzidos = originais || null;
+      // o botão Voltar só aparece para telas do mesmo arquivo
+      while (historico.length && historico[historico.length - 1].livro !== livroDaTela()) historico.pop();
+      if (historico.length) linhaTrad.appendChild(botaoTrad('← Voltar', voltar));
+      if (p.podeFalar()) linhaTrad.appendChild(botaoTrad(ouvindo ? 'Parar de ouvir' : 'Ouvir resposta', function () {
+        if (ouvindo) calar();
+        else ouvindo = p.falarTexto(textoDaTela(), idiomaTela, function () { ouvindo = false; barraTrad(traduzidos); });
+        barraTrad(traduzidos);
+      }));
+      var copiarBt = botaoTrad('Copiar', function () { copiar(textoDaTela(), copiarBt, 'Copiado'); });
+      linhaTrad.appendChild(copiarBt);
+      [['Traduzir: português', 'pt'], ['inglês', 'en'], ['espanhol', 'es']].forEach(function (o) {
+        linhaTrad.appendChild(botaoTrad(o[0], function () { traduzirTela(o[1], originais); }));
+      });
+      if (originais) linhaTrad.appendChild(botaoTrad('Ver original', function () { telaTrad++; calar(); restaurar(originais); idiomaTela = 'pt-BR'; barraTrad(); }));
+      if (aviso) linhaTrad.appendChild(el('small', { role: 'status', text: aviso }));
+    }
+    function restaurar(originais) { originais.forEach(function (o) { o.no.textContent = ''; o.filhos.forEach(function (f) { o.no.appendChild(f); }); }); }
+    function traduzirTela(para, anteriores) {
+      if (anteriores) restaurar(anteriores);
+      var originais = [fala].concat(Array.prototype.slice.call(achadosEl.querySelectorAll('p, strong')))
+        .filter(function (n) { return n.textContent.trim() && !n.querySelector('p, strong, a, button') && !/^Fonte:/.test(n.textContent); })
+        .map(function (n) { return { no: n, filhos: Array.prototype.slice.call(n.childNodes), linhas: n.textContent.split('\n') }; });
+      var linhas = [];
+      originais.forEach(function (o) { o.linhas.forEach(function (l) { if (l.trim()) linhas.push(l); }); });
+      if (!linhas.length) return;
+      var minha = ++telaTrad;
+      calar();
+      barraTrad(null, 'Traduzindo…');
+      p.traduzirLinhas(linhas, para).then(function (r) {
+        if (minha !== telaTrad) return;
+        var k = 0;
+        originais.forEach(function (o) { o.no.textContent = o.linhas.map(function (l) { return l.trim() ? r[k++] || l : l; }).join('\n'); });
+        idiomaTela = { pt: 'pt-BR', en: 'en-US', es: 'es-ES' }[para];
+        barraTrad(originais);
+      }, function (e) { if (minha === telaTrad) barraTrad(null, (e && e.message) || 'Não consegui traduzir.'); });
+    }
     function dizer(texto, lista, trechos) {
+      guardarTela(); telaTrad++; calar(); carregando = false; idiomaTela = 'pt-BR'; traduzidos = null;
       pensar(false); humor('');
       fala.textContent = texto; opcoes.textContent = ''; achadosEl.textContent = '';
       mem.opcoes = lista || [];
       mem.opcoes.forEach(function (o) { var b = el('button', { type: 'button', class: 'lv-bt', text: o[0] }); b.addEventListener('click', o[1]); opcoes.appendChild(b); });
       (trechos || []).forEach(function (x) { achadosEl.appendChild(x); });
+      barraTrad();
       if (caixa.hidden) mostrar(true);
     }
     function fazer(fn) { mostrar(false); fn(); }
@@ -573,12 +637,38 @@
       }).catch(function () { return null; });
     }
     // termo desconhecido: a definição do próprio texto e a base do Paulus (no aparelho); se não houver nada, a internet (só o termo sai)
-    function significado(q, bruto) {
+    // "enviar ao marcar": marcar uma palavra já a manda para o mascote (ligado até a pessoa desligar)
+    var CHAVE_ENVIO = 'paulus-leitor-enviar';
+    function envioLigado() { try { return localStorage.getItem(CHAVE_ENVIO) !== 'nao'; } catch (e) { return true; } }
+    function opcaoEnvio(depois) {
+      return [['Enviar ao marcar: ' + (envioLigado() ? 'ligado' : 'desligado'), function () {
+        try { localStorage.setItem(CHAVE_ENVIO, envioLigado() ? 'nao' : 'sim'); } catch (e) { /* ok */ }
+        depois();
+      }]];
+    }
+    // o que ajuda na leitura da palavra marcada
+    function opcoesDaPalavra(q, marca) {
+      var ops = [];
+      if (p.podeFalar()) ops.push(['Ouvir a palavra', function () { p.falarPalavra(q); }]);
+      ops.push(['Traduzir a palavra', function () { fazer(function () { p.traduzirTrecho(q); }); }]);
+      ops.push(['Onde mais aparece', function () { fazer(function () { p.buscar(q); }); }]);
+      if (p.iaDisponivel()) ops.push(['Explicar neste texto com a IA', function () { ia('o que significa “' + q + '” neste texto'); }]);
+      return ops;
+    }
+    // automático = veio só da marcação, sem toque em botão: nesse caso nada sai para a internet sozinho
+    function palavra(texto, automatico) {
+      var q = C.termo(C.limparSelecao(texto).replace(/^[\s,;:()\[\]«»‘’'–—-]+|[\s,;:()\[\]«»‘’'–—-]+$/g, ''));
+      if (!q || (automatico && !envioLigado())) return;
+      posicionar(); reagir('oi');
+      significado(q, texto, { automatico: !!automatico });
+    }
+    function significado(q, bruto, marca) {
       if (!q) return dizer('Escreva “o que é” seguido do termo.');
       var minha = ++vez, privado = p.sensivel(bruto || q) || p.sensivel(q);
       mem.ultima = 'significado';
       dizer('Procurando “' + q + '”…'); pensar(true);
       var ops = (p.atual() ? [['Ver neste texto', function () { consulta(q, false, true); }]] : []).concat([['Ver nas habilidades', function () { habilidade(q); }]], privado ? [] : opcaoArtigos(q));
+      if (marca) ops = opcoesDaPalavra(q).concat(ops, opcaoEnvio(function () { significado(q, bruto, marca); }));
       Promise.all([noTexto(q), p.base(q).catch(function () { return null; })]).then(function (res) {
         if (minha !== vez) return;
         var aqui = res[0], r = res[1];
@@ -586,6 +676,7 @@
         var gl = r && r.glossario;
         if (!aqui && !gl && !psi && !trechos.length) {
           if (privado) return dizer('Não achei na base. Não envio para a internet o que parece dado pessoal.', ops);
+          if (marca && marca.automatico) return dizer('“' + q + '” não está neste texto nem na base do Paulus.', opcaoWeb(q).concat(ops));
           return web(q, ops, C.FILTROS_WEB[1]);
         }
         var mais = [];
@@ -770,6 +861,7 @@
       if (mem.investigacao) ops.unshift(['Retomar investigação', retomarInvestigacao]);
       ops.push(['Habilidades', pedirHabilidade]);
       if (lerTermos().length) ops.push(['Meus termos', function () { meusTermos(); }]);
+      if (b) ops = ops.concat(opcaoEnvio(inicio));
       if (b) ops.unshift(['Me ajude nesta ' + (p.folha() ? 'página' : 'parte'), aqui]);
       if (!b && p.livros().length) ops.unshift(['O que ler agora?', recomendar]);
       if (!b && ultimo()) ops.unshift(['Continuar lendo', function () { continuar(); }]);
@@ -880,6 +972,7 @@
     return {
       fechar: function () { mostrar(false); },
       significado: function (q) { posicionar(); significado(C.termo(q), q); },
+      palavra: palavra,
       pesquisar: function (q) { posicionar(); web(C.termo(C.limparSelecao(q))); },   // termo selecionado no texto
       falando: function (v) { tudo.classList.toggle('falando', v); }
     };
