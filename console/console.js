@@ -50,6 +50,7 @@
   var anexos = [];            // File[]
   var ultimaTabelaCriada = null;   // última tabela montada no chat ({titulo, cab, linhas}), para "mais 5 linhas", "some a coluna Valor"...
   var docAtivo = null;        // documento lido ({nome, texto}) que segue valendo nas próximas perguntas até a pessoa tirar
+  var ultimosArqs = null;      // anexos que ainda não viraram documento em uso (ex.: depois de uma edição de PDF): "resume isso" volta a eles
   var ultimoGrafico = null;   // última resposta com gráfico (um só ou panorama): "baixar em png", "adicionar ao relatório", "salvar receita X" e "agora em tons frios" valem para ela
   var ultimaBusca = null;    // última resposta de busca no cadastro (pessoa/curso/lista): "baixar em pdf" escrito no chat baixa o resultado dela
   var transcricao = [];       // [{papel, texto}] para exportar
@@ -713,7 +714,7 @@
     if (!/^Sem .*/.test(String(tab.titulo || '')) && tab.linhas && tab.linhas.some(function (l) { return l.some(function (c) { return String(c).trim() !== ''; }); })) {
       ac.appendChild(btn('Usar nos gráficos', function () {
         var linhas = [tab.cab].concat(tab.linhas).map(function (l) { return l.map(function (c) { var s = String(c == null ? '' : c); return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(';'); });
-        docAtivo = { nome: (tab.titulo || 'Tabela') + '.csv', texto: linhas.join('\n') }; renderAnexos();
+        docAtivo = { nome: (tab.titulo || 'Tabela') + '.csv', texto: linhas.join('\n') }; ultimosArqs = null; renderAnexos();
         aviso('Tabela em uso: peça "gráficos" ou "contagem por ..." sobre ela.');
       }, 'Leva a tabela para a Central de Gráficos, no aparelho'));
     }
@@ -1231,6 +1232,7 @@
     }
     if (r.tipo !== 'bloqueio' && r.tipo !== 'erro') acoes(x, r);
     var rp = rodape(r); if (rp) x.m.appendChild(rp);
+    var cz = window.PaulusStatus ? window.PaulusStatus.certeza(r) : ''; if (cz) x.m.appendChild(h('div', { class: 'f', 'data-certeza': '1', text: cz }));
     if (r.habilidades && r.habilidades.length) x.m.appendChild(h('div', { class: 'f', text: 'Habilidades usadas: ' + r.habilidades.join(', ') }));
     if (r.tipo === 'grafico' && r.svg && docAtivo && !(r.sugestoes && r.sugestoes.length)) r.sugestoes = ['quais outros gráficos dá para fazer?'];   // volta ao menu da tabela em uso, no aparelho
     if (!(r.sugestoes && r.sugestoes.length) && SEGUE_LOCAL[r.tipo]) r.sugestoes = SEGUE_LOCAL[r.tipo];   // continuação sugerida no aparelho, sem IA
@@ -1479,8 +1481,30 @@
     try { r = DPS && DPS.chat ? DPS.chat(texto) : null; } catch (e) { r = null; }
     if (!r) return false;
     vozPendente = false;
+    if (window.PaulusTom) r = window.PaulusTom.temperar('despesas', texto, r);
     var x = msgPaulus(); x.m.setAttribute('data-k', 'notas'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = 'DESPESAS';
     pintar(x.corpo, r); transcricao.push({ papel: 'Paulus', texto: r }); estadoUI('idle'); if (vozLigada) falar(r, 'resumo'); rolar(true);
+    return true;
+  }
+  // "e se…?": antes e depois, sem gravar (console/simulador.js)
+  function simularEnviar(texto) {
+    var SM = window.PaulusSimulador, A = window.PaulusApto, r = null, d = new Date();
+    var hoje = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    try { r = SM ? SM.responder(texto, hoje, A && A.dados) : null; } catch (e) { r = null; }
+    if (!r) return false;
+    vozPendente = false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'notas'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = 'SIMULAÇÃO';
+    pintar(x.corpo, r); transcricao.push({ papel: 'Paulus', texto: r }); estadoUI('idle'); if (vozLigada) falar(r, 'resumo'); rolar(true);
+    return true;
+  }
+  // "Paulus, status": autodiagnóstico do aparelho (console/status.js)
+  function statusEnviar(texto) {
+    var ST = window.PaulusStatus;
+    if (!ST || !ST.pedido(texto)) return false;
+    vozPendente = false;
+    var x = msgPaulus(); x.m.setAttribute('data-k', 'notas'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = 'STATUS';
+    x.corpo.textContent = '…';
+    ST.coletar().then(function (d) { var r = ST.montar(d); pintar(x.corpo, r); transcricao.push({ papel: 'Paulus', texto: r }); if (vozLigada) falar(r, 'resumo'); rolar(true); });
     return true;
   }
   // Perguntas sobre o apartamento e sobre o que está tocando: respondem no aparelho, com os dados das abas.
@@ -1490,6 +1514,7 @@
     if (!r) return false;
     vozPendente = false;
     var x = msgPaulus(); x.m.setAttribute('data-k', 'notas'); var kk = x.m.querySelector('.mh .k'); if (kk) kk.textContent = r.aba ? 'APARTAMENTO' : 'TOCANDO';
+    if (window.PaulusTom) r.texto = window.PaulusTom.temperar(r.aba ? 'APARTAMENTO' : 'TOCANDO', texto, r.texto);
     pintar(x.corpo, r.texto); transcricao.push({ papel: 'Paulus', texto: r.texto }); estadoUI('idle'); if (vozLigada) falar(r.texto, 'resumo'); rolar(true);
     if (r.abrir && A && A.abrir) A.abrir(r.aba);
     return true;
@@ -1857,10 +1882,17 @@
     if (texto && hist[hist.length - 1] !== texto) { hist.push(texto); if (hist.length > 50) hist.shift(); } hiHist = -1;
     var DI = window.PaulusDocs, soFoto = !!(DI && DI.ehImagem && anexos.length && anexos.every(DI.ehImagem));
     if (!texto) texto = soFoto ? 'Descreva esta imagem e diga o que nela é útil para o meu trabalho.' : 'o que posso fazer com este arquivo?';
-    var arqs = anexos.slice(), nomes = arqs.map(function (a) { return a.name; });
+    var arqs = anexos.slice();
+    var IS = window.PaulusIsso, isso = IS ? IS.pedido(texto) : '';
+    if (arqs.length) ultimosArqs = arqs; else if (isso && ultimosArqs) arqs = ultimosArqs;
+    var nomes = arqs.map(function (a) { return a.name; });
     anexos = []; renderAnexos(); q.value = ''; autoAltura(); sl.hidden = true; if (pv) pv.textContent = '';
     if (vozPendente) legenda(texto, false); else legenda('');
     msgUsuario(texto, nomes);
+    // "resume isso" sem nada aberto nem resposta anterior: pergunta o que é, em vez de adivinhar
+    if (isso === 'resumo' && !arqs.length && !docAtivo && !transcricao.some(function (m) { return m.papel === 'Paulus'; })) { vozPendente = false; var xi = msgPaulus(); xi.corpo.textContent = 'Não há PDF nem tabela aberta. Anexe o arquivo e peça de novo.'; return; }
+    if (!arqs.length && statusEnviar(texto)) return;
+    if (!arqs.length && simularEnviar(texto)) return;
     if (!arqs.length && unidadeEnviar(texto)) return;
     if (!arqs.length && modelosVerbusEnviar(texto)) return;
     if (!arqs.length && documentoCasEnviar(texto)) return;
@@ -1919,7 +1951,7 @@
         docAtivo = null; renderAnexos();
       }
       if (d && d.texto && d.texto.length > 2000000 && reagirMascote) { var nl = 0, pos = -1; while ((pos = d.texto.indexOf('\n', pos + 1)) >= 0) nl++; try { reagirMascote({ tipo: 'tabela-grande', linhas: nl }); } catch (e) { /* o mascote nunca atrapalha */ } }
-      if (d && d.texto) { docAtivo = d; renderAnexos(); if (d.cortado) aviso(d.nome + ': tabela muito grande, li as primeiras ' + Number(d.cortado).toLocaleString('pt-BR') + ' linhas (limite do aparelho). As contas valem só para essas linhas; divida o arquivo para analisar o resto.'); }
+      if (d && d.texto) { docAtivo = d; ultimosArqs = null; renderAnexos(); if (d.cortado) aviso(d.nome + ': tabela muito grande, li as primeiras ' + Number(d.cortado).toLocaleString('pt-BR') + ' linhas (limite do aparelho). As contas valem só para essas linhas; divida o arquivo para analisar o resto.'); }
       return P.perguntar(texto, {
       sobreMim: true,
       ultimoGraficoPedido: ultimoGrafico && ultimoGrafico.pedidoGrafico ? ultimoGrafico.pedidoGrafico : '',
@@ -1929,9 +1961,10 @@
       onToken: function (_p, tudo) { if (!vivo()) return; fimPensando(x); legenda(''); x.streamed = true; x.corpo.classList.add('dig'); pintar(x.corpo, tudo, true); rolar(); if (!perto()) { dn.hidden = false; dn.textContent = '↓ Resposta chegando'; } }
       }); }).then(function (r) {
       if (!vivo()) return;
+      if (isso === 'resumo' && r && r.tipo === 'sem_resposta' && docAtivo) r = { tipo: 'consulta', texto: IS.resumir(docAtivo), fontes: [], avisos: ['A IA não respondeu: este resumo foi feito neste aparelho.'] };
       if (r && (r.requerSenha || r.requerSenhaAbrir)) r.__pdfOrigem = arqs.slice();
       // Foto lida: o texto que o Paulus tirou dela fica "em uso" e as próximas perguntas seguem como documento anexado (a foto não sobe de novo).
-      if (r && r.imagemLida && r.imagemLida.texto) { docAtivo = { nome: r.imagemLida.nome, texto: r.imagemLida.texto }; renderAnexos(); }
+      if (r && r.imagemLida && r.imagemLida.texto) { docAtivo = { nome: r.imagemLida.nome, texto: r.imagemLida.texto }; ultimosArqs = null; renderAnexos(); }
       var ms = performance.now() - x.t0, tipar = !x.streamed && !reduzido && TIPA[r.tipo] && String(r.texto || '').length > 60;
       if (tipar) { fimPensando(x); legenda(''); x.streamed = true; }
       return (tipar ? digitar(x, String(r.texto), vivo) : Promise.resolve()).then(function () {
@@ -1974,7 +2007,7 @@
       var foto = window.PaulusDocs && window.PaulusDocs.ehImagem && window.PaulusDocs.ehImagem(a);
       fl.appendChild(h('div', foto ? { class: 'fc', title: 'A foto é reduzida neste aparelho e enviada à IA para ser lida; não é gravada.' } : { class: 'fc', title: /\.pdf$/i.test(a.name) ? 'Pedidos de proteção por senha nunca enviam páginas. Somente pedidos de leitura de PDF escaneado podem enviar páginas à IA após confirmação.' : '' }, [h('span', { text: foto ? '🖼 ' + a.name + ' · vai para a IA' : a.name }), h('button', { type: 'button', text: '✕', 'aria-label': 'Remover ' + a.name, on: { click: function () { anexos.splice(i, 1); renderAnexos(); } } })]));
     });
-    if (docAtivo) fl.appendChild(h('div', { class: 'fc doc' }, [h('span', { text: 'Em uso: ' + docAtivo.nome }), h('button', { type: 'button', text: '✕', 'aria-label': 'Parar de usar o documento ' + docAtivo.nome, on: { click: function () { docAtivo = null; renderAnexos(); } } })]));
+    if (docAtivo) fl.appendChild(h('div', { class: 'fc doc' }, [h('span', { text: 'Em uso: ' + docAtivo.nome }), h('button', { type: 'button', text: '✕', 'aria-label': 'Parar de usar o documento ' + docAtivo.nome, on: { click: function () { docAtivo = null; ultimosArqs = null; renderAnexos(); } } })]));
     ajustarBarra();
   }
   function adicionar(lista) {
@@ -2229,7 +2262,7 @@
   });
 
   // ------------------------------------------------------------ cabeçalho
-  function nova() { ultimaTabelaCriada = null; docAtivo = null; ultimaBusca = null; ultimoGrafico = null; renderAnexos();
+  function nova() { ultimaTabelaCriada = null; docAtivo = null; ultimosArqs = null; ultimaBusca = null; ultimoGrafico = null; renderAnexos();
     pararFala();
     P.limpar(); posicao = null; var kp0 = $('kp'); if (kp0) { kp0.textContent = 'NÃO USADA'; kp0.className = ''; } transcricao = []; anexos = []; nResp = 0; legenda(''); renderAnexos(); log.textContent = ''; boasVindas(); estadoUI('idle'); q.focus();
   }
