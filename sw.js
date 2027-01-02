@@ -1,6 +1,6 @@
 // Service worker do Console do Paulus: guarda a tela para abrir sem internet. Rede primeiro (atualiza sozinho), cache como reserva.
 // Só arquivos do próprio site; as perguntas à IA (Worker, outro domínio) nunca passam pelo cache.
-var V = 'paulus-console-v130';
+var V = 'paulus-console-v131';
 var BASE = ['./', 'index.html', 'paulus.v1.js', 'login.js', 'seguranca.js', 'console.js', 'advanced.js', 'ortografia.js', 'confirmar.js', 'lembretes.js', 'notas.js', 'apartamento.js', 'apartamento3d-mob.js', 'apartamento3d.js', 'apartamento3d-gl.js', 'despesas.js', 'chat-abas.js', 'meus-dados.js', 'clima.js', 'esfera.js', 'estado.js', 'saude.js', 'cofre.js', 'musica.js', 'videos.js', 'agenda.js', 'lora-400-normal.woff2', 'lora-700-normal.woff2', 'lora-700-italic.woff2', 'caveat-700.woff2', 'agenda-datas.js', 'agenda-busca.js', 'agenda-chat.js', 'unidades.js', 'emitidos.js', 'lista-presenca.js', 'documentos-cas.js', 'modelos-verbus.js', 'dias-uteis.js', 'busca-global.js', 'hoje.js', 'agenda-mds.js', 'docs.js', 'camera.js', 'leitor.css', 'leitor-nucleo.js', 'leitor-estudo.js', 'leitor-anotar.js', 'leitor-assinar.js', 'leitor-cerebro.js', 'leitor-mascote.js', 'leitor.js', 'artigos.js', 'cota-local.js', 'ferramentas.js', 'ferramentas.css', 'jarvis.css', 'polimento.css', 'relatorios-ui.mjs', 'relatorios-bf.mjs', 'relatorios-abrigos.mjs', 'abrigos-ui.mjs', 'conferencia-nucleo.mjs', 'conferencia-ui.mjs', 'rota-folhas.mjs', 'rota-visita-ui.mjs', 'planilhas-mds.mjs', 'planilhas-mds-ui.mjs', 'agenda-pdf.mjs', 'relatorio-individual-pdf.mjs', 'visitas.mjs', 'mapa-rotas.css', 'tema-v5.css', 'mapa-util.js', 'mapa-foco.js', 'mapa-offline.js', 'mapa-folhas.js', 'mapa-nuvem.js', 'mapa-rotas.js', 'mapa-ui.js', 'relatorios-nav.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-1024.webp', 'icon-maskable-512.png'];
 // Para funcionar sem internet logo na primeira vez: a base de normas, o editor de PDF e o mapa também ficam guardados na instalação.
 // Um a um e sem derrubar a instalação se algum falhar (arquivo pesado, rede lenta, ainda não publicado): o que faltar entra no cache quando for usado.
@@ -48,10 +48,29 @@ self.addEventListener('message', function (e) {
   else if (e.data === 'PREAQUECER') e.waitUntil(preaquecerExtras());
 });
 self.addEventListener('activate', function (e) {
-  e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== V; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
+  e.waitUntil(caches.keys().then(function (ks) { // só as versões antigas DESTE app: o endereço do GitHub Pages é dividido com os outros apps, e os arquivos recebidos ainda não abertos ficam
+    return Promise.all(ks.filter(function (k) { return k !== V && k.indexOf('paulus-console-') === 0; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
 });
+// Compartilhar → Paulus (manifest.share_target). O arquivo fica só no aparelho até o leitor o pôr na estante; texto segue como antes, no endereço.
+function receberCompartilhado(r) {
+  var ir = function (q) { return Response.redirect(new URL('./' + q, self.registration.scope).href, 303); };
+  return r.formData().then(function (fd) {
+    var arquivos = fd.getAll('arquivos').filter(function (f) { return f && typeof f !== 'string' && f.size; });
+    if (!arquivos.length) {
+      var p = new URLSearchParams();
+      ['title', 'text', 'url'].forEach(function (k) { var v = fd.get(k); if (v) p.set(k, String(v).slice(0, 6000)); });
+      return ir(String(p) ? '?' + p : '');
+    }
+    return caches.open('paulus-recebidos').then(function (c) {
+      return Promise.all(arquivos.map(function (f, i) {
+        return c.put(new URL('recebido/' + Date.now() + '-' + i, self.registration.scope).href, new Response(f, { headers: { 'content-type': f.type || 'application/pdf', 'x-nome': encodeURIComponent(f.name || 'documento.pdf') } }));
+      })).then(function () { return ir('?recebido=1'); });
+    });
+  }).catch(function () { return ir('?recebido=erro'); });
+}
 self.addEventListener('fetch', function (e) {
   var r = e.request;
+  if (r.method === 'POST' && new URL(r.url).origin === location.origin && new URL(r.url).pathname === new URL('./', self.registration.scope).pathname) { e.respondWith(receberCompartilhado(r)); return; }
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
   // Cópia guardada: ignora o que vem depois do "?" (ex.: ?v=123), para o endereço com versão achar o arquivo guardado sem ela.
   var guardada = function () {
