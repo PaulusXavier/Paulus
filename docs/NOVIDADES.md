@@ -2,6 +2,16 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.171.0
+
+**Chat: respostas mais fáceis de entender**
+
+- A primeira frase da resposta ganha destaque, as seções têm título marcado e o passo a passo vira números em círculo.
+- "Atenção:", "Dica:", "Exemplo:" e "Em resumo:" viram caixas coloridas.
+- No celular, tabela de 3 ou mais colunas vira cartões, sem nada cortado.
+- Novo botão **Mais simples**.
+- Corrigido: asteriscos soltos em respostas feitas no aparelho; "Tamanho do texto" não mudava as respostas; a última lista da resposta saía em letra miúda.
+
 ## 0.170.0
 
 **Chat: respostas sobre Boa Vista**
