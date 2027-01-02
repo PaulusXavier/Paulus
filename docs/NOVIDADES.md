@@ -2,6 +2,15 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.170.0
+
+**Chat: respostas sobre Boa Vista**
+
+- "UBS do bairro" devolve a unidade do bairro; a referência em psicologia só aparece quando se pede psicólogo.
+- CRAS, CREAS, Conselho Tutelar, Distrito Policial e a rede completa do bairro, com grafias diferentes e jeitos diferentes de perguntar.
+- Continuações como "e o telefone?" e "e no Buritis?".
+- Respostas em fichas, sem citar o Argo a cada vez.
+
 ## 0.167.0
 
 **Agenda: despesas e parcela do apartamento**
