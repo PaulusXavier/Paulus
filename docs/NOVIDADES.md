@@ -2,6 +2,17 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.161.0
+
+**Leitor de PDF no Android**
+
+- **Letra mais nítida:** a página é desenhada na densidade da tela (até 3×), conforme a memória do aparelho.
+- **Tela cheia:** toque no meio da página; toque de novo, ou use o voltar, para sair.
+- **Deslizar:** a folha acompanha o dedo; com a página ampliada, deslizar além da borda passa de página.
+- **Compartilhar → Paulus_IA:** PDF e EPUB vindos do WhatsApp, e-mail ou Arquivos entram na estante (app instalado).
+- Margens menores, toque duplo sem piscar, pinça na rolagem sem pulo, puxar para baixo não recarrega o app.
+- O service worker passa a apagar só os caches antigos do próprio Paulus.
+
 ## 0.160.0
 
 **Leitor de PDF: ferramentas na Biblioteca**
