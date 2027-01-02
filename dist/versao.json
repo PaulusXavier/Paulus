@@ -1,23 +1,27 @@
 {
- "versao": "0.155.0",
- "build": "3caa85a28757",
+ "normas": {
+  "total": 143,
+  "pendentes": 140
+ },
+ "versao": "0.170.0",
+ "build": "f28758adf398",
  "commit": null,
  "arquivos": {
   "paulus.v1.js": {
-   "sha256": "311dc0a81dde9a55",
-   "bytes": 4240406
+   "sha256": "edefb1ab739a8c44",
+   "bytes": 4255207
   },
   "habilidades.json": {
    "sha256": "9466184051ffa7af",
    "bytes": 1693965
   },
   "conhecimento.json": {
-   "sha256": "70fa8ecc093a769b",
-   "bytes": 13915430
+   "sha256": "7376e7ee91c591cb",
+   "bytes": 13943433
   },
   "conhecimento-geral.json": {
-   "sha256": "da80a1c9c9083e72",
-   "bytes": 5528896
+   "sha256": "b7af209ff39db436",
+   "bytes": 5556899
   },
   "conhecimento-psicologia.json": {
    "sha256": "7b8655b682e0cdb5",
@@ -64,8 +68,8 @@
    "bytes": 48572
   },
   "console.js": {
-   "sha256": "a29b69c88b44153c",
-   "bytes": 321989
+   "sha256": "ba5e7d40fa4e84d2",
+   "bytes": 324765
   },
   "documentos-cas.js": {
    "sha256": "f5bdc531d555078e",
@@ -119,6 +123,22 @@
    "sha256": "1cb3d53e54fd7410",
    "bytes": 11695
   },
+  "status.js": {
+   "sha256": "4f83d95b7117f5ec",
+   "bytes": 4436
+  },
+  "simulador.js": {
+   "sha256": "855951f454407c49",
+   "bytes": 5587
+  },
+  "isso.js": {
+   "sha256": "1263eb4f33d296dc",
+   "bytes": 3990
+  },
+  "tom.js": {
+   "sha256": "3185ceb91f5c0a7c",
+   "bytes": 1687
+  },
   "meus-dados.js": {
    "sha256": "2da215b6ca45a638",
    "bytes": 9586
@@ -160,8 +180,8 @@
    "bytes": 61902
   },
   "agenda.js": {
-   "sha256": "765aed1b59a81170",
-   "bytes": 240501
+   "sha256": "a373b9c15cae3186",
+   "bytes": 244679
   },
   "lora-400-normal.woff2": {
    "sha256": "5aaa941328e6c9b4",
@@ -232,44 +252,48 @@
    "bytes": 7057
   },
   "leitor.css": {
-   "sha256": "d5f29d15d9468887",
-   "bytes": 25005
+   "sha256": "9e168ed548087915",
+   "bytes": 37987
   },
   "leitor-nucleo.js": {
-   "sha256": "c1c32108c3351620",
-   "bytes": 39554
+   "sha256": "911d17585427adc0",
+   "bytes": 44426
   },
   "leitor-estudo.js": {
-   "sha256": "c5acf8a57cc60fc6",
-   "bytes": 34415
+   "sha256": "a5f0a527d29ac5b6",
+   "bytes": 34509
   },
   "leitor-anotar.js": {
    "sha256": "8b0d99cf3d7924fc",
    "bytes": 9010
   },
+  "leitor-assinar.js": {
+   "sha256": "04020e29c56b0ff7",
+   "bytes": 14702
+  },
   "leitor-cerebro.js": {
-   "sha256": "97328480ab28f006",
-   "bytes": 40390
+   "sha256": "25a98b4d20fea155",
+   "bytes": 53838
   },
   "leitor-mascote.js": {
-   "sha256": "d3fcfb3bd5f7b3d7",
-   "bytes": 40581
+   "sha256": "8d738547928d211c",
+   "bytes": 72510
   },
   "leitor.js": {
-   "sha256": "04fe9ef91ba4dede",
-   "bytes": 213530
+   "sha256": "4449833e0d4b13a8",
+   "bytes": 230108
   },
   "artigos.js": {
-   "sha256": "4ae4549307b86cbe",
-   "bytes": 60128
+   "sha256": "6ee7628482ab9c19",
+   "bytes": 60142
   },
   "cota-local.js": {
    "sha256": "2f8aaaf2d1b748d9",
    "bytes": 8213
   },
   "ferramentas.js": {
-   "sha256": "bfa5840fc3dc2f7e",
-   "bytes": 196583
+   "sha256": "71c72594f41a62ef",
+   "bytes": 197352
   },
   "ferramentas.css": {
    "sha256": "43614fc9f44b2f0d",
@@ -372,8 +396,8 @@
    "bytes": 425020
   },
   "index.html": {
-   "sha256": "cf92b8315f06e09a",
-   "bytes": 219469
+   "sha256": "05ec1af6d3d040b2",
+   "bytes": 219901
   }
  }
 }

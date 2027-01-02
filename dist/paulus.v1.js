@@ -31393,7 +31393,7 @@ const CTS = [
   { id: 'III', address: 'R. Pedro Aldemar Bantim, 1337 - Silvio Botelho, Boa Vista-RR', phone: '(95) 98411-6943', hours: '08:00 às 18:00 (Plantão 24h)', bairros: ['Cidade Satélite','Piscicultura','Jardim Primavera','Santa Tereza','Dr. Silvio Botelho','Dr. Silvio Leite','Alvorada','Pintolândia','Jardim Olímpico','Hélio Campos','Equatorial','Santa Luzia','Nova Canaã','Cambará','Cruviana','Laura Moreira'] }
 ];
 const normCT = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\b(doutor|doutora|dr|dra)\b/g,'dr').replace(/\b(bairro|conjunto)\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
-function linhaCT(ct) { return `Conselho Tutelar ${ct.id} — ${ct.address} · ${ct.phone} · ${ct.hours}`; }
+function linhaCT(ct) { return `**Conselho Tutelar ${ct.id}**\n- Endereço: ${ct.address}\n- Telefone: ${ct.phone}\n- Horário: ${ct.hours}`; }
 function respostaDeTerritorioCT(texto) {
   const n = normCT(texto);
   if (!/(conselh(?:o|os)(?:\s+tutelar(?:es)?)?|\bct\b|territorio.{0,20}conselh|conselh.{0,20}territorio)/.test(n)) return null;
@@ -31401,20 +31401,20 @@ function respostaDeTerritorioCT(texto) {
   const pedidoLista = /\b(quais|lista|listar|bairros|territorios|divididos|divisao)\b/.test(n);
   const linhas = [];
   if (pedidoLista && escolhidos.length) {
-    for (const ct of escolhidos) linhas.push(`Conselho Tutelar ${ct.id} (${ct.bairros.length} bairros): ${ct.bairros.join('; ')}.\n• ${linhaCT(ct)}`);
-    return { tipoTerritorio: 'conselho', texto: linhas.join('\n\n') + '\nLista do diretório do Argo SUAS; confirme por telefone, especialmente em bairros extensos ou de divisa.' };
+    for (const ct of escolhidos) linhas.push(`Conselho Tutelar ${ct.id} (${ct.bairros.length} bairros): ${ct.bairros.join('; ')}.\n\n${linhaCT(ct)}`);
+    return { tipoTerritorio: 'conselho', texto: linhas.join('\n\n') + '' };
   }
-  if (/\b(quantos|numero|existem)\b/.test(n) && /conselh/.test(n)) return { tipoTerritorio: 'geral', texto: `Boa Vista tem ${CTS.length} Conselhos Tutelares.\n${CTS.map(linhaCT).join('\n')}` };
-  if (/\b(telefone|fone|contato)\b/.test(n) && escolhidos.length) return { tipoTerritorio: 'contato', texto: escolhidos.map(linhaCT).join('\n') };
+  if (/\b(quantos|numero|existem)\b/.test(n) && /conselh/.test(n)) return { tipoTerritorio: 'geral', texto: `Boa Vista tem ${CTS.length} Conselhos Tutelares.\n${CTS.map(linhaCT).join('\n\n')}` };
+  if (/\b(telefone|fone|contato)\b/.test(n) && escolhidos.length) return { tipoTerritorio: 'contato', texto: escolhidos.map(linhaCT).join('\n\n') };
   const hits = [];
   for (const ct of CTS) for (const bairro of ct.bairros) {
     const b = normCT(bairro);
     if (b && new RegExp(`\\b${b.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`).test(n)) hits.push({ct,bairro});
   }
   const unique = [...new Map(hits.map(x => [x.ct.id, x])).values()];
-  if (unique.length) return { tipoTerritorio: 'bairro', texto: unique.map(x => `O bairro ${x.bairro} consta no território do Conselho Tutelar ${x.ct.id}.\n• ${linhaCT(x.ct)}`).join('\n\n') + '\nLista do diretório do Argo SUAS (não é mapa oficial de limites); bairros grandes ou de divisa podem ter ruas em outro território. Confirme por telefone antes de encaminhar.' };
-  if (escolhidos.length) return { tipoTerritorio: 'conselho', texto: escolhidos.map(ct => `Conselho Tutelar ${ct.id}: ${ct.bairros.join('; ')}.\n• ${linhaCT(ct)}`).join('\n\n') };
-  return { tipoTerritorio: 'nao-consta', texto: `Não identifiquei esse bairro nas listas de território dos Conselhos Tutelares do Argo SUAS. Não vou deduzir pelo CRAS ou por bairro vizinho. Confirme por telefone: ${CTS.map(ct => `Conselho Tutelar ${ct.id} ${ct.phone}`).join(' · ')}.` };
+  if (unique.length) return { tipoTerritorio: 'bairro', texto: unique.map(x => `O bairro ${x.bairro} consta no território do Conselho Tutelar ${x.ct.id}.\n\n${linhaCT(x.ct)}`).join('\n\n') + '\n\nEm bairro grande ou de divisa, confirme por telefone.' };
+  if (escolhidos.length) return { tipoTerritorio: 'conselho', texto: escolhidos.map(ct => `Conselho Tutelar ${ct.id}: ${ct.bairros.join('; ')}.\n\n${linhaCT(ct)}`).join('\n\n') };
+  return { tipoTerritorio: 'nao-consta', texto: `Não identifiquei esse bairro nas listas de território dos Conselhos Tutelares. Não vou deduzir pelo CRAS ou por bairro vizinho. Confirme por telefone: ${CTS.map(ct => `Conselho Tutelar ${ct.id} ${ct.phone}`).join(' · ')}.` };
 }
 const territoriosCT = CTS.map(ct => ({ ...ct, bairros: [...ct.bairros] }));
 
@@ -31429,30 +31429,457 @@ const DPS = [
  { id:'5º', bairros:['Bela Vista','Doutor Airton Rocha','Governador Aquilino Mota Duarte (Distrito Industrial)','Laura Moreira','Loteamento Pérola do Rio Branco','Marechal Rondon','Nova Cidade','Operário','Professora Aracelis Souto Maior','Raiar do Sol','São Bento','Área rural de Boa Vista a partir da faixa esquerda da RR-205 até os limites com Alto Alegre, Mucajaí e Cantá'], address:'R. Parque Industrial, S/N - Gov. Aquilino Mota Duarte (Distrito Industrial), Boa Vista-RR – CEP 69.308-050', phones:'Cartório: (95) 98400-0498; Plantão: (95) 98413-6414' }
 ];
 const normDP = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\b(doutor|doutora|dr|dra)\b/g,'dr').replace(/\b(bairro|conjunto)\b/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
-const linhaDP = dp => `${dp.id} Distrito Policial — ${dp.address} · ${dp.phones} · Segunda a sexta, 07:30 às 19:30`;
+const linhaDP = dp => `**${dp.id} Distrito Policial**\n- Endereço: ${dp.address}\n- Telefone: ${dp.phones}\n- Horário: Segunda a sexta, 07:30 às 19:30`;
 const rxEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 function respostaDeDistritoPolicial(texto) {
  const n=normDP(texto);
  if (!/(distrito policial|\bdp\b|delegacia|plantao|flagrante)/.test(n)) return null;
  const escolhidos=DPS.filter(dp=>new RegExp(`\\b(?:${dp.id[0]}|${dp.id[0]}º|${dp.id[0]}o)\\s*(?:distrito policial|dp)\\b|\\b(?:distrito policial|dp)\\s*(?:n\\s*)?${dp.id[0]}\\b`).test(n));
  const lista=/\b(quais|lista|listar|bairros|circunscricao|territorios|divisao)\b/.test(n);
- if (/\b(quantos|numero|existem)\b/.test(n) && /distrito policial|\bdp\b/.test(n)) return {tipoTerritorio:'geral',texto:`Boa Vista tem ${DPS.length} Distritos Policiais com circunscrições territoriais no diretório do Argo.\n${DPS.map(linhaDP).join('\n')}`};
- if (/\b(telefone|fone|contato)\b/.test(n) && escolhidos.length) return {tipoTerritorio:'contato',texto:escolhidos.map(linhaDP).join('\n')};
- if (lista && escolhidos.length) return {tipoTerritorio:'distrito',texto:escolhidos.map(dp=>`${dp.id} Distrito Policial (${dp.bairros.length} localidades): ${dp.bairros.join('; ')}.\n• ${linhaDP(dp)}`).join('\n\n')+'\nCircunscrições conforme o diretório do Argo SUAS; confirme com a Polícia Civil se houver dúvida.'};
- if (/\b(area rural|zona rural)\b/.test(n) && !escolhidos.length) return {tipoTerritorio:'bairro',texto:`A área rural de Boa Vista (faixa esquerda da RR-205 até os limites com Alto Alegre, Mucajaí e Cantá) consta na circunscrição do 5º Distrito Policial.\n• ${linhaDP(DPS[4])}\nConfirme a circunscrição com a Polícia Civil.`};
+ if (/\b(quantos|numero|existem)\b/.test(n) && /distrito policial|\bdp\b/.test(n)) return {tipoTerritorio:'geral',texto:`Boa Vista tem ${DPS.length} Distritos Policiais com circunscrições territoriais.\n${DPS.map(linhaDP).join('\n\n')}`};
+ if (/\b(telefone|fone|contato)\b/.test(n) && escolhidos.length) return {tipoTerritorio:'contato',texto:escolhidos.map(linhaDP).join('\n\n')};
+ if (lista && escolhidos.length) return {tipoTerritorio:'distrito',texto:escolhidos.map(dp=>`${dp.id} Distrito Policial (${dp.bairros.length} localidades): ${dp.bairros.join('; ')}.\n\n${linhaDP(dp)}`).join('\n\n')};
+ if (/\b(area rural|zona rural)\b/.test(n) && !escolhidos.length) return {tipoTerritorio:'bairro',texto:`A área rural de Boa Vista (faixa esquerda da RR-205 até os limites com Alto Alegre, Mucajaí e Cantá) consta na circunscrição do 5º Distrito Policial.\n\n${linhaDP(DPS[4])}\nConfirme a circunscrição com a Polícia Civil.`};
  const hits=[];
  for(const dp of DPS) for(const bairro of dp.bairros){const b=normDP(bairro); if(b && new RegExp(`\\b${rxEsc(b)}\\b`).test(n)) hits.push({dp,bairro});}
  const unique=[...new Map(hits.map(x=>[x.dp.id,x])).values()];
- if(unique.length) return {tipoTerritorio:'bairro',texto:unique.map(x=>`A localidade ${x.bairro} consta na circunscrição do ${x.dp.id} Distrito Policial.\n• ${linhaDP(x.dp)}`).join('\n\n')+'\nLista do diretório do Argo SUAS; confirme com a Polícia Civil, especialmente para endereços em limites de bairros.'};
- if(escolhidos.length) return {tipoTerritorio:'distrito',texto:escolhidos.map(dp=>`${dp.id} Distrito Policial: ${dp.bairros.join('; ')}.\n• ${linhaDP(dp)}`).join('\n\n')};
- if(/\b(plantao|flagrante|24 horas|24h)\b/.test(n)) return {tipoTerritorio:'plantao',texto:'O diretório do Argo informa que a Central de Flagrantes atende 24 horas, no endereço R. Parque Industrial, S/N - Gov. Aquilino Mota Duarte, Boa Vista-RR. Telefones: Cartório (95) 98400-2606; Plantão (95) 98400-2659. Em emergência imediata, ligue 190.'};
- return {tipoTerritorio:'nao-consta',texto:'Não identifiquei essa localidade nas circunscrições dos Distritos Policiais listadas no Argo SUAS. Não vou deduzir pelo distrito vizinho. Confirme com a Polícia Civil de Boa Vista.'};
+ if(unique.length) return {tipoTerritorio:'bairro',texto:unique.map(x=>`A localidade ${x.bairro} consta na circunscrição do ${x.dp.id} Distrito Policial.\n\n${linhaDP(x.dp)}`).join('\n\n')+'\n\nEm endereço de divisa, confirme com a Polícia Civil.'};
+ if(escolhidos.length) return {tipoTerritorio:'distrito',texto:escolhidos.map(dp=>`${dp.id} Distrito Policial: ${dp.bairros.join('; ')}.\n\n${linhaDP(dp)}`).join('\n\n')};
+ if(/\b(plantao|flagrante|24 horas|24h)\b/.test(n)) return {tipoTerritorio:'plantao',texto:'A Central de Flagrantes atende 24 horas, no endereço R. Parque Industrial, S/N - Gov. Aquilino Mota Duarte, Boa Vista-RR. Telefones: Cartório (95) 98400-2606; Plantão (95) 98400-2659. Em emergência imediata, ligue 190.'};
+ return {tipoTerritorio:'nao-consta',texto:'Não identifiquei essa localidade nas circunscrições dos Distritos Policiais cadastradas. Não vou deduzir pelo distrito vizinho. Confirme com a Polícia Civil de Boa Vista.'};
 }
 const distritosPoliciais=DPS.map(dp=>({...dp,bairros:[...dp.bairros]}));
+
+// ---- shared/diretorio-boa-vista.mjs ----
+// Diretório público de Boa Vista (unidades e serviços; nunca residência). Gerado do diretório do Argo SUAS (knowledge/documentos/argo-enderecos-diretorio.md, copiado em 2026-11-21). Só 11 unidades têm coordenada; as demais entram no link do mapa pelo ENDEREÇO. Endereço e horário mudam: confirme com a unidade.
+// Usado por rota.mjs quando o app não passa o diretório (opcoes.pontos). Sem coordenada inventada.
+const DIRETORIO_BOA_VISTA = [{"nome":"Abrigo Feminino Pastor Josué da Rocha Araújo","endereco":"R. Rio Anauá, 78 - São Vicente, Boa Vista-RR, CEP 69.303-290","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
+{"nome":"Abrigo Institucional Masculino","endereco":"R. Jacamim, 22 - Mecejana, Boa Vista-RR, CEP 69.304-070","bairro":"Mecejana","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
+{"nome":"Casa de Passagem","endereco":"Av. Nossa Senhora da Consolata, 2842 - São Vicente, Boa Vista-RR (endereço temporário)","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
+{"nome":"Casa Viva Criança","endereco":"R. Monte Roraima, 100 - São Vicente, Boa Vista-RR, CEP 69.303-370","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
+{"nome":"Abrigo Infantil Pedra Pintada","endereco":"R. Interna, 182 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Acolhimento Institucional","lat":2.796161,"lng":-60.703623},
+{"nome":"CIAPI","endereco":"Rua Cabo PM Laurence de Melo, 259 – Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"Atenção à Pessoa Idosa"},
+{"nome":"CERNUTRI","endereco":"R. Dom José Nepote, 901 - São Francisco, Boa Vista-RR, 69314-382","bairro":"São Francisco","grupo":"Atenção Básica"},
+{"nome":"UBS 13 de Setembro","endereco":"Avenida Eldorado, 19 - 13 de Setembro, Boa Vista-RR","bairro":"13 de Setembro","grupo":"Atenção Básica"},
+{"nome":"UBS Arminda L.L. Gomes","endereco":"Rua José Airton de Almeida, 422 - Jóquei Clube, Boa Vista-RR","bairro":"Jóquei Clube","grupo":"Atenção Básica"},
+{"nome":"UBS Cambará","endereco":"Rua Raimunda Mendes, 16 - Cambará, Boa Vista-RR","bairro":"Cambará","grupo":"Atenção Básica"},
+{"nome":"UBS Centenário","endereco":"Rua Bréscia, Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Atenção Básica"},
+{"nome":"UBS Cinturão Verde","endereco":"Rua Santa Clara, 1081 - Cinturão Verde, Boa Vista-RR","bairro":"Cinturão Verde","grupo":"Atenção Básica"},
+{"nome":"UBS Délio Tupinambá","endereco":"Avenida Belo Horizonte, 178 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Atenção Básica"},
+{"nome":"UBS Dr. Alceste Madeira de Almeida","endereco":"Rua Macau, 950 - Said Salomão, Boa Vista-RR","bairro":"Said Salomão","grupo":"Atenção Básica"},
+{"nome":"UBS Dr. Dalmo Silva Feitosa","endereco":"Rua Austrália, 700 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Atenção Básica"},
+{"nome":"UBS Dr. Dimitri R. Grandez","endereco":"Avenida dos Corretores de Imóveis, 764 - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Atenção Básica"},
+{"nome":"UBS Dr. Jan Roman Wilt","endereco":"Rua São Silvestre, 410 - Dr. Airton Rocha, Boa Vista-RR","bairro":"Dr. Airton Rocha","grupo":"Atenção Básica"},
+{"nome":"UBS Dr. Rômulo Ferreira da Silva","endereco":"Avenida Presidente Castelo Branco, 1875 - São Vicente, Boa Vista-RR","bairro":"São Vicente","grupo":"Atenção Básica"},
+{"nome":"UBS Dr. Rubeldimar Maia de Azevedo Cruz","endereco":"Rua Governador Felix Valois - São Bento, Boa Vista-RR","bairro":"São Bento","grupo":"Atenção Básica"},
+{"nome":"UBS Fanir Oliveira Silva","endereco":"Rua Ana Cecília Mota da Silva, 646 - Jardim Floresta, Boa Vista-RR","bairro":"Jardim Floresta","grupo":"Atenção Básica"},
+{"nome":"UBS Ione Santiago","endereco":"Avenida Sebastião Diniz, 115 - São Pedro, Boa Vista-RR","bairro":"São Pedro","grupo":"Atenção Básica"},
+{"nome":"UBS Liberdade","endereco":"Rua Guilherme de Brito, 214 - Liberdade, Boa Vista-RR","bairro":"Liberdade","grupo":"Atenção Básica"},
+{"nome":"UBS Lupércio Lima Ferreira","endereco":"Rua Laura Pinheiro Maia - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Atenção Básica"},
+{"nome":"UBS Maria das Dores Pereira da Silva","endereco":"Avenida Manoel Aniceto Pontes, 96 - Conj. Cruviana (Equatorial), Boa Vista-RR","bairro":"Conj. Cruviana","grupo":"Atenção Básica"},
+{"nome":"UBS Marta Almeida Machado","endereco":"Vicinal 7, Gleba Murupu - P.A. Nova Amazônia, Boa Vista-RR","bairro":"P.A. Nova Amazônia","grupo":"Atenção Básica"},
+{"nome":"UBS Pricumã","endereco":"Avenida Via das Flores, 2347 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Atenção Básica"},
+{"nome":"UBS Raiar do Sol","endereco":"Rua das Estrelas, 672 - Raiar do Sol, Boa Vista-RR","bairro":"Raiar do Sol","grupo":"Atenção Básica"},
+{"nome":"UBS Santa Tereza","endereco":"Rua Aruanã, 355 - Santa Tereza, Boa Vista-RR","bairro":"Santa Tereza","grupo":"Atenção Básica","apelidos":["UBS Dr. Robério Ribeiro","UBS Robério Ribeiro"],"obs":"Nova sede inaugurada em 12/05/2026 (UBS Dr. Robério Ribeiro, porte 4), no lugar do prédio alugado. O endereço aqui é o ANTIGO: confirme o novo com a SMSA antes de encaminhar ou traçar rota. Fonte: Folha BV, 12/05/2026."},
+{"nome":"UBS Senador Hélio Campos","endereco":"Rua Pedro Aldemar Bantim, 28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Atenção Básica"},
+{"nome":"UBS Tancredo Neves","endereco":"Avenida São Sebastião, 1766 - Tancredo Neves, Boa Vista-RR","bairro":"Tancredo Neves","grupo":"Atenção Básica"},
+{"nome":"CEAC","endereco":"Av. Mário Homem de Melo, 4534 - Caimbé, Boa Vista-RR, 69312-155","bairro":"Caimbé","grupo":"Atendimento e Benefícios Eventuais"},
+{"nome":"APAE Boa Vista","endereco":"Av. Surumu, nº 71 - Calungá, Boa Vista-RR","bairro":"Calungá","grupo":"Autismo (TEA) e neurodesenvolvimento"},
+{"nome":"CIAPD","endereco":"Avenida São Sebastião, 1195 – Santa Tereza, Boa Vista-RR, CEP 69314-152","bairro":"Santa Tereza","grupo":"Autismo (TEA) e neurodesenvolvimento"},
+{"nome":"TEAMARR","endereco":"Avenida Santos Dumont, 1193 – São Francisco, Boa Vista-RR","bairro":"São Francisco","grupo":"Autismo (TEA) e neurodesenvolvimento"},
+{"nome":"TEAMARR - Polo 2","endereco":"Rua Dorvalina Pessoa da Silva, nº 456 – Jardim Tropical, Boa Vista-RR","bairro":"Jardim Tropical","grupo":"Autismo (TEA) e neurodesenvolvimento"},
+{"nome":"Caixa Econômica Federal - Asa Branca","endereco":"Ag. Asa Branca (3027): Av. Gen. Ataíde Teive, 3997 - Asa Branca, Boa Vista-RR, CEP 69309-000","bairro":"Asa Branca","grupo":"Bancos"},
+{"nome":"Caixa Econômica Federal - Centro / Ville Roy","endereco":"Ag. Centro (0653): R. José Magalhães, 321 - Centro, Boa Vista-RR, CEP 69301-360 Ag. Ville Roy (3588): Av. Ville Roy, S/N - Qd. 147, Lote 02 - São Pedro, Boa Vista-RR, CEP 69306-665","bairro":"Centro","grupo":"Bancos"},
+{"nome":"Caixa Econômica Federal - Raiar do Sol / Cruviana","endereco":"Ag. Raiar do Sol (3905): R. Estrela D'Alva, 456 - Raiar do Sol, Boa Vista-RR, CEP 69316-002 Ag. Cruviana (3906): Av. Gen. Ataíde Teive, 7721 - Alvorada, Boa Vista-RR, CEP 69317-182","bairro":"Raiar do Sol","grupo":"Bancos"},
+{"nome":"BPC Idoso","endereco":"INSS - Instituto Nacional do Seguro Social: Av. Glaycon de Paiva, 86 - Mecejana, Boa Vista - RR (solicitação também disponível pelo Meu INSS)","bairro":"Mecejana","grupo":"Benefícios Assistenciais e Previdenciários (INSS)"},
+{"nome":"BPC Pessoa com Deficiência","endereco":"INSS - Instituto Nacional do Seguro Social: Av. Glaycon de Paiva, 86 - Mecejana, Boa Vista - RR (solicitação também disponível pelo Meu INSS)","bairro":"Mecejana","grupo":"Benefícios Assistenciais e Previdenciários (INSS)"},
+{"nome":"Recuperação de Senha – Meu INSS","endereco":"INSS - Instituto Nacional do Seguro Social: Av. Glaycon de Paiva, 86 - Mecejana, Boa Vista - RR (procedimento também disponível online)","bairro":"Mecejana","grupo":"Benefícios Assistenciais e Previdenciários (INSS)"},
+{"nome":"CAPS AD III","endereco":"R. José Bonifácio, 630 - Aparecida, Boa Vista-RR","bairro":"Aparecida","grupo":"CAPS (Boa Vista)"},
+{"nome":"CAPS II","endereco":"R. Pavão, 295 - Mecejana, Boa Vista-RR","bairro":"Mecejana","grupo":"CAPS (Boa Vista)"},
+{"nome":"CAPS III","endereco":"Av. Cap. Ene Garcês, 497 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"CAPS (Boa Vista)"},
+{"nome":"Atendimento CAS","endereco":"R. James Meirelles Sobreiro Júnior, 1876 - Cidade Satélite, Boa Vista-RR, 69317-530","bairro":"Cidade Satélite","grupo":"CAS"},
+{"nome":"Clínica de Psicologia - FACETEN","endereco":"Avenida dos Bandeirantes, 900 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Clínicas-Escola de Psicologia"},
+{"nome":"Clínica Escola de Psicologia - Cathedral","endereco":"Av. Luís Canuto Chaves, 293 - Caçari, Boa Vista-RR, 69307-053","bairro":"Caçari","grupo":"Clínicas-Escola de Psicologia"},
+{"nome":"SAP/UFRR","endereco":"Rua Paris, em frente à Prefeitura Universitária, Campus Paricarana, Boa Vista-RR","bairro":"Campus Paricarana","grupo":"Clínicas-Escola de Psicologia"},
+{"nome":"Serviço-Escola Estácio","endereco":"Rua Jornalista Humberto Silva, 308 - União, Boa Vista-RR, 69313-792","bairro":"União","grupo":"Clínicas-Escola de Psicologia"},
+{"nome":"Conselho Tutelar I","endereco":"R. Bento Brasil, 835 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Conselhos"},
+{"nome":"Conselho Tutelar II","endereco":"R. Dico Viêira, 1497 - Caimbé, Boa Vista-RR","bairro":"Caimbé","grupo":"Conselhos"},
+{"nome":"Conselho Tutelar III","endereco":"R. Pedro Aldemar Bantim, 1337 - Silvio Botelho, Boa Vista-RR","bairro":"Silvio Botelho","grupo":"Conselhos"},
+{"nome":"CMAS","endereco":"Secretaria Municipal de Assistência e Desenvolvimento Social (SEMADS) - Av. Major Williams, nº 1687, Centro, Boa Vista-RR, CEP 69.301-365","bairro":"Centro","grupo":"Conselhos Municipais de Direitos"},
+{"nome":"CMDCA-BV","endereco":"Secretaria Municipal de Assistência e Desenvolvimento Social (SEMADS) - Av. Major Williams, nº 1687, Centro, Boa Vista-RR, CEP 69.301-365","bairro":"Centro","grupo":"Conselhos Municipais de Direitos"},
+{"nome":"CMDPI/BV-RR","endereco":"Secretaria Municipal de Assistência e Desenvolvimento Social (SEMADS) - Av. Major Williams, nº 1687, Centro, Boa Vista-RR, CEP 69.301-365","bairro":"Centro","grupo":"Conselhos Municipais de Direitos"},
+{"nome":"Bombeiros - CEIB","endereco":"Rua Fábio Magalhães, 230 - 31 de Março, Boa Vista-RR","bairro":"31 de Março","grupo":"Corpo de Bombeiros Militar de Roraima"},
+{"nome":"Bombeiros - Central de Operações (CICC)","endereco":"Via das Flores, 1696 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Corpo de Bombeiros Militar de Roraima"},
+{"nome":"Bombeiros - Cia de Busca e Salvamento","endereco":"R. Castelo Branco, 723 - São Vicente, Boa Vista-RR","bairro":"São Vicente","grupo":"Corpo de Bombeiros Militar de Roraima"},
+{"nome":"Bombeiros - Cia de Combate a Incêndios","endereco":"R. Jerusalém, 463 - Cambará, Boa Vista-RR","bairro":"Cambará","grupo":"Corpo de Bombeiros Militar de Roraima"},
+{"nome":"Bombeiros - Comando Geral","endereco":"Av. Venezuela, 1271 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Corpo de Bombeiros Militar de Roraima"},
+{"nome":"Atendimento CRAS","endereco":"Rua Santo Agostinho, 193 - Centenário, Boa Vista-RR (CRAS Cristiana Vicente Nunes)","bairro":"Centenário","grupo":"CRAS"},
+{"nome":"CRAS Cauamé","endereco":"Av. Carlos Pereira de Melo, 207 - Jardim Floresta, Boa Vista-RR","bairro":"Jardim Floresta","grupo":"CRAS (Boa Vista)","lat":2.828707,"lng":-60.699579},
+{"nome":"CRAS Cristiana Vicente Nunes","endereco":"Rua Santo Agostinho, 193 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"CRAS (Boa Vista)","lat":2.794228,"lng":-60.715304},
+{"nome":"CRAS Dr. Silvio Leite","endereco":"R. Marieta de Mello Marquês, 869 - Dr. Silvio Leite, Boa Vista-RR","bairro":"Dr. Silvio Leite","grupo":"CRAS (Boa Vista)","lat":2.824589,"lng":-60.744222},
+{"nome":"CRAS Itinerante","endereco":"R. Maj. Manoel Corrêa, 620 - São Francisco, Boa Vista-RR","bairro":"São Francisco","grupo":"CRAS (Boa Vista)","lat":2.829942,"lng":-60.678552},
+{"nome":"CRAS Nova Cidade","endereco":"Rua Curitiba, 336 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"CRAS (Boa Vista)","lat":2.763968,"lng":-60.730548},
+{"nome":"CRAS Pintolândia","endereco":"R. Sólon Rodrigues Pessoa, 615 - Nova Canaã (Sede do FQA), Boa Vista-RR","bairro":"Nova Canaã","grupo":"CRAS (Boa Vista)","lat":2.810585,"lng":-60.744989},
+{"nome":"CRAS São Francisco","endereco":"R. Floriano Peixoto, 140 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"CRAS (Boa Vista)","lat":2.817229,"lng":-60.666111},
+{"nome":"CRAS União","endereco":"R. Hilda Sobral Guedes, 81 - Bairro União, Boa Vista-RR","bairro":"Bairro União","grupo":"CRAS (Boa Vista)","lat":2.844086,"lng":-60.727368},
+{"nome":"CREAS Centenário","endereco":"R. Turin, 282 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"CREAS (Boa Vista)","lat":2.797379,"lng":-60.718835},
+{"nome":"CREAS Centro","endereco":"Av. Mário Homem de Melo, 514 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"CREAS (Boa Vista)","lat":2.821765,"lng":-60.678314},
+{"nome":"CEPDC-RR","endereco":"Av. Venezuela, nº 1271 - Pricumã, Boa Vista-RR, CEP 69.309-690","bairro":"Pricumã","grupo":"Defesa Civil"},
+{"nome":"Defesa Civil Municipal","endereco":"Av. Capitão Júlio Bezerra, nº 1481 - 31 de Março, Boa Vista-RR, CEP 69.305-025 (mesma sede da GCM)","bairro":"31 de Março","grupo":"Defesa Civil"},
+{"nome":"Polícia Federal","endereco":"Av. Brasil, 551 - 13 de Setembro, Boa Vista-RR – CEP 69308-050","bairro":"13 de Setembro","grupo":"Delegacias e Unidades Federais"},
+{"nome":"PRF","endereco":"R. Professor Diomedes, 764 - São Vicente, Boa Vista-RR – CEP 69303-450","bairro":"São Vicente","grupo":"Delegacias e Unidades Federais"},
+{"nome":"DAT","endereco":"Bloco F, Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
+{"nome":"DDCON","endereco":"Bloco F, Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
+{"nome":"DEAM","endereco":"R. Uraricoera, S/N - São Vicente, Boa Vista-RR – CEP 69303-453 (Sede da Casa da Mulher Brasileira)","bairro":"São Vicente","grupo":"Delegacias Especializadas"},
+{"nome":"DECOR","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
+{"nome":"DERCC","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, casa 12, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
+{"nome":"DGH","endereco":"Av. Getúlio Vargas, 6400 - Centro, Boa Vista-RR – CEP 69301-077","bairro":"Centro","grupo":"Delegacias Especializadas"},
+{"nome":"DPCA / DDIJ","endereco":"Avenida Nazaré Filgueiras, nº 1991 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Delegacias Especializadas"},
+{"nome":"DPIPCD","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
+{"nome":"DPMA","endereco":"Bloco F, Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
+{"nome":"DRCAP","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
+{"nome":"DRE","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
+{"nome":"DROCO","endereco":"Av. Getúlio Vargas, nº 6400, Centro, Boa Vista-RR – CEP 69.301-070","bairro":"Centro","grupo":"Delegacias Especializadas"},
+{"nome":"DRRFVAT","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
+{"nome":"POLINTER","endereco":"Av. Getúlio Vargas, 3859 - Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
+{"nome":"1º DP","endereco":"Rua Pedro Rodrigues, nº 462, esquina com a Av. Terêncio Lima, Centro, Boa Vista-RR, CEP 69301-180","bairro":"Centro","grupo":"Distritos Policiais"},
+{"nome":"2º DP","endereco":"Rua Pedro Rodrigues, nº 462, esquina com a Av. Terêncio Lima, Centro, Boa Vista-RR, CEP 69301-180 (Endereço provisório - mesmo prédio do 1º DP)","bairro":"Centro","grupo":"Distritos Policiais"},
+{"nome":"3º DP","endereco":"Avenida São Sebastião, 2568, esquina com a Rua América Sarmento, Tancredo Neves, Boa Vista-RR, CEP 69313-492","bairro":"Tancredo Neves","grupo":"Distritos Policiais"},
+{"nome":"4º DP","endereco":"Avenida São Sebastião, 2568, esquina com a Rua América Sarmento, Tancredo Neves, Boa Vista-RR, CEP 69313-492 (Endereço provisório - mesmo prédio do 3º DP)","bairro":"Tancredo Neves","grupo":"Distritos Policiais"},
+{"nome":"5º DP","endereco":"R. Parque Industrial, S/N - Gov. Aquilino Mota Duarte (Distrito Industrial), Boa Vista-RR – CEP 69.308-050","bairro":"Gov. Aquilino Mota Duarte","grupo":"Distritos Policiais"},
+{"nome":"Central de Flagrantes","endereco":"R. Parque Industrial, S/N - Gov. Aquilino Mota Duarte, Boa Vista-RR – CEP 69.308-050 (mesmo prédio do 5º DP - endereço provisório)","bairro":"Gov. Aquilino Mota Duarte","grupo":"Distritos Policiais"},
+{"nome":"2º Ofício (Cartório Daniel Aquino)","endereco":"Av. Gen. Ataíde Teive, 4307 - Asa Branca, Boa Vista-RR, CEP 69312-242","bairro":"Asa Branca","grupo":"Documentação"},
+{"nome":"Casa do Cidadão","endereco":"R. Izidio Galdino da Silva, 2469 - Sen. Hélio Campos, Boa Vista-RR, 69316-358","bairro":"Sen. Hélio Campos","grupo":"Documentação"},
+{"nome":"IIOC","endereco":"Av. Venezuela, 2083 - Liberdade, Boa Vista-RR, 69309-005","bairro":"Liberdade","grupo":"Documentação"},
+{"nome":"Receita Federal (CAC)","endereco":"Av. Governador Anchieta, 618 - Caçari, Boa Vista-RR, 69307-775","bairro":"Caçari","grupo":"Documentação"},
+{"nome":"Registro Civil","endereco":"1º Ofício (Cartório Loureiro): Av. Ville Roy, 5636 - Centro, Boa Vista-RR, CEP 69301-000","bairro":"Centro","grupo":"Documentação"},
+{"nome":"Carteira do Autista (CIPTEA)","endereco":"Centro Integrado de Atenção à Pessoa com Deficiência (CIAPD) - Av. São Sebastião, 1195 - Santa Teresa, Boa Vista-RR","bairro":"Santa Teresa","grupo":"Documentação e Direitos da Pessoa com Deficiência"},
+{"nome":"Claretiano","endereco":"R. Antônio Augusto Martins, 52 - São Francisco, Boa Vista-RR, 69305-270","bairro":"São Francisco","grupo":"Ensino Superior"},
+{"nome":"Estácio","endereco":"Rua Jornalista Humberto Silva, 308 - União, Boa Vista-RR, 69313-792","bairro":"União","grupo":"Ensino Superior"},
+{"nome":"Faceten","endereco":"Av. dos Bandeirantes, 900 - Pricumã, Boa Vista-RR, 69309-100","bairro":"Pricumã","grupo":"Ensino Superior"},
+{"nome":"Faculdade Cathedral","endereco":"Av. Luís Canuto Chaves, 293 - Caçari, Boa Vista-RR, 69307-053","bairro":"Caçari","grupo":"Ensino Superior"},
+{"nome":"IFRR - Campus Boa Vista","endereco":"Av. Glaycon de Paiva, 2496 - Pricumã, Boa Vista-RR, 69303-340","bairro":"Pricumã","grupo":"Ensino Superior","apelidos":["Instituto Federal de Roraima","IFRR"]},
+{"nome":"IFRR - Campus Boa Vista Zona Oeste","endereco":"R. Prof. Nonato Chacon, 1976 - Laura Moreira (Conjunto Cidadão), Boa Vista-RR, 69318-060","bairro":"Laura Moreira","grupo":"Ensino Superior"},
+{"nome":"IFRR (Reitoria)","endereco":"R. Fernão Dias Paes Leme, 1 - Calungá, Boa Vista-RR, 69303-220","bairro":"Calungá","grupo":"Ensino Superior"},
+{"nome":"UERR","endereco":"Rua 7 de Setembro, 231 - Canarinho, Boa Vista-RR, 69306-530","bairro":"Canarinho","grupo":"Ensino Superior","apelidos":["Universidade Estadual de Roraima"]},
+{"nome":"UFRR","endereco":"Av. Cap. Ene Garcez, 2413 - Aeroporto, Campus Paricarana, Boa Vista-RR, 69304-000","bairro":"Campus Paricarana","grupo":"Ensino Superior","apelidos":["Universidade Federal de Roraima","Campus Paricarana","Federal de Roraima"]},
+{"nome":"Unama","endereco":"Rua Araújo Filho, 803 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Ensino Superior"},
+{"nome":"UNIP","endereco":"Av. Mário Homem de Melo, 5008 - Caimbé, Boa Vista-RR, 69312-155","bairro":"Caimbé","grupo":"Ensino Superior"},
+{"nome":"SEMADS","endereco":"Av. Major Williams, nº 1687 - Centro, CEP 69.301-365, Boa Vista-RR","bairro":"CEP 69.301-365","grupo":"Gestão e Coordenação"},
+{"nome":"SETRABES","endereco":"Av. Mário Homem de Melo, 2310 - Mecejana, CEP 69.304-350, Boa Vista-RR","bairro":"CEP 69.304-350","grupo":"Gestão e Coordenação"},
+{"nome":"SEED","endereco":"Praça do Centro Cívico, 550 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Gestão e Secretarias"},
+{"nome":"SMEC","endereco":"R. Gen. Penha Brasil, 705 - São Francisco, Boa Vista-RR","bairro":"São Francisco","grupo":"Gestão e Secretarias"},
+{"nome":"Centro de Zoonoses","endereco":"Av. Centenário, 469 - Centenário, Boa Vista-RR, 69312-377","bairro":"Centenário","grupo":"Gestão e Vigilância em Saúde"},
+{"nome":"SESAU","endereco":"R. Madrid, 180 - Aeroporto, Boa Vista-RR, 69310-043","bairro":"Aeroporto","grupo":"Gestão e Vigilância em Saúde"},
+{"nome":"SMSA","endereco":"R. Cel. Mota, 356 - Centro, Boa Vista-RR, 69301-120","bairro":"Centro","grupo":"Gestão e Vigilância em Saúde"},
+{"nome":"Guarda Civil Municipal","endereco":"Av. Capitão Júlio Bezerra, nº 1481 - 31 de Março, Boa Vista-RR, CEP 69.305-025","bairro":"31 de Março","grupo":"Guarda Civil Municipal"},
+{"nome":"CODESAIMA","endereco":"Av. Mário Homem de Melo, 1489 - Mecejana, Boa Vista-RR, 69304-350","bairro":"Mecejana","grupo":"Habitação"},
+{"nome":"Minha Casa, Minha Vida","endereco":"Rua Prof. Agnelo Bitencourt, nº 208 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Habitação"},
+{"nome":"Hospital Coronel Mota","endereco":"R. Coronel Pinto, 636 - Centro, Boa Vista-RR, 69301-081","bairro":"Centro","grupo":"Hospitais"},
+{"nome":"Hospital Cosme e Silva","endereco":"R. Delman Veras, S/N - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Hospitais"},
+{"nome":"Hospital da Criança Santo Antônio","endereco":"Av. das Guianas, 1645 - Treze de Setembro, Boa Vista-RR, 69308-160","bairro":"Treze de Setembro","grupo":"Hospitais"},
+{"nome":"Hospital Materno Infantil N. Sra. de Nazareth","endereco":"Av. Santos Dumont, 1321 - Aparecida, Boa Vista-RR","bairro":"Aparecida","grupo":"Hospitais"},
+{"nome":"Hospital Universitário","endereco":"Av. Nazaré Filgueiras, 2096 - Dr. Silvio Botelho, Boa Vista-RR, 69314-550","bairro":"Dr. Silvio Botelho","grupo":"Hospitais"},
+{"nome":"CEJUSC Cível","endereco":"Fórum Advogado Sobral Pinto, Praça do Centro Cívico, 666 - Centro, andar térreo, Boa Vista-RR, CEP 69301-380","bairro":"andar térreo","grupo":"Jurídico e defensoria"},
+{"nome":"DPE/Civil","endereco":"Av. Sebastião Diniz, 1165 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Jurídico e defensoria"},
+{"nome":"DPE/Criminal","endereco":"R. Arineu Ferreira Lima, 1415 - Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"Jurídico e defensoria"},
+{"nome":"DPU","endereco":"R. Gen. Penha Brasil, 1262 - São Francisco, Boa Vista-RR","bairro":"São Francisco","grupo":"Jurídico e defensoria"},
+{"nome":"Justiça do Trabalho / MPT","endereco":"Justiça do Trabalho: Av. Benjamin Constant, 1863 - Centro, Boa Vista-RR, CEP 69301-072 MPT/RR: Rua Capitão Franco de Carvalho, 352 - São Francisco, Boa Vista-RR, CEP 69305-120","bairro":"Centro","grupo":"Jurídico e defensoria"},
+{"nome":"Justiça Eleitoral","endereco":"Av. Juscelino Kubitschek, 543 - São Pedro, Boa Vista-RR, CEP 69306-685","bairro":"São Pedro","grupo":"Jurídico e defensoria"},
+{"nome":"Justiça Federal","endereco":"Av. Getúlio Vargas, 3999 - Canarinho, Boa Vista-RR, CEP 69306-700","bairro":"Canarinho","grupo":"Jurídico e defensoria"},
+{"nome":"Ministério Público de Roraima","endereco":"Edifício-Sede (PGJ): Av. Santos Dumont, nº 710 - São Pedro, Boa Vista-RR, CEP 69306-680 Espaço da Cidadania: Av. Ville Roy, nº 5584 - Centro, Boa Vista-RR, CEP 69301-000 Fórum Criminal (Promotorias Criminais): Av. José Tabira de Alencar Macedo, nº 602 - Caranã, Boa Vista-RR Casa da Mulher Brasileira (Promotoria de Defesa da Mulher): Rua Uraricoera, S/N - São Vicente, Boa Vista-RR CETAO - Centro de Treinamento Operacional: R. Barão do Rio Branco, 1184 - Centro, Boa Vista-RR","bairro":"São Pedro","grupo":"Jurídico e defensoria"},
+{"nome":"Ministério Público Federal","endereco":"Rua General Penha Brasil, nº 1255 - São Francisco, Boa Vista-RR, CEP 69305-130","bairro":"São Francisco","grupo":"Jurídico e defensoria"},
+{"nome":"OAB-RR","endereco":"Av. Ville Roy, 1830 - Caçari, Boa Vista-RR, CEP 69307-725","bairro":"Caçari","grupo":"Jurídico e defensoria"},
+{"nome":"Procon Boa Vista","endereco":"Av. Ville Roy, 6606 - Centro, Boa Vista-RR, CEP 69301-000 Unidade no Fórum da Cidadania - Palácio Latife Salomão: Av. Glaycon de Paiva, 458 - Mecejana, Boa Vista-RR","bairro":"Centro","grupo":"Jurídico e defensoria"},
+{"nome":"Tribunal de Justiça de Roraima","endereco":"Praça do Centro Cívico, 296 - Centro, Boa Vista-RR, CEP 69301-380","bairro":"Centro","grupo":"Jurídico e defensoria"},
+{"nome":"Vara da Infância e Juventude","endereco":"Av. General Ataíde Teive, 4270 - Caimbé, Boa Vista-RR, CEP 69312-218","bairro":"Caimbé","grupo":"Jurídico e defensoria"},
+{"nome":"Base da Operação Acolhida (FT Log Hum)","endereco":"Rua Floriano Peixoto, s/n - antigo prédio da Escola Estadual Airton Senna, Boa Vista-RR","bairro":"antigo prédio da Escola Estadual Airton Senna","grupo":"Migração e refúgio"},
+{"nome":"Centro de Interiorização (CCI)","endereco":"Antigo ginásio poliesportivo, Bairro 13 de Setembro, Boa Vista-RR (prédio cedido pelo Governo de Roraima à Força-Tarefa Logística Humanitária)","bairro":"Bairro 13 de Setembro","grupo":"Migração e refúgio"},
+{"nome":"PTRIG Boa Vista","endereco":"Av. Brasil, 551 - Pricumã, Boa Vista-RR, 69308-050 (ao lado da Polícia Federal)","bairro":"Pricumã","grupo":"Migração e refúgio"},
+{"nome":"Rede de Abrigos - Operação Acolhida","endereco":"Diversas unidades em Boa Vista (ex.: Tancredo Neves, Nova Canaã, Pintolândia, São Vicente 1 e 2, 13 de Setembro, Rondon 1 e 5, Waraotuma a Tuaronoko, Janokoida) e em Pacaraima (BV-8)","bairro":"","grupo":"Migração e refúgio"},
+{"nome":"Passe Livre (ANTT)","endereco":"N/A - Solicitação 100% digital pelo Gov.br. Para o Passe Livre Intermunicipal (Estadual), o atendimento presencial é feito no CEAC \"Valdenhilton Gomes\" - Av. Mário Homem de Melo, 4534 - Caimbé, Boa Vista-RR","bairro":"Caimbé","grupo":"Mobilidade e transporte"},
+{"nome":"SMTRAN","endereco":"Av. Cap. Júlio Bezerra, 1481 - Trinta e Um de Março, Boa Vista-RR, 69305-025","bairro":"Trinta e Um de Março","grupo":"Mobilidade e transporte","apelidos":["Transito","Trânsito"]},
+{"nome":"Terminal de Ônibus Urbano","endereco":"R. Barreto Leite, 202-A - Centro, Boa Vista-RR, 69301-330","bairro":"Centro","grupo":"Mobilidade e transporte","apelidos":["Rodoviária","Terminal Urbano"]},
+{"nome":"CAS","endereco":"R. James Meirelles Sobreiro Júnior, 1876 - Cidade Satélite, Boa Vista-RR, 69317-530","bairro":"Cidade Satélite","grupo":"Outros Equipamentos Socioassistenciais"},
+{"nome":"2º BPM","endereco":"Av. Nazaré Filgueiras, 1164 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Polícia Militar de Roraima"},
+{"nome":"PMRR - Comando Geral","endereco":"Av. Capitão Ene Garcez - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Polícia Militar de Roraima"},
+{"nome":"INSS","endereco":"Av. Glaycon de Paiva, 86 - Mecejana, Boa Vista-RR, 69301-250","bairro":"Mecejana","grupo":"Previdência e INSS","apelidos":["Previdência Social"]},
+{"nome":"Feira do Passarão","endereco":"Av. General Ataíde Teive, s/n - Caimbé, Boa Vista-RR","bairro":"Caimbé","grupo":"Produção, Abastecimento e Doação de Alimentos"},
+{"nome":"Feira do Produtor Rural","endereco":"Av. Glaycon de Paiva, 217 - São Vicente, Boa Vista-RR, 69301-250","bairro":"São Vicente","grupo":"Produção, Abastecimento e Doação de Alimentos"},
+{"nome":"Mercado Municipal Romeu Caldas de Magalhães","endereco":"Av. Glaycon de Paiva, 1778 - Mecejana, Boa Vista-RR, 69304-560","bairro":"Mecejana","grupo":"Produção, Abastecimento e Doação de Alimentos"},
+{"nome":"PAA - Programa de Aquisição de Alimentos","endereco":"Av. Pátio Cauamé, 170 - Cauamé, Boa Vista-RR (ao lado do Pátio Roraima Shopping)","bairro":"Cauamé","grupo":"Produção, Abastecimento e Doação de Alimentos"},
+{"nome":"Projeto Cabelos de Prata","endereco":"CRAS Cristiana Vicente Nunes, Boa Vista-RR","bairro":"","grupo":"Programas para Pessoa Idosa"},
+{"nome":"Programa Dedo Verde","endereco":"Av. Brigadeiro Eduardo Gomes, nº 100 - Bairro dos Estados, Boa Vista-RR","bairro":"Bairro dos Estados","grupo":"Programas Socioeducativos (Crianças e Adolescentes)"},
+{"nome":"Programa Rumo Certo","endereco":"Atuação em órgãos públicos e instituições conveniadas, Boa Vista-RR","bairro":"","grupo":"Programas Socioeducativos (Crianças e Adolescentes)"},
+{"nome":"Projeto ArtCanto","endereco":"Avenida São Sebastião, s/n – Bairro Cambará, Boa Vista - RR.","bairro":"Bairro Cambará","grupo":"Programas Socioeducativos (Crianças e Adolescentes)"},
+{"nome":"SCFV","endereco":"CRAS Cristiana Vicente Nunes, Boa Vista-RR","bairro":"","grupo":"Programas Socioeducativos (Crianças e Adolescentes)"},
+{"nome":"CAI 18 de Maio","endereco":"Rua Lourival Soares da Silva, nº 100 - Aparecida, Boa Vista-RR","bairro":"Aparecida","grupo":"Rede de Proteção à Criança e ao Adolescente"},
+{"nome":"Casa da Mulher Brasileira","endereco":"R. Uraricoera, S/N - São Vicente, Boa Vista-RR, CEP 69303-453","bairro":"São Vicente","grupo":"Rede de Proteção à Mulher"},
+{"nome":"CADAHS","endereco":"São Francisco, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CAEBV","endereco":"Santa Tereza, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CAP-DVRR","endereco":"São Pedro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEEP Prof. Antônio de Pinho Lima","endereco":"Caranã, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM Fernando Grangeiro de Menezes","endereco":"Caranã, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM IX Pedro Elias Albuquerque Pereira","endereco":"Jóquei Clube, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM Prof. Jaceguai Reis Cunha","endereco":"Asa Branca, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM Profa. Conceição da Costa e Silva","endereco":"Senador Hélio Campos, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM Profa. Elza Breves de Carvalho","endereco":"Laura Moreira, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM Profa. Maria de Lourdes Neves","endereco":"Pintolândia, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM Profa. Maria Nilce Macedo Brandão","endereco":"Cauamé, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM Senador Hélio da Costa Campos","endereco":"Dr. Sílvio Leite, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM V Luiz Ribeiro de Lima","endereco":"Equatorial, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM VII Profa. Maria dos Prazeres Mota","endereco":"Santa Tereza, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM Vitória Mota Cruz","endereco":"Paraviana, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM XI Profa. Wanda David Aguiar","endereco":"Raiar do Sol, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"CEM XXXII Severino G. G. Cavalcante","endereco":"Dr. Sílvio Botelho, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"Colégio Militar Cel. PM Derly Luiz Vieira Borges","endereco":"Canarinho, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. 13 de Setembro","endereco":"Av. Caracaraí, 237 - Treze de Setembro, Boa Vista-RR, 69308-090","bairro":"Treze de Setembro","grupo":"Rede Estadual"},
+{"nome":"E.E. Albino Tavares","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. América Sarmento Ribeiro","endereco":"Dr. Sílvio Botelho, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Ana Libória","endereco":"Mecejana, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Ayrton Senna da Silva","endereco":"Estados, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Barão de Parima","endereco":"Rua Castelo Branco, 668 - Calungá, Boa Vista-RR","bairro":"Calungá","grupo":"Rede Estadual"},
+{"nome":"E.E. Buritis","endereco":"Rua Antônio Pinheiro Galvão, 837 - Buritis, Boa Vista-RR","bairro":"Buritis","grupo":"Rede Estadual"},
+{"nome":"E.E. Carlo Casadio","endereco":"Av. Centenário, 900 - Cinturão Verde, Boa Vista-RR","bairro":"Cinturão Verde","grupo":"Rede Estadual"},
+{"nome":"E.E. Carlos Drummond de Andrade","endereco":"Rua Pastor Almir Nogueira Guerra, 150 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Rede Estadual"},
+{"nome":"E.E. Dom José Nepote","endereco":"Av. Via das Flores, 1111 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Rede Estadual"},
+{"nome":"E.E. Dr. Ulysses Guimarães","endereco":"Dr. Sílvio Botelho, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Euclides da Cunha","endereco":"Rua Bento Brasil, 112 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Estadual"},
+{"nome":"E.E. Fagundes Varela","endereco":"Praça do Nova Cidade, R. Macapá, 860 - Nova Cidade, Boa Vista-RR, 69316-262","bairro":"Nova Cidade","grupo":"Rede Estadual"},
+{"nome":"E.E. General Penha Brasil","endereco":"Av. Presidente Juscelino Kubitschek, 926 - Nossa Senhora Aparecida, Boa Vista-RR, 69306-295","bairro":"Nossa Senhora Aparecida","grupo":"Rede Estadual"},
+{"nome":"E.E. Girassol","endereco":"Buritis, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Gonçalves Dias","endereco":"Canarinho, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Indígena Índio Dionísio Figueiredo","endereco":"Comunidade Indígena do Milho, RR-319, Km 80 - Zona Rural, Boa Vista-RR, 69301-000","bairro":"Zona Rural","grupo":"Rede Estadual"},
+{"nome":"E.E. Irmã Maria Teresa Parodi","endereco":"Avenida Jardim, 802 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Estadual"},
+{"nome":"E.E. Jesus Nazareno de Souza Cruz","endereco":"Caranã, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Lobo D'Almada","endereco":"Av. Benjamin Constant, 1453 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Estadual"},
+{"nome":"E.E. Major Alcides Rodrigues Santos","endereco":"Av. dos Imigrantes, 551-675 - Asa Branca, Boa Vista-RR","bairro":"Asa Branca","grupo":"Rede Estadual"},
+{"nome":"E.E. Maria das Dores Brasil","endereco":"Av. das Guianas, 1201 - Treze de Setembro, Boa Vista-RR, 69303-472","bairro":"Treze de Setembro","grupo":"Rede Estadual"},
+{"nome":"E.E. Maria Raimunda Mota de Andrade","endereco":"Pintolândia, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Maria Sônia de Brito Oliva","endereco":"R. S-24 Felintro Barbosa Monteiro, 559 - Senador Hélio Campos, Boa Vista-RR, 69316-584","bairro":"Senador Hélio Campos","grupo":"Rede Estadual"},
+{"nome":"E.E. Mário David Andreazza","endereco":"Caimbé, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Monteiro Lobato","endereco":"Rua Cecília Brasil, 1506 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Estadual"},
+{"nome":"E.E. Nilo José de Melo","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Olavo Brasil Filho","endereco":"Jóquei Clube, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Oswaldo Cruz","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Presidente Tancredo Neves","endereco":"R. Leôncio Barbosa, 1186 - Tancredo Neves, Boa Vista-RR, 69313-508","bairro":"Tancredo Neves","grupo":"Rede Estadual"},
+{"nome":"E.E. Prof. Antônio Carlos da Silva Natalino","endereco":"Rua José Francisco, 1339 - Jóquei Clube, Boa Vista-RR","bairro":"Jóquei Clube","grupo":"Rede Estadual"},
+{"nome":"E.E. Prof. Antônio Ferreira de Souza","endereco":"Jardim Floresta, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Prof. Camilo Dias","endereco":"Liberdade, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Prof. Hildebrando Ferro Bitencourt","endereco":"São Francisco, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Prof. Voltaire Pinto Ribeiro","endereco":"Dr. Sílvio Leite, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Profa. Antônia Coelho de Lucena","endereco":"Dr. Sílvio Leite, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Profa. Coema Souto Maior Nogueira","endereco":"Tancredo Neves, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Profa. Crisotelma F. de Brito Gomes","endereco":"Aeroporto, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Profa. Diva Alves de Lima","endereco":"São Francisco, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Profa. Francisca Elzika de Souza Coelho","endereco":"R. Dom Pedro I, 1899 - Mecejana, Boa Vista-RR, 69304-010","bairro":"Mecejana","grupo":"Rede Estadual"},
+{"nome":"E.E. Profa. Idarlene Severino da Silva","endereco":"R. Belarmino Fernandes Magalhães, 1584 - Tancredo Neves, Boa Vista-RR, 69313-485","bairro":"Tancredo Neves","grupo":"Rede Estadual"},
+{"nome":"E.E. Profa. Maria Neves Rezende","endereco":"Rua Lindolfo Bernardo Coutinho, 464 - Asa Branca, Boa Vista-RR","bairro":"Asa Branca","grupo":"Rede Estadual"},
+{"nome":"E.E. Profa. Raimunda Nonato Freitas da Silva","endereco":"Santa Tereza, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. Profa. Vanda da Silva Pinto","endereco":"Santa Luzia, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E. São José","endereco":"Rua Floriano Peixoto, 346 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Estadual"},
+{"nome":"E.E. São Vicente de Paula","endereco":"São Vicente, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E.I. Adolfo Ramiro Levi","endereco":"Comunidade Serra da Moca, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E.I. Atanázio Mota","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E.I. Davi de Souza","endereco":"Zona Rural, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E.I. Homero Cruz","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E.I. José Aleixo Ângelo","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E.I. Lino Augusto da Silva","endereco":"Comunidade Campo Alegre, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E.I. Paulo Augusto Silva","endereco":"Comunidade Indígena Dadora, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E.I. Pireka","endereco":"Comunidade Aakan, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E.I. Prof. Genival Thomé Macuxi","endereco":"Área Rural de Boa Vista, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"E.E.I. Rosa Nascimento","endereco":"Comunidade Indígena, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"Esc. Formação de Professores de BV","endereco":"Calungá, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
+{"nome":"Núcleo de Creche Casa Mãe Arco-Íris","endereco":"Rua Maçaranduba, 53 - Paraviana, Boa Vista-RR","bairro":"Paraviana","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Núcleo de Creche Casa Mãe Branca de Neve","endereco":"Rua Carmelo, 1400 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Núcleo de Creche Casa Mãe Estrelinha Mágica","endereco":"Rua Expedito Francisco da Silva, 910 - Dr. Silvio Leite, Boa Vista-RR","bairro":"Dr. Silvio Leite","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Núcleo de Creche Casa Mãe Pequeno Príncipe","endereco":"Rua JCCA Farias, 1018 - Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Núcleo de Creche Casa Mãe Pingo de Gente","endereco":"Rua Belarmino F. Magalhães, 1362 - Tancredo Neves, Boa Vista-RR","bairro":"Tancredo Neves","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Núcleo de Creche Casa Mãe Raio de Sol","endereco":"Rua Curitiba, 446 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Núcleo de Creche Casa Mãe Sonho Infantil","endereco":"Rua Deco Fonteles, 622 - Jardim Floresta, Boa Vista-RR","bairro":"Jardim Floresta","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Núcleo de Creche Casa Mãe Tia Linda","endereco":"Rua Vereador Valdemar Gomes, 72 - Dr. Silvio Botelho, Boa Vista-RR","bairro":"Dr. Silvio Botelho","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Núcleo de Creche Casa Mãe Vovó Clara","endereco":"Rua Paraguai, 259 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Núcleo de Creche Casa Mãe Vovó Júlia","endereco":"Av. Mário Homem de Melo, 4665 - Caimbé, Boa Vista-RR","bairro":"Caimbé","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Proinfância Odir Lucas – Nova Cidade","endereco":"Rua Porto Velho, 314 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Proinfância Valderleide Baraúna Brandão","endereco":"Av. Ataíde Teive, 788 - Equatorial, Boa Vista-RR","bairro":"Equatorial","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"Proinfância Waldinete de Carvalho Chaves","endereco":"Rua Delman Veras, 342 - Dr. Silvio Botelho, Boa Vista-RR","bairro":"Dr. Silvio Botelho","grupo":"Rede Municipal - Creches e Proinfância"},
+{"nome":"CEM Dr. Luiz Rittler Brito de Lucena","endereco":"Rua João Pessoa, s/n - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Escolas"},
+{"nome":"CEM Profa. Wanda David Aguiar","endereco":"Rua Estrela D'Alva, 736 - Raiar do Sol, Boa Vista-RR","bairro":"Raiar do Sol","grupo":"Rede Municipal - Escolas"},
+{"nome":"Centro Mun. Integrado de Educação Especial","endereco":"Rua Paraíba, 444 - Bairro dos Estados, Boa Vista-RR","bairro":"Bairro dos Estados","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Aquilino da Mota Duarte","endereco":"Av. Getúlio Vargas, 6241 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Cantinho do Céu","endereco":"Rua Cotingo, 48 - 13 de Setembro, Boa Vista-RR, 69308-014","bairro":"13 de Setembro","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Cantinho Feliz","endereco":"Rua Macunaíma, 392 - 13 de Setembro, Boa Vista-RR, 69308-240","bairro":"13 de Setembro","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Centenário de Boa Vista","endereco":"Rua João Pereira Caldas, 460 - Aparecida, Boa Vista-RR","bairro":"Aparecida","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Delacir De Melo Lima","endereco":"Rua Santo Agostinho, 173 - Centenário, Boa Vista-RR, 69312-490","bairro":"Centenário","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Dr. Silvio Leite","endereco":"Rua C-28 c/ Wolter Castelo Branco, 651 - Dr. Silvio Leite, Boa Vista-RR","bairro":"Dr. Silvio Leite","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Frei Artur Agostini","endereco":"Rua Surumu, 1905 - São Vicente, Boa Vista-RR","bairro":"São Vicente","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Glemiria Gonzaga Dias","endereco":"Endereço a confirmar - Boa Vista-RR","bairro":"","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Hilda Franco de Souza","endereco":"Rua Latitudinal, 259 - Jardim Equatorial (Cruviana), Boa Vista-RR","bairro":"Jardim Equatorial","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Ioládio Batista Da Silva","endereco":"Rua Antônio Ferreira de Souza, 445 - São Bento, Boa Vista-RR, 69316-054","bairro":"São Bento","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Isete Evangelista Albuquerque","endereco":"Av. Nossa Senhora de Nazaré, 955 - Asa Branca, Boa Vista-RR","bairro":"Asa Branca","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Jael da Silva Barradas","endereco":"Rua Uruguai, 481 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. James Macelaro Thomé","endereco":"R. PS-4, 02 - s/n - Centenário, Boa Vista-RR, 69312-606","bairro":"Centenário","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Jardim das Copaíbas","endereco":"Rua Gov. Aquilino da Mota, s/n - Distrito Industrial, Boa Vista-RR","bairro":"Distrito Industrial","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Jóquei Clube","endereco":"Rua CJ-06, s/n - Jóquei Clube, Boa Vista-RR","bairro":"Jóquei Clube","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. José Arnóbio da Silva","endereco":"Rua Pinto Martins, 462 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Juslany de Souza Flores","endereco":"Rua 08, nº 289 - Jardim Tropical, Boa Vista-RR","bairro":"Jardim Tropical","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Laucides Inácio de Oliveira","endereco":"Av. A, s/n - Conjunto Dr. Airton Rocha (Nova Cidade), Boa Vista-RR","bairro":"Conjunto Dr. Airton Rocha","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Luiz Canará","endereco":"Rua HC-04, nº 410 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Maria De Fátima Faria Andrade","endereco":"Rua Milão, 173 - Centenário, Boa Vista-RR, 69312-665","bairro":"Centenário","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Maria Gonçalves Vieira","endereco":"Rua JCCA Farias, 1775 - Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Maria Teresa Maciel da Silveira Melo","endereco":"Rua Severino Caetano, 310 - Jardim Floresta, Boa Vista-RR","bairro":"Jardim Floresta","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Martinha Thury Vieira","endereco":"Rua Romênia, 145 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Menino Jesus","endereco":"Rua Lindolfo Bernardo Coutinho, 330 - Asa Branca, Boa Vista-RR","bairro":"Asa Branca","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Menino Jesus de Praga","endereco":"Rua Itajara, 225 - Jóquei Clube, Boa Vista-RR","bairro":"Jóquei Clube","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Newton Tavares","endereco":"Rua Castelo Branco, 1277 - Calungá (Caetano Filho), Boa Vista-RR","bairro":"Calungá","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Nova Canaã","endereco":"Rua Jericó, 405 - Nova Canaã, Boa Vista-RR","bairro":"Nova Canaã","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Palmira Castro Machado","endereco":"R. Monte Sinai, 403 - Profa. Araceli Souto Maior, Boa Vista-RR, 69315-096","bairro":"Profa. Araceli Souto Maior","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Pequeno Polegar","endereco":"Av. General Sampaio, 262 - 13 de Setembro, Boa Vista-RR, 69314-570","bairro":"13 de Setembro","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Presidentes (Jânio da Silva Quadros)","endereco":"Rua Maria Rodrigues dos Santos, 1570 - Tancredo Neves, Boa Vista-RR","bairro":"Tancredo Neves","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Prof. Carlos Raimundo Rodrigues","endereco":"Rua Horácio Mardel de Magalhães, 1265 - Tancredo Neves, Boa Vista-RR","bairro":"Tancredo Neves","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Prof. Olavo Brasil Filho","endereco":"Rua Bolívia, 606 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Profa. Ana Maza de Oliveira Monteiro","endereco":"Rua C-35, s/n - Dr. Silvio Leite, Boa Vista-RR","bairro":"Dr. Silvio Leite","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Profa. Antônia Fernandes Cutrim","endereco":"Rua Abraão Félix Lima, s/n - Jardim Tropical, Boa Vista-RR","bairro":"Jardim Tropical","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Profa. Áurea de Holanda Lima","endereco":"Travessa dos Macuxis, s/n - Cruviana, Boa Vista-RR","bairro":"Cruviana","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Profa. Carmem Eugênia Macaggi","endereco":"Av. Nossa Senhora de Nazaré, 3351 - Asa Branca, Boa Vista-RR","bairro":"Asa Branca","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Profa. Danúbia Carvalho de Oliveira","endereco":"Rua Pavão, 103 - Mecejana, Boa Vista-RR","bairro":"Mecejana","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Profa. Edsonina de Barros Villa","endereco":"Rua Amapá, 872 - Bairro dos Estados, Boa Vista-RR","bairro":"Bairro dos Estados","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Profa. Ivany dos Santos Parente","endereco":"Rua Monte Sinai, s/n - Raiar do Sol, Boa Vista-RR","bairro":"Raiar do Sol","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Profa. Maria Gertrudes Mota de Lima","endereco":"Rua Antônio Cutrim, 1299 - Santa Luzia, Boa Vista-RR","bairro":"Santa Luzia","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Proinfância Profa. Lídia Coelho Tavares","endereco":"R. Bréscia, nº 526 - Centenário, Boa Vista-RR, 69312-673","bairro":"Centenário","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Raimundo Eloy Gomes","endereco":"Av. Major Eceldon Pinto, 1000 - Conjunto Cidadão, Boa Vista-RR","bairro":"Conjunto Cidadão","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Rujane Severiano dos Santos","endereco":"Rua Euclides Gomes da Silva, s/n - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Senador Darcy Ribeiro","endereco":"Av. Santo Antônio, 1138 - Jardim Equatorial, Boa Vista-RR","bairro":"Jardim Equatorial","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Valdemarina Normando Martins","endereco":"Rua Macapá, 740 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Escolas"},
+{"nome":"E.M. Zacarias Assunção Ribeiro Araújo","endereco":"Rua Rio Verde, 164 - Bela Vista, Boa Vista-RR","bairro":"Bela Vista","grupo":"Rede Municipal - Escolas"},
+{"nome":"Restaurante Cidadão - Centro","endereco":"Av. Getúlio Vargas, nº 6258 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Restaurante Cidadão (SETRABES)"},
+{"nome":"Restaurante Cidadão - Cidade Satélite","endereco":"Avenida das Galáxias, nº 1356 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Restaurante Cidadão (SETRABES)"},
+{"nome":"Restaurante Cidadão - Jardim Primavera","endereco":"Lote de Terra Urbana nº 0225, Quadra 379, Zona 12 - Jardim Primavera, Boa Vista-RR","bairro":"Jardim Primavera","grupo":"Restaurante Cidadão (SETRABES)"},
+{"nome":"Restaurante Cidadão - Nova Cidade","endereco":"Bairro Nova Cidade, Boa Vista-RR (endereço exato do imóvel não divulgado nas fontes oficiais - confirmar na unidade ou pela SETRABES)","bairro":"","grupo":"Restaurante Cidadão (SETRABES)"},
+{"nome":"Restaurante Cidadão - Senador Hélio Campos","endereco":"Rua Laura Pinheiro Maia, nº 2530 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Restaurante Cidadão (SETRABES)"},
+{"nome":"Restaurante Cidadão - Silvio Botelho","endereco":"Av. Nazaré Filgueiras, nº 940 - Dr. Silvio Botelho, Boa Vista-RR","bairro":"Dr. Silvio Botelho","grupo":"Restaurante Cidadão (SETRABES)"},
+{"nome":"CASAI Leste de Roraima","endereco":"BR-174, Boa Vista-RR","bairro":"","grupo":"Saúde Indígena (DSEI)"},
+{"nome":"CASAI Yanomami e Ye'kwana","endereco":"Zona Rural de Boa Vista-RR (cerca de 12 km do Centro)","bairro":"","grupo":"Saúde Indígena (DSEI)"},
+{"nome":"DSEI Leste de Roraima","endereco":"Av. Ville Roy, 8282 - São Vicente, Boa Vista-RR","bairro":"São Vicente","grupo":"Saúde Indígena (DSEI)"},
+{"nome":"DSEI Yanomami e Ye'kwana","endereco":"Av. Cecília Brasil, 1043 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Saúde Indígena (DSEI)"},
+{"nome":"Cadeiras de Rodas, Muletas e Próteses","endereco":"NERF (Núcleo Estadual de Reabilitação Física 05 de Outubro) - Av. Ataíde Teive, 6459 - Nova Canaã, Boa Vista-RR CER II / Centro Integrado de Atenção à Pessoa com Deficiência - Av. São Sebastião, 1195 - Santa Tereza, Boa Vista-RR","bairro":"Nova Canaã","grupo":"Saúde, Reabilitação e Medicamentos"},
+{"nome":"Farmácia Popular","endereco":"Rede de farmácias e drogarias credenciadas em Boa Vista-RR (não é uma unidade única) - veja a lista completa abaixo","bairro":"","grupo":"Saúde, Reabilitação e Medicamentos"},
+{"nome":"Tarifa Social de Água (CAER)","endereco":"R. Melvin Jones, 219 - São Pedro, Boa Vista-RR, 69306-610","bairro":"São Pedro","grupo":"Tarifas Sociais e Utilidades Domésticas"},
+{"nome":"Tarifa Social de Energia","endereco":"Av. Capitão Ene Garcez, 691 - Centro, Boa Vista-RR, 69301-160","bairro":"Centro","grupo":"Tarifas Sociais e Utilidades Domésticas"},
+{"nome":"CIEE/RR","endereco":"Av. Ville Roy, 5320 - São Francisco, Boa Vista-RR, 69305-098","bairro":"São Francisco","grupo":"Trabalho, emprego e renda"},
+{"nome":"Escolegis","endereco":"Unidade Liberdade: Av. Venezuela, nº 1645 - Liberdade, Boa Vista-RR Também com turmas presenciais na unidade do bairro Santa Luzia e em polos do interior do Estado","bairro":"Liberdade","grupo":"Trabalho, emprego e renda"},
+{"nome":"Jovem Aprendiz / Emprega Jovem","endereco":"Rua Pavão, 206 - Mecejana, Boa Vista-RR (ao lado da Setrabes) Inscrições e treinamentos costumam ocorrer no auditório da Setrabes - Av. Mário Homem de Melo, 2310 - Mecejana","bairro":"Mecejana","grupo":"Trabalho, emprego e renda"},
+{"nome":"SENAC/RR","endereco":"Unidade Capital: Av. Maj. Williams, 2084 - São Francisco, Boa Vista-RR, CEP 69301-110 Unidade Asa Branca: R. Horácio Mardel de Magalhães, 400 - Asa Branca, Boa Vista-RR, CEP 69312-265","bairro":"São Francisco","grupo":"Trabalho, emprego e renda"},
+{"nome":"SESC/RR","endereco":"Sede Administrativa: R. Araújo Filho, nº 947 - Centro, Boa Vista-RR, CEP 69301-090","bairro":"Centro","grupo":"Trabalho, emprego e renda"},
+{"nome":"SESI/RR","endereco":"Sede/CET João de Mendonça Furtado: Av. Brigadeiro Eduardo Gomes, 3710 - Aeroporto, Boa Vista-RR, CEP 69310-005 CAT Waldir Peccini: Distrito Industrial Governador Aquilino Mota Duarte, Boa Vista-RR","bairro":"Aeroporto","grupo":"Trabalho, emprego e renda"},
+{"nome":"SINE/RR","endereco":"Rua Pavão, 206 - Mecejana, Boa Vista-RR (ao lado da Setrabes)","bairro":"Mecejana","grupo":"Trabalho, emprego e renda"},
+{"nome":"UBS Asa Branca","endereco":"R. Francisco Custódio de Andrade, 505 - Asa Branca, Boa Vista-RR, 69312-258","bairro":"Asa Branca","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Aygara Motta","endereco":"R. José Lacerda, 256 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Bernardo Alem","endereco":"R. Josemar Batista de Souza, 1200 - Cidade Satélite (Conj. Vila Jardim), Boa Vista-RR","bairro":"Cidade Satélite","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Buritis","endereco":"R. Raimundo Figueiras, 661 - Buritis, Boa Vista-RR, 69309-221","bairro":"Buritis","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Dr. Hélio Macedo","endereco":"Rua Joca Farias, 2199 - Jardim Caranã, Boa Vista-RR, 69313-600","bairro":"Jardim Caranã","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Dr. Silvio Botelho","endereco":"Av. Minas Gerais, 512 - Paraviana, Boa Vista-RR","bairro":"Paraviana","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Dr. Silvio Leite","endereco":"R. Vicente Tavares de Melo, 615 - Nova Canaã, Boa Vista-RR","bairro":"Nova Canaã","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Dra. Sandra Maria","endereco":"R. Maj. Carlos Mardel, 466 - Trinta e Um de Março, Boa Vista-RR, 69305-290","bairro":"Trinta e Um de Março","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Edna Diniz","endereco":"Rua Francisco Cândido, 177 - Aeroporto, Boa Vista-RR","bairro":"Aeroporto","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Jorge André Gurjão","endereco":"R. CC 24, 341 - Laura Moreira, Boa Vista-RR, 69318-115","bairro":"Laura Moreira","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Mecejana","endereco":"R. Pavão, 195 - Mecejana, Boa Vista-RR, 69304-451","bairro":"Mecejana","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Olenka Macellaro","endereco":"Av. Mário Homem de Melo, 5075 - Caimbé, Boa Vista-RR, 69312-155","bairro":"Caimbé","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Prof. Mariano de Andrade","endereco":"Av. Deco Fonteles, 264 - Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Santa Luzia","endereco":"Av. Abel Monteiro Reis, 1786 - Pintolândia, Boa Vista-RR, 69316-398","bairro":"Pintolândia","grupo":"UBS (Boa Vista)"},
+{"nome":"UBS Sayonara","endereco":"Av. Raimundo Rodrigues Coelho, 2280 - Dr. Silvio Botelho, Boa Vista-RR, 69316-762","bairro":"Dr. Silvio Botelho","grupo":"UBS (Boa Vista)"},
+{"nome":"Ambulatório Coronel Mota","endereco":"R. Coronel Pinto, 664 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Urgência e Atenção Hospitalar"},
+{"nome":"HGRR","endereco":"Av. Brigadeiro Eduardo Gomes, 1364 - Aeroporto, Boa Vista-RR","bairro":"Aeroporto","grupo":"Urgência e Atenção Hospitalar","apelidos":["Hospital Geral de Roraima","Hospital Geral"]},
+{"nome":"UAA","endereco":"R. Bahia, 162-277 - Bairro dos Estados, Boa Vista-RR","bairro":"Bairro dos Estados","grupo":"Urgência e Atenção Hospitalar"},
+// --- Rede municipal de ensino, complemento do Censo Escolar 2025 (INEP), conferido contra o escol.as em 2026-12-11. Nomes e endereços como na fonte (sem acento); confirme com a Secretaria Municipal de Educação antes de usar em encaminhamento.
+{"nome":"Escola Municipal Ind Tuxaua Albino Moraes","endereco":"Comunidade Indigena Ilha, Zona Rural - Comunidade da Ilha, Boa Vista-RR","bairro":"Comunidade da Ilha","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Francisco de Souza Briglia","endereco":"Rua das Extremosas, 312 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Dalicio Faria Filho","endereco":"Rua Piraiba, 1584 - Santa Tereza, Boa Vista-RR","bairro":"Santa Tereza","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Balduino Wottrich","endereco":"Distrito Hortifrutigranjeiro - Monte Cristo, Boa Vista-RR","bairro":"Monte Cristo","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Indígena Dukuzyy Sebastiao","endereco":"Comunidade Indigena Lago Grande, Zona Rural - Comunidade Lago Grande, Boa Vista-RR","bairro":"Comunidade Lago Grande","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Indígena Vovo Antonia Celestina da Silva","endereco":"Comunidade Vista Alegre - Comunidade Indígena, Boa Vista-RR","bairro":"Comunidade Indígena","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Indígena Vicente Andre da Silva","endereco":"Truaru da Cabeceira, Terra Indigena - Comunidade Indígena, Boa Vista-RR","bairro":"Comunidade Indígena","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Indígena Ignes Benedicto","endereco":"Milho, Terra Indigena - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Ind Martins Pereira da Silva","endereco":"Comunidade Morcego - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Vovo Dandae","endereco":"Avenida General Ataide Teive, 2445 - Liberdade, Boa Vista-RR","bairro":"Liberdade","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Vovo Eurides","endereco":"Rua Luiz Reis Cristo, 1160 - Equatorial, Boa Vista-RR","bairro":"Equatorial","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Cunhata Curumim","endereco":"Rua Professor Macedo, 608, Escola - Buritis, Boa Vista-RR","bairro":"Buritis","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Francisco Cassio de Moraes","endereco":"Rua Raimundo Alves Soares, 900 - União, Boa Vista-RR","bairro":"União","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Crianca Feliz","endereco":"Avenida Rui Barauna, 1474 - União, Boa Vista-RR","bairro":"União","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Professora Maria Francisca da Silva Lemos","endereco":"Rua Mestre Albano, 1865 - Buritis, Boa Vista-RR","bairro":"Buritis","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Recanto do Amor","endereco":"Rua Santa Maria, 437, Casa - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Tia Lidia","endereco":"Rua S-28, 783 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal de Educaca Infantil Casa Mae Lagoa Encantada","endereco":"Rua Santa Maria, 437 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Vovo Severina","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Bela Vista","endereco":"Rua dos Astros, 1855 - Bela Vista, Boa Vista-RR","bairro":"Bela Vista","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Flor do Campo","endereco":"Rua Santa Maria, 437 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Vovo Francisca","endereco":"Rua Adail Oliveira Rosa, 2096 - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Vovozinha Altaide","endereco":"Rua Adail Oliveira Rosa, 2096 - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Tia Ray","endereco":"Rua S-28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Tia Neide","endereco":"Travessa dos Macuxis, 2715 - Equatorial, Boa Vista-RR","bairro":"Equatorial","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Vovo Rosa","endereco":"Travessa dos Macuxis, 2715 - Equatorial, Boa Vista-RR","bairro":"Equatorial","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Raiar do Sol","endereco":"Rua Universo, 1334 - Raiar do Sol, Boa Vista-RR","bairro":"Raiar do Sol","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Vovo Joana","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Ind Clemente dos Santos","endereco":"Comunidade Indigena Vista Nova, Terra Indigena - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal de Educacional Inf Casa Mae Tia Lourdes","endereco":"Rua J, 200 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal de Educacional Inf Casa Mae Tia Herika","endereco":"Rua Major Ecildon Pinto, 972, Conjunto Cidadao - Laura Moreira, Boa Vista-RR","bairro":"Laura Moreira","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal de Educacional Inf Casa Mae Sinha Laranjeira","endereco":"Rua J, 200 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal de Educacional Inf Casa Mae Tia Dulce","endereco":"Rua Major Ecildon Pinto, 970, Conjunto Cidadao - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal de Educacional Inf Casa Mae Tia Aurea","endereco":"Rua Clarice de Melo Cabral, 355 - Jardim Caranã, Boa Vista-RR","bairro":"Jardim Caranã","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal de Educacional Inf Casa Mae Vovo Elza Mesquita","endereco":"Rua Clarice de Melo Cabral, 355 - Jardim Caranã, Boa Vista-RR","bairro":"Jardim Caranã","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Vovo Conceicao","endereco":"Avenida Consolacao de Matos, 1062 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Educacional Inf Casa Mae Vovo Joana Cidade","endereco":"Avenida Consolacao de Matos, 1062 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Indígena de Educao Infantil Vovo Jandico da Silva","endereco":"Serra da Moca, Terra Indigena - Comunidade Indígena, Boa Vista-RR","bairro":"Comunidade Indígena","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Indigina Francisca Gomes da Silva","endereco":"Comunidade Serra do Truaru, Zona Rural - Comunidade Indígena, Boa Vista-RR","bairro":"Comunidade Indígena","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Indígena Vovo Tereza da Silva","endereco":"Comunidade Indigena Darora - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Jose Davi Feitosa Neto Murupu - Polo I","endereco":"P A Nova Amazonia Murupu - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Indígena Ko Ko Ermelinda Raposo da Silva","endereco":"Campo Alegre, Comunidade Indigena - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Ana Sandra Nascimento Queiroz","endereco":"Avenida Consolacao de Matos, 184 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Aureliano Soares da Silva","endereco":"Projeto de Assentamento Nova Amazonia-truaru Vicinal 01, Vicinal 01 - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Rural Maria de Lourdes Dias de Abreu","endereco":"Vila Passarao - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Leila Maria da Silveira","endereco":"Santa Fe - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Indígena Vovo Terezinha da Silva","endereco":"Comunidade Indigena Bom Jesus, Terra Indigena - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Luz do Sol","endereco":"Travessa dos Macuxis, 2715 - Equatorial, Boa Vista-RR","bairro":"Equatorial","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Pedacinho de Gente","endereco":"Avenida Consolacao de Matos, 1062 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal de Educação Casa Mae Senador Ii","endereco":"Rua S 28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Senador I","endereco":"Rua S-28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Fatima Candido","endereco":"Avenida das Galaxias, 1794, Predio - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Emilia Rios Peixoto","endereco":"Rua Jose Lacerda, 404, Ao Lado da Casa Mae - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Eunice Queiroiz de Faria","endereco":"Rua Josemar Batista de Souza, 341 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Pintolandia Tia Antunina Martins de Araujo","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Centro Especializado Em Transtorno do Espectro Autista da Rede Municipal de Ensino","endereco":"Avenida Glaycon de Paiva, 1681 - São Vicente, Boa Vista-RR","bairro":"São Vicente","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Cidade Satelite Ii Professora Glaucides de Albuquerque","endereco":"Rua J, 200 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Pintolandia Professora Silvia Sousa Costa Nakayama","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Pintolandia Professora Raimunda Soares de Sousa","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Cidade Satelite Ii Professora Januacelis Correa dos Santos","endereco":"Rua J, 200 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Senador Helio Campos Professora Edilene Costa Ribeiro","endereco":"Rua S-28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Senador Helio Campos Professora Marly Santos Farias","endereco":"Rua S-28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Senador Helio Campos Professora Silvia Luzia Carlos de Carvalho","endereco":"Rua S-28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Vovo Wanda","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Professora Maria do Perpetuo Socorro Freire Brandao","endereco":"Rua Cc-24, 331, Predio - Laura Moreira, Boa Vista-RR","bairro":"Laura Moreira","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casas Mae Nova Cidade I","endereco":"Rua Palmas, 868 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Mundo Encantado","endereco":"Rua Universo, 1334 - Raiar do Sol, Boa Vista-RR","bairro":"Raiar do Sol","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Vovo Elenir","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Vila Jardim","endereco":"Avenida Jardim - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Bela Vista I","endereco":"Rua dos Astros, 1885 - Bela Vista, Boa Vista-RR","bairro":"Bela Vista","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Educação Infantil Casa Mae Brilha Estrelinha","endereco":"Rua dos Trabalhadores, 972, Conjunto Cidadao - Laura Moreira, Boa Vista-RR","bairro":"Laura Moreira","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casas Mae Nova Cidade Ii","endereco":"Rua Palmas, 868 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Aldo Torreias do Nascimento","endereco":"Rua Bolivia - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Antonio Airton Oliveira Dias","endereco":"Avenida Massaranduba - Paraviana, Boa Vista-RR","bairro":"Paraviana","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Proinfancia Pedro Ferreira Monteiro","endereco":"Rua Major Elcidon Pinto, 1309, Ao Lado da Praca - Laura Moreira, Boa Vista-RR","bairro":"Laura Moreira","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Equatorial Ii Juliane Passos de Souza","endereco":"Rua Maria Martins Vieira - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Equatorial Ii Maria de Lourdes Nascimento","endereco":"Rua Maria Martins Vieira - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Professora Nara Ney de Araujo Santana","endereco":"Rua Raul Prudente de Moraes, 135 - Caçari, Boa Vista-RR","bairro":"Caçari","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Marly Martins Paz","endereco":"Rua Lindolfo Bernardo Coutinho, 2157 - Tancredo Neves, Boa Vista-RR","bairro":"Tancredo Neves","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Nova Cidade Lusia Costa Lopes","endereco":"Rua Palmas, 868 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Nucleo de Creches Nova Cidade Alessandra Bentes Oliveira","endereco":"Rua Palmas, 868 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Escola Municipal Francisco Pedrosa Vieira","endereco":"Avenida Uiramuta, 1678 - Dr. Airton Rocha, Boa Vista-RR","bairro":"Dr. Airton Rocha","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
+{"nome":"Casa Mae Nova Cidade","endereco":"Rua Palmas, 868 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"}];
 
 // ---- shared/saude-mental-territorio.mjs ----
 // Territórios CAPS e cobertura psicológica em UBS de Boa Vista, espelhados das listas explícitas do Argo SUAS.
 // Não inventa cobertura: a macroárea 8 não tem UBS com atendimento psicológico identificada no cadastro consultado.
+
 const MACRO = {
   1:['Cidade Satélite','Murilo Teixeira','Piscicultura','Santa Tereza','Jardim Caranã','União'],
   2:['Aeroporto','Jardim Floresta','Caranã','Cauamé','Said Salomão'],
@@ -31494,29 +31921,53 @@ const normSaudeMental=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]
 const reBairroSM=b=>new RegExp(`\\b${normSaudeMental(b).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}\\b`);
 const acharBairro=n=>Object.values(MACRO).flat().find(b=>reBairroSM(b).test(n))||Object.entries(APELIDOS_BAIRRO).find(([a])=>reBairroSM(a).test(n))?.[1];
 const campoDoBairroSM=b=>UBS_CAMPO.filter(u=>u.bairros.some(x=>normSaudeMental(x)===normSaudeMental(b)));
-function apresentarCampoSM(b){return campoDoBairroSM(b).map(u=>`• ${u.name} — ${u.address} · telefone: ${u.phone} (informação de campo no Argo: a unidade passou a ter psicólogo(a) próprio(a); confirme se há atendimento e agenda)`).join('\n');}
-function listarTodasUBS(){const bl=Object.entries(MACRO).map(([m,bs])=>{const us=UBS.filter(u=>u.macro===Number(m));return `Macroárea ${m} — bairros: ${bs.join(', ')}\n${us.length?us.map(u=>`   • ${u.name} — ${u.address}`).join('\n'):'   • sem UBS com atendimento psicológico identificada no cadastro do Argo (não indicar outra por proximidade)'}`;}).join('\n\n');
- const campo=UBS_CAMPO.map(u=>`• ${u.name} — ${u.address} (informação de campo; bairros: ${u.bairros.join(', ')}; confirme agenda)`).join('\n');
- return `UBS com atendimento psicológico por bairro (Boa Vista), segundo o Argo:\n\n${bl}\n\nAlém das macroáreas:\n${campo}\n\nA lista não confirma agenda ou disponibilidade atual de profissional; ligue antes de encaminhar.`;}
-function apresentarUBS(m){return UBS.filter(u=>u.macro===m).map(u=>`• ${u.name} — ${u.address} · telefone: ${u.phone}`).join('\n');}
-function apresentarCaps(bairro){const m=Object.entries(MACRO).find(([,bs])=>bs.some(b=>normSaudeMental(b)===normSaudeMental(bairro)))?.[0];if(!m)return null;return CAPS.filter(c=>c.areas.includes(Number(m))).map(c=>`• ${c.name} — ${c.address} · ${c.phone} · ${c.hours}. ${c.note}`).join('\n');}
+const FECHO_PSI='Confirme a agenda com a unidade antes de encaminhar.';
+const fichaSM=(nome,endereco,telefone,extras=[])=>[`**${nome}**`,`- Endereço: ${endereco}`,telefone&&telefone!=='Não consta'?`- Telefone: ${telefone}`:'',...extras].filter(Boolean).join('\n');
+const macroDe=b=>Number(Object.keys(MACRO).find(k=>MACRO[k].some(x=>normSaudeMental(x)===normSaudeMental(b))))||null;
+const fichasPsi=(bairro,m)=>[...UBS.filter(u=>u.macro===m),...campoDoBairroSM(bairro)].map(u=>fichaSM(u.name,u.address,u.phone));
+function listarTodasUBS(){const bl=Object.entries(MACRO).map(([m,bs])=>{const us=UBS.filter(u=>u.macro===Number(m));return `**Macroárea ${m}**\nBairros: ${bs.join(', ')}\n${us.length?us.map(u=>`- ${u.name}: ${u.address}`).join('\n'):'- Nenhuma UBS com atendimento psicológico cadastrada'}`;}).join('\n\n');
+ const campo=UBS_CAMPO.map(u=>`- ${u.name}: ${u.address} (bairros: ${u.bairros.join(', ')})`).join('\n');
+ return `**UBS com atendimento psicológico em Boa Vista**\n\n${bl}\n\n**Além das macroáreas**\n${campo}\n\n${FECHO_PSI}`;}
+function apresentarCaps(bairro){const m=macroDe(bairro);if(!m)return null;return CAPS.filter(c=>c.areas.includes(m)).map(c=>fichaSM(c.name,c.address,c.phone,[`- Horário: ${c.hours}`,`- Observação: ${c.note}`])).join('\n\n');}
+
+// "Qual é a UBS do Centenário?" pede a unidade que FICA no bairro, não a referência em psicologia.
+const UBS_DIR=DIRETORIO_BOA_VISTA.filter(u=>/^UBS\b/.test(u.nome));
+const BAIRROS_UBS=[...new Set([...Object.values(MACRO).flat(),...UBS_DIR.map(u=>u.bairro),'Vila Jardim'])];
+const PALAVRAS_PEDIDO=new Set('a o as os e qual quais que quem onde fica ficam localiza localizada localizado tem existe ha procure procura procurar busque busca buscar ache achar encontre encontrar me mostre mostra diga informe passe quero preciso saber endereco telefone contato numero localizacao unidade basica de saude ubs posto do da dos das no na nos nas em para pra ao bairro daqui favor por ai eh sao la'.split(' '));
+const distanciaSM=(a,b)=>{let ant=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const at=[i];for(let j=1;j<=b.length;j++)at[j]=Math.min(ant[j]+1,at[j-1]+1,ant[j-1]+(a[i-1]===b[j-1]?0:1));ant=at;}return ant[b.length];};
+// Aceita erro de digitação em nome longo de bairro ("centenáio", "centenáior").
+function corrigirBairro(n){const p=n.split(' ');for(const b of BAIRROS_UBS){const alvo=normSaudeMental(b),k=alvo.split(' ').length;if(alvo.length<8)continue;for(let i=0;i+k<=p.length;i++){const trecho=p.slice(i,i+k).join(' ');const d=distanciaSM(trecho,alvo);if(d>0&&d<=2&&trecho[0]===alvo[0])return [...p.slice(0,i),alvo,...p.slice(i+k)].join(' ');}}return n;}
+function ubsDoBairro(n){
+ if(!/\b(ubs|posto de saude|unidade basica)\b/.test(n))return null;
+ const sobra=t=>t.split(' ').filter(w=>w&&!PALAVRAS_PEDIDO.has(w));
+ const ficha=u=>fichaSM(u.nome,u.endereco,u.telefone,u.obs?[`- Atenção: ${u.obs}`]:[]);
+ // nome completo da unidade escrito sem "do/da" ("UBS Dr. Silvio Botelho")
+ const exata=UBS_DIR.find(u=>{const nome=normSaudeMental(u.nome);return new RegExp(`\\b${nome}\\b`).test(n)&&!sobra(n.replace(nome,' ')).length;});
+ if(exata)return {tipoSaude:'ubs-bairro',texto:ficha(exata)};
+ const bairro=[...BAIRROS_UBS].sort((a,b)=>b.length-a.length).find(b=>reBairroSM(b).test(n));
+ if(!bairro||sobra(n.replace(reBairroSM(bairro),' ')).length)return null;
+ const alvo=normSaudeMental(bairro);
+ const noEndereco=alvo==='vila jardim'||alvo==='equatorial';
+ const achadas=UBS_DIR.filter(u=>normSaudeMental(u.bairro)===alvo||(noEndereco&&normSaudeMental(u.endereco).includes(alvo)));
+ if(!achadas.length)return {tipoSaude:'nao-consta',texto:`Não há UBS cadastrada no bairro **${bairro}**.\n\nPara saber a referência em psicologia, pergunte: "psicólogo no ${bairro}".`};
+ return {tipoSaude:'ubs-bairro',texto:`${achadas.map(ficha).join('\n\n')}\n\nPrecisa de atendimento psicológico? Pergunte: "psicólogo no ${bairro}".`};
+}
 function respostaDeSaudeMentalTerritorio(texto){
- const n=normSaudeMental(texto); const pedeCaps=/\bcaps\b|centro de atencao psicossocial/.test(n); const pedeUbs=/\bubs\b/.test(n); const pedePsi=/psicolog|psicoterapia|saude mental/.test(n);
+ let n=normSaudeMental(texto); const pedeCaps=/\bcaps\b|centro de atencao psicossocial/.test(n); const pedePsi=/psicolog|psicoterapia|saude mental/.test(n); const pedeUbs=/\b(ubs|posto de saude|unidade basica)\b/.test(n);
  if(!pedeCaps&&!pedeUbs&&!pedePsi)return null;
  if(!pedeCaps&&!pedeUbs&&/\bcras\b|tecnic|equipe|referencia tecnica|divisao territorial/.test(n))return null;
+ n=corrigirBairro(n);
+ if(!pedeCaps&&!pedePsi)return /\b(cras|creas)\b/.test(n)?null:ubsDoBairro(n);
  const bairro=acharBairro(n);
- if(!bairro&&!pedeCaps&&(pedeUbs||pedePsi)&&/\b(cada|todos|todas|todo|lista|listar|quais|divisao|dividid[oa]s?)\b/.test(n)&&/\b(bairro|bairros|territorio|macroarea|macroareas|ubs)\b/.test(n))return {tipoSaude:'ubs-psicologia-lista',texto:listarTodasUBS()};
+ if(!bairro&&!pedeCaps&&/\b(cada|todos|todas|todo|lista|listar|quais|divisao|dividid[oa]s?)\b/.test(n)&&/\b(bairro|bairros|territorio|macroarea|macroareas|ubs)\b/.test(n))return {tipoSaude:'ubs-psicologia-lista',texto:listarTodasUBS()};
  const pedidoTerritorial = /\b(bairro|bairros|territorio|macroarea|abrangencia|atende|cobre|referencia)\b/.test(n);
  if(!bairro && !pedidoTerritorial)return null;
- if(pedeCaps){if(bairro){const resp=apresentarCaps(bairro);return resp?{tipoSaude:'caps',texto:`Para o bairro ${bairro}, o diretório do Argo indica estas referências CAPS:\n${resp}\n\nA referência varia conforme o tipo de cuidado; confirme o acesso e o acolhimento diretamente com o serviço.`}:{tipoSaude:'nao-consta',texto:`Não encontrei macroárea cadastrada para ${bairro} nas listas CAPS do Argo. Confirme com a rede municipal/estadual.`};}const lista=CAPS.map(c=>`• ${c.name} — macroáreas ${c.areas.join(', ')}; ${c.address} · ${c.phone}`).join('\n');return {tipoSaude:'caps',texto:`CAPS de Boa Vista cadastrados no Argo:\n${lista}\nInforme o bairro para identificar a referência territorial.`};}
- if(pedeUbs||pedePsi){if(!bairro)return {tipoSaude:'ubs-psicologia',texto:'Diga o bairro de Boa Vista para eu procurar, nas listas do Argo, a UBS com atendimento psicológico que cobre a macroárea.'};
-  const mk=Object.keys(MACRO).find(k=>MACRO[k].some(b=>normSaudeMental(b)===normSaudeMental(bairro)));const m=mk?Number(mk):null;
-  const unidades=m?apresentarUBS(m):'';const campo=apresentarCampoSM(bairro);
-  const aviso='\n\nA lista não confirma agenda ou disponibilidade atual de profissional; ligue antes de encaminhar.';
-  if(unidades||campo)return {tipoSaude:'ubs-psicologia',texto:`Para ${bairro}${m?` (Macroárea ${m})`:''}, o Argo lista estas UBS com atendimento psicológico:\n${[unidades,campo].filter(Boolean).join('\n')}${aviso}`};
-  if(m===8)return {tipoSaude:'nao-consta',texto:`${bairro} consta na Macroárea 8, mas o cadastro do Argo consultado não identifica uma UBS com atendimento psicológico para essa macroárea. Não vou indicar outra UBS por proximidade; confirme com a rede municipal.`};
-  return {tipoSaude:'nao-consta',texto:`Não achei ${bairro} nas listas de UBS com atendimento psicológico do Argo. Confirme com a rede municipal, sem inferir pela proximidade.`};}
- return null;
+ if(pedeCaps){if(bairro){const resp=apresentarCaps(bairro);return resp?{tipoSaude:'caps',texto:`**CAPS de referência para o bairro ${bairro}**\n\n${resp}\n\nA escolha depende do tipo de cuidado.`}:{tipoSaude:'nao-consta',texto:`Não há CAPS de referência cadastrado para o bairro ${bairro}.`};}const lista=CAPS.map(c=>fichaSM(c.name,c.address,c.phone,[`- Macroáreas: ${c.areas.join(', ')}`])).join('\n\n');return {tipoSaude:'caps',texto:`**CAPS de Boa Vista**\n\n${lista}\n\nInforme o bairro para saber a referência.`};}
+ if(!bairro)return {tipoSaude:'ubs-psicologia',texto:'Diga o bairro de Boa Vista para eu indicar a UBS com atendimento psicológico.'};
+ const m=macroDe(bairro);const fichas=fichasPsi(bairro,m);
+ if(fichas.length)return {tipoSaude:'ubs-psicologia',texto:`**Atendimento psicológico para o bairro ${bairro}**${m?` (Macroárea ${m})`:''}\n\n${fichas.join('\n\n')}\n\n${FECHO_PSI}`};
+ if(m===8)return {tipoSaude:'nao-consta',texto:`O bairro ${bairro} é da Macroárea 8, que não tem UBS com atendimento psicológico cadastrada. Confirme com a rede municipal.`};
+ return {tipoSaude:'nao-consta',texto:`Não há UBS com atendimento psicológico cadastrada para o bairro ${bairro}. Confirme com a rede municipal.`};
 }
 const territoriosSaudeMental={caps:CAPS,macroareas:MACRO,ubs:UBS,ubsCampo:UBS_CAMPO};
 
@@ -31582,11 +32033,11 @@ function eqLinhaBairro(bairro, pedido) {
   if (fixos.length) {
     partes.push(`Bairro ${bairro}: técnico(a) de referência no ${EQ_CRAS.unidade}: ${fixos.map(eqFmt).join(' e ')}.`);
     const falta = pedido ? RADICAL[pedido] : null;
-    if (falta && !fixos.some(x => eqNorm(x.role).startsWith(falta[0]))) partes.push(`Não consta ${falta[1]} de referência fixo para esse bairro no diretório do Argo.`);
+    if (falta && !fixos.some(x => eqNorm(x.role).startsWith(falta[0]))) partes.push(`Não consta ${falta[1]} de referência fixo para esse bairro no cadastro.`);
   } else if (volante) {
     partes.push(`Bairro ${bairro}: não há técnico(a) fixo cadastrado no ${EQ_CRAS.unidade}; o atendimento itinerante (PAIF e CadÚnico) é feito pela equipe volante: ${EQ_CRAS.volanteTeam.map(eqFmt).join(', ')}.`);
   } else if (cobre) {
-    partes.push(`Bairro ${bairro}: consta na cobertura do ${EQ_CRAS.unidade}, mas o diretório do Argo não traz técnico(a) de referência para ele. Confirme com a unidade.`);
+    partes.push(`Bairro ${bairro}: consta na cobertura do ${EQ_CRAS.unidade}, mas não há cadastro de técnico(a) de referência para ele. Confirme com a unidade.`);
   }
   if (fixos.length && volante) partes.push(`O bairro também recebe o atendimento itinerante (PAIF e CadÚnico) da equipe volante: ${EQ_CRAS.volanteTeam.map(eqFmt).join(', ')}.`);
   return partes.join(' ');
@@ -31621,9 +32072,9 @@ function respostaDeEquipeCras(texto) {
   }
   if (bairros.length) {
     // outro CRAS citado e nenhum o Cristiana: não há dado de equipe
-    if (outroCras && !citouCras) return { tipoEquipe: 'nao-consta', texto: `O diretório do Argo só traz a divisão da equipe técnica por bairro do ${EQ_CRAS.unidade}. Para outro CRAS, confirme o(a) técnico(a) de referência diretamente com a unidade.` };
+    if (outroCras && !citouCras) return { tipoEquipe: 'nao-consta', texto: `Só há divisão da equipe técnica por bairro do ${EQ_CRAS.unidade}. Para outro CRAS, confirme o(a) técnico(a) de referência diretamente com a unidade.` };
     const linhas = bairros.map(b => eqLinhaBairro(b, pedido)).filter(Boolean);
-    if (linhas.length) return { tipoEquipe: 'bairro', texto: linhas.join('\n') + '\nDivisão do diretório do Argo SUAS; confirme com o CRAS antes de encaminhar, porque a equipe pode mudar.' };
+    if (linhas.length) return { tipoEquipe: 'bairro', texto: linhas.join('\n') + '' };
   }
   if (pedeVolante) return { tipoEquipe: 'volante', texto: `Equipe volante do ${EQ_CRAS.unidade} (atendimento itinerante em ${EQ_CRAS.volanteCoverage.join(', ')}): ${EQ_CRAS.volanteTeam.map(eqFmt).join(', ')}. ${EQ_CRAS.volanteDesc}` };
   if (citouCras && (pedeLista || pedido)) {
@@ -31637,7 +32088,7 @@ function respostaDeEquipeCras(texto) {
   }
   if (citouCras && !bairros.length) return { tipoEquipe: 'equipe', texto: eqTextoCompleto() };
   // "quem é o técnico do bairro?" sem bairro nem CRAS: pede o bairro
-  if (!citouCras && !outroCras && /\b(meu|minha|moro|bairro|qual|quem)\b/.test(n) && !pedeLista) return { tipoEquipe: 'pergunta', texto: `Diga o bairro para eu procurar o(a) técnico(a) de referência. O diretório do Argo traz essa divisão só para o ${EQ_CRAS.unidade}.` };
+  if (!citouCras && !outroCras && /\b(meu|minha|moro|bairro|qual|quem)\b/.test(n) && !pedeLista) return { tipoEquipe: 'pergunta', texto: `Diga o bairro para eu procurar o(a) técnico(a) de referência. Essa divisão existe só para o ${EQ_CRAS.unidade}.` };
   if (!citouCras && !outroCras && pedeLista && /\b(equipe|divisao|territorial)\b/.test(n) && /\b(cras|tecnica|tecnicos|tecnico|territorial)\b/.test(n)) return { tipoEquipe: 'equipe', texto: eqTextoCompleto() };
   return null;
 }
@@ -32552,432 +33003,6 @@ function respostaDeGeo(texto, opcoes) {
   return geoResponderCoordenadas(t, n, f, o);
 }
 
-// ---- shared/diretorio-boa-vista.mjs ----
-// Diretório público de Boa Vista (unidades e serviços; nunca residência). Gerado do diretório do Argo SUAS (knowledge/documentos/argo-enderecos-diretorio.md, copiado em 2026-11-21). Só 11 unidades têm coordenada; as demais entram no link do mapa pelo ENDEREÇO. Endereço e horário mudam: confirme com a unidade.
-// Usado por rota.mjs quando o app não passa o diretório (opcoes.pontos). Sem coordenada inventada.
-const DIRETORIO_BOA_VISTA = [{"nome":"Abrigo Feminino Pastor Josué da Rocha Araújo","endereco":"R. Rio Anauá, 78 - São Vicente, Boa Vista-RR, CEP 69.303-290","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
-{"nome":"Abrigo Institucional Masculino","endereco":"R. Jacamim, 22 - Mecejana, Boa Vista-RR, CEP 69.304-070","bairro":"Mecejana","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
-{"nome":"Casa de Passagem","endereco":"Av. Nossa Senhora da Consolata, 2842 - São Vicente, Boa Vista-RR (endereço temporário)","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
-{"nome":"Casa Viva Criança","endereco":"R. Monte Roraima, 100 - São Vicente, Boa Vista-RR, CEP 69.303-370","bairro":"São Vicente","grupo":"Abrigos de Gestão Estadual (SETRABES/DPSE)"},
-{"nome":"Abrigo Infantil Pedra Pintada","endereco":"R. Interna, 182 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Acolhimento Institucional","lat":2.796161,"lng":-60.703623},
-{"nome":"CIAPI","endereco":"Rua Cabo PM Laurence de Melo, 259 – Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"Atenção à Pessoa Idosa"},
-{"nome":"CERNUTRI","endereco":"R. Dom José Nepote, 901 - São Francisco, Boa Vista-RR, 69314-382","bairro":"São Francisco","grupo":"Atenção Básica"},
-{"nome":"UBS 13 de Setembro","endereco":"Avenida Eldorado, 19 - 13 de Setembro, Boa Vista-RR","bairro":"13 de Setembro","grupo":"Atenção Básica"},
-{"nome":"UBS Arminda L.L. Gomes","endereco":"Rua José Airton de Almeida, 422 - Jóquei Clube, Boa Vista-RR","bairro":"Jóquei Clube","grupo":"Atenção Básica"},
-{"nome":"UBS Cambará","endereco":"Rua Raimunda Mendes, 16 - Cambará, Boa Vista-RR","bairro":"Cambará","grupo":"Atenção Básica"},
-{"nome":"UBS Centenário","endereco":"Rua Bréscia, Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Atenção Básica"},
-{"nome":"UBS Cinturão Verde","endereco":"Rua Santa Clara, 1081 - Cinturão Verde, Boa Vista-RR","bairro":"Cinturão Verde","grupo":"Atenção Básica"},
-{"nome":"UBS Délio Tupinambá","endereco":"Avenida Belo Horizonte, 178 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Atenção Básica"},
-{"nome":"UBS Dr. Alceste Madeira de Almeida","endereco":"Rua Macau, 950 - Said Salomão, Boa Vista-RR","bairro":"Said Salomão","grupo":"Atenção Básica"},
-{"nome":"UBS Dr. Dalmo Silva Feitosa","endereco":"Rua Austrália, 700 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Atenção Básica"},
-{"nome":"UBS Dr. Dimitri R. Grandez","endereco":"Avenida dos Corretores de Imóveis, 764 - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Atenção Básica"},
-{"nome":"UBS Dr. Jan Roman Wilt","endereco":"Rua São Silvestre, 410 - Dr. Airton Rocha, Boa Vista-RR","bairro":"Dr. Airton Rocha","grupo":"Atenção Básica"},
-{"nome":"UBS Dr. Rômulo Ferreira da Silva","endereco":"Avenida Presidente Castelo Branco, 1875 - São Vicente, Boa Vista-RR","bairro":"São Vicente","grupo":"Atenção Básica"},
-{"nome":"UBS Dr. Rubeldimar Maia de Azevedo Cruz","endereco":"Rua Governador Felix Valois - São Bento, Boa Vista-RR","bairro":"São Bento","grupo":"Atenção Básica"},
-{"nome":"UBS Fanir Oliveira Silva","endereco":"Rua Ana Cecília Mota da Silva, 646 - Jardim Floresta, Boa Vista-RR","bairro":"Jardim Floresta","grupo":"Atenção Básica"},
-{"nome":"UBS Ione Santiago","endereco":"Avenida Sebastião Diniz, 115 - São Pedro, Boa Vista-RR","bairro":"São Pedro","grupo":"Atenção Básica"},
-{"nome":"UBS Liberdade","endereco":"Rua Guilherme de Brito, 214 - Liberdade, Boa Vista-RR","bairro":"Liberdade","grupo":"Atenção Básica"},
-{"nome":"UBS Lupércio Lima Ferreira","endereco":"Rua Laura Pinheiro Maia - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Atenção Básica"},
-{"nome":"UBS Maria das Dores Pereira da Silva","endereco":"Avenida Manoel Aniceto Pontes, 96 - Conj. Cruviana (Equatorial), Boa Vista-RR","bairro":"Conj. Cruviana","grupo":"Atenção Básica"},
-{"nome":"UBS Marta Almeida Machado","endereco":"Vicinal 7, Gleba Murupu - P.A. Nova Amazônia, Boa Vista-RR","bairro":"P.A. Nova Amazônia","grupo":"Atenção Básica"},
-{"nome":"UBS Pricumã","endereco":"Avenida Via das Flores, 2347 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Atenção Básica"},
-{"nome":"UBS Raiar do Sol","endereco":"Rua das Estrelas, 672 - Raiar do Sol, Boa Vista-RR","bairro":"Raiar do Sol","grupo":"Atenção Básica"},
-{"nome":"UBS Santa Tereza","endereco":"Rua Aruanã, 355 - Santa Tereza, Boa Vista-RR","bairro":"Santa Tereza","grupo":"Atenção Básica","apelidos":["UBS Dr. Robério Ribeiro","UBS Robério Ribeiro"],"obs":"Nova sede inaugurada em 12/05/2026 (UBS Dr. Robério Ribeiro, porte 4), no lugar do prédio alugado. O endereço aqui é o ANTIGO: confirme o novo com a SMSA antes de encaminhar ou traçar rota. Fonte: Folha BV, 12/05/2026."},
-{"nome":"UBS Senador Hélio Campos","endereco":"Rua Pedro Aldemar Bantim, 28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Atenção Básica"},
-{"nome":"UBS Tancredo Neves","endereco":"Avenida São Sebastião, 1766 - Tancredo Neves, Boa Vista-RR","bairro":"Tancredo Neves","grupo":"Atenção Básica"},
-{"nome":"CEAC","endereco":"Av. Mário Homem de Melo, 4534 - Caimbé, Boa Vista-RR, 69312-155","bairro":"Caimbé","grupo":"Atendimento e Benefícios Eventuais"},
-{"nome":"APAE Boa Vista","endereco":"Av. Surumu, nº 71 - Calungá, Boa Vista-RR","bairro":"Calungá","grupo":"Autismo (TEA) e neurodesenvolvimento"},
-{"nome":"CIAPD","endereco":"Avenida São Sebastião, 1195 – Santa Tereza, Boa Vista-RR, CEP 69314-152","bairro":"Santa Tereza","grupo":"Autismo (TEA) e neurodesenvolvimento"},
-{"nome":"TEAMARR","endereco":"Avenida Santos Dumont, 1193 – São Francisco, Boa Vista-RR","bairro":"São Francisco","grupo":"Autismo (TEA) e neurodesenvolvimento"},
-{"nome":"TEAMARR - Polo 2","endereco":"Rua Dorvalina Pessoa da Silva, nº 456 – Jardim Tropical, Boa Vista-RR","bairro":"Jardim Tropical","grupo":"Autismo (TEA) e neurodesenvolvimento"},
-{"nome":"Caixa Econômica Federal - Asa Branca","endereco":"Ag. Asa Branca (3027): Av. Gen. Ataíde Teive, 3997 - Asa Branca, Boa Vista-RR, CEP 69309-000","bairro":"Asa Branca","grupo":"Bancos"},
-{"nome":"Caixa Econômica Federal - Centro / Ville Roy","endereco":"Ag. Centro (0653): R. José Magalhães, 321 - Centro, Boa Vista-RR, CEP 69301-360 Ag. Ville Roy (3588): Av. Ville Roy, S/N - Qd. 147, Lote 02 - São Pedro, Boa Vista-RR, CEP 69306-665","bairro":"Centro","grupo":"Bancos"},
-{"nome":"Caixa Econômica Federal - Raiar do Sol / Cruviana","endereco":"Ag. Raiar do Sol (3905): R. Estrela D'Alva, 456 - Raiar do Sol, Boa Vista-RR, CEP 69316-002 Ag. Cruviana (3906): Av. Gen. Ataíde Teive, 7721 - Alvorada, Boa Vista-RR, CEP 69317-182","bairro":"Raiar do Sol","grupo":"Bancos"},
-{"nome":"BPC Idoso","endereco":"INSS - Instituto Nacional do Seguro Social: Av. Glaycon de Paiva, 86 - Mecejana, Boa Vista - RR (solicitação também disponível pelo Meu INSS)","bairro":"Mecejana","grupo":"Benefícios Assistenciais e Previdenciários (INSS)"},
-{"nome":"BPC Pessoa com Deficiência","endereco":"INSS - Instituto Nacional do Seguro Social: Av. Glaycon de Paiva, 86 - Mecejana, Boa Vista - RR (solicitação também disponível pelo Meu INSS)","bairro":"Mecejana","grupo":"Benefícios Assistenciais e Previdenciários (INSS)"},
-{"nome":"Recuperação de Senha – Meu INSS","endereco":"INSS - Instituto Nacional do Seguro Social: Av. Glaycon de Paiva, 86 - Mecejana, Boa Vista - RR (procedimento também disponível online)","bairro":"Mecejana","grupo":"Benefícios Assistenciais e Previdenciários (INSS)"},
-{"nome":"CAPS AD III","endereco":"R. José Bonifácio, 630 - Aparecida, Boa Vista-RR","bairro":"Aparecida","grupo":"CAPS (Boa Vista)"},
-{"nome":"CAPS II","endereco":"R. Pavão, 295 - Mecejana, Boa Vista-RR","bairro":"Mecejana","grupo":"CAPS (Boa Vista)"},
-{"nome":"CAPS III","endereco":"Av. Cap. Ene Garcês, 497 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"CAPS (Boa Vista)"},
-{"nome":"Atendimento CAS","endereco":"R. James Meirelles Sobreiro Júnior, 1876 - Cidade Satélite, Boa Vista-RR, 69317-530","bairro":"Cidade Satélite","grupo":"CAS"},
-{"nome":"Clínica de Psicologia - FACETEN","endereco":"Avenida dos Bandeirantes, 900 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Clínicas-Escola de Psicologia"},
-{"nome":"Clínica Escola de Psicologia - Cathedral","endereco":"Av. Luís Canuto Chaves, 293 - Caçari, Boa Vista-RR, 69307-053","bairro":"Caçari","grupo":"Clínicas-Escola de Psicologia"},
-{"nome":"SAP/UFRR","endereco":"Rua Paris, em frente à Prefeitura Universitária, Campus Paricarana, Boa Vista-RR","bairro":"Campus Paricarana","grupo":"Clínicas-Escola de Psicologia"},
-{"nome":"Serviço-Escola Estácio","endereco":"Rua Jornalista Humberto Silva, 308 - União, Boa Vista-RR, 69313-792","bairro":"União","grupo":"Clínicas-Escola de Psicologia"},
-{"nome":"Conselho Tutelar I","endereco":"R. Bento Brasil, 835 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Conselhos"},
-{"nome":"Conselho Tutelar II","endereco":"R. Dico Viêira, 1497 - Caimbé, Boa Vista-RR","bairro":"Caimbé","grupo":"Conselhos"},
-{"nome":"Conselho Tutelar III","endereco":"R. Pedro Aldemar Bantim, 1337 - Silvio Botelho, Boa Vista-RR","bairro":"Silvio Botelho","grupo":"Conselhos"},
-{"nome":"CMAS","endereco":"Secretaria Municipal de Assistência e Desenvolvimento Social (SEMADS) - Av. Major Williams, nº 1687, Centro, Boa Vista-RR, CEP 69.301-365","bairro":"Centro","grupo":"Conselhos Municipais de Direitos"},
-{"nome":"CMDCA-BV","endereco":"Secretaria Municipal de Assistência e Desenvolvimento Social (SEMADS) - Av. Major Williams, nº 1687, Centro, Boa Vista-RR, CEP 69.301-365","bairro":"Centro","grupo":"Conselhos Municipais de Direitos"},
-{"nome":"CMDPI/BV-RR","endereco":"Secretaria Municipal de Assistência e Desenvolvimento Social (SEMADS) - Av. Major Williams, nº 1687, Centro, Boa Vista-RR, CEP 69.301-365","bairro":"Centro","grupo":"Conselhos Municipais de Direitos"},
-{"nome":"Bombeiros - CEIB","endereco":"Rua Fábio Magalhães, 230 - 31 de Março, Boa Vista-RR","bairro":"31 de Março","grupo":"Corpo de Bombeiros Militar de Roraima"},
-{"nome":"Bombeiros - Central de Operações (CICC)","endereco":"Via das Flores, 1696 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Corpo de Bombeiros Militar de Roraima"},
-{"nome":"Bombeiros - Cia de Busca e Salvamento","endereco":"R. Castelo Branco, 723 - São Vicente, Boa Vista-RR","bairro":"São Vicente","grupo":"Corpo de Bombeiros Militar de Roraima"},
-{"nome":"Bombeiros - Cia de Combate a Incêndios","endereco":"R. Jerusalém, 463 - Cambará, Boa Vista-RR","bairro":"Cambará","grupo":"Corpo de Bombeiros Militar de Roraima"},
-{"nome":"Bombeiros - Comando Geral","endereco":"Av. Venezuela, 1271 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Corpo de Bombeiros Militar de Roraima"},
-{"nome":"Atendimento CRAS","endereco":"Rua Santo Agostinho, 193 - Centenário, Boa Vista-RR (CRAS Cristiana Vicente Nunes)","bairro":"Centenário","grupo":"CRAS"},
-{"nome":"CRAS Cauamé","endereco":"Av. Carlos Pereira de Melo, 207 - Jardim Floresta, Boa Vista-RR","bairro":"Jardim Floresta","grupo":"CRAS (Boa Vista)","lat":2.828707,"lng":-60.699579},
-{"nome":"CRAS Cristiana Vicente Nunes","endereco":"Rua Santo Agostinho, 193 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"CRAS (Boa Vista)","lat":2.794228,"lng":-60.715304},
-{"nome":"CRAS Dr. Silvio Leite","endereco":"R. Marieta de Mello Marquês, 869 - Dr. Silvio Leite, Boa Vista-RR","bairro":"Dr. Silvio Leite","grupo":"CRAS (Boa Vista)","lat":2.824589,"lng":-60.744222},
-{"nome":"CRAS Itinerante","endereco":"R. Maj. Manoel Corrêa, 620 - São Francisco, Boa Vista-RR","bairro":"São Francisco","grupo":"CRAS (Boa Vista)","lat":2.829942,"lng":-60.678552},
-{"nome":"CRAS Nova Cidade","endereco":"Rua Curitiba, 336 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"CRAS (Boa Vista)","lat":2.763968,"lng":-60.730548},
-{"nome":"CRAS Pintolândia","endereco":"R. Sólon Rodrigues Pessoa, 615 - Nova Canaã (Sede do FQA), Boa Vista-RR","bairro":"Nova Canaã","grupo":"CRAS (Boa Vista)","lat":2.810585,"lng":-60.744989},
-{"nome":"CRAS São Francisco","endereco":"R. Floriano Peixoto, 140 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"CRAS (Boa Vista)","lat":2.817229,"lng":-60.666111},
-{"nome":"CRAS União","endereco":"R. Hilda Sobral Guedes, 81 - Bairro União, Boa Vista-RR","bairro":"Bairro União","grupo":"CRAS (Boa Vista)","lat":2.844086,"lng":-60.727368},
-{"nome":"CREAS Centenário","endereco":"R. Turin, 282 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"CREAS (Boa Vista)","lat":2.797379,"lng":-60.718835},
-{"nome":"CREAS Centro","endereco":"Av. Mário Homem de Melo, 514 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"CREAS (Boa Vista)","lat":2.821765,"lng":-60.678314},
-{"nome":"CEPDC-RR","endereco":"Av. Venezuela, nº 1271 - Pricumã, Boa Vista-RR, CEP 69.309-690","bairro":"Pricumã","grupo":"Defesa Civil"},
-{"nome":"Defesa Civil Municipal","endereco":"Av. Capitão Júlio Bezerra, nº 1481 - 31 de Março, Boa Vista-RR, CEP 69.305-025 (mesma sede da GCM)","bairro":"31 de Março","grupo":"Defesa Civil"},
-{"nome":"Polícia Federal","endereco":"Av. Brasil, 551 - 13 de Setembro, Boa Vista-RR – CEP 69308-050","bairro":"13 de Setembro","grupo":"Delegacias e Unidades Federais"},
-{"nome":"PRF","endereco":"R. Professor Diomedes, 764 - São Vicente, Boa Vista-RR – CEP 69303-450","bairro":"São Vicente","grupo":"Delegacias e Unidades Federais"},
-{"nome":"DAT","endereco":"Bloco F, Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
-{"nome":"DDCON","endereco":"Bloco F, Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
-{"nome":"DEAM","endereco":"R. Uraricoera, S/N - São Vicente, Boa Vista-RR – CEP 69303-453 (Sede da Casa da Mulher Brasileira)","bairro":"São Vicente","grupo":"Delegacias Especializadas"},
-{"nome":"DECOR","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
-{"nome":"DERCC","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, casa 12, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
-{"nome":"DGH","endereco":"Av. Getúlio Vargas, 6400 - Centro, Boa Vista-RR – CEP 69301-077","bairro":"Centro","grupo":"Delegacias Especializadas"},
-{"nome":"DPCA / DDIJ","endereco":"Avenida Nazaré Filgueiras, nº 1991 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Delegacias Especializadas"},
-{"nome":"DPIPCD","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
-{"nome":"DPMA","endereco":"Bloco F, Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
-{"nome":"DRCAP","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
-{"nome":"DRE","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
-{"nome":"DROCO","endereco":"Av. Getúlio Vargas, nº 6400, Centro, Boa Vista-RR – CEP 69.301-070","bairro":"Centro","grupo":"Delegacias Especializadas"},
-{"nome":"DRRFVAT","endereco":"Cidade da Polícia Civil - Av. Getúlio Vargas, 3859, Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
-{"nome":"POLINTER","endereco":"Av. Getúlio Vargas, 3859 - Canarinho, Boa Vista-RR – CEP 69.306-545","bairro":"Canarinho","grupo":"Delegacias Especializadas"},
-{"nome":"1º DP","endereco":"Rua Pedro Rodrigues, nº 462, esquina com a Av. Terêncio Lima, Centro, Boa Vista-RR, CEP 69301-180","bairro":"Centro","grupo":"Distritos Policiais"},
-{"nome":"2º DP","endereco":"Rua Pedro Rodrigues, nº 462, esquina com a Av. Terêncio Lima, Centro, Boa Vista-RR, CEP 69301-180 (Endereço provisório - mesmo prédio do 1º DP)","bairro":"Centro","grupo":"Distritos Policiais"},
-{"nome":"3º DP","endereco":"Avenida São Sebastião, 2568, esquina com a Rua América Sarmento, Tancredo Neves, Boa Vista-RR, CEP 69313-492","bairro":"Tancredo Neves","grupo":"Distritos Policiais"},
-{"nome":"4º DP","endereco":"Avenida São Sebastião, 2568, esquina com a Rua América Sarmento, Tancredo Neves, Boa Vista-RR, CEP 69313-492 (Endereço provisório - mesmo prédio do 3º DP)","bairro":"Tancredo Neves","grupo":"Distritos Policiais"},
-{"nome":"5º DP","endereco":"R. Parque Industrial, S/N - Gov. Aquilino Mota Duarte (Distrito Industrial), Boa Vista-RR – CEP 69.308-050","bairro":"Gov. Aquilino Mota Duarte","grupo":"Distritos Policiais"},
-{"nome":"Central de Flagrantes","endereco":"R. Parque Industrial, S/N - Gov. Aquilino Mota Duarte, Boa Vista-RR – CEP 69.308-050 (mesmo prédio do 5º DP - endereço provisório)","bairro":"Gov. Aquilino Mota Duarte","grupo":"Distritos Policiais"},
-{"nome":"2º Ofício (Cartório Daniel Aquino)","endereco":"Av. Gen. Ataíde Teive, 4307 - Asa Branca, Boa Vista-RR, CEP 69312-242","bairro":"Asa Branca","grupo":"Documentação"},
-{"nome":"Casa do Cidadão","endereco":"R. Izidio Galdino da Silva, 2469 - Sen. Hélio Campos, Boa Vista-RR, 69316-358","bairro":"Sen. Hélio Campos","grupo":"Documentação"},
-{"nome":"IIOC","endereco":"Av. Venezuela, 2083 - Liberdade, Boa Vista-RR, 69309-005","bairro":"Liberdade","grupo":"Documentação"},
-{"nome":"Receita Federal (CAC)","endereco":"Av. Governador Anchieta, 618 - Caçari, Boa Vista-RR, 69307-775","bairro":"Caçari","grupo":"Documentação"},
-{"nome":"Registro Civil","endereco":"1º Ofício (Cartório Loureiro): Av. Ville Roy, 5636 - Centro, Boa Vista-RR, CEP 69301-000","bairro":"Centro","grupo":"Documentação"},
-{"nome":"Carteira do Autista (CIPTEA)","endereco":"Centro Integrado de Atenção à Pessoa com Deficiência (CIAPD) - Av. São Sebastião, 1195 - Santa Teresa, Boa Vista-RR","bairro":"Santa Teresa","grupo":"Documentação e Direitos da Pessoa com Deficiência"},
-{"nome":"Claretiano","endereco":"R. Antônio Augusto Martins, 52 - São Francisco, Boa Vista-RR, 69305-270","bairro":"São Francisco","grupo":"Ensino Superior"},
-{"nome":"Estácio","endereco":"Rua Jornalista Humberto Silva, 308 - União, Boa Vista-RR, 69313-792","bairro":"União","grupo":"Ensino Superior"},
-{"nome":"Faceten","endereco":"Av. dos Bandeirantes, 900 - Pricumã, Boa Vista-RR, 69309-100","bairro":"Pricumã","grupo":"Ensino Superior"},
-{"nome":"Faculdade Cathedral","endereco":"Av. Luís Canuto Chaves, 293 - Caçari, Boa Vista-RR, 69307-053","bairro":"Caçari","grupo":"Ensino Superior"},
-{"nome":"IFRR - Campus Boa Vista","endereco":"Av. Glaycon de Paiva, 2496 - Pricumã, Boa Vista-RR, 69303-340","bairro":"Pricumã","grupo":"Ensino Superior","apelidos":["Instituto Federal de Roraima","IFRR"]},
-{"nome":"IFRR - Campus Boa Vista Zona Oeste","endereco":"R. Prof. Nonato Chacon, 1976 - Laura Moreira (Conjunto Cidadão), Boa Vista-RR, 69318-060","bairro":"Laura Moreira","grupo":"Ensino Superior"},
-{"nome":"IFRR (Reitoria)","endereco":"R. Fernão Dias Paes Leme, 1 - Calungá, Boa Vista-RR, 69303-220","bairro":"Calungá","grupo":"Ensino Superior"},
-{"nome":"UERR","endereco":"Rua 7 de Setembro, 231 - Canarinho, Boa Vista-RR, 69306-530","bairro":"Canarinho","grupo":"Ensino Superior","apelidos":["Universidade Estadual de Roraima"]},
-{"nome":"UFRR","endereco":"Av. Cap. Ene Garcez, 2413 - Aeroporto, Campus Paricarana, Boa Vista-RR, 69304-000","bairro":"Campus Paricarana","grupo":"Ensino Superior","apelidos":["Universidade Federal de Roraima","Campus Paricarana","Federal de Roraima"]},
-{"nome":"Unama","endereco":"Rua Araújo Filho, 803 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Ensino Superior"},
-{"nome":"UNIP","endereco":"Av. Mário Homem de Melo, 5008 - Caimbé, Boa Vista-RR, 69312-155","bairro":"Caimbé","grupo":"Ensino Superior"},
-{"nome":"SEMADS","endereco":"Av. Major Williams, nº 1687 - Centro, CEP 69.301-365, Boa Vista-RR","bairro":"CEP 69.301-365","grupo":"Gestão e Coordenação"},
-{"nome":"SETRABES","endereco":"Av. Mário Homem de Melo, 2310 - Mecejana, CEP 69.304-350, Boa Vista-RR","bairro":"CEP 69.304-350","grupo":"Gestão e Coordenação"},
-{"nome":"SEED","endereco":"Praça do Centro Cívico, 550 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Gestão e Secretarias"},
-{"nome":"SMEC","endereco":"R. Gen. Penha Brasil, 705 - São Francisco, Boa Vista-RR","bairro":"São Francisco","grupo":"Gestão e Secretarias"},
-{"nome":"Centro de Zoonoses","endereco":"Av. Centenário, 469 - Centenário, Boa Vista-RR, 69312-377","bairro":"Centenário","grupo":"Gestão e Vigilância em Saúde"},
-{"nome":"SESAU","endereco":"R. Madrid, 180 - Aeroporto, Boa Vista-RR, 69310-043","bairro":"Aeroporto","grupo":"Gestão e Vigilância em Saúde"},
-{"nome":"SMSA","endereco":"R. Cel. Mota, 356 - Centro, Boa Vista-RR, 69301-120","bairro":"Centro","grupo":"Gestão e Vigilância em Saúde"},
-{"nome":"Guarda Civil Municipal","endereco":"Av. Capitão Júlio Bezerra, nº 1481 - 31 de Março, Boa Vista-RR, CEP 69.305-025","bairro":"31 de Março","grupo":"Guarda Civil Municipal"},
-{"nome":"CODESAIMA","endereco":"Av. Mário Homem de Melo, 1489 - Mecejana, Boa Vista-RR, 69304-350","bairro":"Mecejana","grupo":"Habitação"},
-{"nome":"Minha Casa, Minha Vida","endereco":"Rua Prof. Agnelo Bitencourt, nº 208 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Habitação"},
-{"nome":"Hospital Coronel Mota","endereco":"R. Coronel Pinto, 636 - Centro, Boa Vista-RR, 69301-081","bairro":"Centro","grupo":"Hospitais"},
-{"nome":"Hospital Cosme e Silva","endereco":"R. Delman Veras, S/N - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Hospitais"},
-{"nome":"Hospital da Criança Santo Antônio","endereco":"Av. das Guianas, 1645 - Treze de Setembro, Boa Vista-RR, 69308-160","bairro":"Treze de Setembro","grupo":"Hospitais"},
-{"nome":"Hospital Materno Infantil N. Sra. de Nazareth","endereco":"Av. Santos Dumont, 1321 - Aparecida, Boa Vista-RR","bairro":"Aparecida","grupo":"Hospitais"},
-{"nome":"Hospital Universitário","endereco":"Av. Nazaré Filgueiras, 2096 - Dr. Silvio Botelho, Boa Vista-RR, 69314-550","bairro":"Dr. Silvio Botelho","grupo":"Hospitais"},
-{"nome":"CEJUSC Cível","endereco":"Fórum Advogado Sobral Pinto, Praça do Centro Cívico, 666 - Centro, andar térreo, Boa Vista-RR, CEP 69301-380","bairro":"andar térreo","grupo":"Jurídico e defensoria"},
-{"nome":"DPE/Civil","endereco":"Av. Sebastião Diniz, 1165 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Jurídico e defensoria"},
-{"nome":"DPE/Criminal","endereco":"R. Arineu Ferreira Lima, 1415 - Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"Jurídico e defensoria"},
-{"nome":"DPU","endereco":"R. Gen. Penha Brasil, 1262 - São Francisco, Boa Vista-RR","bairro":"São Francisco","grupo":"Jurídico e defensoria"},
-{"nome":"Justiça do Trabalho / MPT","endereco":"Justiça do Trabalho: Av. Benjamin Constant, 1863 - Centro, Boa Vista-RR, CEP 69301-072 MPT/RR: Rua Capitão Franco de Carvalho, 352 - São Francisco, Boa Vista-RR, CEP 69305-120","bairro":"Centro","grupo":"Jurídico e defensoria"},
-{"nome":"Justiça Eleitoral","endereco":"Av. Juscelino Kubitschek, 543 - São Pedro, Boa Vista-RR, CEP 69306-685","bairro":"São Pedro","grupo":"Jurídico e defensoria"},
-{"nome":"Justiça Federal","endereco":"Av. Getúlio Vargas, 3999 - Canarinho, Boa Vista-RR, CEP 69306-700","bairro":"Canarinho","grupo":"Jurídico e defensoria"},
-{"nome":"Ministério Público de Roraima","endereco":"Edifício-Sede (PGJ): Av. Santos Dumont, nº 710 - São Pedro, Boa Vista-RR, CEP 69306-680 Espaço da Cidadania: Av. Ville Roy, nº 5584 - Centro, Boa Vista-RR, CEP 69301-000 Fórum Criminal (Promotorias Criminais): Av. José Tabira de Alencar Macedo, nº 602 - Caranã, Boa Vista-RR Casa da Mulher Brasileira (Promotoria de Defesa da Mulher): Rua Uraricoera, S/N - São Vicente, Boa Vista-RR CETAO - Centro de Treinamento Operacional: R. Barão do Rio Branco, 1184 - Centro, Boa Vista-RR","bairro":"São Pedro","grupo":"Jurídico e defensoria"},
-{"nome":"Ministério Público Federal","endereco":"Rua General Penha Brasil, nº 1255 - São Francisco, Boa Vista-RR, CEP 69305-130","bairro":"São Francisco","grupo":"Jurídico e defensoria"},
-{"nome":"OAB-RR","endereco":"Av. Ville Roy, 1830 - Caçari, Boa Vista-RR, CEP 69307-725","bairro":"Caçari","grupo":"Jurídico e defensoria"},
-{"nome":"Procon Boa Vista","endereco":"Av. Ville Roy, 6606 - Centro, Boa Vista-RR, CEP 69301-000 Unidade no Fórum da Cidadania - Palácio Latife Salomão: Av. Glaycon de Paiva, 458 - Mecejana, Boa Vista-RR","bairro":"Centro","grupo":"Jurídico e defensoria"},
-{"nome":"Tribunal de Justiça de Roraima","endereco":"Praça do Centro Cívico, 296 - Centro, Boa Vista-RR, CEP 69301-380","bairro":"Centro","grupo":"Jurídico e defensoria"},
-{"nome":"Vara da Infância e Juventude","endereco":"Av. General Ataíde Teive, 4270 - Caimbé, Boa Vista-RR, CEP 69312-218","bairro":"Caimbé","grupo":"Jurídico e defensoria"},
-{"nome":"Base da Operação Acolhida (FT Log Hum)","endereco":"Rua Floriano Peixoto, s/n - antigo prédio da Escola Estadual Airton Senna, Boa Vista-RR","bairro":"antigo prédio da Escola Estadual Airton Senna","grupo":"Migração e refúgio"},
-{"nome":"Centro de Interiorização (CCI)","endereco":"Antigo ginásio poliesportivo, Bairro 13 de Setembro, Boa Vista-RR (prédio cedido pelo Governo de Roraima à Força-Tarefa Logística Humanitária)","bairro":"Bairro 13 de Setembro","grupo":"Migração e refúgio"},
-{"nome":"PTRIG Boa Vista","endereco":"Av. Brasil, 551 - Pricumã, Boa Vista-RR, 69308-050 (ao lado da Polícia Federal)","bairro":"Pricumã","grupo":"Migração e refúgio"},
-{"nome":"Rede de Abrigos - Operação Acolhida","endereco":"Diversas unidades em Boa Vista (ex.: Tancredo Neves, Nova Canaã, Pintolândia, São Vicente 1 e 2, 13 de Setembro, Rondon 1 e 5, Waraotuma a Tuaronoko, Janokoida) e em Pacaraima (BV-8)","bairro":"","grupo":"Migração e refúgio"},
-{"nome":"Passe Livre (ANTT)","endereco":"N/A - Solicitação 100% digital pelo Gov.br. Para o Passe Livre Intermunicipal (Estadual), o atendimento presencial é feito no CEAC \"Valdenhilton Gomes\" - Av. Mário Homem de Melo, 4534 - Caimbé, Boa Vista-RR","bairro":"Caimbé","grupo":"Mobilidade e transporte"},
-{"nome":"SMTRAN","endereco":"Av. Cap. Júlio Bezerra, 1481 - Trinta e Um de Março, Boa Vista-RR, 69305-025","bairro":"Trinta e Um de Março","grupo":"Mobilidade e transporte","apelidos":["Transito","Trânsito"]},
-{"nome":"Terminal de Ônibus Urbano","endereco":"R. Barreto Leite, 202-A - Centro, Boa Vista-RR, 69301-330","bairro":"Centro","grupo":"Mobilidade e transporte","apelidos":["Rodoviária","Terminal Urbano"]},
-{"nome":"CAS","endereco":"R. James Meirelles Sobreiro Júnior, 1876 - Cidade Satélite, Boa Vista-RR, 69317-530","bairro":"Cidade Satélite","grupo":"Outros Equipamentos Socioassistenciais"},
-{"nome":"2º BPM","endereco":"Av. Nazaré Filgueiras, 1164 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Polícia Militar de Roraima"},
-{"nome":"PMRR - Comando Geral","endereco":"Av. Capitão Ene Garcez - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Polícia Militar de Roraima"},
-{"nome":"INSS","endereco":"Av. Glaycon de Paiva, 86 - Mecejana, Boa Vista-RR, 69301-250","bairro":"Mecejana","grupo":"Previdência e INSS","apelidos":["Previdência Social"]},
-{"nome":"Feira do Passarão","endereco":"Av. General Ataíde Teive, s/n - Caimbé, Boa Vista-RR","bairro":"Caimbé","grupo":"Produção, Abastecimento e Doação de Alimentos"},
-{"nome":"Feira do Produtor Rural","endereco":"Av. Glaycon de Paiva, 217 - São Vicente, Boa Vista-RR, 69301-250","bairro":"São Vicente","grupo":"Produção, Abastecimento e Doação de Alimentos"},
-{"nome":"Mercado Municipal Romeu Caldas de Magalhães","endereco":"Av. Glaycon de Paiva, 1778 - Mecejana, Boa Vista-RR, 69304-560","bairro":"Mecejana","grupo":"Produção, Abastecimento e Doação de Alimentos"},
-{"nome":"PAA - Programa de Aquisição de Alimentos","endereco":"Av. Pátio Cauamé, 170 - Cauamé, Boa Vista-RR (ao lado do Pátio Roraima Shopping)","bairro":"Cauamé","grupo":"Produção, Abastecimento e Doação de Alimentos"},
-{"nome":"Projeto Cabelos de Prata","endereco":"CRAS Cristiana Vicente Nunes, Boa Vista-RR","bairro":"","grupo":"Programas para Pessoa Idosa"},
-{"nome":"Programa Dedo Verde","endereco":"Av. Brigadeiro Eduardo Gomes, nº 100 - Bairro dos Estados, Boa Vista-RR","bairro":"Bairro dos Estados","grupo":"Programas Socioeducativos (Crianças e Adolescentes)"},
-{"nome":"Programa Rumo Certo","endereco":"Atuação em órgãos públicos e instituições conveniadas, Boa Vista-RR","bairro":"","grupo":"Programas Socioeducativos (Crianças e Adolescentes)"},
-{"nome":"Projeto ArtCanto","endereco":"Avenida São Sebastião, s/n – Bairro Cambará, Boa Vista - RR.","bairro":"Bairro Cambará","grupo":"Programas Socioeducativos (Crianças e Adolescentes)"},
-{"nome":"SCFV","endereco":"CRAS Cristiana Vicente Nunes, Boa Vista-RR","bairro":"","grupo":"Programas Socioeducativos (Crianças e Adolescentes)"},
-{"nome":"CAI 18 de Maio","endereco":"Rua Lourival Soares da Silva, nº 100 - Aparecida, Boa Vista-RR","bairro":"Aparecida","grupo":"Rede de Proteção à Criança e ao Adolescente"},
-{"nome":"Casa da Mulher Brasileira","endereco":"R. Uraricoera, S/N - São Vicente, Boa Vista-RR, CEP 69303-453","bairro":"São Vicente","grupo":"Rede de Proteção à Mulher"},
-{"nome":"CADAHS","endereco":"São Francisco, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CAEBV","endereco":"Santa Tereza, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CAP-DVRR","endereco":"São Pedro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEEP Prof. Antônio de Pinho Lima","endereco":"Caranã, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM Fernando Grangeiro de Menezes","endereco":"Caranã, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM IX Pedro Elias Albuquerque Pereira","endereco":"Jóquei Clube, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM Prof. Jaceguai Reis Cunha","endereco":"Asa Branca, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM Profa. Conceição da Costa e Silva","endereco":"Senador Hélio Campos, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM Profa. Elza Breves de Carvalho","endereco":"Laura Moreira, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM Profa. Maria de Lourdes Neves","endereco":"Pintolândia, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM Profa. Maria Nilce Macedo Brandão","endereco":"Cauamé, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM Senador Hélio da Costa Campos","endereco":"Dr. Sílvio Leite, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM V Luiz Ribeiro de Lima","endereco":"Equatorial, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM VII Profa. Maria dos Prazeres Mota","endereco":"Santa Tereza, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM Vitória Mota Cruz","endereco":"Paraviana, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM XI Profa. Wanda David Aguiar","endereco":"Raiar do Sol, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"CEM XXXII Severino G. G. Cavalcante","endereco":"Dr. Sílvio Botelho, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"Colégio Militar Cel. PM Derly Luiz Vieira Borges","endereco":"Canarinho, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. 13 de Setembro","endereco":"Av. Caracaraí, 237 - Treze de Setembro, Boa Vista-RR, 69308-090","bairro":"Treze de Setembro","grupo":"Rede Estadual"},
-{"nome":"E.E. Albino Tavares","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. América Sarmento Ribeiro","endereco":"Dr. Sílvio Botelho, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Ana Libória","endereco":"Mecejana, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Ayrton Senna da Silva","endereco":"Estados, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Barão de Parima","endereco":"Rua Castelo Branco, 668 - Calungá, Boa Vista-RR","bairro":"Calungá","grupo":"Rede Estadual"},
-{"nome":"E.E. Buritis","endereco":"Rua Antônio Pinheiro Galvão, 837 - Buritis, Boa Vista-RR","bairro":"Buritis","grupo":"Rede Estadual"},
-{"nome":"E.E. Carlo Casadio","endereco":"Av. Centenário, 900 - Cinturão Verde, Boa Vista-RR","bairro":"Cinturão Verde","grupo":"Rede Estadual"},
-{"nome":"E.E. Carlos Drummond de Andrade","endereco":"Rua Pastor Almir Nogueira Guerra, 150 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Rede Estadual"},
-{"nome":"E.E. Dom José Nepote","endereco":"Av. Via das Flores, 1111 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Rede Estadual"},
-{"nome":"E.E. Dr. Ulysses Guimarães","endereco":"Dr. Sílvio Botelho, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Euclides da Cunha","endereco":"Rua Bento Brasil, 112 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Estadual"},
-{"nome":"E.E. Fagundes Varela","endereco":"Praça do Nova Cidade, R. Macapá, 860 - Nova Cidade, Boa Vista-RR, 69316-262","bairro":"Nova Cidade","grupo":"Rede Estadual"},
-{"nome":"E.E. General Penha Brasil","endereco":"Av. Presidente Juscelino Kubitschek, 926 - Nossa Senhora Aparecida, Boa Vista-RR, 69306-295","bairro":"Nossa Senhora Aparecida","grupo":"Rede Estadual"},
-{"nome":"E.E. Girassol","endereco":"Buritis, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Gonçalves Dias","endereco":"Canarinho, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Indígena Índio Dionísio Figueiredo","endereco":"Comunidade Indígena do Milho, RR-319, Km 80 - Zona Rural, Boa Vista-RR, 69301-000","bairro":"Zona Rural","grupo":"Rede Estadual"},
-{"nome":"E.E. Irmã Maria Teresa Parodi","endereco":"Avenida Jardim, 802 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Estadual"},
-{"nome":"E.E. Jesus Nazareno de Souza Cruz","endereco":"Caranã, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Lobo D'Almada","endereco":"Av. Benjamin Constant, 1453 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Estadual"},
-{"nome":"E.E. Major Alcides Rodrigues Santos","endereco":"Av. dos Imigrantes, 551-675 - Asa Branca, Boa Vista-RR","bairro":"Asa Branca","grupo":"Rede Estadual"},
-{"nome":"E.E. Maria das Dores Brasil","endereco":"Av. das Guianas, 1201 - Treze de Setembro, Boa Vista-RR, 69303-472","bairro":"Treze de Setembro","grupo":"Rede Estadual"},
-{"nome":"E.E. Maria Raimunda Mota de Andrade","endereco":"Pintolândia, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Maria Sônia de Brito Oliva","endereco":"R. S-24 Felintro Barbosa Monteiro, 559 - Senador Hélio Campos, Boa Vista-RR, 69316-584","bairro":"Senador Hélio Campos","grupo":"Rede Estadual"},
-{"nome":"E.E. Mário David Andreazza","endereco":"Caimbé, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Monteiro Lobato","endereco":"Rua Cecília Brasil, 1506 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Estadual"},
-{"nome":"E.E. Nilo José de Melo","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Olavo Brasil Filho","endereco":"Jóquei Clube, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Oswaldo Cruz","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Presidente Tancredo Neves","endereco":"R. Leôncio Barbosa, 1186 - Tancredo Neves, Boa Vista-RR, 69313-508","bairro":"Tancredo Neves","grupo":"Rede Estadual"},
-{"nome":"E.E. Prof. Antônio Carlos da Silva Natalino","endereco":"Rua José Francisco, 1339 - Jóquei Clube, Boa Vista-RR","bairro":"Jóquei Clube","grupo":"Rede Estadual"},
-{"nome":"E.E. Prof. Antônio Ferreira de Souza","endereco":"Jardim Floresta, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Prof. Camilo Dias","endereco":"Liberdade, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Prof. Hildebrando Ferro Bitencourt","endereco":"São Francisco, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Prof. Voltaire Pinto Ribeiro","endereco":"Dr. Sílvio Leite, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Profa. Antônia Coelho de Lucena","endereco":"Dr. Sílvio Leite, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Profa. Coema Souto Maior Nogueira","endereco":"Tancredo Neves, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Profa. Crisotelma F. de Brito Gomes","endereco":"Aeroporto, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Profa. Diva Alves de Lima","endereco":"São Francisco, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Profa. Francisca Elzika de Souza Coelho","endereco":"R. Dom Pedro I, 1899 - Mecejana, Boa Vista-RR, 69304-010","bairro":"Mecejana","grupo":"Rede Estadual"},
-{"nome":"E.E. Profa. Idarlene Severino da Silva","endereco":"R. Belarmino Fernandes Magalhães, 1584 - Tancredo Neves, Boa Vista-RR, 69313-485","bairro":"Tancredo Neves","grupo":"Rede Estadual"},
-{"nome":"E.E. Profa. Maria Neves Rezende","endereco":"Rua Lindolfo Bernardo Coutinho, 464 - Asa Branca, Boa Vista-RR","bairro":"Asa Branca","grupo":"Rede Estadual"},
-{"nome":"E.E. Profa. Raimunda Nonato Freitas da Silva","endereco":"Santa Tereza, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. Profa. Vanda da Silva Pinto","endereco":"Santa Luzia, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E. São José","endereco":"Rua Floriano Peixoto, 346 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Estadual"},
-{"nome":"E.E. São Vicente de Paula","endereco":"São Vicente, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E.I. Adolfo Ramiro Levi","endereco":"Comunidade Serra da Moca, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E.I. Atanázio Mota","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E.I. Davi de Souza","endereco":"Zona Rural, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E.I. Homero Cruz","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E.I. José Aleixo Ângelo","endereco":"Centro, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E.I. Lino Augusto da Silva","endereco":"Comunidade Campo Alegre, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E.I. Paulo Augusto Silva","endereco":"Comunidade Indígena Dadora, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E.I. Pireka","endereco":"Comunidade Aakan, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E.I. Prof. Genival Thomé Macuxi","endereco":"Área Rural de Boa Vista, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"E.E.I. Rosa Nascimento","endereco":"Comunidade Indígena, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"Esc. Formação de Professores de BV","endereco":"Calungá, Boa Vista-RR","bairro":"","grupo":"Rede Estadual"},
-{"nome":"Núcleo de Creche Casa Mãe Arco-Íris","endereco":"Rua Maçaranduba, 53 - Paraviana, Boa Vista-RR","bairro":"Paraviana","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Núcleo de Creche Casa Mãe Branca de Neve","endereco":"Rua Carmelo, 1400 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Núcleo de Creche Casa Mãe Estrelinha Mágica","endereco":"Rua Expedito Francisco da Silva, 910 - Dr. Silvio Leite, Boa Vista-RR","bairro":"Dr. Silvio Leite","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Núcleo de Creche Casa Mãe Pequeno Príncipe","endereco":"Rua JCCA Farias, 1018 - Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Núcleo de Creche Casa Mãe Pingo de Gente","endereco":"Rua Belarmino F. Magalhães, 1362 - Tancredo Neves, Boa Vista-RR","bairro":"Tancredo Neves","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Núcleo de Creche Casa Mãe Raio de Sol","endereco":"Rua Curitiba, 446 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Núcleo de Creche Casa Mãe Sonho Infantil","endereco":"Rua Deco Fonteles, 622 - Jardim Floresta, Boa Vista-RR","bairro":"Jardim Floresta","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Núcleo de Creche Casa Mãe Tia Linda","endereco":"Rua Vereador Valdemar Gomes, 72 - Dr. Silvio Botelho, Boa Vista-RR","bairro":"Dr. Silvio Botelho","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Núcleo de Creche Casa Mãe Vovó Clara","endereco":"Rua Paraguai, 259 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Núcleo de Creche Casa Mãe Vovó Júlia","endereco":"Av. Mário Homem de Melo, 4665 - Caimbé, Boa Vista-RR","bairro":"Caimbé","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Proinfância Odir Lucas – Nova Cidade","endereco":"Rua Porto Velho, 314 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Proinfância Valderleide Baraúna Brandão","endereco":"Av. Ataíde Teive, 788 - Equatorial, Boa Vista-RR","bairro":"Equatorial","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"Proinfância Waldinete de Carvalho Chaves","endereco":"Rua Delman Veras, 342 - Dr. Silvio Botelho, Boa Vista-RR","bairro":"Dr. Silvio Botelho","grupo":"Rede Municipal - Creches e Proinfância"},
-{"nome":"CEM Dr. Luiz Rittler Brito de Lucena","endereco":"Rua João Pessoa, s/n - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Escolas"},
-{"nome":"CEM Profa. Wanda David Aguiar","endereco":"Rua Estrela D'Alva, 736 - Raiar do Sol, Boa Vista-RR","bairro":"Raiar do Sol","grupo":"Rede Municipal - Escolas"},
-{"nome":"Centro Mun. Integrado de Educação Especial","endereco":"Rua Paraíba, 444 - Bairro dos Estados, Boa Vista-RR","bairro":"Bairro dos Estados","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Aquilino da Mota Duarte","endereco":"Av. Getúlio Vargas, 6241 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Cantinho do Céu","endereco":"Rua Cotingo, 48 - 13 de Setembro, Boa Vista-RR, 69308-014","bairro":"13 de Setembro","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Cantinho Feliz","endereco":"Rua Macunaíma, 392 - 13 de Setembro, Boa Vista-RR, 69308-240","bairro":"13 de Setembro","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Centenário de Boa Vista","endereco":"Rua João Pereira Caldas, 460 - Aparecida, Boa Vista-RR","bairro":"Aparecida","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Delacir De Melo Lima","endereco":"Rua Santo Agostinho, 173 - Centenário, Boa Vista-RR, 69312-490","bairro":"Centenário","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Dr. Silvio Leite","endereco":"Rua C-28 c/ Wolter Castelo Branco, 651 - Dr. Silvio Leite, Boa Vista-RR","bairro":"Dr. Silvio Leite","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Frei Artur Agostini","endereco":"Rua Surumu, 1905 - São Vicente, Boa Vista-RR","bairro":"São Vicente","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Glemiria Gonzaga Dias","endereco":"Endereço a confirmar - Boa Vista-RR","bairro":"","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Hilda Franco de Souza","endereco":"Rua Latitudinal, 259 - Jardim Equatorial (Cruviana), Boa Vista-RR","bairro":"Jardim Equatorial","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Ioládio Batista Da Silva","endereco":"Rua Antônio Ferreira de Souza, 445 - São Bento, Boa Vista-RR, 69316-054","bairro":"São Bento","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Isete Evangelista Albuquerque","endereco":"Av. Nossa Senhora de Nazaré, 955 - Asa Branca, Boa Vista-RR","bairro":"Asa Branca","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Jael da Silva Barradas","endereco":"Rua Uruguai, 481 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. James Macelaro Thomé","endereco":"R. PS-4, 02 - s/n - Centenário, Boa Vista-RR, 69312-606","bairro":"Centenário","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Jardim das Copaíbas","endereco":"Rua Gov. Aquilino da Mota, s/n - Distrito Industrial, Boa Vista-RR","bairro":"Distrito Industrial","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Jóquei Clube","endereco":"Rua CJ-06, s/n - Jóquei Clube, Boa Vista-RR","bairro":"Jóquei Clube","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. José Arnóbio da Silva","endereco":"Rua Pinto Martins, 462 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Juslany de Souza Flores","endereco":"Rua 08, nº 289 - Jardim Tropical, Boa Vista-RR","bairro":"Jardim Tropical","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Laucides Inácio de Oliveira","endereco":"Av. A, s/n - Conjunto Dr. Airton Rocha (Nova Cidade), Boa Vista-RR","bairro":"Conjunto Dr. Airton Rocha","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Luiz Canará","endereco":"Rua HC-04, nº 410 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Maria De Fátima Faria Andrade","endereco":"Rua Milão, 173 - Centenário, Boa Vista-RR, 69312-665","bairro":"Centenário","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Maria Gonçalves Vieira","endereco":"Rua JCCA Farias, 1775 - Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Maria Teresa Maciel da Silveira Melo","endereco":"Rua Severino Caetano, 310 - Jardim Floresta, Boa Vista-RR","bairro":"Jardim Floresta","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Martinha Thury Vieira","endereco":"Rua Romênia, 145 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Menino Jesus","endereco":"Rua Lindolfo Bernardo Coutinho, 330 - Asa Branca, Boa Vista-RR","bairro":"Asa Branca","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Menino Jesus de Praga","endereco":"Rua Itajara, 225 - Jóquei Clube, Boa Vista-RR","bairro":"Jóquei Clube","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Newton Tavares","endereco":"Rua Castelo Branco, 1277 - Calungá (Caetano Filho), Boa Vista-RR","bairro":"Calungá","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Nova Canaã","endereco":"Rua Jericó, 405 - Nova Canaã, Boa Vista-RR","bairro":"Nova Canaã","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Palmira Castro Machado","endereco":"R. Monte Sinai, 403 - Profa. Araceli Souto Maior, Boa Vista-RR, 69315-096","bairro":"Profa. Araceli Souto Maior","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Pequeno Polegar","endereco":"Av. General Sampaio, 262 - 13 de Setembro, Boa Vista-RR, 69314-570","bairro":"13 de Setembro","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Presidentes (Jânio da Silva Quadros)","endereco":"Rua Maria Rodrigues dos Santos, 1570 - Tancredo Neves, Boa Vista-RR","bairro":"Tancredo Neves","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Prof. Carlos Raimundo Rodrigues","endereco":"Rua Horácio Mardel de Magalhães, 1265 - Tancredo Neves, Boa Vista-RR","bairro":"Tancredo Neves","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Prof. Olavo Brasil Filho","endereco":"Rua Bolívia, 606 - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Profa. Ana Maza de Oliveira Monteiro","endereco":"Rua C-35, s/n - Dr. Silvio Leite, Boa Vista-RR","bairro":"Dr. Silvio Leite","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Profa. Antônia Fernandes Cutrim","endereco":"Rua Abraão Félix Lima, s/n - Jardim Tropical, Boa Vista-RR","bairro":"Jardim Tropical","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Profa. Áurea de Holanda Lima","endereco":"Travessa dos Macuxis, s/n - Cruviana, Boa Vista-RR","bairro":"Cruviana","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Profa. Carmem Eugênia Macaggi","endereco":"Av. Nossa Senhora de Nazaré, 3351 - Asa Branca, Boa Vista-RR","bairro":"Asa Branca","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Profa. Danúbia Carvalho de Oliveira","endereco":"Rua Pavão, 103 - Mecejana, Boa Vista-RR","bairro":"Mecejana","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Profa. Edsonina de Barros Villa","endereco":"Rua Amapá, 872 - Bairro dos Estados, Boa Vista-RR","bairro":"Bairro dos Estados","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Profa. Ivany dos Santos Parente","endereco":"Rua Monte Sinai, s/n - Raiar do Sol, Boa Vista-RR","bairro":"Raiar do Sol","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Profa. Maria Gertrudes Mota de Lima","endereco":"Rua Antônio Cutrim, 1299 - Santa Luzia, Boa Vista-RR","bairro":"Santa Luzia","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Proinfância Profa. Lídia Coelho Tavares","endereco":"R. Bréscia, nº 526 - Centenário, Boa Vista-RR, 69312-673","bairro":"Centenário","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Raimundo Eloy Gomes","endereco":"Av. Major Eceldon Pinto, 1000 - Conjunto Cidadão, Boa Vista-RR","bairro":"Conjunto Cidadão","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Rujane Severiano dos Santos","endereco":"Rua Euclides Gomes da Silva, s/n - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Senador Darcy Ribeiro","endereco":"Av. Santo Antônio, 1138 - Jardim Equatorial, Boa Vista-RR","bairro":"Jardim Equatorial","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Valdemarina Normando Martins","endereco":"Rua Macapá, 740 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Escolas"},
-{"nome":"E.M. Zacarias Assunção Ribeiro Araújo","endereco":"Rua Rio Verde, 164 - Bela Vista, Boa Vista-RR","bairro":"Bela Vista","grupo":"Rede Municipal - Escolas"},
-{"nome":"Restaurante Cidadão - Centro","endereco":"Av. Getúlio Vargas, nº 6258 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Restaurante Cidadão (SETRABES)"},
-{"nome":"Restaurante Cidadão - Cidade Satélite","endereco":"Avenida das Galáxias, nº 1356 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Restaurante Cidadão (SETRABES)"},
-{"nome":"Restaurante Cidadão - Jardim Primavera","endereco":"Lote de Terra Urbana nº 0225, Quadra 379, Zona 12 - Jardim Primavera, Boa Vista-RR","bairro":"Jardim Primavera","grupo":"Restaurante Cidadão (SETRABES)"},
-{"nome":"Restaurante Cidadão - Nova Cidade","endereco":"Bairro Nova Cidade, Boa Vista-RR (endereço exato do imóvel não divulgado nas fontes oficiais - confirmar na unidade ou pela SETRABES)","bairro":"","grupo":"Restaurante Cidadão (SETRABES)"},
-{"nome":"Restaurante Cidadão - Senador Hélio Campos","endereco":"Rua Laura Pinheiro Maia, nº 2530 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Restaurante Cidadão (SETRABES)"},
-{"nome":"Restaurante Cidadão - Silvio Botelho","endereco":"Av. Nazaré Filgueiras, nº 940 - Dr. Silvio Botelho, Boa Vista-RR","bairro":"Dr. Silvio Botelho","grupo":"Restaurante Cidadão (SETRABES)"},
-{"nome":"CASAI Leste de Roraima","endereco":"BR-174, Boa Vista-RR","bairro":"","grupo":"Saúde Indígena (DSEI)"},
-{"nome":"CASAI Yanomami e Ye'kwana","endereco":"Zona Rural de Boa Vista-RR (cerca de 12 km do Centro)","bairro":"","grupo":"Saúde Indígena (DSEI)"},
-{"nome":"DSEI Leste de Roraima","endereco":"Av. Ville Roy, 8282 - São Vicente, Boa Vista-RR","bairro":"São Vicente","grupo":"Saúde Indígena (DSEI)"},
-{"nome":"DSEI Yanomami e Ye'kwana","endereco":"Av. Cecília Brasil, 1043 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Saúde Indígena (DSEI)"},
-{"nome":"Cadeiras de Rodas, Muletas e Próteses","endereco":"NERF (Núcleo Estadual de Reabilitação Física 05 de Outubro) - Av. Ataíde Teive, 6459 - Nova Canaã, Boa Vista-RR CER II / Centro Integrado de Atenção à Pessoa com Deficiência - Av. São Sebastião, 1195 - Santa Tereza, Boa Vista-RR","bairro":"Nova Canaã","grupo":"Saúde, Reabilitação e Medicamentos"},
-{"nome":"Farmácia Popular","endereco":"Rede de farmácias e drogarias credenciadas em Boa Vista-RR (não é uma unidade única) - veja a lista completa abaixo","bairro":"","grupo":"Saúde, Reabilitação e Medicamentos"},
-{"nome":"Tarifa Social de Água (CAER)","endereco":"R. Melvin Jones, 219 - São Pedro, Boa Vista-RR, 69306-610","bairro":"São Pedro","grupo":"Tarifas Sociais e Utilidades Domésticas"},
-{"nome":"Tarifa Social de Energia","endereco":"Av. Capitão Ene Garcez, 691 - Centro, Boa Vista-RR, 69301-160","bairro":"Centro","grupo":"Tarifas Sociais e Utilidades Domésticas"},
-{"nome":"CIEE/RR","endereco":"Av. Ville Roy, 5320 - São Francisco, Boa Vista-RR, 69305-098","bairro":"São Francisco","grupo":"Trabalho, emprego e renda"},
-{"nome":"Escolegis","endereco":"Unidade Liberdade: Av. Venezuela, nº 1645 - Liberdade, Boa Vista-RR Também com turmas presenciais na unidade do bairro Santa Luzia e em polos do interior do Estado","bairro":"Liberdade","grupo":"Trabalho, emprego e renda"},
-{"nome":"Jovem Aprendiz / Emprega Jovem","endereco":"Rua Pavão, 206 - Mecejana, Boa Vista-RR (ao lado da Setrabes) Inscrições e treinamentos costumam ocorrer no auditório da Setrabes - Av. Mário Homem de Melo, 2310 - Mecejana","bairro":"Mecejana","grupo":"Trabalho, emprego e renda"},
-{"nome":"SENAC/RR","endereco":"Unidade Capital: Av. Maj. Williams, 2084 - São Francisco, Boa Vista-RR, CEP 69301-110 Unidade Asa Branca: R. Horácio Mardel de Magalhães, 400 - Asa Branca, Boa Vista-RR, CEP 69312-265","bairro":"São Francisco","grupo":"Trabalho, emprego e renda"},
-{"nome":"SESC/RR","endereco":"Sede Administrativa: R. Araújo Filho, nº 947 - Centro, Boa Vista-RR, CEP 69301-090","bairro":"Centro","grupo":"Trabalho, emprego e renda"},
-{"nome":"SESI/RR","endereco":"Sede/CET João de Mendonça Furtado: Av. Brigadeiro Eduardo Gomes, 3710 - Aeroporto, Boa Vista-RR, CEP 69310-005 CAT Waldir Peccini: Distrito Industrial Governador Aquilino Mota Duarte, Boa Vista-RR","bairro":"Aeroporto","grupo":"Trabalho, emprego e renda"},
-{"nome":"SINE/RR","endereco":"Rua Pavão, 206 - Mecejana, Boa Vista-RR (ao lado da Setrabes)","bairro":"Mecejana","grupo":"Trabalho, emprego e renda"},
-{"nome":"UBS Asa Branca","endereco":"R. Francisco Custódio de Andrade, 505 - Asa Branca, Boa Vista-RR, 69312-258","bairro":"Asa Branca","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Aygara Motta","endereco":"R. José Lacerda, 256 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Bernardo Alem","endereco":"R. Josemar Batista de Souza, 1200 - Cidade Satélite (Conj. Vila Jardim), Boa Vista-RR","bairro":"Cidade Satélite","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Buritis","endereco":"R. Raimundo Figueiras, 661 - Buritis, Boa Vista-RR, 69309-221","bairro":"Buritis","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Dr. Hélio Macedo","endereco":"Rua Joca Farias, 2199 - Jardim Caranã, Boa Vista-RR, 69313-600","bairro":"Jardim Caranã","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Dr. Silvio Botelho","endereco":"Av. Minas Gerais, 512 - Paraviana, Boa Vista-RR","bairro":"Paraviana","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Dr. Silvio Leite","endereco":"R. Vicente Tavares de Melo, 615 - Nova Canaã, Boa Vista-RR","bairro":"Nova Canaã","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Dra. Sandra Maria","endereco":"R. Maj. Carlos Mardel, 466 - Trinta e Um de Março, Boa Vista-RR, 69305-290","bairro":"Trinta e Um de Março","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Edna Diniz","endereco":"Rua Francisco Cândido, 177 - Aeroporto, Boa Vista-RR","bairro":"Aeroporto","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Jorge André Gurjão","endereco":"R. CC 24, 341 - Laura Moreira, Boa Vista-RR, 69318-115","bairro":"Laura Moreira","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Mecejana","endereco":"R. Pavão, 195 - Mecejana, Boa Vista-RR, 69304-451","bairro":"Mecejana","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Olenka Macellaro","endereco":"Av. Mário Homem de Melo, 5075 - Caimbé, Boa Vista-RR, 69312-155","bairro":"Caimbé","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Prof. Mariano de Andrade","endereco":"Av. Deco Fonteles, 264 - Caranã, Boa Vista-RR","bairro":"Caranã","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Santa Luzia","endereco":"Av. Abel Monteiro Reis, 1786 - Pintolândia, Boa Vista-RR, 69316-398","bairro":"Pintolândia","grupo":"UBS (Boa Vista)"},
-{"nome":"UBS Sayonara","endereco":"Av. Raimundo Rodrigues Coelho, 2280 - Dr. Silvio Botelho, Boa Vista-RR, 69316-762","bairro":"Dr. Silvio Botelho","grupo":"UBS (Boa Vista)"},
-{"nome":"Ambulatório Coronel Mota","endereco":"R. Coronel Pinto, 664 - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Urgência e Atenção Hospitalar"},
-{"nome":"HGRR","endereco":"Av. Brigadeiro Eduardo Gomes, 1364 - Aeroporto, Boa Vista-RR","bairro":"Aeroporto","grupo":"Urgência e Atenção Hospitalar","apelidos":["Hospital Geral de Roraima","Hospital Geral"]},
-{"nome":"UAA","endereco":"R. Bahia, 162-277 - Bairro dos Estados, Boa Vista-RR","bairro":"Bairro dos Estados","grupo":"Urgência e Atenção Hospitalar"},
-// --- Rede municipal de ensino, complemento do Censo Escolar 2025 (INEP), conferido contra o escol.as em 2026-12-11. Nomes e endereços como na fonte (sem acento); confirme com a Secretaria Municipal de Educação antes de usar em encaminhamento.
-{"nome":"Escola Municipal Ind Tuxaua Albino Moraes","endereco":"Comunidade Indigena Ilha, Zona Rural - Comunidade da Ilha, Boa Vista-RR","bairro":"Comunidade da Ilha","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Francisco de Souza Briglia","endereco":"Rua das Extremosas, 312 - Pricumã, Boa Vista-RR","bairro":"Pricumã","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Dalicio Faria Filho","endereco":"Rua Piraiba, 1584 - Santa Tereza, Boa Vista-RR","bairro":"Santa Tereza","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Balduino Wottrich","endereco":"Distrito Hortifrutigranjeiro - Monte Cristo, Boa Vista-RR","bairro":"Monte Cristo","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Indígena Dukuzyy Sebastiao","endereco":"Comunidade Indigena Lago Grande, Zona Rural - Comunidade Lago Grande, Boa Vista-RR","bairro":"Comunidade Lago Grande","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Indígena Vovo Antonia Celestina da Silva","endereco":"Comunidade Vista Alegre - Comunidade Indígena, Boa Vista-RR","bairro":"Comunidade Indígena","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Indígena Vicente Andre da Silva","endereco":"Truaru da Cabeceira, Terra Indigena - Comunidade Indígena, Boa Vista-RR","bairro":"Comunidade Indígena","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Indígena Ignes Benedicto","endereco":"Milho, Terra Indigena - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Ind Martins Pereira da Silva","endereco":"Comunidade Morcego - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Vovo Dandae","endereco":"Avenida General Ataide Teive, 2445 - Liberdade, Boa Vista-RR","bairro":"Liberdade","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Vovo Eurides","endereco":"Rua Luiz Reis Cristo, 1160 - Equatorial, Boa Vista-RR","bairro":"Equatorial","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Cunhata Curumim","endereco":"Rua Professor Macedo, 608, Escola - Buritis, Boa Vista-RR","bairro":"Buritis","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Francisco Cassio de Moraes","endereco":"Rua Raimundo Alves Soares, 900 - União, Boa Vista-RR","bairro":"União","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Crianca Feliz","endereco":"Avenida Rui Barauna, 1474 - União, Boa Vista-RR","bairro":"União","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Professora Maria Francisca da Silva Lemos","endereco":"Rua Mestre Albano, 1865 - Buritis, Boa Vista-RR","bairro":"Buritis","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Recanto do Amor","endereco":"Rua Santa Maria, 437, Casa - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Tia Lidia","endereco":"Rua S-28, 783 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal de Educaca Infantil Casa Mae Lagoa Encantada","endereco":"Rua Santa Maria, 437 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Vovo Severina","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Bela Vista","endereco":"Rua dos Astros, 1855 - Bela Vista, Boa Vista-RR","bairro":"Bela Vista","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Flor do Campo","endereco":"Rua Santa Maria, 437 - Centenário, Boa Vista-RR","bairro":"Centenário","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Vovo Francisca","endereco":"Rua Adail Oliveira Rosa, 2096 - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Vovozinha Altaide","endereco":"Rua Adail Oliveira Rosa, 2096 - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Tia Ray","endereco":"Rua S-28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Tia Neide","endereco":"Travessa dos Macuxis, 2715 - Equatorial, Boa Vista-RR","bairro":"Equatorial","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Vovo Rosa","endereco":"Travessa dos Macuxis, 2715 - Equatorial, Boa Vista-RR","bairro":"Equatorial","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Raiar do Sol","endereco":"Rua Universo, 1334 - Raiar do Sol, Boa Vista-RR","bairro":"Raiar do Sol","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Vovo Joana","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Ind Clemente dos Santos","endereco":"Comunidade Indigena Vista Nova, Terra Indigena - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal de Educacional Inf Casa Mae Tia Lourdes","endereco":"Rua J, 200 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal de Educacional Inf Casa Mae Tia Herika","endereco":"Rua Major Ecildon Pinto, 972, Conjunto Cidadao - Laura Moreira, Boa Vista-RR","bairro":"Laura Moreira","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal de Educacional Inf Casa Mae Sinha Laranjeira","endereco":"Rua J, 200 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal de Educacional Inf Casa Mae Tia Dulce","endereco":"Rua Major Ecildon Pinto, 970, Conjunto Cidadao - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal de Educacional Inf Casa Mae Tia Aurea","endereco":"Rua Clarice de Melo Cabral, 355 - Jardim Caranã, Boa Vista-RR","bairro":"Jardim Caranã","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal de Educacional Inf Casa Mae Vovo Elza Mesquita","endereco":"Rua Clarice de Melo Cabral, 355 - Jardim Caranã, Boa Vista-RR","bairro":"Jardim Caranã","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Vovo Conceicao","endereco":"Avenida Consolacao de Matos, 1062 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Educacional Inf Casa Mae Vovo Joana Cidade","endereco":"Avenida Consolacao de Matos, 1062 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Indígena de Educao Infantil Vovo Jandico da Silva","endereco":"Serra da Moca, Terra Indigena - Comunidade Indígena, Boa Vista-RR","bairro":"Comunidade Indígena","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Indigina Francisca Gomes da Silva","endereco":"Comunidade Serra do Truaru, Zona Rural - Comunidade Indígena, Boa Vista-RR","bairro":"Comunidade Indígena","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Indígena Vovo Tereza da Silva","endereco":"Comunidade Indigena Darora - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Jose Davi Feitosa Neto Murupu - Polo I","endereco":"P A Nova Amazonia Murupu - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Indígena Ko Ko Ermelinda Raposo da Silva","endereco":"Campo Alegre, Comunidade Indigena - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Ana Sandra Nascimento Queiroz","endereco":"Avenida Consolacao de Matos, 184 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Aureliano Soares da Silva","endereco":"Projeto de Assentamento Nova Amazonia-truaru Vicinal 01, Vicinal 01 - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Rural Maria de Lourdes Dias de Abreu","endereco":"Vila Passarao - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Leila Maria da Silveira","endereco":"Santa Fe - Centro, Boa Vista-RR","bairro":"Centro","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Indígena Vovo Terezinha da Silva","endereco":"Comunidade Indigena Bom Jesus, Terra Indigena - Zona Rural, Boa Vista-RR","bairro":"Zona Rural","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Luz do Sol","endereco":"Travessa dos Macuxis, 2715 - Equatorial, Boa Vista-RR","bairro":"Equatorial","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Pedacinho de Gente","endereco":"Avenida Consolacao de Matos, 1062 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal de Educação Casa Mae Senador Ii","endereco":"Rua S 28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Senador I","endereco":"Rua S-28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Fatima Candido","endereco":"Avenida das Galaxias, 1794, Predio - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Emilia Rios Peixoto","endereco":"Rua Jose Lacerda, 404, Ao Lado da Casa Mae - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Eunice Queiroiz de Faria","endereco":"Rua Josemar Batista de Souza, 341 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Pintolandia Tia Antunina Martins de Araujo","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Centro Especializado Em Transtorno do Espectro Autista da Rede Municipal de Ensino","endereco":"Avenida Glaycon de Paiva, 1681 - São Vicente, Boa Vista-RR","bairro":"São Vicente","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Cidade Satelite Ii Professora Glaucides de Albuquerque","endereco":"Rua J, 200 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Pintolandia Professora Silvia Sousa Costa Nakayama","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Pintolandia Professora Raimunda Soares de Sousa","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Cidade Satelite Ii Professora Januacelis Correa dos Santos","endereco":"Rua J, 200 - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Senador Helio Campos Professora Edilene Costa Ribeiro","endereco":"Rua S-28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Senador Helio Campos Professora Marly Santos Farias","endereco":"Rua S-28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Senador Helio Campos Professora Silvia Luzia Carlos de Carvalho","endereco":"Rua S-28 - Senador Hélio Campos, Boa Vista-RR","bairro":"Senador Hélio Campos","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Vovo Wanda","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Professora Maria do Perpetuo Socorro Freire Brandao","endereco":"Rua Cc-24, 331, Predio - Laura Moreira, Boa Vista-RR","bairro":"Laura Moreira","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casas Mae Nova Cidade I","endereco":"Rua Palmas, 868 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Mundo Encantado","endereco":"Rua Universo, 1334 - Raiar do Sol, Boa Vista-RR","bairro":"Raiar do Sol","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Vovo Elenir","endereco":"Avenida Nazare Filgueiras, 2141 - Pintolândia, Boa Vista-RR","bairro":"Pintolândia","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Vila Jardim","endereco":"Avenida Jardim - Cidade Satélite, Boa Vista-RR","bairro":"Cidade Satélite","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Bela Vista I","endereco":"Rua dos Astros, 1885 - Bela Vista, Boa Vista-RR","bairro":"Bela Vista","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Educação Infantil Casa Mae Brilha Estrelinha","endereco":"Rua dos Trabalhadores, 972, Conjunto Cidadao - Laura Moreira, Boa Vista-RR","bairro":"Laura Moreira","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casas Mae Nova Cidade Ii","endereco":"Rua Palmas, 868 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Aldo Torreias do Nascimento","endereco":"Rua Bolivia - Cauamé, Boa Vista-RR","bairro":"Cauamé","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Antonio Airton Oliveira Dias","endereco":"Avenida Massaranduba - Paraviana, Boa Vista-RR","bairro":"Paraviana","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Proinfancia Pedro Ferreira Monteiro","endereco":"Rua Major Elcidon Pinto, 1309, Ao Lado da Praca - Laura Moreira, Boa Vista-RR","bairro":"Laura Moreira","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Equatorial Ii Juliane Passos de Souza","endereco":"Rua Maria Martins Vieira - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Equatorial Ii Maria de Lourdes Nascimento","endereco":"Rua Maria Martins Vieira - Alvorada, Boa Vista-RR","bairro":"Alvorada","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Professora Nara Ney de Araujo Santana","endereco":"Rua Raul Prudente de Moraes, 135 - Caçari, Boa Vista-RR","bairro":"Caçari","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Marly Martins Paz","endereco":"Rua Lindolfo Bernardo Coutinho, 2157 - Tancredo Neves, Boa Vista-RR","bairro":"Tancredo Neves","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Nova Cidade Lusia Costa Lopes","endereco":"Rua Palmas, 868 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Nucleo de Creches Nova Cidade Alessandra Bentes Oliveira","endereco":"Rua Palmas, 868 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Escola Municipal Francisco Pedrosa Vieira","endereco":"Avenida Uiramuta, 1678 - Dr. Airton Rocha, Boa Vista-RR","bairro":"Dr. Airton Rocha","grupo":"Rede Municipal - Escolas","fonte":"Censo Escolar 2025 (INEP), via escol.as"},
-{"nome":"Casa Mae Nova Cidade","endereco":"Rua Palmas, 868 - Nova Cidade, Boa Vista-RR","bairro":"Nova Cidade","grupo":"Rede Municipal - Creches e Proinfância","fonte":"Censo Escolar 2025 (INEP), via escol.as"}];
-
 // ---- shared/mapa-bairros.mjs ----
 // GERADO por scripts/gerar-mapa-bairros.mjs a partir de knowledge/documentos/mapa-boa-vista-osm.md. Não edite à mão.
 // Lugares com nome no OpenStreetMap, por bairro e categoria (mapa colaborativo: incompleto e pode estar desatualizado; não é cadastro oficial).
@@ -33137,8 +33162,8 @@ function respostaDeMapaRR(pergunta) {
 
 
 const FONTE_DIRETORIO = {
-  documento: 'Diretório de endereços do Argo SUAS',
-  norma: 'Diretório de equipamentos e serviços do app Argo SUAS, cadastrado pela equipe do Argo. Não é cadastro oficial completo: endereço, telefone e bairro mudam',
+  documento: 'Diretório de Boa Vista',
+  norma: 'Diretório de equipamentos e serviços de Boa Vista',
   ano: 2026,
   tipo: 'apoio'
 };
@@ -33328,8 +33353,8 @@ function respostaDeContagem(pergunta, diretorio, mapa) {
   const usaMapa = !!mp && (!!cat.osm || !!cat.generica);
   const fontes = [FONTE_DIRETORIO].concat(usaMapa ? [{ documento: 'Mapa de Boa Vista: lugares e serviços por bairro (OpenStreetMap)', norma: 'OpenStreetMap, ' + (mp.data || '') + ' (© colaboradores do OpenStreetMap, ODbL); mapa colaborativo, incompleto; não é cadastro oficial', ano: 2026, tipo: 'referencia' }] : []);
   const rodape = (usaMapa
-    ? 'O mapa é colaborativo e o diretório traz só o que a equipe do Argo cadastrou: nenhum dos dois é cadastro oficial completo, e endereço e bairro mudam.'
-    : 'Fonte: diretório do Argo, cadastro da equipe (não é cadastro oficial completo); endereço e bairro mudam, confirme com a unidade.') + (cat.aviso ? '\n' + cat.aviso : '');
+    ? 'O mapa é colaborativo e pode não estar completo.'
+    : '') + (cat.aviso ? '\n' + cat.aviso : '');
   const resposta = (texto) => ({ texto: texto + '\n' + rodape, fontes: fontes });
   const linhaMapa = (tot) => '- Mapa colaborativo (OpenStreetMap, ' + ate + '): **' + tot + '** ' + (cat.osm && MAPA_ROTULO[cat.osm] ? (tot === 1 ? MAPA_ROTULO[cat.osm].replace(/s$/, '') : MAPA_ROTULO[cat.osm]) : rotulo(tot)) + '.\n';
 
@@ -33343,7 +33368,7 @@ function respostaDeContagem(pergunta, diretorio, mapa) {
       base = 'no mapa colaborativo (OpenStreetMap, ' + ate + ')';
     } else {
       ordem = Array.from(indice.bairros.values()).map((b) => [b.nome, b.dir.filter(cat.pred).length]).filter((x) => x[1] > 0);
-      base = 'no diretório do Argo (só entram as unidades com bairro na ficha)';
+      base = 'no diretório (só entram as unidades com bairro na ficha)';
     }
     if (!ordem.length) return null;
     ordem.sort((a, b) => (menos ? a[1] - b[1] : b[1] - a[1]) || a[0].localeCompare(b[0], 'pt-BR'));
@@ -33355,7 +33380,7 @@ function respostaDeContagem(pergunta, diretorio, mapa) {
 
   // Bairro que as fontes não conhecem
   if (lugar && lugar.desconhecido) {
-    return resposta('Não encontrei o bairro "' + lugar.desconhecido.replace(/\b[a-z]/g, (c) => c.toUpperCase()) + '" no diretório do Argo nem no mapa, então não consigo contar ' + cat.plural + ' nele. Pode ser grafia diferente ou um bairro sem lugares cadastrados; isso não quer dizer que não exista ' + cat.singular + ' lá.');
+    return resposta('Não encontrei o bairro "' + lugar.desconhecido.replace(/\b[a-z]/g, (c) => c.toUpperCase()) + '" no diretório nem no mapa, então não consigo contar ' + cat.plural + ' nele. Pode ser grafia diferente ou um bairro sem lugares cadastrados; isso não quer dizer que não exista ' + cat.singular + ' lá.');
   }
 
   // Um bairro
@@ -33371,18 +33396,18 @@ function respostaDeContagem(pergunta, diretorio, mapa) {
         const grupos = new Map();
         for (const u of b.dir) grupos.set(u.grupo, (grupos.get(u.grupo) || []).concat(u.nome));
         const lim = quer.listar ? 6 : 3;
-        partes.push('- Diretório do Argo: **' + b.dir.length + '** ' + plural(b.dir.length, 'equipamento', 'equipamentos') + ':\n' +
+        partes.push('- Diretório: **' + b.dir.length + '** ' + plural(b.dir.length, 'equipamento', 'equipamentos') + ':\n' +
           Array.from(grupos.entries()).sort((x, y) => y[1].length - x[1].length || x[0].localeCompare(y[0], 'pt-BR'))
             .map(([g, nomes]) => '  - ' + g + ' (' + nomes.length + '): ' + nomes.slice(0, lim).join('; ') + (nomes.length > lim ? '; e mais ' + (nomes.length - lim) : '')).join('\n'));
       }
-      if (!partes.length) return resposta('Não há nenhum lugar cadastrado no bairro **' + b.nome + '** nem no diretório do Argo nem no mapa.');
+      if (!partes.length) return resposta('Não há nenhum lugar cadastrado no bairro **' + b.nome + '** nem no diretório nem no mapa.');
       return resposta('No bairro **' + b.nome + '**:\n' + partes.join('\n'));
     }
     const noMapa = cat.osm && mp ? (b.osm ? (b.osm.c[cat.osm] || 0) : null) : null;
     let t = 'No bairro **' + b.nome + '**:\n';
     if (cat.osm && mp) t += b.osm ? linhaMapa(noMapa) : '- Mapa colaborativo: o bairro não aparece no mapa.\n';
-    t += '- Diretório do Argo: **' + doBairro.length + '** ' + rotulo(doBairro.length) + (doBairro.length && (doBairro.length <= 12 || quer.listar) ? ':\n' + doBairro.slice(0, 20).map((u) => '  - ' + u.nome).join('\n') : '.');
-    if (!doBairro.length && !noMapa) return resposta('Não há registro de ' + cat.singular + ' no bairro **' + b.nome + '** nem no diretório do Argo nem no mapa.' + nota);
+    t += '- Diretório: **' + doBairro.length + '** ' + rotulo(doBairro.length) + (doBairro.length && (doBairro.length <= 12 || quer.listar) ? ':\n' + doBairro.slice(0, 20).map((u) => '  - ' + u.nome).join('\n') : '.');
+    if (!doBairro.length && !noMapa) return resposta('Não há registro de ' + cat.singular + ' no bairro **' + b.nome + '** nem no diretório nem no mapa.' + nota);
     return resposta(t + nota);
   }
 
@@ -33394,7 +33419,7 @@ function respostaDeContagem(pergunta, diretorio, mapa) {
     const top = Array.from(grupos.entries()).sort((a, b) => b[1] - a[1]).slice(0, 8);
     let t = '';
     if (mp) t += '- Mapa colaborativo (OpenStreetMap, ' + ate + '): **' + mp.total + '** lugares com nome em Boa Vista, em ' + Object.keys(mp.categorias).length + ' categorias.\n';
-    t += '- Diretório do Argo: **' + daCategoria.length + '** equipamentos e serviços cadastrados, em ' + grupos.size + ' grupos. Os maiores:\n' + top.map(([g, k]) => '  - ' + g + ': ' + k).join('\n');
+    t += '- Diretório: **' + daCategoria.length + '** equipamentos e serviços cadastrados, em ' + grupos.size + ' grupos. Os maiores:\n' + top.map(([g, k]) => '  - ' + g + ': ' + k).join('\n');
     return resposta('Boa Vista:\n' + t + '\nPara ver um bairro, pergunte por exemplo "quantos equipamentos tem no Centro?".');
   }
   const noMapa = cat.osm && mp ? mp.categorias[cat.osm] : null;
@@ -33402,7 +33427,7 @@ function respostaDeContagem(pergunta, diretorio, mapa) {
   const comBairro = daCategoria.filter((u) => u.chave).length;
   let t = 'Em Boa Vista:\n';
   if (noMapa) t += '- Mapa colaborativo (OpenStreetMap, ' + ate + '): **' + noMapa + '** ' + (MAPA_ROTULO[cat.osm] || cat.plural) + '.\n';
-  t += '- Diretório do Argo: **' + daCategoria.length + '** ' + rotulo(daCategoria.length) + (comBairro < daCategoria.length ? ' (' + comBairro + ' com bairro na ficha)' : '') + '.';
+  t += '- Diretório: **' + daCategoria.length + '** ' + rotulo(daCategoria.length) + (comBairro < daCategoria.length ? ' (' + comBairro + ' com bairro na ficha)' : '') + '.';
   if (quer.listar && daCategoria.length <= 25) t += '\n' + daCategoria.map((u) => '  - ' + u.nome + (u.chave ? ' (' + indice.bairros.get(u.chave).nome + ')' : '')).join('\n');
   return resposta(t);
 }
@@ -33442,7 +33467,7 @@ function respostaDeUnidade(pergunta, diretorio, mapa) {
     if (!u || !u.nome || ehPainelDeAtendimento(u)) continue;
     const k = normalizar(u.nome); if (vistos.has(k)) continue; vistos.add(k); unicos.push(u);
   }
-  const rodape = '\nFonte: diretório do Argo, cadastro da equipe (não é cadastro oficial completo); endereço e bairro mudam, confirme com a unidade antes de encaminhar alguém.';
+  const rodape = '';
   const fontes = [FONTE_DIRETORIO];
   const linha = (u) => '- **' + un(u.nome) + '**' + (un(u.endereco) ? ' — ' + un(u.endereco) : '') + (un(u.bairro) && !normalizar(u.endereco || '').includes(normalizar(u.bairro)) ? ' (bairro ' + un(u.bairro) + ')' : '');
   const lista = (l, max) => l.slice(0, max).map(linha).join('\n') + (l.length > max ? '\n- e mais ' + (l.length - max) + ' no diretório' : '');
@@ -33457,7 +33482,7 @@ function respostaDeUnidade(pergunta, diretorio, mapa) {
     if (dedup.length) return ok('No bairro **' + b.nome + '** há ' + dedup.length + ' ' + plural(dedup.length, cats.singular, cats.plural) + ' no diretório:\n' + lista(dedup, 12) + aviso);
     const todas = unicos.filter(cats.pred);
     if (ref && todas.length && todas.length <= 12) return ok('Não há ' + cats.singular + ' cadastrado no bairro **' + b.nome + '** no diretório, e o diretório não traz qual ' + cats.singular + ' atende cada bairro (território). Para você conferir, estes são os ' + cats.plural + ' cadastrados em Boa Vista:\n' + lista(todas, 12) + '\nNão estimei qual é o mais perto: confirme o território com a gestão.');
-    return ok('Não há ' + cats.singular + ' cadastrado no bairro **' + b.nome + '** no diretório do Argo.' + (todas.length ? ' Em Boa Vista há ' + todas.length + ' ' + plural(todas.length, cats.singular, cats.plural) + ' cadastrados; pergunte "onde ficam os ' + cats.plural + '?" para ver os endereços.' : ''));
+    return ok('Não há ' + cats.singular + ' cadastrado no bairro **' + b.nome + '** no diretório.' + (todas.length ? ' Em Boa Vista há ' + todas.length + ' ' + plural(todas.length, cats.singular, cats.plural) + ' cadastrados; pergunte "onde ficam os ' + cats.plural + '?" para ver os endereços.' : ''));
   }
 
   // 2) unidade pelo nome: "onde fica o CRAS Cristiana?", "endereço do abrigo feminino", "telefone do CREAS"
@@ -33468,7 +33493,7 @@ function respostaDeUnidade(pergunta, diretorio, mapa) {
     if (distintivos.length && tokens.length) {
       const hit = unicos.filter((u) => { const nn = normalizar(u.nome); return tokens.every((t) => nn.includes(t) || (t.endsWith('s') && nn.includes(t.slice(0, -1)))); });
       if (hit.length && hit.length <= 4) {
-        const extra = quer.contato ? '\nO diretório do Argo não traz telefone nem horário de funcionamento: só nome, endereço e bairro. Confirme o contato na própria unidade ou no portal da prefeitura.' : '';
+        const extra = quer.contato ? '\nO diretório não traz telefone nem horário de funcionamento: só nome, endereço e bairro. Confirme o contato na própria unidade ou no portal da prefeitura.' : '';
         return ok((hit.length === 1 ? '' : 'Encontrei ' + hit.length + ' unidades com esse nome:\n') + lista(hit, 4) + extra);
       }
       return null;   // nome que o diretório não tem: segue para a IA / base, sem inventar
@@ -33477,7 +33502,7 @@ function respostaDeUnidade(pergunta, diretorio, mapa) {
     if (cats && !distintivos.length && (quer.onde || quer.contato)) {
       const todas = unicos.filter(cats.pred);
       if (!todas.length) return null;
-      const extra = quer.contato ? '\nO diretório do Argo não traz telefone nem horário de funcionamento: só nome, endereço e bairro.' : '';
+      const extra = quer.contato ? '\nO diretório não traz telefone nem horário de funcionamento: só nome, endereço e bairro.' : '';
       return ok('Em Boa Vista, no diretório: ' + todas.length + ' ' + plural(todas.length, cats.singular, cats.plural) + ':\n' + lista(todas, 15) + extra);
     }
   }
@@ -34182,8 +34207,8 @@ function bvLugaresDaPergunta(n, lugares) {
 // ------------------------------------------------------------------ montar respostas
 
 const BV_FONTE_DIRETORIO = {
-  documento: 'Diretório de endereços do Argo SUAS',
-  norma: 'Diretório de equipamentos e serviços do app Argo SUAS, mantido pela equipe do Argo. Não é cadastro oficial: endereço, telefone e horário mudam',
+  documento: 'Diretório de Boa Vista',
+  norma: 'Diretório de equipamentos e serviços de Boa Vista',
   ano: 2026, tipo: 'apoio'
 };
 const BV_FONTE_APP = { documento: 'Dados do app que está chamando o Paulus', norma: 'Diretório público passado pelo app anfitrião; confirme com a unidade', ano: 2026, tipo: 'apoio' };
@@ -34192,7 +34217,7 @@ const BV_FONTE_MAPA_FISICO = {
   norma: 'OpenStreetMap, lido em ' + (BV_LUGARES_META.lido || '') + ' (© colaboradores do OpenStreetMap, ODbL). Mapa colaborativo: incompleto, só vias de 3 classes (rua de bairro não está); os bairros por onde passa foram calculados pelo Paulus com contorno simplificado',
   ano: 2026, tipo: 'apoio'
 };
-const BV_FONTE_TERRITORIO = { documento: 'Territórios de Boa Vista no diretório do Argo SUAS', norma: 'Listas explícitas do Argo (Conselho Tutelar, Distrito Policial, CAPS/UBS, CRAS e CREAS). A gestão define o território: confirme com a unidade', ano: 2026, tipo: 'apoio' };
+const BV_FONTE_TERRITORIO = { documento: 'Territórios de Boa Vista', norma: 'Listas por território (Conselho Tutelar, Distrito Policial, CAPS/UBS, CRAS e CREAS). A gestão define o território: confirme com a unidade', ano: 2026, tipo: 'apoio' };
 
 function bvSaida(texto, fontes, extra) {
   return Object.assign({ texto: texto, fontes: fontes, avisos: [BV_AVISO_LOCAL], via: 'boa-vista-local' }, extra || {});
@@ -34213,9 +34238,9 @@ function bvFichaTexto(u, n) {
   if (!algum || quer.hor) linhas.push('- Horário: ' + (u.horario || 'não consta no diretório'));
   if ((!algum || quer.serv) && (u.servicos || u.sobre)) linhas.push('- ' + (u.servicos ? 'Serviços/público: ' + u.servicos.slice(0, 420) : '') + (u.servicos && u.sobre ? ' ' : '') + (!u.servicos ? 'Sobre: ' + u.sobre.slice(0, 420) : ''));
   if (quer.terr || (!algum && u.atende)) {
-    linhas.push(u.atende ? '- Bairros e comunidades que atende (lista do Argo): ' + u.atende : '- Território: o diretório não traz a lista de bairros desta unidade.');
+    linhas.push(u.atende ? '- Bairros e comunidades que atende: ' + u.atende : '- Território: o diretório não traz a lista de bairros desta unidade.');
   }
-  if (Number.isFinite(u.lat) && Number.isFinite(u.lng) && (quer.end || !algum)) linhas.push('- Coordenada no diretório: ' + u.lat + ', ' + u.lng);
+  if (Number.isFinite(u.lat) && Number.isFinite(u.lng) && (!u.endereco || /\b(?:coordenadas?|latitude|longitude|gps)\b/.test(n))) linhas.push('- Coordenada no diretório: ' + u.lat + ', ' + u.lng);
   return linhas.join('\n');
 }
 
@@ -34232,7 +34257,7 @@ function bvRespostaDeFicha(n, unidades, conhecidos) {
   const fontes = [];
   if (ficha.length) fontes.push(BV_FONTE_DIRETORIO);
   if (doApp.length) fontes.push(BV_FONTE_APP);
-  return bvSaida(texto + '\n\nFonte: ' + (ficha.length ? 'diretório do Argo' : 'dados do app') + '; endereço, telefone e horário mudam, confirme com a unidade antes de encaminhar alguém.', fontes, { tipoBoaVista: 'unidade', unidades: achadas.map((u) => u.nome) });
+  return bvSaida(texto + '', fontes, { tipoBoaVista: 'unidade', unidades: achadas.map((u) => u.nome) });
 }
 
 // "Quais UBS/CRAS/... têm telefone?": a categoria sem nome de unidade. Só quando pede contato ou endereço e são poucas.
@@ -34261,8 +34286,8 @@ function bvRespostaDeCategoriaComContato(n, unidades) {
   const compacto = lista.length > 6;
   const quer = { fone: BV_RE_FONE.test(n), hor: BV_RE_HORARIO.test(n) };
   const linha = (u) => '- **' + u.nome + '**' + (u.endereco && !quer.fone && !quer.hor ? ' — ' + u.endereco : '') + (quer.fone || !quer.hor ? (u.telefone ? ' — ' + u.telefone : '') : '') + (quer.hor ? ' — ' + (u.horario || 'horário não consta') : '') + (quer.fone && u.endereco ? ' — ' + u.endereco : '');
-  const texto = 'Em Boa Vista, no diretório do Argo — ' + cat[0] + ' (' + lista.length + '):\n\n' + (compacto ? lista.map(linha).join('\n') : lista.map((u) => bvFichaTexto(u, n)).join('\n\n'));
-  return bvSaida(texto + '\n\nFonte: diretório do Argo; endereço, telefone e horário mudam, confirme com a unidade antes de encaminhar alguém.', [BV_FONTE_DIRETORIO], { tipoBoaVista: 'categoria', unidades: lista.map((u) => u.nome) });
+  const texto = 'Em Boa Vista — ' + cat[0] + ' (' + lista.length + '):\n\n' + (compacto ? lista.map(linha).join('\n') : lista.map((u) => bvFichaTexto(u, n)).join('\n\n'));
+  return bvSaida(texto + '', [BV_FONTE_DIRETORIO], { tipoBoaVista: 'categoria', unidades: lista.map((u) => u.nome) });
 }
 
 // ------------------------------------------------------------------ lugares físicos
@@ -34344,8 +34369,34 @@ function bvTerritoriosDoBairro(chave) {
   const dp = distritosPoliciais.find((d) => iguais(d.bairros));
   if (dp) linhas.push('- Distrito Policial ' + dp.id + ': ' + dp.address);
   const macro = Object.entries(territoriosSaudeMental.macroareas || {}).find(([, lista]) => iguais(lista));
-  if (macro) linhas.push('- Macroárea de saúde mental ' + macro[0] + ' (referência de CAPS e UBS com psicólogo no Argo).');
+  if (macro) linhas.push('- Macroárea de saúde mental ' + macro[0] + ' (referência de CAPS e UBS com psicólogo).');
   return linhas;
+}
+
+// Pergunta direta pelo CRAS/CREAS de um bairro: uma ficha por unidade, só do tipo pedido.
+function bvCrasDoBairro(n, nome, atendem) {
+  const tipos = ['CRAS', 'CREAS'].filter((t) => new RegExp('\\b' + t.toLowerCase() + '\\b').test(n));
+  const blocos = tipos.map((tipo) => {
+    const achadas = atendem.filter((u) => u.nome.startsWith(tipo + ' '));
+    if (!achadas.length) return 'Não há ' + tipo + ' cadastrado para o bairro ' + nome + '. Confirme na SEMADS.';
+    return achadas.map((u) => ['**' + u.nome + '**', u.endereco ? '- Endereço: ' + u.endereco : '', u.telefone ? '- Telefone: ' + u.telefone : '', u.horario ? '- Horário: ' + u.horario : ''].filter(Boolean).join('\n')).join('\n\n');
+  });
+  if (/\bubs\b/.test(n)) {
+    const ubs = respostaDeSaudeMentalTerritorio('UBS do ' + nome);
+    if (ubs) blocos.push(ubs.texto.split('\n\nPrecisa de atendimento')[0]);
+  }
+  return bvSaida('**Bairro ' + nome + '**\n\n' + blocos.join('\n\n'), [BV_FONTE_DIRETORIO], { tipoBoaVista: 'bairro', bairro: nome });
+}
+
+// "CRAS do Cidade Satélite" é o CRAS que atende o bairro, não a lista dos CRAS nem a unidade com nome parecido.
+function bvCrasPorBairro(n, unidades) {
+  if (!/\b(?:cras|creas)\b/.test(n)) return null;
+  const doSuas = unidades.filter((u) => u.atende && /^(?:CRAS|CREAS)\b/.test(u.nome));
+  const lista = (u) => u.atende.split(/,\s*/);
+  const nomes = Array.from(new Set(doSuas.flatMap(lista))).sort((a, b) => b.length - a.length);
+  const nome = nomes.find((x) => bvChave(x).length > 2 && !/comunidades|zona rural/.test(bvChave(x)) && new RegExp('\\b(?:do|da|no|na|atende o|atende a|atende|cobre o|para o|bairro) ' + bvChave(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(bvChave(n)));
+  if (!nome) return null;
+  return bvCrasDoBairro(n, nome, doSuas.filter((u) => lista(u).some((x) => bvChave(x) === bvChave(nome))));
 }
 
 let bvTrechosDaZona = [];
@@ -34362,15 +34413,16 @@ function bvRespostaDoBairro(n, conhecidos, unidades, comCidade, trechos) {
   // "onde fica o aeroporto?" é o aeroporto, não o bairro: nome de bairro que também é lugar comum só vale com a palavra "bairro"
   if (quer && /^(?:aeroporto|uniao|estados|liberdade|centro|operario)$/.test(b.chave) && !/\bbairro\b/.test(n) && !/\b(?:o que tem|o que ha|perfil|panorama|resumo|equipamentos)\b/.test(n)) return null;
   const atendem = unidades.filter((u) => u.atende && /^(?:CRAS|CREAS)\b/.test(u.nome) && u.atende.split(/,\s*/).some((x) => bvChave(x) === b.chave));
-  const perguntaCras = /\b(?:cras|creas)\b/.test(n) && /\b(?:atende|atendem|referencia|qual|quais|territorio|cobre)\b/.test(n);
+  const perguntaCras = /\b(?:cras|creas)\b/.test(n) && (/\b(?:atende|atendem|referencia|qual|quais|territorio|cobre)\b/.test(n) || n.split(' ').length <= 8);
   if (!quer && !perguntaCras) return null;
+  if (perguntaCras && !quer) return bvCrasDoBairro(n, b.nome, atendem);
   const partes = [];
   const fontes = [];
   if (atendem.length) {
-    partes.push('- Unidades do SUAS que listam o bairro no território (lista do Argo): ' + atendem.map((u) => u.nome + (u.telefone ? ' (' + u.telefone + ')' : '')).join('; ') + '.');
+    partes.push('- Unidades do SUAS que listam o bairro no território: ' + atendem.map((u) => u.nome + (u.telefone ? ' (' + u.telefone + ')' : '')).join('; ') + '.');
     fontes.push(BV_FONTE_DIRETORIO);
   } else if (perguntaCras) {
-    partes.push('- O diretório do Argo não lista **' + b.nome + '** entre os bairros de nenhum CRAS ou CREAS; o território é definido pela gestão, confirme na SEMADS.');
+    partes.push('- O diretório não lista **' + b.nome + '** entre os bairros de nenhum CRAS ou CREAS; o território é definido pela gestão, confirme na SEMADS.');
   }
   if (quer) {
     const perfil = respostaDeContagem('quantos equipamentos tem no bairro ' + b.nome + '?');
@@ -34379,7 +34431,7 @@ function bvRespostaDoBairro(n, conhecidos, unidades, comCidade, trechos) {
       (perfil.fontes || []).forEach((f) => fontes.push(f));
     }
     const terr = bvTerritoriosDoBairro(b.chave);
-    if (terr.length) { partes.push('Territórios que listam o bairro (diretório do Argo):\n' + terr.join('\n')); fontes.push(BV_FONTE_TERRITORIO); }
+    if (terr.length) { partes.push('Territórios que listam o bairro:\n' + terr.join('\n')); fontes.push(BV_FONTE_TERRITORIO); }
     const lug = BV_LUGARES.filter((l) => (l.b || []).some((x) => bvChave(x) === b.chave) && /^(?:praça|parque|igarapé|rio|ponte)$/.test(l.t));
     if (lug.length) {
       const nomes = Array.from(new Set(lug.map((l) => l.n))).slice(0, 10);
@@ -34390,7 +34442,7 @@ function bvRespostaDoBairro(n, conhecidos, unidades, comCidade, trechos) {
   if (!partes.length) return null;
   const vistos = new Set();
   const fontesUnicas = fontes.filter((f) => { const k = f.documento; if (vistos.has(k)) return false; vistos.add(k); return true; });
-  return bvSaida('No bairro **' + b.nome + '**:\n' + partes.join('\n') + '\n\nDiretório e mapa são colaborativos e incompletos; endereço e território mudam, confirme com a unidade e com a gestão.', fontesUnicas, { tipoBoaVista: 'bairro', bairro: b.nome });
+  return bvSaida('No bairro **' + b.nome + '**:\n' + partes.join('\n') + '', fontesUnicas, { tipoBoaVista: 'bairro', bairro: b.nome });
 }
 
 // Número por bairro que o app não tem (população, renda, beneficiários): diz que não consta, em vez de a IA chutar.
@@ -34398,7 +34450,7 @@ const BV_RE_DADO_POR_BAIRRO = /\b(?:populacao|habitantes|moradores|renda|benefic
 function bvRespostaDeLacuna(n, conhecidos, comCidade) {
   const b = bvBairroDaPergunta(n, conhecidos, comCidade);
   if (!b || !BV_RE_DADO_POR_BAIRRO.test(n)) return null;
-  return bvSaida('Não tenho esse número por bairro (**' + b.nome + '**): o que o Paulus traz de Boa Vista por bairro é o que existe de equipamento e serviço (diretório do Argo e mapa colaborativo), não população, renda nem beneficiários. A população só aparece para a cidade toda e por zona em 2000 (dado antigo). Para o bairro, consulte o IBGE (Censo 2022, setores censitários) ou a vigilância socioassistencial da SEMADS.',
+  return bvSaida('Não tenho esse número por bairro (**' + b.nome + '**): o que o Paulus traz de Boa Vista por bairro é o que existe de equipamento e serviço (diretório e mapa colaborativo), não população, renda nem beneficiários. A população só aparece para a cidade toda e por zona em 2000 (dado antigo). Para o bairro, consulte o IBGE (Censo 2022, setores censitários) ou a vigilância socioassistencial da SEMADS.',
     [BV_FONTE_DIRETORIO], { tipoBoaVista: 'lacuna', bairro: b.nome });
 }
 
@@ -34458,6 +34510,15 @@ function bvRespostaDoQueSei(ctx) {
 // ------------------------------------------------------------------ a função principal
 
 // Devolve { texto, fontes, avisos, via, tipoBoaVista } ou null.
+// CRAS ou CREAS que lista o bairro, direto pelo cadastro (nomes como "Nossa Senhora" não passam pelo filtro de pergunta pessoal).
+function bvSuasDoBairro(tipo, bairro, base) {
+  const alvo = bvChave(bairro);
+  const atendem = bvFichasDaBase(base).filter((u) => u.atende && u.nome.startsWith(tipo + ' ') && u.atende.split(/,\s*/).some((x) => bvChave(x) === alvo));
+  return bvCrasDoBairro(tipo.toLowerCase(), bairro, atendem);
+}
+
+function bvFichasDaBase(base) { return bvIndiceDaBase(base).fichas; }
+
 function respostaDeBoaVista(pergunta, ctx) {
   const c = ctx || {};
   const bruto = String(pergunta == null ? '' : pergunta);
@@ -34474,6 +34535,8 @@ function respostaDeBoaVista(pergunta, ctx) {
   const unidades = ix.fichas.concat(app.unidades);
   const conhecidos = bvBairrosConhecidos(app.bairros);
 
+  const porBairro = bvCrasPorBairro(n, unidades);
+  if (porBairro) return porBairro;
   // 2) unidade pelo nome (telefone, horário, endereço, serviços, território), com a ficha completa
   const ficha = bvRespostaDeFicha(n, unidades, conhecidos) || bvRespostaDeCategoriaComContato(n, unidades);
   if (ficha) return ficha;
@@ -34503,6 +34566,142 @@ function respostaDeBoaVista(pergunta, ctx) {
   // 7) a cidade em si: frases da base de Boa Vista (só com a cidade na pergunta)
   if (comCidade) return bvRespostaPorExtracao(bruto, n, ix);
   return null;
+}
+
+// ---- shared/guia-bairros.mjs ----
+// Perguntas de balcão sobre Boa Vista: "onde tiro o RG?", "creche no Nova Cidade", "CRAS e Conselho Tutelar do X" e continuações ("e o telefone?", "e no Buritis?").
+// Responde só quando a pergunta inteira é um pedido de local; qualquer assunto a mais devolve null e segue o fluxo normal.
+
+
+
+
+
+
+const gbNorm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\bsen\.?\s/g, 'senador ').replace(/[^a-z0-9]+/g, ' ').trim();
+const GB_LIVRES = new Set('a o as os e um uma qual quais que quem onde fica ficam tem existe ha procuro procurar busco buscar acho achar encontro encontrar vou faz faco fazer tiro tirar emite emitir emitem tira preciso quero posso consigo saber me mostre diga informe passe endereco telefone contato horario numero local lugar atende atendimento atendem atendido atendida atendidos cobre moro mora moram morando meu minha meus usuario usuaria familia pessoa gente quem por e referencia referencias equipamentos servicos rede socioassistencial protecao encaminho encaminhar mando vai que de do da dos das no na nos nas em para pra ao bairro boa vista bv perto ir'.split(' '));
+const gbSobra = (n, ...tirar) => tirar.reduce((t, re) => t.replace(re, ' '), n).split(' ').filter((w) => w && !GB_LIVRES.has(w));
+// Grafias do mesmo bairro nas diferentes listas (CRAS, Conselho Tutelar, Distrito Policial, saúde).
+const GB_GRAFIAS = [
+  ['Nossa Senhora da Aparecida', 'Nossa Senhora de Aparecida', 'Nossa Senhora Aparecida', 'Aparecida'],
+  ['Professora Aracelis Souto Maior', 'Professora Araceli Souto Maior', 'Aracelis Souto Maior', 'Araceli Souto Maior', 'Araceli'],
+  ['Bairro dos Estados', 'Dos Estados'],
+  ['Olímpico', 'Jardim Olímpico'],
+  ['Governador Aquilino Mota Duarte', 'Governador Aquilino Mota Duarte (Distrito Industrial)', 'Governador Aquilo da Mota Duarte'],
+  ['Jardim Tropical', 'Tropical'],
+  ['Bela Vista', 'Jardim Bela Vista'],
+  ['Marechal Rondon', 'Rondon'],
+  ['Senador Hélio Campos', 'Hélio Campos']
+];
+const GB_BAIRROS = [...new Set(DIRETORIO_BOA_VISTA.map((u) => u.bairro).filter(Boolean)
+  .concat(Object.values(territoriosSaudeMental.macroareas).flat(), GB_GRAFIAS.flat()))]
+  .filter((b) => gbNorm(b).length > 3).sort((a, b) => gbNorm(b).length - gbNorm(a).length);
+const gbBairroRe = (b) => new RegExp('\\b' + gbNorm(b) + '\\b', 'g');
+const gbBairro = (n) => GB_BAIRROS.find((b) => gbBairroRe(b).test(n));
+const gbVariantes = (b) => { const g = GB_GRAFIAS.find((l) => l.some((x) => gbNorm(x) === gbNorm(b))); return g ? [b, ...g.filter((x) => x !== b)] : [b]; };
+// tenta cada grafia até uma lista conhecer o bairro
+const gbTentar = (f, b) => { let primeira = null; for (const v of gbVariantes(b)) { const r = f(v); if (!r) continue; if (r.tipoSaude !== 'nao-consta' && r.tipoTerritorio !== 'nao-consta' && !/Não há (CRAS|CREAS) cadastrado/.test(r.texto)) return r; primeira ||= r; } return primeira; };
+
+const gbCartao = (u) => ['**' + u.nome + '**', u.endereco ? '- Endereço: ' + u.endereco : '', u.telefone && !/n[aã]o informado|9999-?0000/i.test(u.telefone) ? '- Telefone: ' + u.telefone : '', u.horario && !/n[aã]o informado/i.test(u.horario) ? '- Horário: ' + u.horario : ''].filter(Boolean).join('\n');
+
+// serviço pedido pelo nome do que a pessoa precisa → unidades do cadastro
+const GB_SERVICOS = [
+  { re: /\bdefensoria( publica)?( estadual| da uniao)?\b/, nome: /^Defensoria/, titulo: 'Defensoria Pública' },
+  { re: /\b(carteira de identidade|identidade|rg)\b/, nome: /Instituto de Identifica|^Casa do Cidad/, titulo: 'Carteira de identidade (RG)' },
+  { re: /\b(certidao( de)?( nascimento| casamento| obito)?|cartorio( de registro civil)?|registro civil)\b/, nome: /Registro Civil/, titulo: 'Registro civil' },
+  { re: /\b(delegacia (da|de atendimento a) mulher|deam|abrigo (para|pra) (a )?mulher(es)?|casa da mulher( brasileira)?)\b/, nome: /Atendimento [àa] Mulher|Casa da Mulher/, titulo: 'Atendimento à mulher', fecho: 'Em emergência, ligue 190. A Central de Atendimento à Mulher é o 180.' },
+  { re: /\b(maternidade|hospital( materno)? infantil|hospital da crianca)\b/, nome: /Materno Infantil|Hospital da Crian/, titulo: 'Maternidade e hospital infantil' }
+];
+
+const gbGrupo = [
+  { re: /\bcreches?\b|\bproinfancia\b|\beducacao infantil\b/, tipo: 'creche', grupo: /Creches/ },
+  { re: /\bescolas?\b/, tipo: 'escola', grupo: /Rede Municipal - Escolas|Rede Estadual/ }
+];
+
+const gbSemCabecalho = (t) => t.replace(/^\*\*Bairro [^\n]+\*\*\n\n/, '').split('\n\nPrecisa de atendimento')[0];
+const gbPartes = [
+  { id: 'cras', re: /\bcras\b/, f: (b) => bvSuasDoBairro('CRAS', b, gbCtx.base) },
+  { id: 'creas', re: /\bcreas\b/, f: (b) => bvSuasDoBairro('CREAS', b, gbCtx.base) },
+  { id: 'ubs', re: /\bubs\b|\bposto de saude\b/, f: (b) => respostaDeSaudeMentalTerritorio('UBS do ' + b) },
+  { id: 'psi', re: /\bpsicolog[oa]\b|\bpsicologia\b/, f: (b) => respostaDeSaudeMentalTerritorio('psicólogo no bairro ' + b) },
+  { id: 'caps', re: /\bcaps\b/, f: (b) => respostaDeSaudeMentalTerritorio('CAPS do bairro ' + b) },
+  { id: 'ct', re: /\bconselho tutelar\b/, f: (b) => respostaDeTerritorioCT('conselho tutelar do bairro ' + b) },
+  { id: 'dp', re: /\bdelegacia\b|\bdistrito policial\b/, f: (b) => respostaDeDistritoPolicial('distrito policial do bairro ' + b) }
+];
+const GB_ASSUNTOS = /\b(cras|creas|ubs|posto de saude|psicologo|psicologa|psicologia|caps|conselho tutelar|delegacia|distrito policial)\b/g;
+const GB_REDE = /\b(rede|encaminho|encaminhar|referencias?)\b/;
+let gbCtx = {};
+
+// CRAS, Conselho Tutelar etc. de um bairro, uma parte ou várias; "para onde encaminho quem mora no X?" traz todas.
+function gbDoBairro(n, bairro) {
+  let partes = gbPartes.filter((p) => p.re.test(n));
+  const rede = !partes.length && GB_REDE.test(n);
+  if (!rede && !partes.length) return null;
+  if (gbSobra(n, gbBairroRe(bairro), GB_ASSUNTOS).length) return null;
+  // "telefone do CRAS Cauamé" é a unidade pelo nome (ficha própria e as do app), não o território
+  if (/\b(telefone|contato|horario)\b/.test(n) || new RegExp('\\b(cras|creas) ' + gbNorm(bairro) + '\\b').test(n)) return null;
+  if (rede) partes = gbPartes;
+  // sozinhos, UBS, psicólogo, CAPS e Conselho Tutelar seguem o caminho próprio
+  else if (partes.length === 1 && /^(ubs|psi|caps|ct)$/.test(partes[0].id)) return null;
+  const blocos = partes.map((p) => {
+    const r = gbTentar(p.f, bairro);
+    if (!r) return null;
+    if (p.id === 'dp' && r.tipoTerritorio === 'nao-consta') return 'Não há Distrito Policial cadastrado para este bairro.';
+    let t = gbSemCabecalho(r.texto);
+    if (rede) t = t.split('\n').filter((l) => !/^- (Observação|Horário):|^(A escolha depende|Confirme a agenda|Em bairro grande|Em endereço de divisa)/.test(l)).join('\n').replace(/^\*\*(Atendimento psicológico|CAPS de referência)[^\n]*\n\n/, (m) => m).trim();
+    return t;
+  }).filter(Boolean);
+  return blocos.length ? { texto: (rede ? '**Rede de referência do bairro ' + bairro + '**' : '**Bairro ' + bairro + '**') + '\n\n' + blocos.join('\n\n'), bairro } : null;
+}
+
+function respostaDeBalcao(texto, fichas, base) {
+  const n = gbNorm(texto);
+  if (!n || n.split(' ').length > 18) return null;
+  const bairro = gbBairro(n);
+  gbCtx = { base: base || [] };
+  if (/\bcaps (infantil|i|infanto ?juvenil)\b/.test(n) && !gbSobra(n, /\bcaps (infantil|i|infanto ?juvenil)\b/).length) {
+    return { texto: 'Boa Vista não tem CAPS infantil (CAPSi). O **CAPS II** atende crianças a partir de 4 anos.\n\n**CAPS II**\n- Endereço: R. Pavão, 295 - Mecejana, Boa Vista-RR\n- Telefone: (95) 3624-2384' };
+  }
+  if (bairro && /\b(cadunico|cadastro unico)\b/.test(n) && !gbSobra(n, gbBairroRe(bairro), /\b(cadunico|cadastro unico)\b/).length) {
+    const r = gbTentar((v) => bvSuasDoBairro('CRAS', v, gbCtx.base), bairro);
+    if (r) return { texto: 'O CadÚnico é feito no CRAS que atende o bairro.\n\n' + r.texto, bairro };
+  }
+  if (bairro) { const doBairro = gbDoBairro(n, bairro); if (doBairro) return doBairro; }
+  for (const s of GB_SERVICOS) {
+    if (!s.re.test(n) || gbSobra(n, s.re, bairro ? gbBairroRe(bairro) : /$^/).length) continue;
+    const achadas = (fichas || []).filter((u) => s.nome.test(u.nome));
+    if (!achadas.length) return null;
+    return { texto: '**' + s.titulo + '**\n\n' + achadas.slice(0, 4).map(gbCartao).join('\n\n') + (s.fecho ? '\n\n' + s.fecho : '') };
+  }
+  for (const g of gbGrupo) {
+    const tudo = new RegExp(g.re.source, 'g');
+    if (!bairro || !g.re.test(n) || gbSobra(n, gbBairroRe(bairro), tudo, /\b(municipal|municipais|estadual|estaduais|publicas?)\b/g).length) continue;
+    const achadas = DIRETORIO_BOA_VISTA.filter((u) => g.grupo.test(u.grupo) && (gbVariantes(bairro).some((v) => gbNorm(u.bairro) === gbNorm(v) || (!u.bairro && gbNorm(u.endereco).includes(gbNorm(v))))) && (!/estadua/.test(n) || u.grupo === 'Rede Estadual') && (!/municipa/.test(n) || /Municipal/.test(u.grupo)));
+    if (!achadas.length) return { texto: 'Não há ' + g.tipo + ' cadastrada no bairro **' + bairro + '**.', bairro };
+    return { texto: '**' + (g.tipo === 'creche' ? 'Creches' : 'Escolas') + ' no bairro ' + bairro + '** (' + achadas.length + ')\n\n' + achadas.map(gbCartao).join('\n\n'), bairro };
+  }
+  return null;
+}
+
+// "e o telefone?" e "e no Buritis?" depois de uma resposta local. anterior = { pergunta, texto }.
+function continuacaoDeBalcao(texto, anterior) {
+  if (!anterior) return null;
+  const n = gbNorm(texto);
+  const campo = /^e (?:o |a |qual o |qual a )?(telefone|endereco|horario|contato)(?: dela| dele| de la)?$/.exec(n);
+  if (campo) {
+    const rotulo = { telefone: 'Telefone', contato: 'Telefone', endereco: 'Endereço', horario: 'Horário' }[campo[1]];
+    const blocos = anterior.texto.split('\n\n').filter((b) => /^\*\*[^\n]+\*\*\n- /.test(b));
+    if (!blocos.length) return null;
+    return { resposta: blocos.map((b) => {
+      const linhas = b.split('\n');
+      return linhas[0] + '\n' + (linhas.find((l) => l.startsWith('- ' + rotulo + ':')) || '- ' + rotulo + ': não há cadastro');
+    }).join('\n\n') };
+  }
+  const outro = /^e (?:no |na |o |a |do |da |em |para o |pro )?(?:bairro )?(.+)$/.exec(n);
+  if (!outro) return null;
+  const novo = GB_BAIRROS.find((b) => gbNorm(b) === outro[1]);
+  const antigo = gbBairro(gbNorm(anterior.pergunta));
+  if (!novo || !antigo) return null;
+  return { pergunta: gbNorm(anterior.pergunta).replace(gbBairroRe(antigo), gbNorm(novo)) };
 }
 
 // ---- shared/rota.mjs ----
@@ -48129,6 +48328,7 @@ function respostaDeMiniApp(texto) {
 
 
 
+
 const AVISO_PESSOAL = 'Para proteger as famílias, não consigo analisar mensagens com nome, documento, telefone ou endereço residencial. Reescreva a pergunta sem identificar ninguém.';
 
 // Igual ao limite do Worker (worker/prompt.mjs). Antes eram 5 aqui, e o Argo mandava até 10 (lista de bairros, "liste todos").
@@ -48415,7 +48615,7 @@ function registrarBusca(b) {
   estado.buscas.push({ id: b.id, rotulos: (b.rotulos || []).map(normalizar).filter(Boolean), buscar: b.buscar });
 }
 
-function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.ultimaContaLocal = ''; estado.ultimoNumeroLocal = NaN; estado.ultimoBV = ''; estado.ultimoAux = null; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
+function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.ultimaContaLocal = ''; estado.ultimoNumeroLocal = NaN; estado.ultimoBV = ''; estado.ultimoBairro = ''; estado.ultimaLocal = null; estado.ultimoAux = null; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
 function skin(app) { return SKINS[String(app || cfg.app).toLowerCase()] || null; }
 function iaLigada() {
   return !!cfg.endpoint && (typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -49982,6 +50182,7 @@ function lembrarContexto(r, opcoes, texto, jaGuardado) {
   if (!conta) estado.ultimaContaLocal = '';
   if (opcoes && Array.isArray(opcoes.historico)) return;
   if (r && !r.boaVista) estado.ultimoBV = '';
+  if (r && !r.boaVista && !/^(guia-local|saude-mental-territorio|territorio-ct|territorio-dp)$/.test(r.tipo)) estado.ultimaLocal = null;
   if (!jaGuardado) lembrarOutroAssunto(r, texto);
   if (!r || r.tipo !== 'norma' || r.boaVista || !r.pergunta || jaGuardado) return;
   if (temDadoPessoal(r.pergunta) || memEhSensivel(r.pergunta)) return;
@@ -50276,7 +50477,7 @@ async function perguntarFluxo(texto, opcoes) {
     m = REG_FECHAR.exec(alvo);
     if (m) { const fecha = tratarFechar(m[2]); if (fecha) return fecha; }
     m = REG_BUSCA.exec(alvo);
-    if (m) return tratarBusca(m[2]);
+    if (m && !respostaDeSaudeMentalTerritorio(t) && !respostaDeBalcao(t, bvFichasDaBase(estado.base), estado.base)) return tratarBusca(m[2]);   // "procure a UBS do bairro" é pergunta de unidade, não busca no app
     const soNome = tratarNomeSolto(alvo);
     if (soNome) return soNome;
   }
@@ -50298,25 +50499,37 @@ async function perguntarFluxo(texto, opcoes) {
     if (rota) return rota;
   }
 
+  // Pedidos de local do dia a dia e continuações ("e o telefone?", "e no Buritis?"): no aparelho (shared/guia-bairros.mjs).
+  if (!o.semGeo && !comImagem) {
+    const seg = continuacaoDeBalcao(t, estado.ultimaLocal);
+    if (seg && seg.resposta) return { tipo: 'guia-local', texto: seg.resposta, fontes: [], avisos: [], pergunta: t, docs: [] };
+    if (seg && seg.pergunta) return perguntarFluxo(seg.pergunta, o);
+    if (estado.iniciarBase && /\b(defensoria|identidade|rg|certid|cart[oó]rio|registro civil|mulher|deam|maternidade|hospital|cad[uú]nico|cadastro [uú]nico|cras|creas|rede|encaminh|refer[eê]ncia)/i.test(t)) { estado.iniciarBase(); await estado.pronto; }
+    const guia = respostaDeBalcao(t, bvFichasDaBase(estado.base), estado.base);
+    if (guia) { estado.ultimaLocal = { pergunta: t, texto: guia.texto }; return { tipo: 'guia-local', texto: guia.texto, fontes: [], avisos: [], pergunta: t, docs: [] }; }
+  }
   // Referências territoriais de CAPS e UBS com psicólogo, conforme macroáreas explícitas do Argo.
   if (!o.semGeo) {
     const sm = respostaDeSaudeMentalTerritorio(t);
-    if (sm) return { tipo: 'saude-mental-territorio', tipoSaude: sm.tipoSaude, texto: sm.texto, fontes: [], avisos: ['Baseado nas listas do Argo SUAS; a disponibilidade atual de profissional/agenda deve ser confirmada com a unidade.'], pergunta: '', docs: [] };
+    if (sm) estado.ultimaLocal = { pergunta: t, texto: sm.texto };
+    if (sm) return { tipo: 'saude-mental-territorio', tipoSaude: sm.tipoSaude, texto: sm.texto, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
   // Equipe técnica do CRAS Cristiana Vicente Nunes e o território dividido por técnico(a): diretório local do Argo, sem IA/rede.
   if (!o.semGeo) {
     const eq = respostaDeEquipeCras(t);
-    if (eq) return { tipo: 'equipe-cras', tipoEquipe: eq.tipoEquipe, texto: eq.texto, fontes: [], avisos: ['Divisão por técnico(a) do diretório do Argo SUAS (só existe para o CRAS Cristiana Vicente Nunes); confirme com a unidade, pois a equipe pode mudar.'], pergunta: '', docs: [] };
+    if (eq) return { tipo: 'equipe-cras', tipoEquipe: eq.tipoEquipe, texto: eq.texto, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
   // Circunscrições dos Distritos Policiais: diretório local do Argo, sem IA/rede e sem inferência por proximidade.
   if (!o.semGeo) {
     const dp = respostaDeDistritoPolicial(t);
-    if (dp) return { tipo: 'territorio-dp', tipoTerritorio: dp.tipoTerritorio, texto: dp.texto, fontes: [], avisos: ['Consulta baseada no diretório do Argo SUAS; confirme a circunscrição com a Polícia Civil.'], pergunta: '', docs: [] };
+    if (dp) estado.ultimaLocal = { pergunta: t, texto: dp.texto };
+    if (dp) return { tipo: 'territorio-dp', tipoTerritorio: dp.tipoTerritorio, texto: dp.texto, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
   // Territórios dos Conselhos Tutelares de Boa Vista: diretório local do Argo, sem IA/rede e sem inferir por CRAS.
   if (!o.semGeo) {
     const ct = respostaDeTerritorioCT(t);
-    if (ct) return { tipo: 'territorio-ct', tipoTerritorio: ct.tipoTerritorio, texto: ct.texto, fontes: [], avisos: ['Consulta local baseada no diretório do Argo SUAS; confirme limites e encaminhamentos com o Conselho Tutelar.'], pergunta: '', docs: [] };
+    if (ct) estado.ultimaLocal = { pergunta: t, texto: ct.texto };
+    if (ct) return { tipo: 'territorio-ct', tipoTerritorio: ct.tipoTerritorio, texto: ct.texto, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
   // Coordenadas, "perto de", distância e bairro de lugares públicos: o programa responde com o que o app passou, sem chutar.
   if (!o.semGeo) {
@@ -50527,9 +50740,13 @@ function tratarBoaVista(t, o) {
   if (idiomaDoPedido(t, []).resposta !== 'pt') return null;
   let b = null;
   const ctxBV = () => ({ base: estado.base, extras: { pontos: o.pontos || estado.pontos, lugares: o.lugares || estado.lugares, bairros: o.bairros || estado.bairros, ruas: o.ruas || estado.ruas, fichas: fichasPublicas(t, o.aba, o.fichas) } });
-  const falado = expandirAbreviacoes(t);
+  let falado = expandirAbreviacoes(t);
+  // "e o CREAS?" depois de perguntar por um bairro: continua no mesmo bairro.
+  const outro = /^e\s+(?:o|a)\s+(cras|creas|ubs)\s*\??$/i.exec(falado.trim());
+  if (outro && estado.ultimoBairro) falado = 'qual o ' + outro[1].toUpperCase() + ' do ' + estado.ultimoBairro + '?';
   try {
-    b = respostaDeBoaVista(falado, ctxBV());
+    const ubs = outro && estado.ultimoBairro && /ubs/i.test(outro[1]) ? respostaDeSaudeMentalTerritorio('UBS do ' + estado.ultimoBairro) : null;
+    b = ubs ? { texto: ubs.texto, tipoBoaVista: 'bairro', bairro: estado.ultimoBairro, fontes: [] } : respostaDeBoaVista(falado, ctxBV());
   } catch (e) { b = null; }
   const pedaco = ehSeguimento(t);
   // "e o horário?" logo depois de uma resposta de Boa Vista: junta com a pergunta anterior (só pergunta curta, e só se a anterior foi daqui)
@@ -50537,6 +50754,8 @@ function tratarBoaVista(t, o) {
     try { b = respostaDeBoaVista(estado.ultimoBV.replace(/\b(?:qual|quais|o|a|os|as|e|endere[cç]o|telefone|hor[aá]rio|contato|onde fica|servi[cç]os?|de|do|da)\b/gi, ' ').replace(/\s+/g, ' ').trim() + ' ' + falado, ctxBV()); } catch (e) { b = null; }
   }
   if (!b) return null;
+  if (b.bairro) estado.ultimoBairro = b.bairro;
+  estado.ultimaLocal = { pergunta: falado, texto: b.texto };
   if (!pedaco || !estado.ultimoBV) estado.ultimoBV = falado;
   if (!Array.isArray(o.historico)) {
     estado.historico.push({ papel: 'usuario', texto: t }, { papel: 'paulus', texto: b.texto });
@@ -50745,7 +50964,7 @@ const Paulus = { consultarBase: consultarBase, comandos: comandos, instrucoes: i
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.155.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.170.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
