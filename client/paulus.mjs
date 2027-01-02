@@ -38,7 +38,8 @@ import { respostaDeSaudacao } from '../shared/saudacao-local.mjs';
 import { respostaDeMiniApp } from '../shared/miniapp.mjs';
 import { respostaDeMapaRR } from '../shared/mapa-rr-saber.mjs';
 import { respostaDeContagem, respostaDeUnidade, respostaDeFatoBoaVista, respostaDePolitica, respostaDaBase } from '../shared/resposta-local.mjs';
-import { respostaDeBoaVista, bvResumoDoQueSei } from '../shared/boa-vista-saber.mjs';
+import { respostaDeBalcao, continuacaoDeBalcao } from '../shared/guia-bairros.mjs';
+import { respostaDeBoaVista, bvResumoDoQueSei, bvFichasDaBase } from '../shared/boa-vista-saber.mjs';
 import { respostaDeMatematicaLocal, respostaDeMatematicaDireta } from '../shared/matematica-local.mjs';
 import { mexResponder } from '../shared/matematica-exata.mjs';
 import { problemasClassicosResponder } from '../shared/problemas-classicos.mjs';
@@ -400,7 +401,7 @@ function registrarBusca(b) {
   estado.buscas.push({ id: b.id, rotulos: (b.rotulos || []).map(normalizar).filter(Boolean), buscar: b.buscar });
 }
 
-function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.ultimaContaLocal = ''; estado.ultimoNumeroLocal = NaN; estado.ultimoBV = ''; estado.ultimoAux = null; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
+function limpar() { estado.ultimosPdf = []; estado.historico = []; estado.ultimaContaLocal = ''; estado.ultimoNumeroLocal = NaN; estado.ultimoBV = ''; estado.ultimoBairro = ''; estado.ultimaLocal = null; estado.ultimoAux = null; estado.pendentes = []; estado.pessoas.limpar(); avisarMudancaIA(); }
 function skin(app) { return SKINS[String(app || cfg.app).toLowerCase()] || null; }
 function iaLigada() {
   return !!cfg.endpoint && (typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -1967,6 +1968,7 @@ function lembrarContexto(r, opcoes, texto, jaGuardado) {
   if (!conta) estado.ultimaContaLocal = '';
   if (opcoes && Array.isArray(opcoes.historico)) return;
   if (r && !r.boaVista) estado.ultimoBV = '';
+  if (r && !r.boaVista && !/^(guia-local|saude-mental-territorio|territorio-ct|territorio-dp)$/.test(r.tipo)) estado.ultimaLocal = null;
   if (!jaGuardado) lembrarOutroAssunto(r, texto);
   if (!r || r.tipo !== 'norma' || r.boaVista || !r.pergunta || jaGuardado) return;
   if (temDadoPessoal(r.pergunta) || memEhSensivel(r.pergunta)) return;
@@ -2261,7 +2263,7 @@ async function perguntarFluxo(texto, opcoes) {
     m = REG_FECHAR.exec(alvo);
     if (m) { const fecha = tratarFechar(m[2]); if (fecha) return fecha; }
     m = REG_BUSCA.exec(alvo);
-    if (m) return tratarBusca(m[2]);
+    if (m && !respostaDeSaudeMentalTerritorio(t) && !respostaDeBalcao(t, bvFichasDaBase(estado.base), estado.base)) return tratarBusca(m[2]);   // "procure a UBS do bairro" é pergunta de unidade, não busca no app
     const soNome = tratarNomeSolto(alvo);
     if (soNome) return soNome;
   }
@@ -2283,25 +2285,37 @@ async function perguntarFluxo(texto, opcoes) {
     if (rota) return rota;
   }
 
+  // Pedidos de local do dia a dia e continuações ("e o telefone?", "e no Buritis?"): no aparelho (shared/guia-bairros.mjs).
+  if (!o.semGeo && !comImagem) {
+    const seg = continuacaoDeBalcao(t, estado.ultimaLocal);
+    if (seg && seg.resposta) return { tipo: 'guia-local', texto: seg.resposta, fontes: [], avisos: [], pergunta: t, docs: [] };
+    if (seg && seg.pergunta) return perguntarFluxo(seg.pergunta, o);
+    if (estado.iniciarBase && /\b(defensoria|identidade|rg|certid|cart[oó]rio|registro civil|mulher|deam|maternidade|hospital|cad[uú]nico|cadastro [uú]nico|cras|creas|rede|encaminh|refer[eê]ncia)/i.test(t)) { estado.iniciarBase(); await estado.pronto; }
+    const guia = respostaDeBalcao(t, bvFichasDaBase(estado.base), estado.base);
+    if (guia) { estado.ultimaLocal = { pergunta: t, texto: guia.texto }; return { tipo: 'guia-local', texto: guia.texto, fontes: [], avisos: [], pergunta: t, docs: [] }; }
+  }
   // Referências territoriais de CAPS e UBS com psicólogo, conforme macroáreas explícitas do Argo.
   if (!o.semGeo) {
     const sm = respostaDeSaudeMentalTerritorio(t);
-    if (sm) return { tipo: 'saude-mental-territorio', tipoSaude: sm.tipoSaude, texto: sm.texto, fontes: [], avisos: ['Baseado nas listas do Argo SUAS; a disponibilidade atual de profissional/agenda deve ser confirmada com a unidade.'], pergunta: '', docs: [] };
+    if (sm) estado.ultimaLocal = { pergunta: t, texto: sm.texto };
+    if (sm) return { tipo: 'saude-mental-territorio', tipoSaude: sm.tipoSaude, texto: sm.texto, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
   // Equipe técnica do CRAS Cristiana Vicente Nunes e o território dividido por técnico(a): diretório local do Argo, sem IA/rede.
   if (!o.semGeo) {
     const eq = respostaDeEquipeCras(t);
-    if (eq) return { tipo: 'equipe-cras', tipoEquipe: eq.tipoEquipe, texto: eq.texto, fontes: [], avisos: ['Divisão por técnico(a) do diretório do Argo SUAS (só existe para o CRAS Cristiana Vicente Nunes); confirme com a unidade, pois a equipe pode mudar.'], pergunta: '', docs: [] };
+    if (eq) return { tipo: 'equipe-cras', tipoEquipe: eq.tipoEquipe, texto: eq.texto, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
   // Circunscrições dos Distritos Policiais: diretório local do Argo, sem IA/rede e sem inferência por proximidade.
   if (!o.semGeo) {
     const dp = respostaDeDistritoPolicial(t);
-    if (dp) return { tipo: 'territorio-dp', tipoTerritorio: dp.tipoTerritorio, texto: dp.texto, fontes: [], avisos: ['Consulta baseada no diretório do Argo SUAS; confirme a circunscrição com a Polícia Civil.'], pergunta: '', docs: [] };
+    if (dp) estado.ultimaLocal = { pergunta: t, texto: dp.texto };
+    if (dp) return { tipo: 'territorio-dp', tipoTerritorio: dp.tipoTerritorio, texto: dp.texto, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
   // Territórios dos Conselhos Tutelares de Boa Vista: diretório local do Argo, sem IA/rede e sem inferir por CRAS.
   if (!o.semGeo) {
     const ct = respostaDeTerritorioCT(t);
-    if (ct) return { tipo: 'territorio-ct', tipoTerritorio: ct.tipoTerritorio, texto: ct.texto, fontes: [], avisos: ['Consulta local baseada no diretório do Argo SUAS; confirme limites e encaminhamentos com o Conselho Tutelar.'], pergunta: '', docs: [] };
+    if (ct) estado.ultimaLocal = { pergunta: t, texto: ct.texto };
+    if (ct) return { tipo: 'territorio-ct', tipoTerritorio: ct.tipoTerritorio, texto: ct.texto, fontes: [], avisos: [], pergunta: '', docs: [] };
   }
   // Coordenadas, "perto de", distância e bairro de lugares públicos: o programa responde com o que o app passou, sem chutar.
   if (!o.semGeo) {
@@ -2512,9 +2526,13 @@ function tratarBoaVista(t, o) {
   if (idiomaDoPedido(t, []).resposta !== 'pt') return null;
   let b = null;
   const ctxBV = () => ({ base: estado.base, extras: { pontos: o.pontos || estado.pontos, lugares: o.lugares || estado.lugares, bairros: o.bairros || estado.bairros, ruas: o.ruas || estado.ruas, fichas: fichasPublicas(t, o.aba, o.fichas) } });
-  const falado = expandirAbreviacoes(t);
+  let falado = expandirAbreviacoes(t);
+  // "e o CREAS?" depois de perguntar por um bairro: continua no mesmo bairro.
+  const outro = /^e\s+(?:o|a)\s+(cras|creas|ubs)\s*\??$/i.exec(falado.trim());
+  if (outro && estado.ultimoBairro) falado = 'qual o ' + outro[1].toUpperCase() + ' do ' + estado.ultimoBairro + '?';
   try {
-    b = respostaDeBoaVista(falado, ctxBV());
+    const ubs = outro && estado.ultimoBairro && /ubs/i.test(outro[1]) ? respostaDeSaudeMentalTerritorio('UBS do ' + estado.ultimoBairro) : null;
+    b = ubs ? { texto: ubs.texto, tipoBoaVista: 'bairro', bairro: estado.ultimoBairro, fontes: [] } : respostaDeBoaVista(falado, ctxBV());
   } catch (e) { b = null; }
   const pedaco = ehSeguimento(t);
   // "e o horário?" logo depois de uma resposta de Boa Vista: junta com a pergunta anterior (só pergunta curta, e só se a anterior foi daqui)
@@ -2522,6 +2540,8 @@ function tratarBoaVista(t, o) {
     try { b = respostaDeBoaVista(estado.ultimoBV.replace(/\b(?:qual|quais|o|a|os|as|e|endere[cç]o|telefone|hor[aá]rio|contato|onde fica|servi[cç]os?|de|do|da)\b/gi, ' ').replace(/\s+/g, ' ').trim() + ' ' + falado, ctxBV()); } catch (e) { b = null; }
   }
   if (!b) return null;
+  if (b.bairro) estado.ultimoBairro = b.bairro;
+  estado.ultimaLocal = { pergunta: falado, texto: b.texto };
   if (!pedaco || !estado.ultimoBV) estado.ultimoBV = falado;
   if (!Array.isArray(o.historico)) {
     estado.historico.push({ papel: 'usuario', texto: t }, { papel: 'paulus', texto: b.texto });
@@ -2730,7 +2750,7 @@ const Paulus = { consultarBase: consultarBase, comandos: comandos, instrucoes: i
   vozIA: { transcrever: transcreverAudio },
   rotinas: { criarGestor: createRoutineManager, armazenamentoLocal: createLocalStorageAdapter },
   temDadoPessoal, detectarCrise, revisao: { revisar: revisarTexto, responder: respostaDeRevisao },
-  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.167.0',
+  ortografia: { extra: ORT_EXTRA, palavras: ortPalavras, agrupar: ortAgrupar, aplicar: ortAplicar, escolhasSeguras: ortEscolhasSeguras, resumo: ortResumo }, versao: '0.170.0',
   // Memória da conversa inteira (estado, resumo do que já foi perguntado e regra do esclarecimento), para os apps usarem do mesmo jeito.
   conversa: { sanearEstado, mesclarEstado, estadoComoTexto, deveEsclarecer, compactarHistorico, soPerguntou },
   // Para apps com cérebro próprio (Argo): reconhece "continue", "tem certeza?" e "de onde tirou isso?" ANTES de reescrever a pergunta,
