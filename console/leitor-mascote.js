@@ -115,6 +115,11 @@
       mem.opcoes = lista || [];
       mem.opcoes.forEach(function (o) { var b = el('button', { type: 'button', class: 'lv-bt', text: o[0] }); b.addEventListener('click', o[1]); opcoes.appendChild(b); });
       (trechos || []).forEach(function (x) { achadosEl.appendChild(x); });
+      var faltam = carregando ? 0 : p.escaneadas();
+      if (faltam) {
+        var ocr = el('button', { type: 'button', class: 'lv-bt', text: 'Ler ' + (faltam === 1 ? 'a página escaneada' : 'as ' + faltam + ' páginas escaneadas') });
+        ocr.addEventListener('click', lerTudo); opcoes.appendChild(ocr);
+      }
       barraTrad();
       if (caixa.hidden) mostrar(true);
     }
@@ -188,6 +193,52 @@
         fn(x);
       }).catch(function () { if (minha === vez) { dizer('Não consegui ler o texto deste arquivo.'); reagir('ops'); } });
     }
+    // o arquivo inteiro: lê o texto de todas as páginas e passa o OCR nas que são só imagem
+    function lerTudo() {
+      if (!p.atual()) return dizer('Abra um arquivo para eu ler.');
+      mem.ultima = 'ler-tudo';
+      ler(function (x) {
+        var minha = vez, faltam = p.escaneadas();
+        if (!faltam) return prontoTudo(x, '');
+        dizer('Reconhecendo o texto de ' + faltam + (faltam === 1 ? ' página escaneada' : ' páginas escaneadas') + '. Pode levar cerca de um minuto por página; deixe o arquivo aberto.',
+          [['Parar', function () { p.pararEscaneadas(); }]]);
+        pensar(true);
+        p.lerEscaneadas(function (i, total) { if (minha === vez) fala.textContent = 'Reconhecendo o texto… página ' + i + ' de ' + total; }).then(function (r) {
+          if (minha !== vez) return;
+          var nota = r.erro ? 'Não consegui usar o leitor de imagem; abra uma vez com internet.' : r.parou ? 'Parei. O que já foi lido ficou guardado.' :
+            r.fracas.length ? 'Confira ' + (r.fracas.length === 1 ? 'a página ' : 'as páginas ') + r.fracas.slice(0, 8).join(', ') + ': a imagem saiu difícil de ler.' : '';
+          ler(function (y) { prontoTudo(y, nota); });
+        });
+      });
+    }
+    function prontoTudo(x, nota) {
+      var com = x.unidades.filter(function (u) { return u.blocos.length; }).length, letras = 0;
+      x.unidades.forEach(function (u) { u.blocos.forEach(function (b) { letras += b.t.length; }); });
+      var nome = p.folha() ? ['página', 'páginas'] : ['parte', 'partes'];
+      dizer('Li ' + com + ' de ' + x.unidades.length + ' ' + nome[x.unidades.length === 1 ? 0 : 1] + ' (cerca de ' + (letras < 2700 ? '1 lauda' : Math.round(letras / 1800) + ' laudas') + ' de texto). Pode perguntar sobre qualquer parte.' + (nota ? ' ' + nota : ''),
+        [['Prazos, datas e valores', function () { fatos('prazos'); }], ['Resumo rápido', rapido], ['Do que se trata?', assunto], ['Mapa do texto', mapa]]);
+      reagir('feliz');
+    }
+
+    var NOMES_FATOS = { prazos: 'Prazos', datas: 'Datas', valores: 'Valores' };
+    function fatos(qual) {
+      ler(function (x) {
+        var todos = C.fatos(E(), x.unidades), tipos = Object.keys(NOMES_FATOS).filter(function (k) { return todos[k].length; });
+        if (!tipos.length) return dizer('Não achei prazos, datas nem valores escritos no texto.' + (x.aviso ? ' ' + x.aviso : ''));
+        (function mostrar5(tipo, k) {
+          var lista = todos[tipo], abas = tipos.filter(function (t) { return t !== tipo; }).map(function (t) { return [NOMES_FATOS[t] + ' (' + todos[t].length + ')', function () { mostrar5(t, 0); }]; });
+          var ops = (k + 5 < lista.length ? [['Mais', function () { mostrar5(tipo, k + 5); }]] : []).concat(k ? [['Anteriores', function () { mostrar5(tipo, k - 5); }]] : [], abas);
+          var bt = botaoWeb('Copiar a lista toda', function () {
+            copiar(tipos.map(function (t) { return NOMES_FATOS[t] + '\n' + todos[t].map(function (f) { return '• ' + f.frase + ' (' + x.lugar(f.u) + ')'; }).join('\n'); }).join('\n\n'), bt, 'Lista copiada');
+          });
+          var vazio = todos.prazos.length ? '' : ' Não achei prazos.';
+          dizer(NOMES_FATOS[tipo] + ': ' + lista.length + (lista.length === 1 ? ' trecho' : ' trechos') + ' no arquivo. Confira no original.' + (tipo !== 'prazos' && qual === 'prazos' ? vazio : '') + (x.aviso ? ' ' + x.aviso : ''), ops,
+            lista.slice(k, k + 5).map(function (f) { return trechoEl(comLugar(x, f)); }).concat([el('div', { class: 'lvm-acoes' }, [bt])]));
+          caixa.scrollTop = 0;
+        })(todos[qual] && todos[qual].length ? qual : tipos[0], 0);
+      });
+    }
+
     // ---------- revistas científicas (artigos.js) ----------
     // Sai do aparelho só o assunto, nunca o texto do arquivo. A busca e as referências são as mesmas do chat.
     var art = null;   // { assunto, scielo, filtros, res, k, painel }
@@ -572,16 +623,17 @@
       if (mem.livro !== id) { mem.livro = id; mem.conversa = []; }
       ler(function (x) {
         var minha = vez, atual = p.aqui(), soAqui = /\b(esta|essa|nesta|nessa) (pagina|parte)\b|\b(aqui|este trecho|esse trecho)\b/.test(simples(q));
-        var texto = x.unidades.filter(function (u, k) { return !soAqui || k === atual; }).map(function (u) {
-          return u.blocos.map(function (b) { return '(' + x.lugar(u.i) + ') ' + b.t; }).join('\n\n');
-        }).join('\n\n');
+        var anterior = mem.conversa.length && q.length <= 60 ? mem.conversa[mem.conversa.length - 2].texto : '';
+        var envio = C.contextoIA(E(), soAqui ? daqui(x) : x.unidades, q, x.lugar, { anterior: anterior, folha: p.folha() }), texto = envio.texto;
+        if (!texto) return dizer('Não há texto para enviar.' + (x.aviso ? ' ' + x.aviso : ''));
+        var nota = (soAqui ? '' : C.contaEnvio(envio, x.lugar)) + (x.aviso ? ' ' + x.aviso : '');
         dizer('Pensando sobre o texto…'); pensar(true); mem.ultima = 'ia';
         p.perguntarIA(q, texto, mem.conversa.slice(-6)).then(function (r) {
           if (minha !== vez) return;
           var resposta = String((r && r.texto) || '').replace(/\*\*|^#+ /gm, '');
           if (!r || r.tipo !== 'ia') { dizer(resposta || 'A IA não respondeu.', [['Procurar no texto', function () { consulta(q, false, true); }]]); return reagir('ops'); }
           mem.conversa.push({ papel: 'usuario', texto: q }, { papel: 'paulus', texto: resposta });
-          dizer(resposta + (r.avisos && r.avisos.length ? '\n\n' + r.avisos.join(' ') : ''), [['Procurar no texto', function () { consulta(q, false, true); }]]);
+          dizer(resposta + (r.avisos && r.avisos.length ? '\n\n' + r.avisos.join(' ') : '') + (nota.trim() ? '\n\n' + nota.trim() : ''), [['Procurar no texto', function () { consulta(q, false, true); }]]);
         }).catch(function () { if (minha === vez) { dizer('A IA não respondeu agora. Tente de novo.'); reagir('ops'); } });
       });
     }
@@ -850,7 +902,7 @@
       var b = p.atual(), fora = !!b && p.estrangeiro(), ops = b
         ? [[fora ? 'Resumir em português' : 'Resumir', 'resumir'], ['Ouvir', 'ouvir'], ['Baixar', 'baixar'], ['Excluir', 'excluir']].map(function (o) { return [o[0], function () { usar(o[1], b, fora && o[1] === 'resumir'); }]; })
           .concat([['Resumir capítulo', function () { fazer(function () { p.resumir(fora, { capitulo: '' }); }); }]])
-          .concat([['Mapa do texto', mapa]])
+          .concat([['Prazos, datas e valores', function () { fatos('prazos'); }], ['Mapa do texto', mapa]])
           .concat([['Conclusão', function () { raciocinio('conclusao', '', 'qual a conclusão'); }], ['Ressalvas', function () { raciocinio('ressalva', '', 'quais as ressalvas'); }]])
           .concat([['Do que se trata?', assunto], ['Resumo rápido', rapido], ['Me teste', revisar]])
           .concat([['Pesquisar na internet', pedirTermo]])
@@ -862,19 +914,22 @@
       ops.push(['Habilidades', pedirHabilidade]);
       if (lerTermos().length) ops.push(['Meus termos', function () { meusTermos(); }]);
       if (b) ops = ops.concat(opcaoEnvio(inicio));
-      if (b) ops.unshift(['Me ajude nesta ' + (p.folha() ? 'página' : 'parte'), aqui]);
+      if (b) ops.unshift(['Me ajude nesta ' + (p.folha() ? 'página' : 'parte'), aqui], ['Ler o arquivo todo', lerTudo]);
       if (!b && p.livros().length) ops.unshift(['O que ler agora?', recomendar]);
       if (!b && ultimo()) ops.unshift(['Continuar lendo', function () { continuar(); }]);
       dizer(observacao(b), ops);
     }
 
-    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: “me ajude nesta página”, “não entendi”, “pense: por que o autor diz isso?” (usa a IA), pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “o que significa resiliência” (procura no texto e na base; se não achar, na internet), “meus termos” (os que você já procurou), “habilidade visita domiciliar” (os roteiros do aplicativo), “pesquisar apego” (na internet; depois “e o prazo?” continua o assunto), “pesquisar a fundo apego” (várias buscas, lê as páginas e compara, sem IA), “investigar apego” (a IA lê as fontes e cita; gasta cota), “artigos sobre apego” (em revistas científicas), “artigos salvos” (depois da busca: “só em português”, “mais recentes”, “últimos 3 anos”, “sem filtros”, “copiar referências”, “baixar ris”), “resumo rápido”, “qual a conclusão”, “quais as ressalvas”, “pontos principais”, “causas da evasão” (depois: “e as consequências?”), “exemplos de cuidado”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
+    var AJUDA = 'Pode escrever do seu jeito. Na estante: “qual livro fala de apego?”, “o que devo ler?”, “onde parei”, “abrir o último que adicionei”, “quanto li hoje”. Com o arquivo aberto: “ler o arquivo todo” (inclusive folhas escaneadas), “quais os prazos”, “datas e valores”, “me ajude nesta página”, “não entendi”, “pense: por que o autor diz isso?” (usa a IA), pergunte (“o que é apego?”, depois “e vínculo?” ou “mais”), “do que se trata”, “resumir capítulo 2”, “resumir páginas 3 a 8”, “qual a diferença entre apego e vínculo”, “quantas vezes aparece cuidado”, “o que significa resiliência” (procura no texto e na base; se não achar, na internet), “meus termos” (os que você já procurou), “habilidade visita domiciliar” (os roteiros do aplicativo), “pesquisar apego” (na internet; depois “e o prazo?” continua o assunto), “pesquisar a fundo apego” (várias buscas, lê as páginas e compara, sem IA), “investigar apego” (a IA lê as fontes e cita; gasta cota), “artigos sobre apego” (em revistas científicas), “artigos salvos” (depois da busca: “só em português”, “mais recentes”, “últimos 3 anos”, “sem filtros”, “copiar referências”, “baixar ris”), “resumo rápido”, “qual a conclusão”, “quais as ressalvas”, “pontos principais”, “causas da evasão” (depois: “e as consequências?”), “exemplos de cuidado”, “me teste”, “página 10”, “em quantos dias termino lendo 20 minutos”. Dá para juntar: “abrir relatório e resumir”.';
     function pedido(texto) {
       vez++;
       if (ajustarArtigos(texto)) return;
       var pa = C.pedidoArtigos(texto, g.PaulusArtigos, { aberto: !!p.atual(), opcoes: mem.opcoes.length, ultima: mem.ultima });
       if (pa) { mem.ultimoPedido = texto; return artigos(pa, texto); }
       if (mem.ultima === 'artigos' && art && art.res && /^(mais|tem mais)$/i.test(texto.trim())) return art.k + 3 < art.res.itens.length ? mostrarArtigos(art.k + 3) : rodarArtigos(art.res);
+      if (/^(leia|ler|le|lê)( (o|este|esse))? ((arquivo|pdf|documento|livro|texto) (todo|inteiro|completo)|tudo)$|^(leia|ler) todo o (arquivo|pdf|documento|livro|texto)$/i.test(texto.trim().replace(/[.!?]+$/, ''))) return lerTudo();
+      var quais = p.atual() && C.pedidoFatos(texto);
+      if (quais) { mem.ultima = 'fatos'; mem.ultimoPedido = texto; return fatos(quais); }
       var passos = C.passos(texto);
       if (passos.length > 1) return executar(passos);
       executar([texto]);

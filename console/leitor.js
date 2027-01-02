@@ -223,6 +223,21 @@
       },
       calar: function () { if (window.speechSynthesis && !(V && V.tocando)) window.speechSynthesis.cancel(); },
       perguntar: function (q) { if (L) painelEstudo('perguntar', q); },
+      escaneadas: function () { return L && !L.ocrLote ? (L.semTextoEm || []).filter(function (n) { return !L.b.ocr || L.b.ocr[n] === undefined; }).length : 0; },
+      lerEscaneadas: function (andou) {
+        var meu = L;
+        if (!meu) return Promise.resolve({ erro: false, parou: true, fracas: [] });
+        return new Promise(function (ok) {
+          var faltam = (meu.semTextoEm || []).filter(function (n) { return !meu.b.ocr || meu.b.ocr[n] === undefined; });
+          if (!meu.ocrLote) reconhecerTudo(faltam);
+          var lote = meu.ocrLote;
+          if (!lote) return ok({ erro: false, parou: false, fracas: [] });
+          lote.andou = function () { andou(lote.feitas + 1, lote.total); };
+          lote.andou();
+          lote.aoFim.push(function () { ok({ erro: lote.erro, parou: lote.parar, fracas: lote.fracas }); });
+        });
+      },
+      pararEscaneadas: function () { if (L && L.ocrLote) L.ocrLote.parar = true; },
       texto: function (andou) {
         return textoParaMascote(andou).then(function (x) {
           if (!x) return null;
@@ -1853,7 +1868,7 @@
         var t = c.items.map(function (i) { return (i.str || '') + (i.hasEOL ? '\n' : ''); }).join('');
         // página escaneada já reconhecida: busca e voz usam o texto do OCR
         var lido = meu.b.ocr && meu.b.ocr[n];
-        return (meu.textos[n] = lido && E && E.semTexto([{ t: t }]) ? lido : t);
+        return (meu.textos[n] = N.ocrTrazMais([{ t: t }], lido) ? lido : t);
       });
     });
   }
@@ -2207,7 +2222,7 @@
     return meu.doc.getPage(n).then(function (pg) {
       return pg.getTextContent().then(function (c) {
         var ps = N.paragrafosDoPdf(c.items);
-        if (meu.b.ocr && meu.b.ocr[n] && (!ps.length || (E && E.semTexto(ps)))) ps = N.paragrafosDoOcr(meu.b.ocr[n]);
+        if (meu.b.ocr && N.ocrTrazMais(ps, meu.b.ocr[n])) ps = N.paragrafosDoOcr(meu.b.ocr[n]);
         return limpa ? N.semMoldura(ps) : ps;
       });
     });
@@ -2687,11 +2702,12 @@
   function reconhecerTudo(paginas) {
     var meu = L;
     if (meu.ocrLote) return;
-    var lote = meu.ocrLote = { feitas: 0, total: paginas.length, fracas: [], parar: false, erro: false, andou: null, trava: null };
+    var lote = meu.ocrLote = { feitas: 0, total: paginas.length, fracas: [], parar: false, erro: false, andou: null, trava: null, aoFim: [] };
     if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (t) { if (meu.ocrLote === lote) lote.trava = t; else t.release(); }, function () { /* sem a trava */ });
     function fim() {
       if (lote.trava) lote.trava.release();
       meu.ocrLote = null; meu.ultimoLote = lote;
+      lote.aoFim.forEach(function (f) { f(); });
       if (L !== meu) return;
       if (!U.painel.hidden && U.painel.classList.contains('estudo')) painelEstudo();
       else if (!lote.erro) aviso(lote.parar ? 'Reconhecimento interrompido. O que foi lido está guardado.' : 'Texto das páginas reconhecido.', 6000);
@@ -2948,6 +2964,12 @@
 
   // ---------- resumo e ferramentas de estudo (leitor-estudo.js): tudo no aparelho, sem IA ----------
   var ABAS_ESTUDO = [['resumo', 'Resumir'], ['ir', 'Ir para'], ['perguntar', 'Perguntar'], ['nomes', 'Nomes e conceitos'], ['ref', 'Referências']];
+  // sem texto nenhum (ou só um número), ou pouco texto sobre uma imagem de página inteira
+  function ehFolhaEscaneada(pg, ps) {
+    if (E.semTexto(ps)) return Promise.resolve(true);
+    if (N.letrasDe(ps) >= 400) return Promise.resolve(false);
+    return Promise.all([pdfjs(), pg.getOperatorList()]).then(function (r) { return N.folhaEmImagem(r[1], r[0].OPS); }, function () { return false; });
+  }
   // o texto do livro, por página (PDF) ou capítulo (EPUB e TXT), sempre no original; lido uma vez e guardado enquanto o livro está aberto
   function coletarTexto(andou) {
     var meu = L;
@@ -2959,13 +2981,17 @@
       if (pdf) return meu.doc.getPage(i + 1).then(function (pg) {
         return pg.getTextContent().then(function (c) {
           var ps = N.paragrafosDoPdf(c.items);
-          // folha escaneada costuma vir sem texto nenhum, ou só com um carimbo ou número
-          if (E.semTexto(ps)) {
-            var lido = meu.b.ocr && meu.b.ocr[i + 1];
-            if (lido) { ps = E.blocosDoOcr(lido); if (!(meu.b.ocrPos && meu.b.ocrPos[i + 1])) semPos.push(i + 1); } else if (lido === undefined) pendentes.push(i + 1);
-          }
-          if (L === meu && paginasVisiveis().indexOf(i + 1) < 0) pg.cleanup();
-          return ps;
+          return ehFolhaEscaneada(pg, ps).then(function (imagem) {
+            if (imagem) {
+              var lido = meu.b.ocr && meu.b.ocr[i + 1];
+              if (lido === undefined) pendentes.push(i + 1);
+              else if (N.ocrTrazMais(ps, lido)) { ps = E.blocosDoOcr(lido); if (!(meu.b.ocrPos && meu.b.ocrPos[i + 1])) semPos.push(i + 1); }
+            }
+            return pg.getAnnotations().then(N.textoDasAnotacoes, function () { return []; });
+          }).then(function (extras) {
+            if (L === meu && paginasVisiveis().indexOf(i + 1) < 0) pg.cleanup();
+            return ps.concat(extras);
+          });
         });
       });
       var cap = meu.caps[i];
@@ -3195,9 +3221,11 @@
           return doc.getPage(i + 1).then(function (pg) {
             return pg.getTextContent().then(function (c) {
               var ps = N.paragrafosDoPdf(c.items);
-              if (E.semTexto(ps) && b.ocr && b.ocr[i + 1]) ps = E.blocosDoOcr(b.ocr[i + 1]);
-              unidades.push({ i: i, blocos: ps }); pg.cleanup();
-              return pagina(i + 1);
+              if (b.ocr && N.ocrTrazMais(ps, b.ocr[i + 1])) ps = E.blocosDoOcr(b.ocr[i + 1]);
+              return pg.getAnnotations().then(N.textoDasAnotacoes, function () { return []; }).then(function (extras) {
+                unidades.push({ i: i, blocos: ps.concat(extras) }); pg.cleanup();
+                return pagina(i + 1);
+              });
             });
           });
         }
@@ -3214,7 +3242,7 @@
       if (L !== meu) return null;
       if (!meu.de) descobrirIdioma(meu, unidades);
       var sem = (meu.semTextoEm || []).length;
-      return { meu: meu, unidades: unidades, aviso: sem ? 'Atenção: ' + sem + (sem === 1 ? ' página escaneada ficou' : ' páginas escaneadas ficaram') + ' de fora; reconheça o texto nas Ferramentas de estudo.' : '' };
+      return { meu: meu, unidades: unidades, aviso: sem ? 'Atenção: ' + sem + (sem === 1 ? ' página escaneada ficou' : ' páginas escaneadas ficaram') + ' de fora; toque em “Ler páginas escaneadas” para incluir.' : '' };
     });
   }
 

@@ -651,7 +651,131 @@
     });
   }
 
-  var API = { mapa: mapa, raciocinar: raciocinar, simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, ehTermo: ehTermo, acharHabilidades: acharHabilidades, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao, limparSelecao: limparSelecao, FILTROS_WEB: FILTROS_WEB, fonte: fonte, casaTermo: casaTermo, trechosDaPagina: trechosDaPagina, arrumarResultados: arrumarResultados, respostaRapida: respostaRapida, pedidoArtigos: pedidoArtigos, ajusteArtigos: ajusteArtigos, variacoesDaBusca: variacoesDaBusca, juntarBuscas: juntarBuscas, cruzarFontes: cruzarFontes };
+  // ---------- o que vai à IA: escolhido entre TODAS as páginas do arquivo, não só o começo ----------
+  var TETO_IA = 11500;   // cabe inteiro no limite de documento do cliente (12 mil caracteres)
+  var GERAL = /\b(resum[aeio]\w*|do que (se )?trata|sobre o que|assunto|pontos? principa(l|is)|ideias? principa(l|is)|visao geral|(arquivo|documento|livro|texto|pdf) (todo|inteiro|completo)|(todo|inteiro) (o )?(arquivo|documento|livro|texto|pdf))\b/;
+  // palavras do pedido que não dizem o assunto: sozinhas, o pedido vale para o arquivo inteiro
+  var DE_PEDIDO = /^(resum\w*|explique|explica|diga|mostre|faca|fale|quais|qual|ponto|pontos|principal|principais|ideia|ideias|arquivo|documento|livro|texto|pdf|todo|toda|inteiro|completo|trata|assunto|visao|geral|autor|pagina|paginas)$/;
+  function raiz5(w) { return w.length > 5 ? w.replace(/(oes|ao|ais|al|es|s)$/, '') : w; }
+  function passagens(E, unidades, lugar) {
+    var saida = [];
+    unidades.forEach(function (u) {
+      var marca = '(' + lugar(u.i) + ') ', atual = '';
+      function fechar() { if (atual) { saida.push({ u: u.i, t: marca + atual, k: saida.length }); atual = ''; } }
+      u.blocos.forEach(function (b) {
+        var t = String(b.t || '').replace(/\s+/g, ' ').trim();
+        if (!t) return;
+        (t.length > 700 ? E.dividirFrases(t) : [t]).forEach(function (f) {
+          while (f.length > 700) { fechar(); atual = f.slice(0, 700); fechar(); f = f.slice(700); }
+          if (atual && atual.length + f.length > 700) fechar();
+          atual += (atual ? ' ' : '') + f;
+        });
+      });
+      fechar();
+    });
+    return saida;
+  }
+  // “página 12”, “páginas 3 a 8”: devolve os índices pedidos (a partir de 0) ou null
+  function paginasPedidas(q) {
+    var m = /\b(?:paginas?|pags?\.?|p\.) ?(\d{1,4})(?: ?(?:a|ate|-|e) ?(\d{1,4}))?\b/.exec(simples(q));
+    if (!m) return null;
+    var a = +m[1], b = +(m[2] || m[1]);
+    return [Math.min(a, b) - 1, Math.max(a, b) - 1];
+  }
+  function contextoIA(E, unidades, pergunta, lugar, opcoes) {
+    var o = opcoes || {}, teto = o.teto || TETO_IA;
+    var faixa = o.folha ? paginasPedidas(pergunta) : null;
+    var base = faixa ? unidades.filter(function (u) { return u.i >= faixa[0] && u.i <= faixa[1]; }) : unidades;
+    if (!base.length) { base = unidades; faixa = null; }
+    var todas = passagens(E, base, lugar);
+    var soma = function (l) { return l.reduce(function (s, x) { return s + x.t.length + 2; }, 0); };
+    var lidas = base.filter(function (u) { return u.blocos.length; }).length;
+    function entregar(lista, modo) {
+      var us = [];
+      lista.sort(function (a, b) { return a.k - b.k; }).forEach(function (x) { if (us.indexOf(x.u) < 0) us.push(x.u); });
+      return { texto: lista.map(function (x) { return x.t; }).join('\n\n'), modo: modo, paginas: us, lidas: lidas };
+    }
+    if (soma(todas) <= teto) return entregar(todas, 'inteiro');
+    var termos = E.termos(pergunta + ' ' + (o.anterior || '')).filter(function (w) { return !DE_PEDIDO.test(w); }).map(raiz5).filter(function (w, i, v) { return v.indexOf(w) === i; });
+    var ts = todas.map(function (x) { return E.termos(x.t).map(raiz5); });
+    var media = ts.reduce(function (s, t) { return s + t.length; }, 0) / ts.length || 1, df = {};
+    termos.forEach(function (w) { df[w] = ts.filter(function (t) { return t.indexOf(w) >= 0; }).length; });
+    var notas = todas.map(function (x, k) {
+      var nota = 0, achou = 0;
+      termos.forEach(function (w) {
+        var f = ts[k].filter(function (y) { return y === w; }).length;
+        if (!f) return;
+        achou++;
+        nota += Math.log(1 + (todas.length - df[w] + 0.5) / (df[w] + 0.5)) * f * 2.2 / (f + 1.2 * (0.25 + 0.75 * ts[k].length / media));
+      });
+      return { x: x, nota: termos.length ? nota * achou / termos.length : 0 };
+    }).filter(function (n) { return n.nota > 0; }).sort(function (a, b) { return b.nota - a.nota || a.x.k - b.x.k; });
+    var escolhidas = [], usado = 0;
+    function por(x) {
+      if (!x || escolhidas.indexOf(x) >= 0 || usado + x.t.length + 2 > teto) return;
+      escolhidas.push(x); usado += x.t.length + 2;
+    }
+    // uma amostra de cada parte, do começo ao fim
+    function espalhar(ate) {
+      var n = Math.max(2, Math.min(todas.length, Math.floor((ate - usado) / 700)));
+      for (var i = 0; i < n; i++) {
+        var ini = Math.floor(i * todas.length / n), fim = Math.floor((i + 1) * todas.length / n), grupo = todas.slice(ini, fim);
+        var melhor = E.escolher(grupo.map(function (x) { return { t: x.t, u: x.u }; }), 1)[0];
+        por(melhor ? grupo.filter(function (x) { return x.t === melhor.t; })[0] : grupo[0]);
+      }
+    }
+    // pedido sobre o todo, ou nenhuma palavra encontrada: amostra de todas as partes
+    if (GERAL.test(simples(pergunta)) && !(notas.length && termos.length > 1) || !notas.length) {
+      por(todas[0]); por(todas[todas.length - 1]); espalhar(teto);
+      return entregar(escolhidas, 'panorama');
+    }
+    por(todas[0]);
+    notas.slice(0, 3).forEach(function (n) { por(n.x); por(todas[n.x.k + 1]); por(todas[n.x.k - 1]); });
+    notas.forEach(function (n) { por(n.x); });
+    if (usado < teto * 0.6) espalhar(teto);
+    return entregar(escolhidas, 'busca');
+  }
+  // frase que conta à pessoa quanto do arquivo foi junto
+  function contaEnvio(c, lugar) {
+    if (c.modo === 'inteiro') return 'Enviei à IA o texto inteiro que consegui ler.';
+    var nomes = c.paginas.slice(0, 10).map(lugar).join(', ') + (c.paginas.length > 10 ? ' e outras ' + (c.paginas.length - 10) : '');
+    return (c.modo === 'panorama' ? 'Li o arquivo todo e enviei à IA amostras de cada parte: ' : 'Procurei no arquivo todo e enviei à IA os trechos mais ligados à pergunta: ') + nomes + '.';
+  }
+
+  // ---------- prazos, datas e valores do arquivo inteiro, cada um com a sua página ----------
+  var NUM = '(\\d{1,4}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|quinze|vinte|trinta|quarenta e cinco|sessenta|noventa|cento e vinte|cento e oitenta)( \\([^)]*\\))?';
+  var MES = '(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)';
+  var FATOS = {
+    prazos: new RegExp('\\bprazos?\\b|\\bdata limite\\b|\\bate o (ultimo )?dia\\b|\\b(em ate|dentro de|no maximo|no periodo de) ' + NUM + ' (dias?|horas?|mes|meses|anos?)\\b|\\bate ' + NUM + ' (dias?|horas?|mes|meses)\\b|\\b' + NUM + ' dias? (uteis|corridos)\\b'),
+    datas: new RegExp('\\b\\d{1,2}[/.]\\d{1,2}[/.](19|20)\\d{2}\\b|\\b\\d{1,2}[º°o]? de ' + MES + '\\b|\\b' + MES + '( de |/)(19|20)\\d{2}\\b'),
+    valores: /r\$ ?\d|\d ?%|\bsalarios? minimos?\b/
+  };
+  function fatos(E, unidades) {
+    var saida = { prazos: [], datas: [], valores: [] }, vistas = {};
+    E.marcarPartes(E.semRepeticoes(unidades)).forEach(function (b) {
+      if (b.parte === 'referencias') return;
+      E.dividirFrases(b.t).forEach(function (f) {
+        var s = simples(f);
+        Object.keys(FATOS).forEach(function (k) {
+          var m = FATOS[k].exec(s);
+          if (!m || vistas[k + s]) return;
+          vistas[k + s] = 1;
+          // frase comprida: fica o pedaço em volta do achado
+          var ini = Math.max(0, m.index - 140), frase = f.length <= 320 ? f : (ini ? '…' : '') + f.slice(ini, ini + 300).trim() + '…';
+          saida[k].push({ u: b.u, frase: frase });
+        });
+      });
+    });
+    return saida;
+  }
+  // “quais os prazos?”, “datas e valores do documento”; pergunta sobre UM prazo continua sendo pergunta ao texto
+  function pedidoFatos(texto) {
+    var t = simples(texto).replace(/[?.!]+$/, '');
+    var m = /^(?:quais (?:sao )?|liste |listar |mostre |ver )?(?:todos |todas )?(?:os |as )?(prazos|datas|valores)(?:(?:,| e) (?:as |os )?(?:prazos|datas|valores))*(?: (?:do|deste|desse|neste|nesse|no) (?:arquivo|documento|texto|pdf))?$/.exec(t);
+    return m ? m[1] : '';
+  }
+
+  var API = { fatos: fatos, pedidoFatos: pedidoFatos, contextoIA: contextoIA, contaEnvio: contaEnvio, paginasPedidas: paginasPedidas, mapa: mapa, raciocinar: raciocinar, simples: simples, quase: quase, limpar: limpar, passos: passos, parteDoPedido: parteDoPedido, acharLivros: acharLivros, recomendar: recomendar, panorama: panorama, interpretar: interpretar, termo: termo, ehTermo: ehTermo, acharHabilidades: acharHabilidades, pedeRaciocinio: pedeRaciocinio, consultar: consultar, explicar: explicar, contar: contar, naEstante: naEstante, comparar: comparar, rapido: rapido, temas: temas, revisao: revisao, limparSelecao: limparSelecao, FILTROS_WEB: FILTROS_WEB, fonte: fonte, casaTermo: casaTermo, trechosDaPagina: trechosDaPagina, arrumarResultados: arrumarResultados, respostaRapida: respostaRapida, pedidoArtigos: pedidoArtigos, ajusteArtigos: ajusteArtigos, variacoesDaBusca: variacoesDaBusca, juntarBuscas: juntarBuscas, cruzarFontes: cruzarFontes };
   raiz.PaulusLeitorCerebro = API;
   if (typeof module === 'object' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);
