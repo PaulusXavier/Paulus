@@ -2,6 +2,20 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.173.0
+
+- **Prazos, datas e valores** do arquivo inteiro, cada um com a página e o botão para ir até lá (ou escreva “quais os prazos”). No aparelho, sem IA.
+- Folha escaneada com cabeçalho ou carimbo digital agora é reconhecida como escaneada e pode passar pelo OCR.
+- A busca em toda a estante também lê campos preenchidos e comentários do PDF.
+
+## 0.172.0
+
+Mascote do leitor com o arquivo inteiro:
+
+- **Ler o arquivo todo** (botão, ou escreva “ler o arquivo todo”): lê todas as páginas e passa o OCR nas escaneadas, no aparelho, com opção de parar.
+- Campos preenchidos e comentários do PDF passam a contar como texto do arquivo.
+- “Explicar com a IA” escolhe os trechos entre todas as páginas (pedido de resumo leva amostras do começo ao fim) e diz o que foi enviado. O limite por pergunta continua cerca de 11,5 mil caracteres.
+
 ## 0.171.0
 
 **Chat: respostas mais fáceis de entender**
