@@ -2,6 +2,21 @@
 
 > Movido do README para deixá-lo curto. O README (raiz do repositório) é a porta de entrada; aqui ficam o estado da base, as pendências conhecidas e o histórico de recursos por versão. Para o detalhe por área, veja [FUNCIONALIDADES](FUNCIONALIDADES.md).
 
+## 0.167.0
+
+**Agenda: despesas e parcela do apartamento**
+
+- Cada dia do calendário mostra as contas que vencem nele e a parcela do apartamento.
+- Tocando no dia aparecem valor e situação (a vencer, vence hoje, em atraso, paga) e o botão **Abrir Despesas**.
+- Os dados são lidos da aba Despesas: não viram anotações, não duplicam e não vão para a agenda do Argo.
+
+**Mascote do leitor: internet e raciocínio**
+
+- **Pesquisar a fundo** (sem IA, não gasta cota): três buscas, leitura de até 4 páginas e comparação. Mostra as frases que respondem, quantos sites dizem o mesmo e onde os números não batem.
+- **Investigar com a IA:** usa a investigação do Worker (planeja as buscas, lê as páginas, cita e confere as citações). Pede confirmação a cada pergunta; dá para retomar se a caixa for fechada.
+- **Continuação:** depois de pesquisar, “e o prazo?” ou “e em Roraima?” mantém o assunto.
+- A pesquisa simples reforça a busca quando vêm poucos resultados; frase de risco em primeira pessoa não vai para o buscador.
+
 ## 0.161.0
 
 **Leitor de PDF no Android**
