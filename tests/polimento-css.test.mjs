@@ -8,8 +8,8 @@ const html = ler('console/index.html');
 const sw = ler('sw.js');
 const build = ler('scripts/build.mjs');
 
-test('polimento.css: é a última folha do console, guardada offline e publicada no build', () => {
-  assert.match(html, /<link rel="stylesheet" href="jarvis\.css">\s*<link rel="stylesheet" href="polimento\.css">\s*<\/head>/);
+test('polimento.css: vem depois do jarvis.css e antes só do leitura.css, guardada offline e publicada no build', () => {
+  assert.match(html, /<link rel="stylesheet" href="jarvis\.css">\s*<link rel="stylesheet" href="polimento\.css">\s*<link rel="stylesheet" href="leitura\.css">\s*<\/head>/);
   assert.match(sw, /'jarvis\.css', 'polimento\.css'/);
   assert.equal((build.match(/'jarvis\.css', 'polimento\.css'/g) || []).length, 2, 'lista de versões e lista de cópia');
 });
